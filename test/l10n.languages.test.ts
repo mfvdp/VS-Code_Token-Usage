@@ -3116,6 +3116,13 @@ test('T17 catches a hard-wrapped value with a line more, a line of 101 character
   const he = realFiles('he')
   const breakOnce = (v: string): string => { const i = v.indexOf(' ', 20); assert.ok(i > 0 && i < v.indexOf('\n')); return `${v.slice(0, i)}\n${v.slice(i + 1)}` }
   editKey(he, 'he', hookUp, breakOnce)
+  // 1.14 O1 (pinned and changed: the list): he's 1.14 list is applied and gone from the repository, so the mutated copy
+  // is given a list of its own that names the key as the ledger's T17 review did — the exemption is the rule's while
+  // lists are allowed, whatever is on disk; the clean copy keeps none, and the join reads none.
+  const heList = join(he, PENDING_FILE('he'))
+  mkdirSync(join(heList, '..'), { recursive: true })
+  writeFileSync(heList, `${JSON.stringify({ v: 1, applied: loadLang(ROOT, 'he').ledger ?? 0,
+    bundle: { [hookUp]: { parts: ['text'], state: 'review', why: 'T17 (1.14): the English\'s hard wraps' } }, nls: {} }, null, 2)}\n`, 'utf8')
   assert.equal(pendingKey(loadLang(he, 'he', true), hookUp)?.state, 'review', 'the key is not on he\'s list')
   assert.deepEqual(run('T17', he, 'he', true), [])
   caughtAs(false, 'T17', he, 'he', heClean, `${J(hookUp)} has 4 line(s), its key 3 — a hard-wrapped value keeps the English's line count`)

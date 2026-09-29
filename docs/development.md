@@ -60,6 +60,20 @@ else in `src/`. The isolate test renders every text of every right-to-left bundl
 balanced, idempotent and lossless, and a leak test holds the diagnostics, the exports, the markdown document, the view
 model, the notifications' JSON fields and every accessible name free of them.
 
+Since 1.14 the project dimension has tests of its own. `src/project.ts` is pure — the slug rule, the key
+(`projectKeyOf`, one fixture's twelve digits pinned with the tag and the order of its parts), the name's alphabet
+(`cleanProjectName`) and the label every view prints (`projectLabel`) —, and `test/project.test.ts` holds it. The four
+attribution readers of `src/agg.ts` — `claudeProjectOf` (the one `slug` segment), `claudeProjectName` (a main line's
+`cwd`, under `basename` only), `claudeSessionOf` (`sessionId`) and `codexSessionMeta` (`cwd`, `id`, `forked_from_id`,
+`thread_source`) — each have a row in the read contract of `scripts/check-privacy.mjs`, and a leak test puts a
+transcript under a synthetic folder path, with a worktree's `cwd` beside it, and finds neither the folder's path nor
+the worktree's name in the log, the diagnostics, the status bar, the page, the text views, the exports or the
+snapshot's values. The snapshot's schema is `STATE_VERSION` 9 (a bucket may carry a project key; versions 5–8 are read
+forward), the export's `EXPORT_SCHEMA_VERSION` 5 (the `project` column), and `AGENT_TABLES_REVISION` stays 10. The caps
+have a test that names its bound: 250 synthetic projects, `PROJECT_CAP` + 50, fold to 200 and `other projects` with the
+totals exact — the fold's time held under two seconds —, and 2100 session records prune to `SESSION_CAP`, 2000, the
+newest kept.
+
 A handful of questions a fake host cannot answer run in a real editor: `npm run test:e2e` downloads
 VS Code stable into `.vscode-test/`, starts it with this extension in development mode, every other
 extension disabled, a user-data directory of its own and a fresh `HOME` — so the smoke test never
@@ -244,12 +258,17 @@ and count, the languages page's count and this page's own — and hold literals 
 1.14's ledger started at the 1.13.0 release (`node scripts/l10n-rekey.mjs --start c036c7c`: 1306 `t()` keys, 334 manifest
 keys) with a list at cursor 0 for each of the twenty-seven languages beyond English and German — Arabic, Hebrew and
 Persian among them for the first time: a language of 1.13 has its files since 1.13's join, so the ledger reaches it from
-1.14 on —, and `PENDING_ALLOWED` is true again until 1.14's join. Two tests read the live ledger's figures until then —
-the 1.13.0 notes' base and count, the languages page's count and this page's own — and hold literals of history since
-(11 entries on base `a09a405`); the ledger's own test pins each base's counts, `c036c7c`'s among them. Its first nine
-entries change no English: they are `review` entries that put nine consent paragraphs on every list, the ones that
-languages of 1.9 and 1.11 wrapped otherwise than the English — T17 holds the wraps from 1.14 on (below), a listed key is
-exempt from it while it is listed, and at the join every value is held.
+1.14 on —, and `PENDING_ALLOWED` was true again until 1.14's join. Two tests had read the live ledger's figures until
+then — the 1.13.0 notes' base and count, the languages page's count and this page's own — and held literals of history
+since (11 entries on base `a09a405`); the ledger's own test pins each base's counts, `c036c7c`'s among them. Its first
+nine entries change no English: they are `review` entries that put nine consent paragraphs on every list, the ones that
+languages of 1.9 and 1.11 wrapped otherwise than the English — T17 holds the wraps from 1.14 on (below), a listed key was
+exempt from it while it was listed, and at the join every value is held. The ledger closed at 67 entries when the English
+was frozen — the clock stamps and the reset of a full window to read again, the bar's two settings sentences and the two
+attribution sentences reworded, the list separator, the project words and the Copy Usage Summary message with project
+labels —, which the twenty-seven worked through in one package; at the join `PENDING_ALLOWED` went back to false, with no
+list left, and `node scripts/nls-sources.mjs --check --strict` is the gate again. 1.13's 11 entries stay in the history
+at `c036c7c`.
 
 While lists exist (`PENDING_ALLOWED` in `test/l10n.languages.test.ts` is true), the frame reads them: T1
 and T2 let a key listed `translate` be absent, a manifest key on a list stays out of the rules that
@@ -350,6 +369,16 @@ reset-clock slots. The brief names every key ("1.14: clock stamps"). The scan al
 returning a clock, whose call is one: the quota explanation's input, whose `resetClock` writes the reset a full window waits
 for with its weekday a day or more ahead and whose `stamp` the day of a stated reset that has passed — the explanation's two
 "until the reset at {1}" keys stand in `RESET_CLOCK_KEYS`, the passed reset's in `CLOCK_STAMP_KEYS`.
+
+By 1.14's join `CLOCK_STAMP_KEYS` held 38 slots in 36 keys — the Quick Pick's `Last activity: {0}` among them, a
+project's newest line —, and the frame had learned two lists more. `PROJECT_LABEL_KEYS` lists the keys whose
+placeholder receives a project's label — `Project {0}: {1}`, `Top project {0}: {1}` and `project filter: {0}` —, found
+by a scan of the fields that carry one (`PROJECT_LABEL_BY_FIELD`) and of the calls (`PROJECT_LABEL_SOURCES`); the brief
+says that such a slot holds a folder's name as written or `p:8f31c0a4e2b1`, never translated or inflected, and that the
+text around it must read with both. And no shown list is joined with a literal `, ` any more: a static test finds
+`.join(', ')` in `src/` only where `LIST_JOIN_ALLOWED` names the file and why — the diagnostics report's English data —,
+and every other list goes through `listOf`, the language's `{0}, {1}` applied pair by pair, which T16 holds free of a
+direction mark. At the join T1–T17 held every key of the twenty-eight languages on disk with no new exception.
 
 ## The price table
 

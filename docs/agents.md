@@ -170,8 +170,11 @@ format the rest of the page uses; the date is the calendar's, whatever `tokenPac
 says. Six days and not seven, so no two starts a weekday could name are in it. A session whose
 own transcript was never read has no first line and is named by its id alone (`Session 9d0eb37a`).
 The id is in the figures' dim tone; the project follows it while `tokenPace.attribution` is
-`project` or `session` — the label the Sessions table shows, hashed too under
-`showProjectNames: hash`. With `attribution: none` no project is named anywhere in the tree.
+`project` or `session` — the label the Sessions table shows: the pseudonym `p:8f31c0a4e2b1` under
+`showProjectNames: hash`, the default since 1.14, and with `basename` the folder's name. Since 1.14 a project is
+the folder a session was started in, so every session of one repository names the same project, whatever worktree
+its agents ran in ([Sessions and projects](sessions.md#how-a-project-is-found)); a session whose record is no
+longer kept names none. With `attribution: none` no project is named anywhere in the tree.
 
 **Earlier sessions.** Every session that is not active — idle, or one whose own transcript was
 never read — sits in one row after the active ones, always the last root: `Earlier sessions (12)`,

@@ -3,6 +3,142 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 1.14.0 — <date set at publish>
+
+**What did this project cost?** With `tokenPace.attribution` switched on, the dashboard's Projects section lists
+your projects for the range you chose — their usage, their API cost with the same footnote the models table has,
+requests, cache hits, their share, their sessions and when each was last active —, and a row of project chips in the
+filter bar narrows the page to the projects you pick. A project is a folder: every Claude Code session started in
+it, every agent those sessions ran — also in a worktree — and every Codex session started in the same folder count to
+it. It is shown by a salted pseudonym unless you ask for the folder's name, its path is never stored with it, and at
+most 200 projects are kept. Beside it the 1.13 leftovers: the 7-day window's explanation names the day of its reset,
+the German clock stamps lose their „um", the chips of a narrow sidebar keep their words whole, a label stays with its
+figure, lists take each language's separator, and the bar's settings read the fill by the marker.
+
+### Added
+
+* **The Projects table for the range.** The `projects` section — off in the default list, needing
+  `tokenPace.attribution` `project` or `session` — is the range's hour, day and month figures grouped by project,
+  under the provider switch, the model chips and the project chips: *Project*, *Usage*, *Cost* (with
+  `tokenPace.showCost`, `⚠` where a model of the project has no price on file and the models table's mark where one
+  was priced from a related model, the price date and sources in the dashboard's footnotes), *Requests*, *Cache hit*,
+  *Share* of the range's usage, *Sessions* — the main sessions active in the range, marked `⚠` as a lower bound once
+  the range reaches back past the session records kept — and *Last activity*. The largest first; *(no project)* and
+  *other projects* after the named ones. The Records section's top projects come from the same figures, with their
+  cost, and the Quick Pick and the markdown document carry the table with the same columns.
+* **The project filter.** With attribution on, the filter bar has a third row, *Projects*: the projects with usage in
+  the range, the largest first, beyond four behind one `projects (N) ▾` button, a chip you filter on always visible
+  with `clear` beside it. Pressed chips narrow every section built from the token figures — the summary, the key
+  figures, the Tokens section, the chart, the models, the heat map, the hours, the records, the projects and the
+  sessions —, together with the provider switch and the model chips; a change of provider keeps them, since a folder
+  is the same project in both programs. The quota cards, the agents, the context, the tools, the budgets, the history,
+  the data quality and the prompts are about the account or the machine and say under their heading that the filter
+  does not apply. Under a chip the Tokens section's `Current 5 h window` and `Current 7 d window` rows are that
+  project's local usage in the running windows, summed over whole hours as they always were — up to 60 minutes before
+  the window's start, at most one hour in 168 for the seven-day window. The Quick Pick, the markdown document and
+  *Copy Usage Summary* state the filter in one line. The chips are toggle buttons in the order they show — Tab reaches
+  them, Space or Enter presses one, and the focus stays on it while the page redraws —, and a screen reader reads a
+  pseudonym character by character, so `basename` is the setting for names read aloud.
+* **One project per folder, for Claude Code and Codex alike.** Claude Code files every session and every agent under
+  one directory named after the folder the session started in; Token Pace makes a salted key of that directory's
+  name, and of a Codex session's working directory by the same rule, so both programs' work in one folder is one
+  project. With `tokenPace.showProjectNames` set to `basename` the folder's name is shown instead, read from a main
+  session's line whose working directory is the folder itself and held to letters, digits and `_ . : @ -` — every
+  other character a `_`, at most 64 characters; a name with no Latin letter or digit left keeps the pseudonym.
+* **At most 200 projects.** Beyond them the least recently active fold into *other projects* at the roll-up, and so
+  does a project unused for longer than `tokenPace.retentionDays` — their figures added up there, the totals exact,
+  and the table's last line says how many folded. The per-session records are kept for `tokenPace.hourRetentionDays`,
+  at most 2000 of them, the newest; until 1.13 they grew without end.
+
+### Changed
+
+* **`tokenPace.showProjectNames` defaults to `hash`**: a project is shown as `p:8f31c0a4e2b1` — the form the setting's
+  example has quoted since 1.0, where the views printed the bare twelve digits — until you choose the folder's name. A
+  `basename` written in your settings keeps the names.
+* **A worktree's agents count to their project.** Until 1.13 every working directory was a project of its own, so one
+  repository whose agents ran in seven worktrees made eight projects; now an agent counts to the folder its session was
+  started in.
+* **Switching names or attribution off reads nothing again.** Back to `none`, the per-project figures fold back into
+  one, the totals exact, and the session records and the project chips are deleted; from `basename` to `hash` the
+  names are dropped at once. Switching attribution on, or names on, still reads the transcripts once, and a start of
+  1.14 with attribution already on reads them once as well, since older snapshots carry no project.
+* **A Codex session without a working directory is *(no project)*,** no longer filed under the number of its day's
+  directory.
+* **The export's schema 5.** The CSV has a last column `project`, always in the header and empty while attribution is
+  off, the JSON a `project` on each bucket; both give the label the dashboard shows — the folder's name with
+  `basename`, else the pseudonym —, never the key beside a name. Buckets of several projects in one hour are separate
+  rows. `sessions[]` holds the sessions active in the range, where it held every record, and two notes say what
+  `sessions[]` and `project` are. The files stay English in every language and follow no filter; a reader of the
+  columns by name or by position keeps working.
+* **Copy Usage Summary follows the project filter** as it follows the provider switch, carries the Projects table
+  with attribution on, and its message says so: *usage summary copied as markdown (model names and project labels
+  included).*
+* **The Records section's note** speaks of sessions alone: *sessions count each session’s whole lifetime, which can
+  reach outside this range* — the top projects are the range's now.
+* **A full window's explanation names the day of its reset**, a day or more ahead: *exhausted until the reset at Th
+  06:00*, where it said *06:00*; a stated reset that has passed names its date.
+* **The German clock stamps take a label or brackets.** A time that may lie on another day reads „abgelehnt (14:20)",
+  „Der Agent-Hook meldete (14:20): wartet auf Freigabe." or „erschöpft bis zum Reset (Do 06:00)" — never „um" before
+  a date; the other languages read their forms again and changed them where their word for *at* takes a clock hour
+  only.
+* **Lists take the language's separator.** A list of names — models, folders, sources — is joined by `, ` in English
+  and German, by `، ` in Arabic and Persian and by `、` in Japanese and Chinese, never by a direction mark.
+* **The bar's settings read the fill by the marker**: `tokenPace.timeProgressStyle` and the walkthrough say *fill that
+  has not reached the marker* and *fill beyond it*, which holds for a bar drawn from the right as well as from the left.
+* **The twenty-seven languages beyond English and German carry every text 1.14 added or changed** — Arabic, Hebrew
+  and Persian through the same list as the others for the first time —, translated by an AI agent and read again by
+  further AI agents, not by native speakers.
+
+### Fixed
+
+* **The Projects and Sessions sections follow the range**, as their page has said since 1.7. Until 1.13 the Projects
+  table summed every session's whole lifetime, whatever the range and the model chips, with no cost; now it is the
+  range's figures under the switch and the chips, priced. The Sessions table lists the sessions active in the range,
+  under the switch and the project chips.
+* **The Activity section's chips broke inside their words** in a narrow sidebar ("usa" on one line, "ge" on the
+  next); every chip beside a row's text keeps its words whole and stacks at the row's end.
+* **A label and its figure could part** in a narrow sidebar — `Files:` at the end of a line and `4` at the start of the
+  next, `share` and `(83 %)` —; the space after a label's colon and before a bracket that opens on a figure holds now,
+  in every language, and a reading's age (`2 min ago`) is one run.
+
+### Privacy
+
+* **A project is a salted key, not a path.** The key is twelve hex digits of a hash of a fixed tag, a salt of this
+  installation and the folder's directory name; the folder's name is kept only with `basename`, held to the letters
+  above where 1.0 kept it as written, and a folder's path never. The snapshot has kept each transcript's path as the key
+  of its read position since 1.0 — the pseudonym protects what Token Pace shows and exports, not its own storage.
+* **With attribution off nothing of it is read or written.** Until 1.13 the salt was made at every start, whatever the
+  setting said; now it is made the first time Token Pace reads with attribution on, and *Clear Stored Data…* deletes it
+  with the token snapshot, so the pseudonyms after a re-read cannot be matched with those of an earlier export.
+* **The four readers under the read contract.** Of a Claude transcript the directory it lies under, the `sessionId` —
+  held to letters, digits, `_` and `-`, at most 64 characters, where 1.0 kept it as written — and, with `basename`
+  only, a main line's `cwd`; of a Codex rollout's `session_meta` its `cwd` and `id` beside the `forked_from_id` and
+  `thread_source` read since 1.2. The privacy check fails a build that reads another field there, and leak tests find
+  no path, no worktree's name, none of a rollout's other text and no salt in any view, export, log or report.
+* **What leaves the machine**: an export and *Copy Usage Summary* carry project labels only with attribution on, the
+  save dialog and the message say so, and never the key beside a name or the salt. The status bar, the notifications
+  and the diagnostics report name no project.
+
+### Internal
+
+* **Snapshot and export.** `STATE_VERSION` 9 and `EXPORT_SCHEMA_VERSION` 5; `AGENT_TABLES_REVISION` 10 is unchanged.
+  Under `none` the first start of 1.14.0 rebuilds nothing — a snapshot of version 8 is read as it stands and saved as
+  9 —; with attribution on the transcripts are read once, and the log says *The per-project figures of 1.14 need one
+  re-read of the transcripts.* Going back to 1.13 after that, 1.13 reads the transcripts itself.
+* **The re-key ledger.** 1.14's holds 67 entries since the 1.13.0 release (`l10n/rekey.json`, its count read by a
+  test), which the twenty-seven languages beyond English and German worked through in one package.
+* **T17 holds the hard wraps.** A translation of a hard-wrapped text keeps the English's number of lines, each at most
+  100 characters, and a paragraph keeps its number of lines; nine consent paragraphs in the older languages were
+  wrapped again for it.
+* **`CLOCK_STAMP_KEYS`** lists the 36 texts whose placeholder may hold a date as well as a time, found by a scan of the
+  sources, so a translation there needs a label or brackets; **`PROJECT_LABEL_KEYS`** the three whose placeholder holds
+  a project's label, which a translation never inflects; and a static test finds no list in the sources joined by a
+  literal comma but the diagnostics report's English data.
+* **Tests that name their bound**: 250 synthetic projects fold to 200 with the totals exact, and 2100 session records
+  prune to the 2000 newest.
+* **The dashboard harness** draws the Projects row and table in every language — pressed, folded and right to left,
+  660 probe files —, and holds the chips' words whole and a label with its figure at the narrowest sidebar.
+
 ## 1.13.0 — <date set at publish>
 
 **Arabic, Hebrew and Persian, with the dashboard mirrored for them.** Three languages written from right to left join

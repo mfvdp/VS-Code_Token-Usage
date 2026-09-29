@@ -240,7 +240,33 @@ stay together in every language —, and since 1.12 a duration's parts stay toge
 05 min`, `P90 ~18 h 46 min` — the line may wrap between the two, and between `P90` and its figure). Since
 1.13 so does the prompt cache's countdown: `4 m 10 s` and `1 h 2 m` are one run each. An ISO day never
 breaks at its hyphen, and a window's percentage never stands alone on a line: it wraps together with the
-verdict beside it.
+verdict beside it. Since 1.14 a label stays with its figure in every language — `Files: 4`, `الملفات: 4`,
+`share (83 %)`: the space after a label's colon, and between a word and a bracket that opens on a figure, is a
+no-break space, set by the page for every language rather than by each translation. A reading's age (`2 min
+ago`, `vor 2 min`) is one run. The chips beside a row's text — the Activity section's usage and cost, the hours'
+local and UTC, the cache and chart chips — keep their words whole and stack at the row's end instead of breaking
+inside a word. A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may still
+start the next line.
+
+**Lists** (1.14). A list of names — model ids, folder names, sources, roots — is joined by the language's own
+list separator, one translated text `{0}, {1}` applied pair by pair: `, ` in English and German and in most
+languages, `، ` in Arabic and Persian, `、` without a space in Japanese and in Simplified and Traditional
+Chinese — the translating agent's choice there, where `,` would do as well. Nothing more than the separator: no
+*and* before the last item and never a direction mark. `Intl.ListFormat` is not used: its lists of units write no
+comma in English's narrow form, no separator at all in Chinese, a bare space in Japanese, an *and* before every
+item in Arabic and a right-to-left mark in Persian. The diagnostics report, English data pasted into issues, keeps
+the English `, `.
+
+**Clock stamps** (1.14). A time that may lie on another day — `14:20` today, `2026-09-26 14:20` otherwise, as
+the agent details, the prompt cache's lines and the last failed attempt print it — takes a label or brackets in
+every language where the language's preposition takes a clock hour only: German writes „abgelehnt (14:20)", „Der
+Agent-Hook meldete (14:20): wartet auf Freigabe.", and the quota explanation's reset of a full window
+„erschöpft bis zum Reset (Do 06:00)" — the weekday a day or more ahead. Where a language's word for *at* reads with
+a date as well, it stays (Indonesian *pada*, Romanian *la*, Vietnamese *vào* in a sentence, Arabic *في*, Hebrew
+*ב-*, Persian *در*, the particles of Japanese, Korean and Chinese) — each of them the translating agent's reading,
+a question for a native speaker below. The reset clock in the status bar, the Quick Pick and the
+notifications follows the forms each language chose in 1.12 and 1.13, which in French, Brazilian Portuguese,
+Italian, Polish, Dutch and Vietnamese still write a preposition before it — the two need not look alike.
 
 **A stacked table's label** (1.10). Where the side bar is too narrow for a table's columns and its rows
 stack, each cell prints its column's name in front of its value, with the colon the language writes:
@@ -276,8 +302,8 @@ at its newest weeks at the right as in English, the hour strip and the weekday �
 captions, legends and hover labels are in the page's direction; the token composition bar, which shows
 shares rather than time, is mirrored with the page. Every figure keeps its marks where they belong: an
 amount, a percentage, a token count, a duration, an ISO day, a clock time and a name of code — `~25%`,
-`⚠ 3.2M`, `~18 h 46 min`, `2026-09-03`, `14:20`, `<$0.01`, `claude-haiku-3-5`, `Claude Code` — is one
-left-to-right unit on its line, its mark at its left as in English, and does not break inside at a narrow
+`⚠ 3.2M`, `~18 h 46 min`, `2026-09-03`, `14:20`, `<$0.01`, `claude-haiku-3-5`, `Claude Code`, and since 1.14 a
+project's folder name or pseudonym, `p:8f31c0a4e2b1` — is one left-to-right unit on its line, its mark at its left as in English, and does not break inside at a narrow
 width (a unit longer than 24 characters, such as an agent's id or a long path, may). Where the agent tree
 has to cut a model's or a project's name at the narrowest width, the name keeps its start and loses its
 end, as in English. A range the page writes itself — the range in words at the end of the filter bar, a
@@ -400,6 +426,17 @@ settings and one message: *a VS Code window* in the Keychain setting, the Telegr
 check's field names as code, the app-server's setting — in one package by an AI agent (Claude Opus 5.5), and a
 further one read them side by side.
 
+**In 1.14** the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the
+first time — worked through 1.14's ledger of English changes (67 entries) in one package by an AI agent (Claude Opus
+5.5): per language 64 texts, 13 of them new or reworded — the project filter's words, *(no project)*, *other
+projects*, the list separator, the Copy Usage Summary message with project labels —, 47 read again — the clock stamps,
+the reset of a full window, nine consent paragraphs re-wrapped to the English's lines — and 4 settings sentences, the
+bar's two by reaching the marker among them. A folder's name and a pseudonym are never translated or inflected: the
+texts that hold one (*Project {0}: {1}*, *Top project {0}: {1}*, *project filter: {0}*) read with either. A reading
+pass by two further AI agents (Claude Opus 5.5) followed — one over all twenty-seven side by side, one over Arabic,
+Hebrew and Persian —, none of them a native speaker; it found nothing to change. No German text changed after 1.14's
+English was frozen.
+
 **Open questions.** Neither the questions the 1.10 readers left for native speakers nor those of 1.11 are answered in
 1.12 — one is closed by a fact: VS Code itself writes 受限模式 for Restricted Mode in Traditional Chinese —, and 1.12
 leaves questions of its own, per language family. In French, Spanish, Brazilian Portuguese, Italian and Romanian:
@@ -431,6 +468,14 @@ before a percentage. In all three: whether the context card's used and limit fig
 units. And in the twenty-four: the name of Persian (or Farsi) and of Hebrew in Japanese, Vietnamese, Russian and
 Ukrainian, Turkish, Finnish, Indonesian and Italian, the opening of the Telegram setting's sentence, and the possessive
 form of a channel's *@name*. None of them is decided by an agent.
+
+1.14 answers none of them either and leaves a few of its own: whether Romanian *la*, Indonesian *pada*, Hindi *पर*,
+and Arabic *في*, Hebrew *ב-* and Persian *در* read well before a date and a time; whether Hungarian *-kor* takes a
+clock hour only, so that its brackets were needed; Vietnamese *vào* beside *lúc*; the Italian labels for *since*
+(*ultima modifica:*, *inizio:*); `、` or `,` between Latin names in Japanese and Chinese; Norwegian *(uten
+prosjekt)* beside the Swedish and Danish *no project*; and, in French, Brazilian Portuguese, Italian, Polish, Dutch
+and Vietnamese, whether the reset clock's preposition before a weekday and a time should give way to the brackets
+the clock stamps use.
 
 **Register.** Each language addresses you as its software does: Ukrainian *ви*, Hindi *आप*, Indonesian
 *Anda*, Greek the plural of politeness, Romanian the *dumneavoastră* forms, Hungarian the *Ön* forms

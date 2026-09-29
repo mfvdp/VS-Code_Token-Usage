@@ -4846,11 +4846,14 @@ test('the 1.13.0 release notes: the newest entry, its date set at publish, Added
   const { languageDir, intlTag } = require('../src/languages') as typeof import('../src/languages')
   const { LEASE_RENEW_MS, LEASE_TTL_MS } = require('../src/lease') as typeof import('../src/lease')
   const log = readDoc('CHANGELOG.md')
-  const first = log.indexOf('\n## ')
+  // 1.14 P9 (pinned and changed: the newest entry): 1.14.0 stands above it since 1.14 — the 1.13.0 entry is read by its
+  // heading, and the entry above it is 1.14.0's.
+  const first = log.indexOf('\n## 1.13.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
+  assert.ok(log.slice(0, first).includes('\n## 1.14.0 — <date set at publish>\n'), 'the 1.14.0 entry does not stand above the 1.13.0 entry, undated')
   // The release cadence: the date is set at publish; 1.12.0 and 1.11.0 below it, undated.
-  assert.match(entry, /^\n## 1\.13\.0 — <date set at publish>\n\n\*\*/, 'the newest CHANGELOG entry is not 1.13.0 with its date left for the publish, or does not open with its summary')
+  assert.match(entry, /^\n## 1\.13\.0 — <date set at publish>\n\n\*\*/, 'the 1.13.0 CHANGELOG entry is not there with its date left for the publish, or does not open with its summary')
   assert.ok(log.slice(second).startsWith('\n## 1.12.0 — <date set at publish>\n'), 'the 1.12.0 entry does not follow, undated')
   assert.ok(log.includes('\n## 1.11.0 — <date set at publish>\n'), 'the 1.11.0 entry is gone or dated')
   const flat = flatText(entry)
@@ -5104,8 +5107,10 @@ test('the pages carry the sentences of the 1.13 documentation package, held to t
     `It holds ${LEDGER_1_13} entries — the three new language names and native names`,
     // 1.14 P1 (pinned and changed: "Four tests read the live ledger's figures until then" — 1.13's sentence): the page
     // says 1.14's ledger and the tests that read the live one until 1.14's --start, and each holds a literal of history.
+    // 1.14 P9 (pinned and changed: "… is true again until 1.14's join. Two tests read the live ledger's figures until then"
+    // — Review L F8): the join is done (PENDING_ALLOWED false since P8), so the page says it in the past.
     '(`node scripts/l10n-rekey.mjs --start c036c7c`: 1306 `t()` keys, 334 manifest keys)',
-    'Two tests read the live ledger\'s figures until then — the 1.13.0 notes\' base and count, the languages page\'s count and this page\'s own —',
+    'Two tests had read the live ledger\'s figures until then — the 1.13.0 notes\' base and count, the languages page\'s count and this page\'s own —',
     '`FIELD_IDS_OF_A_KEY` is empty since 1.13',
     'Since 1.13 `src/bidi.ts` is the only module that writes a direction mark (RLI, LRI, PDI, RLM), always as an escape']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
@@ -5148,4 +5153,346 @@ test('the German pass: every interface text the 1.13 pages and notes quote has t
   assert.ok(nlsDe['config.notifications.telegram.description'].startsWith('Senden über einen Telegram-Bot.') && nlsDe['config.notifications.telegram.description'].includes('der @Name eines öffentlichen Telegram-Kanals'))
   assert.equal(GERMAN['Set `host`, `user`, `from` and `to` in tokenPace.notifications.email first.'], 'Legen Sie zuerst `host`, `user`, `from` und `to` in tokenPace.notifications.email fest.')
   assert.deepEqual([GERMAN['resets at {0}'], GERMAN['resets at {0} (in {1})'], GERMAN['reset at {0}']], ['Reset: {0}', 'Reset: {0} (in {1})', 'Reset: {0}'])
+})
+
+// ---------------------------------------------------------------------------
+// 1.14 P9 (§4 P9, §3 A11, §1, §7c's notes for P9): the release notes, the pages' project sentences, the German pass
+// ---------------------------------------------------------------------------
+
+/** 1.14 P9: the 1.14 ledger as the file holds it — its base the 1.13.0 release, its count read from its entries. */
+function ledger114(): { base: string; entries: unknown[] } {
+  return JSON.parse(readDoc('l10n/rekey.json')) as { base: string; entries: unknown[] }
+}
+
+test('the 1.14.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, the projects, the filter, the key, the caps and the leftovers as the code has them, the versions and the ledger read live, nothing unverified (1.14 P9)', () => {
+  const project = require('../src/project') as typeof import('../src/project')
+  const { SESSION_CAP } = require('../src/agg') as typeof import('../src/agg')
+  const { STATE_VERSION, READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
+  const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { resetClock } = require('../src/time') as typeof import('../src/time')
+  const log = readDoc('CHANGELOG.md')
+  const first = log.indexOf('\n## ')
+  const second = log.indexOf('\n## ', first + 4)
+  const entry = log.slice(first, second)
+  // The release cadence: the date is set at publish; 1.13.0, 1.12.0 and 1.11.0 below it, undated.
+  assert.match(entry, /^\n## 1\.14\.0 — <date set at publish>\n\n\*\*What did this project cost\?\*\*/, 'the newest CHANGELOG entry is not 1.14.0 with its date left for the publish, or does not open with its summary')
+  assert.ok(log.slice(second).startsWith('\n## 1.13.0 — <date set at publish>\n'), 'the 1.13.0 entry does not follow, undated')
+  for (const v of ['1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  const flat = flatText(entry)
+  const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
+  const order = heads.map((h) => flat.indexOf(h))
+  assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'the 1.14.0 entry\'s sections are missing or out of order')
+  const section = (h: string): string => { const at = heads.indexOf(h); return flat.slice(order[at], at + 1 < heads.length ? order[at + 1] : undefined) }
+
+  // Added: the table, the filter, the key, the caps — the numbers from src/project.ts, src/agg.ts and the page.
+  assert.deepEqual([project.PROJECT_CAP, SESSION_CAP, project.PROJECT_NAME_MAX_CHARS], [200, 2000, 64])
+  assert.ok(readDoc('src/webview/main.ts').includes('const PROJECT_CHIPS = 4;'), 'the Projects row no longer folds beyond four chips')
+  assert.deepEqual([...PROJECT_FILTER_IGNORED], ['quota', 'agents', 'context', 'tools', 'budget', 'history', 'dataQuality', 'prompts'])
+  assert.deepEqual([project.cleanProjectName('Büro-App'), project.cleanProjectName('日本語')], ['B_ro-App', null])
+  const added = section('### Added')
+  for (const claim of [
+    '**The Projects table for the range.** The `projects` section — off in the default list, needing `tokenPace.attribution` `project` or `session` —',
+    '*Project*, *Usage*, *Cost* (with `tokenPace.showCost`', '*Requests*, *Cache hit*, *Share* of the range\'s usage, *Sessions*', 'and *Last activity*',
+    'The Records section\'s top projects come from the same figures, with their cost',
+    '**The project filter.** With attribution on, the filter bar has a third row, *Projects*', 'beyond four behind one `projects (N) ▾` button',
+    'The quota cards, the agents, the context, the tools, the budgets, the history, the data quality and the prompts are about the account or the machine and say under their heading that the filter does not apply',
+    'up to 60 minutes before the window\'s start, at most one hour in 168 for the seven-day window',
+    'a screen reader reads a pseudonym character by character, so `basename` is the setting for names read aloud',
+    '**One project per folder, for Claude Code and Codex alike.**', 'every other character a `_`, at most 64 characters; a name with no Latin letter or digit left keeps the pseudonym',
+    `**At most ${project.PROJECT_CAP} projects.**`, `at most ${SESSION_CAP} of them, the newest; until 1.13 they grew without end`,
+  ]) assert.ok(added.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
+  assert.deepEqual([properties['tokenPace.retentionDays'].default, properties['tokenPace.hourRetentionDays'].default], [400, 45])
+  const agg = readDoc('src/agg.ts')
+  assert.ok(agg.includes('    const fromHour = hourIndex(fromMs)\n    const toHour = Math.ceil(toMs / MS_HOUR)'), 'the window sums no longer take whole hours: say so in the notes')
+
+  // Changed: the default, the worktrees, the switches, the Codex rollout, schema 5, the summary, the leftovers.
+  assert.equal(properties['tokenPace.showProjectNames'].default, 'hash')
+  assert.deepEqual(properties['tokenPace.showProjectNames'].enum, ['basename', 'hash'])
+  assert.ok(nlsEn['config.showProjectNames.enum.hash'].includes('p:8f31c0a4e2b1'))
+  assert.equal(project.projectLabel('8f31c0a4e2b1', {}, false), 'p:8f31c0a4e2b1')
+  assert.equal(EXPORT_SCHEMA_VERSION, 5)
+  assert.equal(CSV_COLUMNS[CSV_COLUMNS.length - 1], 'project')
+  const views = readDoc('src/nativeViews.ts')
+  assert.ok(views.includes("t('Token Pace: usage summary copied as markdown (model names and project labels included).')"))
+  assert.ok(readDoc('src/stats.ts').includes("t('sessions count each session’s whole lifetime, which can reach outside this range')"))
+  const tcfg: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
+  // A Thursday three days ahead, in English: the two letters the code writes.
+  assert.equal(underLocale(undefined, () => resetClock(Date.UTC(2026, 9, 1, 6, 0), Date.UTC(2026, 8, 28, 9, 0), tcfg)), 'Th 06:00')
+  assert.equal(GERMAN['{0} % used — exhausted until the reset at {1}.'], '{0} % verbraucht — erschöpft bis zum Reset ({1}).')
+  assert.deepEqual([GERMAN['rejected at {0}'], GERMAN['The agent hook reported at {0}: waiting for approval.']], ['abgelehnt ({0})', 'Der Agent-Hook meldete ({0}): wartet auf Freigabe.'])
+  const sep = (id: string): string => (JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>)['{0}, {1}']
+  assert.deepEqual(['de', 'ar', 'fa', 'ja', 'zh-cn', 'zh-tw', 'fr'].map(sep), ['{0}, {1}', '{0}، {1}', '{0}، {1}', '{0}、{1}', '{0}、{1}', '{0}、{1}', '{0}, {1}'])
+  assert.ok(nlsEn['config.timeProgressStyle.description'].includes('fill that has not reached the marker means reserve, fill beyond it means ahead of pace'))
+  const changed = section('### Changed')
+  for (const claim of [
+    '**`tokenPace.showProjectNames` defaults to `hash`**: a project is shown as `p:8f31c0a4e2b1` — the form the setting\'s example has quoted since 1.0, where the views printed the bare twelve digits —',
+    '**A worktree\'s agents count to their project.**', '**Switching names or attribution off reads nothing again.**',
+    '**A Codex session without a working directory is *(no project)*,**',
+    `**The export's schema ${EXPORT_SCHEMA_VERSION}.** The CSV has a last column \`project\`, always in the header and empty while attribution is off`,
+    'never the key beside a name', '`sessions[]` holds the sessions active in the range, where it held every record', 'The files stay English in every language and follow no filter',
+    '**Copy Usage Summary follows the project filter**', '*usage summary copied as markdown (model names and project labels included).*',
+    '*sessions count each session’s whole lifetime, which can reach outside this range*',
+    '**A full window\'s explanation names the day of its reset**, a day or more ahead: *exhausted until the reset at Th 06:00*',
+    '**The German clock stamps take a label or brackets.**', '„abgelehnt (14:20)"', '„erschöpft bis zum Reset (Do 06:00)"',
+    '**Lists take the language\'s separator.**', 'by `، ` in Arabic and Persian and by `、` in Japanese and Chinese, never by a direction mark',
+    '**The bar\'s settings read the fill by the marker**', 'not by native speakers',
+  ]) assert.ok(changed.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
+
+  // Fixed: the range, the chips' words, the glue — as the code has them.
+  const stats = readDoc('src/stats.ts')
+  assert.ok(stats.includes('export function projectRows(ctx: StatsCtx, range: DayRange): ProjectRow[]') && stats.includes('export function sessionRows(ctx: StatsCtx, range: DayRange, limit = 50): SessionRow[]'))
+  assert.ok(readDoc('src/dashboard.ts').includes('.row > .wrap > button { white-space: nowrap; }'))
+  const main = readDoc('src/webview/main.ts')
+  assert.ok(main.includes('const LABEL_GLUE_RE = ') && main.includes('const BRACKET_GLUE_RE = '))
+  const fixed = section('### Fixed')
+  for (const claim of ['**The Projects and Sessions sections follow the range**, as their page has said since 1.7.',
+    'Until 1.13 the Projects table summed every session\'s whole lifetime, whatever the range and the model chips, with no cost',
+    '**The Activity section\'s chips broke inside their words**', '**A label and its figure could part**', 'a reading\'s age (`2 min ago`) is one run']) {
+    assert.ok(fixed.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
+  }
+
+  // Privacy: the key, the salt, the four contract rows, what leaves the machine.
+  assert.equal(project.PROJECT_KEY_TAG, 'tp-project-1')
+  const privacyCheck = readDoc('scripts/check-privacy.mjs')
+  for (const [body, fields] of [['function claudeProjectOf(', "['slug']"], ['function claudeProjectName(', "['cwd']"], ['function claudeSessionOf(', "['sessionId']"],
+    ['function codexSessionMeta(', "['forked_from_id', 'thread_source', 'id', 'cwd']"]] as const) {
+    const at = privacyCheck.indexOf(`body: '${body}'`)
+    assert.ok(at > 0 && privacyCheck.slice(at, at + 200).includes(`fields: ${fields}`), `the read contract has no row for ${body} with ${fields}`)
+  }
+  assert.ok(readDoc('src/storage.ts').includes("if (key === 'state') await memento.update(PROJECT_SALT_KEY, undefined)"), 'Clear Stored Data no longer deletes the salt with the snapshot')
+  const privacy = section('### Privacy')
+  for (const claim of ['**A project is a salted key, not a path.**', 'The snapshot has kept each transcript\'s path as the key of its read position since 1.0',
+    '**With attribution off nothing of it is read or written.** Until 1.13 the salt was made at every start',
+    '*Clear Stored Data…* deletes it with the token snapshot', '**The four readers under the read contract.**',
+    'of a Codex rollout\'s `session_meta` its `cwd` and `id` beside the `forked_from_id` and `thread_source` read since 1.2',
+    'The status bar, the notifications and the diagnostics report name no project.']) {
+    assert.ok(privacy.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
+  }
+
+  // Internal: the live versions, the ledger read from l10n/rekey.json, the frame's lists, the bounds, the harness.
+  const internal = section('### Internal')
+  assert.ok(READABLE_STATE_VERSIONS.includes(8) && READABLE_STATE_VERSIONS.includes(STATE_VERSION))
+  assert.ok(internal.includes(`\`STATE_VERSION\` ${STATE_VERSION} and \`EXPORT_SCHEMA_VERSION\` ${EXPORT_SCHEMA_VERSION}; \`AGENT_TABLES_REVISION\` ${AGENT_TABLES_REVISION} is unchanged`))
+  assert.ok(readDoc('src/extension.ts').includes("log.info('The per-project figures of 1.14 need one re-read of the transcripts.')"))
+  assert.ok(internal.includes('the log says *The per-project figures of 1.14 need one re-read of the transcripts.*'))
+  // The ledger's count read live while its base is the 1.13.0 release; at 1.15's --start it becomes a literal of history.
+  const ledger = ledger114()
+  assert.equal(ledger.base, 'c036c7c', 'the ledger is no longer 1.14\'s: make its count a literal here (67)')
+  assert.equal(existsSync(join(ROOT, 'l10n/pending')) && readdirSync(join(ROOT, 'l10n/pending')).length > 0, false, 'a pending list is on disk: the join is not done')
+  assert.ok(internal.includes(`1.14's holds ${ledger.entries.length} entries since the 1.13.0 release (\`l10n/rekey.json\`, its count read by a test)`), `1.14's ledger holds ${ledger.entries.length} entries`)
+  const frame = readDoc('test/l10n.languages.test.ts')
+  assert.ok(frame.includes('export const PENDING_ALLOWED: boolean = false') && frame.includes('export const HARD_WRAP_MAX = 100'))
+  assert.ok(frame.includes('CLOCK_STAMP_EXCEPTED.length], [38, 36, 0])'), 'CLOCK_STAMP_KEYS no longer holds 36 keys: say so in the notes')
+  const labelKeys = frame.slice(frame.indexOf('export const PROJECT_LABEL_KEYS'), frame.indexOf('\n]\n', frame.indexOf('export const PROJECT_LABEL_KEYS')))
+  assert.equal([...labelKeys.matchAll(/^ {2}\['[^']+', '\{0\}'\],$/gm)].length, 3, 'PROJECT_LABEL_KEYS no longer holds three keys: say so in the notes')
+  assert.ok(readDoc('test/i18n.test.ts').includes("const LIST_JOIN_ALLOWED: ReadonlyArray<readonly [string, string]> = [\n  ['src/diagnostics.ts',"))
+  const rollup = readDoc('test/rollup.test.ts')
+  assert.ok(rollup.includes('(PROJECT_CAP + 50, one line each)') && rollup.includes('2100 records (SESSION_CAP + 100)'))
+  for (const claim of ['**T17 holds the hard wraps.**', 'each at most 100 characters',
+    '**`CLOCK_STAMP_KEYS`** lists the 36 texts whose placeholder may hold a date as well as a time', '**`PROJECT_LABEL_KEYS`** the three whose placeholder holds a project\'s label',
+    '**Tests that name their bound**: 250 synthetic projects fold to 200 with the totals exact, and 2100 session records prune to the 2000 newest',
+    '660 probe files']) {
+    assert.ok(internal.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
+  }
+
+  // Claims the notes must not make: nothing beyond an AI agent's reading, no path, file, package, review or date.
+  for (const never of [/professional/i, /native[- ]quality/i, /proofread/i, /certified/i, /fluent/i, /\breview/i, /tried with Codex/i, /(?<!un)tested on macOS/i,
+    /default `basename`/, /last path segment/i, /the salted hash that keeps/]) {
+    assert.equal(never.test(entry), false, `the 1.14.0 entry says ${never}`)
+  }
+  for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\b/, /\bO1\b/, /\d{4}-\d{2}-\d{2}/, /8f31c0a4e2b1(?![`)])/]) {
+    assert.equal(never.test(entry), false, `the 1.14.0 entry mentions ${never}`)
+  }
+})
+
+test('the pages carry the sentences of the 1.14 documentation package, held to the code — sessions.md end to end, the filter, the table, the numbers, the store, the languages, the frame — and the old claims are gone (1.14 P9)', () => {
+  const project = require('../src/project') as typeof import('../src/project')
+  const { SESSION_CAP } = require('../src/agg') as typeof import('../src/agg')
+  const { STATE_VERSION } = require('../src/types') as typeof import('../src/types')
+  const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const bundle = (id: string): Record<string, string> => JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
+  const host = readDoc('src/extension.ts')
+  const stats = readDoc('src/stats.ts')
+
+  // sessions.md, rewritten: its six parts in order, each held to the code.
+  const sessions = flatText(doc.sessions)
+  const parts = ['## How a project is found', '## Names or pseudonyms', '## What is stored', '## On the dashboard', '## Switching', '## Limits']
+  const at = parts.map((h) => sessions.indexOf(h))
+  assert.ok(at.every((i) => i > 0) && at.every((i, k) => k === 0 || i > at[k - 1]), 'docs/sessions.md\'s parts are missing or out of order')
+  assert.deepEqual([project.slugOf('/home/u/token-pace'), project.projectLabel('8f31c0a4e2b1', {}, false), project.cleanProjectName('Mein Projekt'), project.cleanProjectName('Büro-App'), project.cleanProjectName('日本語')],
+    ['-home-u-token-pace', 'p:8f31c0a4e2b1', 'Mein_Projekt', 'B_ro-App', null])
+  assert.equal(project.claudeProjectSegment('/r', '/r/x.jsonl'), '')
+  assert.equal(project.claudeProjectSegment('/r', '/r/-home-u-p/a/b/x.jsonl'), '-home-u-p')
+  // The Sessions table: the range and the project chips, never the model chips; fifty rows.
+  const sessionRowsBody = stats.slice(stats.indexOf('export function sessionRows('), stats.indexOf('\n}\n', stats.indexOf('export function sessionRows(')))
+  assert.equal(sessionRowsBody.includes('ctx.models'), false, 'the Sessions table follows the model chips now: say so on the pages')
+  assert.equal(PROJECT_FILTER_IGNORED.length, 8)
+  for (const [line, code] of [
+    ['*Attribution switched to "project" — re-reading the transcripts.*', 'Attribution switched to "${cfg.attribution}" — re-reading the transcripts.'],
+    ['*Project names switched to "hash" — the names are dropped; nothing is re-read.*', 'Project names switched to "hash" — the names are dropped; nothing is re-read.'],
+    ['*The per-project figures of 1.14 need one re-read of the transcripts.*', 'The per-project figures of 1.14 need one re-read of the transcripts.'],
+  ] as const) {
+    assert.ok(host.includes(code), `src/extension.ts no longer logs: ${code}`)
+    assert.ok(sessions.includes(line), `docs/sessions.md does not quote: ${line}`)
+  }
+  for (const claim of [
+    'The two values store and show the same', 'With `none` nothing of this is read or written: no key, no name, no record, and no salt.',
+    'the one `slug` segment directly below `~/.claude/projects/`', 'always the first directory below the projects root, never an inner one or the file\'s name',
+    'a file directly in the projects root, in no directory, is **(no project)**',
+    'So an agent that ran in a worktree counts to the project of the session that started it',
+    'so a Codex session and a Claude Code session started in the same folder share one key and count to one project',
+    'A rollout without a `session_meta` line or without its `cwd` is **(no project)** — until 1.13 it was filed under its day directory',
+    'By default (`tokenPace.showProjectNames: hash`) a project is shown by its pseudonym, `p:` and the twelve digits — `p:8f31c0a4e2b1` —, safe in a screen share.',
+    'A screen reader reads it character by character; set `showProjectNames` to `basename` to have the folder\'s name read instead.',
+    '(`Büro-App` shows as `B_ro-App`, `Mein Projekt` as `Mein_Projekt`); a name left without a Latin letter or digit — a folder named in another script only — names nothing, and the project keeps its pseudonym',
+    'in Arabic, Hebrew and Persian it stands as one left-to-right unit',
+    'Never the folder\'s path, a file name, or a word of a transcript in these records.',
+    'made the first time Token Pace reads with attribution on and never under `none`, and deleted with the token snapshot by *Clear Stored Data…*',
+    'the snapshot has kept each transcript\'s path as the key of its read position since 1.0, and a path holds the project\'s directory',
+    'Since 1.14 both follow the selected range.', 'under the provider switch, the model chips and the project chips',
+    'the newest first, at most 50 — under the provider switch and the project chips; a model chip does not narrow it',
+    'the quota cards, the agents, the tools, the budgets, the history, the data quality, the context and the prompts are not filtered by it',
+    '**A known limit:** a switch from `hash` to `basename` made while VS Code is closed is not noticed at the next start',
+    '*Token Pace: Re-read Token History* reads them all at once',
+    `At most **${project.PROJECT_CAP} projects** keep their own key`, `at most **${SESSION_CAP}** of them, the newest`,
+    '`tokenPace.retentionDays` (400 days by default)', '`tokenPace.hourRetentionDays` (45 days by default)',
+    'a folder that is **renamed or moved** is a new project for both programs', 'path (it may shorten it) is not traced',
+    'up to 60 minutes before the window\'s start are counted in, never more',
+  ]) assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
+  assert.ok(readDoc('src/webview/main.ts').includes("return '<p class=\"empty\">' + tr('Session attribution is off (tokenPace.attribution).') + '</p>';"))
+  // Code fact 3's sentence and 1.0's claims are gone from the page.
+  for (const stale of ['follow the range, the model chips and the provider switch at the top of the page', 'the last path segment of the working directory',
+    '**project basenames**', 'Changing `attribution` triggers a full re-scan', 'carries the project label of the table above — the salted hash']) {
+    assert.equal(sessions.includes(stale), false, `docs/sessions.md still says: ${stale}`)
+  }
+
+  // dashboard.md: the Tokens section under a project chip (P5), the rows, the filter's text views (P7), the records.
+  const dash = flatText(doc.dashboard)
+  for (const claim of [
+    'a change of provider clears the model chips and keeps the project chips',
+    'a project chip does narrow the `tokens` section to the chosen projects, and its first line says so while one is pressed',
+    'and `–` there for a project none of whose main-session records is kept',
+    'while no project chip is pressed: under one the table lists the chosen projects only, and the line counts the store\'s folded projects, not the table\'s rows',
+    'needs `tokenPace.attribution` (`project` or `session`: both keep the session records)', 'a model chip does not narrow it',
+    'The markdown view, the Quick Pick and *Copy Usage Summary* state the filter (*project filter: p:8f31c0a4e2b1*',
+    'since 1.14 the top projects from the range\'s buckets, as the models are, with their API cost',
+    'up to 60 minutes before the window\'s start are counted in, never more (the seven-day window: at most one hour in 168)',
+  ]) assert.ok(dash.includes(claim), `docs/dashboard.md does not say: ${claim}`)
+  assert.equal(dash.includes('needs `tokenPace.attribution: session`'), false, 'docs/dashboard.md still says the sessions section needs attribution session')
+  assert.equal(dash.includes('The markdown view and the Quick Pick state the filter in one line'), false, 'docs/dashboard.md leaves Copy Usage Summary out of the filter\'s text views')
+
+  // numbers.md: the marker by reaching it (Review 1), the sessions' dash (Review 2 F4), the Sessions table's row.
+  const numbers = flatText(doc.numbers)
+  for (const claim of ['Fill that has not reached it is spare, fill beyond it is ahead of pace.',
+    '`–` there for a project with no main-session record kept, since *at least 0* says nothing',
+    '| A session\'s usage, requests, duration and cache state (the `sessions` section) |',
+    'up to 60 minutes before the window\'s start are counted in, never more (the seven-day window: at most one hour in 168)']) {
+    assert.ok(numbers.includes(claim), `docs/numbers.md does not say: ${claim}`)
+  }
+  assert.equal(numbers.includes('Fill left of it is spare'), false, 'docs/numbers.md still reads the marker by left and right')
+
+  // counting.md, settings.md, agents.md.
+  const counting = flatText(doc.counting)
+  for (const claim of ['**Projects** (with `tokenPace.attribution` on, 1.14).', 'two projects active in one hour are two buckets of that hour, whose sum is the one bucket `none` keeps',
+    'a project\'s hours fold into its days, its days into its months', `snapshot is schema version ${STATE_VERSION} since 1.14.0`,
+    'so no upgrade forces a cold re-read under `none` — with attribution on, 1.14\'s is the one that does']) {
+    assert.ok(counting.includes(claim), `docs/counting.md does not say: ${claim}`)
+  }
+  const settingsRow = (name: string): string => doc.settings.split('\n').find((l) => l.startsWith(`| \`${name}\` |`)) ?? ''
+  assert.ok(settingsRow('attribution').includes('`project` and `session` store and show the same') && settingsRow('attribution').includes('back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again'))
+  assert.ok(settingsRow('showProjectNames').startsWith('| `showProjectNames` | `hash` |') && settingsRow('showProjectNames').includes('the default since 1.14')
+    && settingsRow('showProjectNames').includes('Switching to `hash` drops the names at once; switching to `basename` reads the transcripts again'))
+  const agents = flatText(doc.agents)
+  assert.ok(agents.includes('the pseudonym `p:8f31c0a4e2b1` under `showProjectNames: hash`, the default since 1.14, and with `basename` the folder\'s name') && agents.includes('whatever worktree its agents ran in'))
+  assert.equal(agents.includes('hashed too under `showProjectNames: hash`'), false, 'docs/agents.md still names the old hash')
+
+  // languages.md: the glue, the separator read from the bundles, the clock stamps from the German, the 1.14 paragraphs.
+  const languages = flatText(doc.languages)
+  assert.deepEqual([bundle('de')['{0}, {1}'], bundle('ar')['{0}, {1}'], bundle('fa')['{0}, {1}'], bundle('ja')['{0}, {1}'], bundle('zh-cn')['{0}, {1}'], bundle('zh-tw')['{0}, {1}']],
+    ['{0}, {1}', '{0}، {1}', '{0}، {1}', '{0}、{1}', '{0}、{1}', '{0}、{1}'])
+  const others = LANGUAGE_IDS.filter((id) => !['en', 'ar', 'fa', 'ja', 'zh-cn', 'zh-tw'].includes(id))
+  assert.deepEqual(others.filter((id) => bundle(id)['{0}, {1}'] !== '{0}, {1}'), [], 'a language writes another separator: name it on the page')
+  assert.ok(readDoc('src/i18n.ts').includes('export function listOf('))
+  const ledger = ledger114()
+  for (const claim of [
+    'Since 1.14 a label stays with its figure in every language — `Files: 4`, `الملفات: 4`, `share (83 %)`',
+    'A reading\'s age (`2 min ago`, `vor 2 min`) is one run.', 'keep their words whole and stack at the row\'s end instead of breaking inside a word',
+    'A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may still start the next line.',
+    '**Lists** (1.14).', '`, ` in English and German and in most languages, `، ` in Arabic and Persian, `、` without a space in Japanese and in Simplified and Traditional Chinese',
+    '`Intl.ListFormat` is not used', 'The diagnostics report, English data pasted into issues, keeps the English `, `.',
+    '**Clock stamps** (1.14).', 'German writes „abgelehnt (14:20)", „Der Agent-Hook meldete (14:20): wartet auf Freigabe.", and the quota explanation\'s reset of a full window „erschöpft bis zum Reset (Do 06:00)"',
+    'still write a preposition before it — the two need not look alike.',
+    'and since 1.14 a project\'s folder name or pseudonym, `p:8f31c0a4e2b1` — is one left-to-right unit on its line',
+    `**In 1.14** the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the first time — worked through 1.14's ledger of English changes (${ledger.entries.length} entries) in one package by an AI agent (Claude Opus 5.5)`,
+    'none of them a native speaker; it found nothing to change', '1.14 answers none of them either and leaves a few of its own',
+  ]) assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
+  assert.equal(GERMAN['{0} % used — over the limit until the reset at {1}.'], '{0} % verbraucht — über dem Limit bis zum Reset ({1}).')
+
+  // development.md: the ledger in the past (Review L F8), the tests of 1.14, the frame's lists.
+  const dev = flatText(doc.development)
+  for (const claim of ['and `PENDING_ALLOWED` was true again until 1.14\'s join.',
+    `The ledger closed at ${ledger.entries.length} entries when the English was frozen`, '1.13\'s 11 entries stay in the history at `c036c7c`.',
+    'Since 1.14 the project dimension has tests of its own.', `The snapshot's schema is \`STATE_VERSION\` ${STATE_VERSION}`, `the export's \`EXPORT_SCHEMA_VERSION\` ${EXPORT_SCHEMA_VERSION}`,
+    `and \`AGENT_TABLES_REVISION\` stays ${AGENT_TABLES_REVISION}`, `250 synthetic projects, \`PROJECT_CAP\` + 50, fold to ${project.PROJECT_CAP}`, `\`SESSION_CAP\`, ${SESSION_CAP}`,
+    'By 1.14\'s join `CLOCK_STAMP_KEYS` held 38 slots in 36 keys', '`PROJECT_LABEL_KEYS` lists the keys whose placeholder receives a project\'s label — `Project {0}: {1}`, `Top project {0}: {1}` and `project filter: {0}` —',
+    'a static test finds `.join(\', \')` in `src/` only where `LIST_JOIN_ALLOWED` names the file and why']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+  assert.equal(dev.includes('is true again until 1.14\'s join'), false, 'docs/development.md still says PENDING_ALLOWED is true until the join')
+
+  // commands.md, export.md, privacy.md: the summary's filter and message (P7, the lead's 739c249), the salt, the leak test.
+  const summaryRow = doc.commands.split('\n').find((l) => l.startsWith('| `Token Pace: Copy Usage Summary`')) ?? ''
+  assert.ok(summaryRow.includes('its project filter too') && summaryRow.includes('*Token Pace: usage summary copied as markdown (model names and project labels included).*')
+    && summaryRow.includes('*Token Pace: usage summary copied as markdown (model names included).*'))
+  assert.ok(readDoc('src/nativeViews.ts').includes("t('Token Pace: usage summary copied as markdown (model names included).')"))
+  assert.ok((doc.commands.split('\n').find((l) => l.startsWith('| `Token Pace: Clear Stored Data…`')) ?? '').includes('the project salt'))
+  const exp = flatText(doc.export)
+  for (const claim of ['the lower-bound line under the table and the folded line while no project chip is pressed',
+    '*Token Pace: usage summary copied as markdown (model names and project labels included).*', 'since 1.14 with the project salt `tokenPace.projectSalt`']) {
+    assert.ok(exp.includes(claim), `docs/export.md does not say: ${claim}`)
+  }
+  const privacy = flatText(doc.privacy)
+  for (const claim of ['So do the project readers (1.14):', 'the worktree\'s name nowhere',
+    'The pseudonym protects what Token Pace shows and exports, not its own storage', 'made the first time Token Pace reads with attribution on and never under `none`']) {
+    assert.ok(privacy.includes(claim), `docs/privacy.md does not say: ${claim}`)
+  }
+
+  // The README: the feature, the index row, the cap.
+  const readme = flatText(README)
+  assert.ok(readme.includes('* **What did this project cost?** Opt-in: a Projects table for the range') && readme.includes('→ [Sessions and projects](docs/sessions.md)'))
+  assert.ok(readme.includes('| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code and Codex alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |'))
+  assert.equal(readme.includes('the salted hash that keeps a screen share safe'), false, 'the README index still names the old row')
+  assert.ok(README.split('\n').length <= 200, 'README.md is longer than 200 lines')
+
+  // The old claims stand nowhere a reader looks.
+  const log = readDoc('CHANGELOG.md')
+  const entry = log.slice(log.indexOf('\n## 1.14.0'), log.indexOf('\n## 1.13.0'))
+  const pages: Array<[string, string]> = [['CHANGELOG.md 1.14.0', entry], ['README.md', README],
+    ...Object.entries(doc).map(([k, v]): [string, string] => [`docs/${k}`, v]),
+    ...readdirSync(join(ROOT, 'media/walkthrough')).map((f): [string, string] => [`media/walkthrough/${f}`, readDoc(`media/walkthrough/${f}`)])]
+  for (const [pageName, text] of pages) {
+    for (const stale of ['default `basename`', 'the last path segment of the working directory', 'follow the range, the model chips and the provider switch',
+      'is true again until 1.14\'s join', 'Fill left of it is spare', 'needs `tokenPace.attribution: session`']) {
+      assert.equal(flatText(text).includes(stale), false, `${pageName} still says: ${stale}`)
+    }
+  }
+})
+
+test('the German pass: every interface text the 1.14 pages and notes quote has the German counterpart the glossary names (1.14 P9, §6)', () => {
+  // §6 of 1.14: the project filter, the Projects row, the fold, (no project), other projects, the folded line, the note,
+  // at least, session records; the leftovers' label form; the bar by reaching the marker.
+  assert.deepEqual([GERMAN['Projects'], GERMAN['projects ({0}) ▾'], GERMAN['(no project)'], GERMAN['other projects'], GERMAN['project filter: {0}'], GERMAN['Last activity: {0}']],
+    ['Projekte', 'Projekte ({0}) ▾', '(kein Projekt)', 'weitere Projekte', 'Projektfilter: {0}', 'Letzte Aktivität: {0}'])
+  assert.equal(GERMAN['{0} projects folded into other projects (at most {1} are kept)'], '{0} Projekte unter „weitere Projekte“ zusammengefasst (höchstens {1} werden behalten)')
+  assert.equal(GERMAN['All projects — the project filter does not apply to this section.'], 'Alle Projekte — der Projektfilter gilt für diesen Abschnitt nicht.')
+  assert.equal(GERMAN['at least — session records older than {0} days are not kept'], 'mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten')
+  assert.equal(GERMAN['Token Pace: usage summary copied as markdown (model names and project labels included).'], 'Token Pace: Verbrauchsübersicht als Markdown kopiert (Modellnamen und Projektbezeichnungen enthalten).')
+  assert.equal(GERMAN['sessions count each session’s whole lifetime, which can reach outside this range'], 'Sitzungen zählen die gesamte Lebensdauer jeder Sitzung, die über diesen Zeitraum hinausreichen kann')
+  assert.deepEqual([GERMAN['rejected at {0}'], GERMAN['{0} % used — exhausted until the reset at {1}.'], GERMAN['{0}, {1}']], ['abgelehnt ({0})', '{0} % verbraucht — erschöpft bis zum Reset ({1}).', '{0}, {1}'])
+  assert.ok(nlsDe['config.timeProgressStyle.description'].includes('Füllung, die die Marke noch nicht erreicht hat, ist Reserve; Füllung jenseits davon ist dem Tempo voraus'))
+  assert.ok(nlsDe['config.showProjectNames.description'].includes('standardmäßig ein gesalzenes, stabiles Pseudonym'))
+  // The clock stamps the pages quote in German take the label form (§6: never „um {0}" — the frame's germanClockProblems
+  // holds every CLOCK_STAMP_KEYS value to it; these are the ones a reader of the pages meets).
+  assert.deepEqual([GERMAN['The agent hook reported at {0}: waiting for approval.'], GERMAN['Last attempt at {0} failed: {1}']],
+    ['Der Agent-Hook meldete ({0}): wartet auf Freigabe.', 'Letzter Versuch ({0}) fehlgeschlagen: {1}'])
 })

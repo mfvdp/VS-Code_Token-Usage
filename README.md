@@ -75,22 +75,22 @@ trademarks of their respective owners and are used here only to name the tools w
   lines connect every child to its parent. Failed, stopped, retried and replaced agents are told apart, a run's own
   recorded end and a rejected request are named, and a click opens the details under the row — effort, token mix, tool
   errors, cache misses, compactions, Claude Code's own run record. A state that is only inferred says so, and nothing
-  of a prompt or a result is read. The tree is a tree to the keyboard and a screen reader too.
-  → [Agents](docs/agents.md)
+  of a prompt or a result is read. The tree is a tree to the keyboard and a screen reader too. → [Agents](docs/agents.md)
 * **Where the agent tokens went**: a 7-day block by agent type and model with the five largest agents, and under each
   Claude window's bar the subagents' share of what was counted over it — a share of tokens, never of the quota. The
   chart can split every day by main session and subagent. → [Dashboard](docs/dashboard.md)
 * **Running agents in the status bar, opt-in**: `agents` in `statusBar.show` shows `~3 running` while any runs, with
   no colour and no alarm. And, opt-in as well, an **agent hook** you install into Claude Code yourself marks an agent
   that waits for your approval. → [Status bar](docs/status-bar.md), [the agent hook](docs/agents.md#the-agent-hook)
+* **What did this project cost?** Opt-in: a Projects table for the range — usage, API cost, sessions, last activity — and
+  a project filter; one folder, one project, for Claude Code and Codex, a pseudonym unless you ask for names. → [Sessions and projects](docs/sessions.md)
 * **The same figures without a webview**: a markdown report, a searchable Quick Pick, a CSV and a JSON export — the
   agents included in all of them — and a diagnostics report that is safe to paste into an issue.
   → [Export and diagnostics](docs/export.md)
 * **Notifications to your phone, a chat or your mail, off by default**: Claude Code waiting for you, a long turn
   finished, a quota window past your threshold, exhausted, reset or running out before its reset — one short message
   to a webhook, Slack, Discord, Microsoft Teams, Mattermost, Rocket.Chat, Telegram, ntfy or e-mail, never a prompt, a
-  project, a path or a session; the secret in VS Code's secret storage, sent only to the host you allowed.
-  → [Notifications](docs/notifications.md)
+  project, a path or a session; the secret in VS Code's secret storage, sent only to the host you allowed. → [Notifications](docs/notifications.md)
 * **Quota without the network.** Percentages come from the provider and cover every client; out of the
   box they are read from local sources somebody else wrote. Fetching them ourselves is a separate decision,
   asked once. → [Quota sources](docs/quota-sources.md), [Windows](docs/windows-wsl-remote.md)
@@ -171,7 +171,7 @@ full account is in [Privacy](docs/privacy.md).
 | [History and forecasts](docs/history.md) | The stored quota history, burn rate, ETA and the reset retrospective |
 | [Budgets and alerts](docs/budgets-alerts.md) | Limits you state, the thresholds that can fire, and why a budget is not a bill |
 | [Notifications](docs/notifications.md) | Messages to your phone, a chat or your mail: setting up a channel, the consent per host, the six events, what a message holds, no storm, where the secrets are kept |
-| [Sessions and projects](docs/sessions.md) | What `attribution` stores, and the salted hash that keeps a screen share safe |
+| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code and Codex alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |
 | [Export and diagnostics](docs/export.md) | The CSV and JSON schemas, the clipboard summary, the diagnostics report |
 | [If the bar says …](docs/troubleshooting.md) | Every problem state with its cause and the repair its click performs, the Codex app-server's, the macOS Keychain's, the notifications', the agent hook's, and why no keep-warm line was sent |
 | [Privacy](docs/privacy.md) | Every file read, everything never touched, the quota fetch and the notification channels you set up |

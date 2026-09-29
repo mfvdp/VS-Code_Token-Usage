@@ -289,6 +289,25 @@ of the dashboard sets (see [Languages](languages.md)). When it does not do what 
   as `auto`; or the installed build carries no translation file for it, or the file could not be
   read, and the texts are English. The log says which.
 
+## Projects
+
+The `projects` and `sessions` sections and the filter bar's Projects row need `tokenPace.attribution` set to
+`project` or `session` (see [Sessions and projects](sessions.md)). When they do not show what you expect:
+
+* **The section says** *Project attribution is off (tokenPace.attribution).* — attribution is `none`, the
+  default; with it off nothing about projects is read or kept. Set it to `project`: the transcripts are read
+  once more, and the table fills when that is done.
+* **The projects are shown as `p:8f31c0a4e2b1`.** That is the pseudonym, the default of
+  `tokenPace.showProjectNames` since 1.14. Set it to `basename` for the folders' names; the transcripts are read
+  once more. A folder whose name has no Latin letter or digit keeps its pseudonym.
+* **The names did not come back** after switching `showProjectNames` to `basename` while VS Code was closed. That
+  switch is noticed only while VS Code runs; *Token Pace: Re-read Token History* reads the names at once.
+* **One repository is two projects.** A folder that was renamed or moved is a new project, and a session
+  started inside a subfolder or a worktree folder itself — not an agent that merely worked there — is filed by
+  Claude Code under that folder's own directory.
+* **A project is missing, and `other projects` has grown.** At most 200 projects keep their own row, and a
+  project unused for longer than `tokenPace.retentionDays` folds into `other projects`, its figures kept there.
+
 ## A question answered after the window closed
 
 A dialog — the offer to fetch quota on the first start, the consent to write the shared quota

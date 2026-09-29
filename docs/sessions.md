@@ -8,8 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 Part of the [Token Pace documentation](../README.md#documentation).
 
 `tokenPace.attribution` is `none` by default. With `project` or `session`, Token Pace files your usage by
-project and keeps a record per session transcript, in its own extension storage. With `none` nothing of this
-is read or written: no key, no name, no record, and no salt.
+project and keeps a record per session transcript, in its own extension storage. The two values store and show
+the same — the per-project figures and the session records, the `projects` and the `sessions` sections alike —,
+and switching between them changes nothing. With `none` nothing of this is read or written: no key, no name, no
+record, and no salt.
 
 ## How a project is found
 
@@ -17,19 +19,20 @@ A project is a folder. Claude Code keeps every session started in a folder — a
 ran, also an agent that worked in a worktree — under one directory below its projects root, named after the
 folder: every character outside `A–Z`, `a–z` and `0–9` becomes `-` (`/home/u/token-pace` →
 `-home-u-token-pace`). Token Pace takes that directory's name — the one `slug` segment directly below
-`~/.claude/projects/`, of the path it reads anyway, never a line's field — and makes a **project key** of it:
-the first twelve hex digits of a SHA-256 of a fixed tag, the salt and the directory's name. For a Codex
-rollout the folder is the `cwd` of its `session_meta` line, turned into the same directory name by the same
-rule, so a Codex session and a Claude Code session started in the same folder count to one project. A
-rollout without a `session_meta` line or without its `cwd` is **(no project)**. Of the `session_meta` line
-Token Pace also reads `forked_from_id` and `thread_source` (to skip a fork's copied history, since 1.2) and,
-with attribution on, the session's `id`; of a Claude line the `sessionId`. `gitBranch` is never read.
+`~/.claude/projects/` (or `~/.config/claude/projects/`, or the projects directory of a `tokenPace.claudeDir`), of
+the path it reads anyway, never a line's field — and makes a **project key** of it: the first twelve hex digits of
+a SHA-256 of a fixed tag, the salt and the directory's name. A `.jsonl` file deeper inside that directory counts
+to it too — always the first directory below the projects root, never an inner one or the file's name —, and a
+file directly in the projects root, in no directory, is **(no project)**. So an agent that ran in a worktree counts
+to the project of the session that started it: its transcript lies under that session's directory, whatever
+working directory its lines name.
 
-Where the rule does not join what you might think of as one project: a folder that is **renamed or moved** is
-a new project for both programs (Claude Code writes the new sessions into a new directory; the old project
-keeps its history, and its last activity stops); two folders whose paths differ only in characters the rule
-turns into `-` (`/a/b-c` and `/a/b/c`) share a key; and how Claude Code names the directory of a very long
-path (it may shorten it) is not traced.
+For a Codex rollout the folder is the `cwd` of its `session_meta` line, turned into the same directory name by the
+same rule, so a Codex session and a Claude Code session started in the same folder share one key and count to one
+project. A rollout without a `session_meta` line or without its `cwd` is **(no project)** — until 1.13 it was filed
+under its day directory, which names a day, not a project. Of the `session_meta` line Token Pace also reads
+`forked_from_id` and `thread_source` (to skip a fork's copied history, since 1.2) and, with attribution on, the
+session's `id`; of a Claude line the `sessionId`. `gitBranch` is never read.
 
 ## Names or pseudonyms
 
@@ -40,7 +43,14 @@ the `cwd` of a **main** transcript's line, and only when that working directory 
 (its directory name is the transcript's): a line of an agent — whose `cwd` may be a worktree — or of a session
 that moved to a subdirectory never names the project. The name is held to the letters `A–Z` and `a–z`, the
 digits and `_ . : @ -`: every other character becomes `_`, at most 64 characters (`Büro-App` shows as
-`B_ro-App`). A project none of whose main lines has been read yet shows its pseudonym.
+`B_ro-App`, `Mein Projekt` as `Mein_Projekt`); a name left without a Latin letter or digit — a folder named in
+another script only — names nothing, and the project keeps its pseudonym. The first name read stays. A project
+none of whose main lines has been read yet shows its pseudonym, and so does one whose sessions all moved away
+from the folder. A Codex rollout names its project by its `cwd`'s last part, held to the same letters.
+
+A name or a pseudonym is data: it is never translated, and in Arabic, Hebrew and Persian it stands as one
+left-to-right unit in the filter bar's chips, the Projects and Sessions tables and the records. `(no project)`
+and `other projects` are words and are translated.
 
 ## What is stored
 
@@ -48,31 +58,69 @@ With attribution on, the snapshot holds the project key on every hour, day and m
 table — per key the time of the project's newest line and, with `basename`, the folder's name —, and per
 transcript a session record (its session id, the key, its counters, its models and the gaps between its
 turns). Never the folder's path, a file name, or a word of a transcript in these records. The salt is 16
-random bytes per installation, kept in VS Code's global state (`tokenPace.projectSalt`), created only when
-attribution is switched on, and deleted with the token snapshot by *Clear Stored Data…*, so the pseudonyms
-of an earlier export cannot be matched with the ones the re-read makes after it. The pseudonym protects what
-Token Pace shows and exports; the extension's own storage has kept each transcript's path as the key of its
-read position since 1.0, and a path holds the project's directory.
+random bytes per installation, kept in VS Code's global state (`tokenPace.projectSalt`), made the first time
+Token Pace reads with attribution on and never under `none`, and deleted with the token snapshot by *Clear
+Stored Data…*, so the pseudonyms of an earlier export cannot be matched with the ones the re-read makes after it.
+The pseudonym protects what Token Pace shows and exports — the dashboard, the Quick Pick, the markdown document,
+the exports, a screen share —, not the extension's own storage: the snapshot has kept each transcript's path as
+the key of its read position since 1.0, and a path holds the project's directory.
+
+## On the dashboard
+
+The `projects` and `sessions` sections are off in the default list; add them to
+`tokenPace.dashboard.sections`. Since 1.14 both follow the selected range. The **Projects** table groups the
+range's hour, day and month figures by project, under the provider switch, the model chips and the project
+chips: usage, the API cost with its marks, requests, cache hit, share, sessions and last activity
+([Dashboard](dashboard.md), [Numbers](numbers.md)). The **Sessions** table lists the session records whose
+activity touches a day of the range — the newest first, at most 50 — under the provider switch and the project
+chips; a model chip does not narrow it, and each row counts its session's whole lifetime, which can reach outside
+the range. With attribution on, the filter bar has a row of project chips ([The project
+filter](dashboard.md)); the quota cards, the agents, the tools, the budgets, the history, the data quality, the
+context and the prompts are not filtered by it and say so.
 
 ## Switching
 
 | From → to | What happens | Re-read |
 |---|---|---|
-| `none` → `project` or `session` | the salt is made if there is none; the transcripts are read again | yes |
+| `none` → `project` or `session` | the salt is made if there is none; the transcripts are read again, and the log says *Attribution switched to "project" — re-reading the transcripts.* | yes |
 | `project` ↔ `session` | nothing | no |
-| `project` or `session` → `none` | the per-project split is folded back (the totals stay exact), the label table and the session records are deleted | no |
-| `basename` → `hash` | every name is dropped at once | no |
+| `project` or `session` → `none` | the per-project split is folded back (the totals stay exact), the label table and the session records are deleted, the project chips are cleared | no |
+| `basename` → `hash` | every name is dropped at once; the log says *Project names switched to "hash" — the names are dropped; nothing is re-read.* | no |
 | `hash` → `basename` | the transcripts are read again (a name is read only while names are on) | yes |
 
 A snapshot of 1.13 or earlier is read on as it is under `none`; under `project` or `session` the
-transcripts are read once more, because an old snapshot has no project on its hour figures.
+transcripts are read once more, because an old snapshot has no project on its hour figures, and the log says
+*The per-project figures of 1.14 need one re-read of the transcripts.* Going back to 1.13 after that, 1.13
+does not read the snapshot 1.14 wrote and reads the transcripts itself.
+
+**A known limit:** a switch from `hash` to `basename` made while VS Code is closed is not noticed at the next
+start — the snapshot does not record which names setting wrote it —, so the names come back only as new lines of
+each project's main sessions are read; *Token Pace: Re-read Token History* reads them all at once. A switch the
+other way while VS Code is closed is noticed: the names are dropped when the snapshot is loaded.
 
 ## Limits
 
 At most **200 projects** keep their own key: at every roll-up the least recently active beyond 200 fold into
-**other projects** (their figures added up there, nothing lost), and so does a project whose newest line is
-older than `tokenPace.retentionDays` (400 days by default). The session records are kept for
-`tokenPace.hourRetentionDays` (45 days by default), at most **2000** of them, the newest.
+**other projects** (their figures added up there, nothing lost; their session records move there too, and a
+project chip of theirs goes), and so does a project whose newest line is older than `tokenPace.retentionDays`
+(400 days by default) — past that horizon only month figures are left, and a folder's name kept for a project
+unused for over a year would be a personal datum kept for nothing. A folded project used again has its own row
+from its next line on; what folded stays under other projects. While no project chip is pressed, the Projects
+table's last line says how many have folded (*3 projects folded into other projects (at most 200 are kept)*),
+and the data-quality part of the Quick Pick and the markdown document always does. The session records are kept for
+`tokenPace.hourRetentionDays` (45 days by default), at most **2000** of them, the newest; a project's session
+count over a range that reaches further back is a lower bound, marked `⚠`.
+
+Where the rule does not join what you might think of as one project: a folder that is **renamed or moved** is
+a new project for both programs (Claude Code writes the new sessions into a new directory; the old project
+keeps its history, and its last activity stops); two folders whose paths differ only in characters the rule
+turns into `-` (`/a/b-c` and `/a/b/c`) share a key; and how Claude Code names the directory of a very long
+path (it may shorten it) is not traced — a Codex session and a Claude Code session in such a folder may then
+count to two projects.
+
+A window's local usage under a project chip — the `tokens` section's `Current 5 h window` and `Current 7 d
+window` rows — is summed over whole hour buckets, as it is without a chip: up to 60 minutes before the window's
+start are counted in, never more ([Whole hours](numbers.md)).
 
 **The agent tree is not attribution.** Whatever `attribution` says, the [Agents](agents.md)
 section keeps small tables of its own for **7 days**: per session transcript and per agent

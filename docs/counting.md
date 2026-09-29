@@ -37,6 +37,17 @@ snapshot and cannot be rebuilt by a re-scan. The Records section's *Hours with t
 cache, hours rather than requests: the buckets keep no single request, an hour can hold several writes,
 and a large cache write is usually a cold start, a new conversation or a compaction.
 
+**Projects** (with `tokenPace.attribution` on, 1.14). Each counted line's bucket also carries the key of its
+[project](sessions.md#how-a-project-is-found) — for Claude Code the directory the transcript lies under, the same for a
+session and every agent it ran; for Codex the rollout's working directory by the same rule —, so two projects active
+in one hour are two buckets of that hour, whose sum is the one bucket `none` keeps. A reply whose lines span two hours
+stays with its project, and the roll-up keeps it: a project's hours fold into its days, its days into its months. The
+count of buckets grows only with the hours in which two or more projects were active. Beyond 200 projects, or for a
+project idle longer than `tokenPace.retentionDays`, the figures fold into *other projects* with their sums exact.
+Under `none` no bucket carries a project, and the snapshot is what 1.13 wrote but for its version. A window's local
+usage is summed over whole hour buckets with or without a project: up to 60 minutes before the window's start are
+counted in, never more ([Whole hours](numbers.md)).
+
 **Tiers.** Fast mode and US-only inference are independent surcharges, so every bucket is keyed
 by one of four tiers — `standard`, `fast`, `us`, `fast-us` — and the model table marks a
 non-standard tier explicitly.
@@ -112,8 +123,8 @@ behind before the update stops holding the line back at once, not only when its 
 seven days; it counts nothing either, and the schema version stayed 8.
 Version 7 — everything before the workflow runs of the agent tables —, version 6 — everything
 before the agent tables — and version 5 — everything before the tool table — are read forward
-rather than thrown away, so no upgrade forces a cold re-read: a table the older version did not
-have starts empty. Tool counting then starts with the next ingest, and the section states the
+rather than thrown away, so no upgrade forces a cold re-read under `none` — with attribution on, 1.14's is the
+one that does, as above —: a table the older version did not have starts empty. Tool counting then starts with the next ingest, and the section states the
 first day it has a row for; the agent tables and the workflow runs are rebuilt once from the
 transcripts and journals of the last seven days, each read only as far as its tokens were already
 counted, so no token is counted twice and no total moves. A version 7 agent record whose

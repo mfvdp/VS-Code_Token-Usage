@@ -147,9 +147,12 @@ numbers, and so does the sentence of a transient failure of our own fetch after 
 provider switch as the markdown view does: under one provider it carries that provider's figures
 alone and its heading ends `· Codex only`. It follows the dashboard's project filter the same way
 (1.14): with attribution on it carries the Projects table as the markdown view prints it — the same
-columns, the price footnote once among the footnotes, the lower-bound and the folded line under the
-table —, and while a project chip is pressed its figures are the chosen projects' and its heading ends
-`· project filter: p:8f31c0a4e2b1` (the folder's name with `basename`). The CSV and JSON exports and *Copy Diagnostics* follow
+columns, the price footnote once among the footnotes, the lower-bound line under the table and the folded
+line while no project chip is pressed —, and while a project chip is pressed its figures are the chosen
+projects' and its heading ends `· project filter: p:8f31c0a4e2b1` (the folder's name with `basename`). The
+message after the copy names what the clipboard carries: *Token Pace: usage summary copied as markdown (model
+names included).*, and with attribution on *Token Pace: usage summary copied as markdown (model names and project
+labels included).* The CSV and JSON exports and *Copy Diagnostics* follow
 neither the switch nor the chips: the exports write every provider's and every project's rows of the range.
 
 **Copy Diagnostics** builds a report from a field **allow-list**, not by dumping and redacting.
@@ -179,7 +182,8 @@ to `~`, and any key that even looks like a secret is redacted as a matter of def
 address — `host`, `user`, `from`, `to`, `chatId` and `server` — read `set` or `not set` (1.12).
 
 **Clear Stored Data…** lists what the extension has stored, each with its size, and deletes
-what you pick: the token snapshot (`state.json`), the quota cache (`quota.json` — the readings of
+what you pick: the token snapshot (`state.json` — since 1.14 with the project salt `tokenPace.projectSalt`, so the
+pseudonyms the re-read makes cannot be matched with those of an earlier export), the quota cache (`quota.json` — the readings of
 Token Pace's own fetch, the time of its next attempt and, per provider, its last failed attempt), the quota
 history (`quotaHistory.json`), the status-line mirror (`statusline-mirror.json`), the
 [agent hook](agents.md#the-agent-hook)'s mirror (`agent-hook.jsonl`), the keep-warm accounting (`keepwarm.json`, the

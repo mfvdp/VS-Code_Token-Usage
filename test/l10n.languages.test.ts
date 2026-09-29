@@ -78,15 +78,16 @@
  * its history stay.
  *
  * 1.14 E1, B2, B3 (P1): the ledger started at 1.13.0's release commit (l10n-rekey.mjs --start c036c7c) with a list at
- * cursor 0 for each of the twenty-seven — Arabic, Hebrew and Persian among them for the first time —, and PENDING_ALLOWED
- * is true until 1.14's join (P8). T17 holds the hard wraps the brief has asked for since 1.12 — a value keeps the
- * English's lines, each within HARD_WRAP_MAX —, which no test held before: the three German values that missed it are
- * re-wrapped with the rule, and the consent keys a language of 1.9–1.11 wrapped otherwise stand on every list for review
- * (the ledger's first entries), exempt from T17 while listed and held to it at the join. CLOCK_STAMP_KEYS lists the keys
- * whose placeholder receives a clock stamp that may carry a date (`2026-09-26 14:20`), held to the code by the reset-clock
- * scan, now one scan with a spec per kind of clock (CLOCK_SCAN) that also follows a clock into a function's parameter.
- * 1.14 A4 (P5): PROJECT_LABEL_KEYS lists the keys whose placeholder receives a project's label — a folder's name or the
- * pseudonym `p:8f31c0a4e2b1` —, held to the code by the same scan with the label's spec and the fields it is written into.
+ * cursor 0 for each of the twenty-seven — Arabic, Hebrew and Persian among them for the first time —, and
+ * PENDING_ALLOWED was true until 1.14's join (P8 set it false). T17 holds the hard wraps the brief has asked for since
+ * 1.12 — a value keeps the English's lines, each within HARD_WRAP_MAX —, which no test held before: the three German
+ * values that missed it are re-wrapped with the rule, and the consent keys a language of 1.9–1.11 wrapped otherwise
+ * stand on every list for review (the ledger's first entries), exempt from T17 while listed and held to it at the join.
+ * CLOCK_STAMP_KEYS lists the keys whose placeholder receives a clock stamp that may carry a date (`2026-09-26 14:20`),
+ * held to the code by the reset-clock scan, now one scan with a spec per kind of clock (CLOCK_SCAN) that also follows a
+ * clock into a function's parameter. 1.14 A4 (P5): PROJECT_LABEL_KEYS lists the keys whose placeholder receives a
+ * project's label — a folder's name or the pseudonym `p:8f31c0a4e2b1` —, held to the code by the same scan with the
+ * label's spec and the fields it is written into.
  *
  * Every rule is a function over the files of one language, so it runs over the repository's files
  * and — each once with the mutation it exists to catch — over a synthetic language written into a
@@ -313,8 +314,11 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 0 for each of the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the
  * first time: every one has its files since 1.13's join, and a language of 1.13 is on the ledger from 1.14 on; 1.14's
  * join (P8) sets it false. test/languages.test.ts's join test reads this line.
+ * 1.14 P8: false — O1 worked the twenty-seven lists to the ledger's end (67 entries) and deleted them; no list is left,
+ * and every rule holds every key of all twenty-seven languages and German again — T17's wraps among them, which the
+ * consent keys' entries (n=1–9) exempted while they were listed.
  */
-export const PENDING_ALLOWED: boolean = true
+export const PENDING_ALLOWED: boolean = false
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10

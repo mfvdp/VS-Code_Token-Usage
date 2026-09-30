@@ -106,9 +106,81 @@ const LABEL_GLUE_RE = /([\p{L})][\u00a0\u202f]?[:\uff1a]) (?=[~\u26a0\u2248<>\u2
  * "10 s" or "4 min" ("cools in 4 m 10 s (1 h TTL)") the line may still break.
  */
 const BRACKET_GLUE_RE = /(?<!\d\u00a0\p{L}{0,2})(\p{L}) (?=\([~\u26a0\u2248<>\u2264\u2265]?\p{Sc}?\d)/gu;
-/** 1.14 B5: the two joins over a text as the reader gets it (decoded — no entity, no tag): each such space a no-break space. */
+/**
+ * 1.15 B1 rule 1 (R-RLR1-114-figure-noun-glue): a figure stays with the word after it — the space between a digit and a
+ * letter becomes a no-break space ("older than 21 days", "0 spiky day(s)", "از 21 روز", "06:00 AM", "3 件"), in every
+ * language, in logical order, before the figures are isolated. Only the one space after the figure: a run is a figure and one
+ * word ("3 of 5 requests" joins "3 of" and "5 requests", the space between "of" and "5" stays), and a figure before a figure
+ * ("2026-09-26 14:20"), a bracket or a sign keeps its space. A unit GLUE_RE glued has no plain space left to join. A figure
+ * is a run without a letter (the lookbehind: from the text's start or a white space to the digit, no letter): an identifier
+ * that ends in a digit — a session id, a model id (claude-haiku-3-5), a pseudonym (p:8f31c0a4e2b1) — keeps its space before
+ * the next word (P3's after-run found "…9c0d token-pace" and a session id before "sub" glued into one run that tore).
+ */
+const FIGURE_NOUN_GLUE_RE = /(?<=(?:^|\s)[^\s\p{L}]*)(\d) (?=\p{L})/gu;
+/**
+ * 1.14 B5: the joins over a text as the reader gets it (decoded — no entity, no tag): each such space a no-break space.
+ * 1.15 B1 rule 1: and a figure with the word after it (FIGURE_NOUN_GLUE_RE), after the two of 1.14.
+ */
 function glueLabelText(s: string): string {
-  return s.replace(LABEL_GLUE_RE, '$1\u00a0').replace(BRACKET_GLUE_RE, '$1\u00a0');
+  return s.replace(LABEL_GLUE_RE, '$1\u00a0').replace(BRACKET_GLUE_RE, '$1\u00a0').replace(FIGURE_NOUN_GLUE_RE, '$1\u00a0');
+}
+/**
+ * 1.15 B1 rules 3–4 (R-P3-114-figure-after-word, §7a Q7): the page's words whose placeholder is a figure the word before it
+ * names without a colon — `[key, placeholder]`. tr() makes the space before the listed placeholder in the template, in
+ * whatever language the template is, a no-break space where a letter, a digit or a mark ends the word before it ("CV {0}",
+ * „VK {0}", "ΣΜ {0}", "P90 {1}"); a template that puts the placeholder after a colon or elsewhere is left to LABEL_GLUE_RE
+ * (el „ημέρες με αιχμή: {1}"). Before the arguments are filled in, so an argument's own spaces are never touched. A list, not
+ * a class rule (an uppercase word before a figure): a figure after a word of a sentence ("used 45 %", "in 3 h") is an
+ * ordinary place to break, and only a word that is the figure's label is listed — each row with its reason.
+ */
+const FIGURE_LABEL_KEYS: ReadonlyArray<readonly [string, string]> = [
+  // The Activity line: "CV" (de „VK", el „ΣΜ", uk „КВ") is the coefficient of variation's name; ja and ko name the spiky
+  // days before their count (ja „突出日 {1} 日", ko „급증일 {1}일").
+  ['CV {0} · {1} spiky day(s)', '{0}'],
+  ['CV {0} · {1} spiky day(s)', '{1}'],
+  // A model's turn line: "P90" is the figure's name (1.12's P2-O2, the ja turn line at 260 px — every language's).
+  ['Avg turn time {0} · P90 {1}', '{1}'],
+  // The Activity stats line: each figure after the name of its count ("active 34" parted in ar, da, el, es, pl, pt-br, ro;
+  // "streak" and "longest" the same line's names of the same kind), and the peak day after "peak" (en, ko, ru, uk, zh).
+  ['streak {0} · longest {1} · active {2}', '{0}'],
+  ['streak {0} · longest {1} · active {2}', '{1}'],
+  ['streak {0} · longest {1} · active {2}', '{2}'],
+  ['peak {0} ({1})', '{0}'],
+  // The Hours line's peak hour after "peak", the Activity line's word.
+  ['peak {0}:00 · {1} day(s)', '{0}'],
+  // The Records section: the longest streak's count after its name (ru „Самая длинная серия 30 дн."). Not the peak day's
+  // date after "Peak day": the card's name cell is a flex item that shrinks at 260 px, and the name glued to its day (a
+  // .nobr run of ten characters) tore the word (P3's after-run: „Spitzen|tag", „Top|pdag" in de, da, fi, hu, id, nb, nl,
+  // pl, sv and en) — apart, the line breaks between the two as before.
+  ['Longest streak {0} day · {1} → {2}', '{0}'],
+  ['Longest streak {0} days · {1} → {2}', '{0}'],
+  ['Longest streak {0}', '{0}'],
+  // The Data quality lines: the oldest sample's day after "oldest" (el, zh-cn, zh-tw), and the translations that name a
+  // count before it where the English puts it first — ja „ファイル {1} 個", „日バケット {3}", „スナップショット {5} KB" (zh-tw
+  // „快照 {5} KB"), „日単位 {1} d".
+  ['Quota history {0} samples · {1} KB · oldest {2}', '{2}'],
+  ['Roots: {0} · {1} file(s)', '{1}'],
+  ['Coverage {0} → {1} · {2} hour / {3} day / {4} month buckets · snapshot {5} KB', '{3}'],
+  ['Coverage {0} → {1} · {2} hour / {3} day / {4} month buckets · snapshot {5} KB', '{5}'],
+  ['Retention {0} d hourly · {1} d daily · {2} d quota history', '{1}'],
+  // The chart's caption: ko names the columns before their count („일별 막대 · 열 {0}개").
+  ['daily bars · {0} columns', '{0}'],
+  ['weekly bars · {0} columns', '{0}'],
+];
+/** 1.15 B1 rule 3: the listed placeholders of each key. */
+const FIGURE_LABEL_AT: ReadonlyMap<string, readonly string[]> = FIGURE_LABEL_KEYS.reduce((m, [k, ph]) =>
+  m.set(k, [...(m.get(k) || []), ph]), new Map<string, string[]>());
+/** 1.15 B1 rule 3: a listed key's template with the space before its placeholder a no-break space after a word's last letter or digit. */
+function glueFigureLabel(template: string, ph: string): string {
+  let out = '';
+  let from = 0;
+  for (let i = template.indexOf(' ' + ph); i >= 0; i = template.indexOf(' ' + ph, i + 1)) {
+    if (i > 0 && /[\p{L}\p{N}\p{M}]/u.test(template[i - 1])) {
+      out += template.slice(from, i) + '\u00a0';
+      from = i + 1;
+    }
+  }
+  return out + template.slice(from);
 }
 /**
  * 1.14 B5: the two joins on what a render drew — every text node of `scope` (never an attribute, never a form control's or a
@@ -340,7 +412,10 @@ function rangeArrow(): string {
  * The values themselves carry no markup — test/dashboard.test.ts holds the dictionary to it.
  */
 function tr(key: string, ...args: Array<string | number>): string {
-  const template = word(L10N, key) || key;
+  const own = word(L10N, key) || key;
+  // 1.15 B1 rule 3: a listed key's label stays with its figure (FIGURE_LABEL_KEYS), in the template before it is filled.
+  const listed = FIGURE_LABEL_AT.get(key);
+  const template = listed ? listed.reduce(glueFigureLabel, own) : own;
   if (!args.length) return template;
   return template.replace(/\{(\d+)\}/g, (m: string, i: string) => {
     const a = args[Number(i)];
@@ -2218,6 +2293,10 @@ function sDataQuality(): string {
   if (d.bridge) li.push(tr('Status line: {0}', esc(d.bridge)));
   li.push(tr('Consent: {0} · {1} · attribution {2} · v{3}',
     esc(d.consent), esc(d.leader), esc(d.attribution), esc(d.version)));
+  // 1.15 B2 (R-P9-114-dataquality-folded, §7a Q14): the projects folded into "other projects" — the view model's sentence,
+  // translated by the host (1.14's two keys), after the Consent line as the text views print it; under a project filter
+  // too (it speaks of the store, not of the filtered figures). None under attribution none: the view model has none.
+  if (typeof d.projectsFolded === 'string' && d.projectsFolded) li.push(esc(d.projectsFolded));
   // 1.10 B5 rule 3: every line's numbers kept with their units ("45 d", "2 min", "3 %").
   return '<ul>' + li.map(x => '<li>' + glue(x) + '</li>').join('') + '</ul>'
     + '<div class="wrap">'

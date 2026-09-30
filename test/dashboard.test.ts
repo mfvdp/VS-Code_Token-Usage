@@ -1321,7 +1321,8 @@ test('a model\'s turn line names what its figures are — Avg turn time, Ø Turn
     models: { rows: [modelRow({ turnAvg: '42 s', turnP90 })], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } },
   })
   // 1.10 P20 (rewritten: the turn line is glued — §3 B5 rule 3; "42 s", "1 min", "10 s" kept with their units).
-  assert.ok(render('sModels()', rows('1 min 10 s')).indexOf('<td colspan="99" class="meta">' + glued('Avg turn time 42 s · P90 1 min 10 s') + '</td>') >= 0)
+  // 1.15 P3 (pinned and changed: "P90 1 min" — §3 B1 rule 3, FIGURE_LABEL_KEYS): the P90 stays with its figure.
+  assert.ok(render('sModels()', rows('1 min 10 s')).indexOf('<td colspan="99" class="meta">' + glued('Avg turn time 42 s · P90\u00a01 min 10 s') + '</td>') >= 0)
   assert.ok(render('sModels()', rows(null)).indexOf('<td colspan="99" class="meta">' + glued('Avg turn time 42 s') + '</td>') >= 0)
   assert.equal(Object.keys(DICT).some((k) => k.startsWith('Avg turn {')), false)
   const bundle = JSON.parse(readFileSync(join(__dirname, '..', 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
@@ -1332,7 +1333,8 @@ test('a model\'s turn line names what its figures are — Avg turn time, Ø Turn
     'Avg turn time {0}': bundle['Avg turn time {0}'], 'Avg turn time {0} · P90 {1}': bundle['Avg turn time {0} · P90 {1}'],
   }), /<script nonce="[A-Za-z0-9]+">/, '</script>'), de)
   ;(de as Record<string, unknown>).fixture = model(rows('1 min 10 s'))
-  assert.ok(String(nodeVm.runInContext('vm = fixture; sModels()', de)).indexOf('>' + glued('Ø Turn-Dauer 42 s · P90 1 min 10 s') + '</td>') >= 0)
+  // 1.15 P3 (pinned and changed: "P90 1 min" — §3 B1 rule 3): the German template's P90 glued as the English one.
+  assert.ok(String(nodeVm.runInContext('vm = fixture; sModels()', de)).indexOf('>' + glued('Ø Turn-Dauer 42 s · P90\u00a01 min 10 s') + '</td>') >= 0)
   // 1.10 P20: the durations the model writes ("~18 h 46 min") never break between a figure and its unit — the line a
   // longer translation wraps at 260 px (it, pt-br, ja, ru in the harness) holds no plain space before a unit.
   const long = String(render('sModels()', {
@@ -1341,8 +1343,8 @@ test('a model\'s turn line names what its figures are — Avg turn time, Ø Turn
   const line = /<td colspan="99" class="meta">([^<]*)<\/td>/.exec(long)
   assert.ok(line, long)
   // 1.12 D2 (rewritten: it pinned the space between the parts, "~18\u00a0h 46\u00a0min" — the tear R1-F4 found at 260 px in ja):
-  // the parts are one run now.
-  assert.equal(line[1], 'Avg turn time ~12\u00a0h\u00a005\u00a0min · P90 ~18\u00a0h\u00a046\u00a0min')
+  // the parts are one run now. 1.15 P3 (pinned and changed: "P90 ~18" — §3 B1 rule 3): and the P90 stays with its figure.
+  assert.equal(line[1], 'Avg turn time ~12\u00a0h\u00a005\u00a0min · P90\u00a0~18\u00a0h\u00a046\u00a0min')
   assert.equal(/\d (min|h|s)(?!\p{L})/u.test(line[1]), false, line[1])
 })
 
@@ -3430,8 +3432,10 @@ function recordsData(over: Record<string, unknown> = {}): Record<string, unknown
 test('the records section prints the peak day, the streak and the three tables', () => {
   const h = render('sRecords()', { records: recordsData() })
   // 1.10 B5 rule 2 (rewritten: the days stood bare): each ISO day in a .nobr span of its own.
+  // 1.15 P3 (pinned and changed: "Longest streak 3" — §3 B1 rule 3, FIGURE_LABEL_KEYS): the streak's name stays with its
+  // count; the peak day keeps its space (the name cell tears a glued run at 260 px — main.ts's reason).
   assert.ok(h.includes('Peak day <span class="nobr">2026-09-03</span> · 412k'), h)
-  assert.ok(h.includes('Longest streak 3 days · <span class="nobr">2026-09-01</span> → <span class="nobr">2026-09-03</span>'), h)
+  assert.ok(h.includes('Longest streak\u00a03 days · <span class="nobr">2026-09-01</span> → <span class="nobr">2026-09-03</span>'), h)
   for (const label of ['claude-opus-4-6', 'token-pace', 'sess-alpha']) {
     assert.ok(h.includes(label), `${label} is missing from ${h}`)
   }
@@ -3447,8 +3451,10 @@ test('a missing record is a dash, and the record tables need attribution to exis
   const bare = render('sRecords()', {
     records: recordsData({ peakDay: null, streak: null, topProjects: [], topSessions: [], attributionOn: false }),
   })
+  // 1.15 P3 (pinned and changed: the streak's space before the dash — §3 B1 rule 3): the name stays with its dash as with a
+  // figure; the peak day is not listed.
   assert.ok(bare.includes('Peak day –'), bare)
-  assert.ok(bare.includes('Longest streak –'), bare)
+  assert.ok(bare.includes('Longest streak\u00a0–'), bare)
   assert.ok(bare.includes('tokenPace.attribution'), bare)
   // The models table comes from the buckets and stays.
   assert.ok(bare.includes('claude-opus-4-6'), bare)
@@ -10971,7 +10977,8 @@ test('a duration\'s parts stay together: glue() puts a no-break space between a 
   const h = render('sModels()', {
     models: { rows: [modelRow({ turnAvg: '~12 h 05 min', turnP90: '~18 h 46 min' })], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } },
   })
-  assert.ok(h.includes(`<td colspan="99" class="meta">Avg turn time ~12${nb}h${nb}05${nb}min · P90 ~18${nb}h${nb}46${nb}min</td>`), h)
+  // 1.15 P3 (pinned and changed: "P90 ~18" — §3 B1 rule 3, FIGURE_LABEL_KEYS): the P90 stays with its figure.
+  assert.ok(h.includes(`<td colspan="99" class="meta">Avg turn time ~12${nb}h${nb}05${nb}min · P90${nb}~18${nb}h${nb}46${nb}min</td>`), h)
   assert.ok(SOURCE.includes('return html.replace(GLUE_RE, \'$1\\u00a0$2\').replace(DURATION_GLUE_RE, \'$1\\u00a0\');'), 'glue() changed')
 })
 
@@ -11018,7 +11025,8 @@ test('an ISO day never breaks at its hyphen: every day the page prints stands in
   const heat = render('sHeatmap()', {
     heatmap: { ...(model().heatmap as Record<string, unknown>), peakDay: { day: '2026-09-02', text: '1.2K' }, firstDay: '2026-07-21' },
   })
-  assert.ok(heat.includes('peak ' + nb('2026-09-02') + ' (1.2K)'), heat)
+  // 1.15 P3 (pinned and changed: "peak <day>" — §3 B1 rule 3, FIGURE_LABEL_KEYS): the peak day stays with its name.
+  assert.ok(heat.includes('peak\u00a0' + nb('2026-09-02') + ' (1.2K)'), heat)
   assert.ok(heat.includes('(before ' + nb('2026-07-21') + ')'), heat)
   const sessions = render('sSessions()', { sessions: { enabled: true, cacheStates: [], rows: [
     { session: 'abc', project: 'token-pace', started: '2026-09-03 12:00', duration: '1 h 2 min', usage: '1.2K', requests: 3, cacheState: null, isSub: false },
@@ -11849,7 +11857,8 @@ test('1.13 A3 rule 3 (§7a Q5): in a right-to-left page isolateFigures makes eac
   t.root.innerHTML = '<div class="pr-flash"></div>'
   ;(t.c as Record<string, unknown>).el = t.root.childNodes[0]
   nodeVm.runInContext("setText(el, 'كلمة 12 / 500 كلمة')", t.c)
-  assert.equal(t.root.innerHTML, '<div class="pr-flash">كلمة ' + fig('12') + ' / ' + fig('500') + ' كلمة</div>')
+  // 1.15 P3 (pinned and changed: "500 كلمة" — §3 B1 rule 1): setText's glue pass keeps the figure with the word after it.
+  assert.equal(t.root.innerHTML, '<div class="pr-flash">كلمة ' + fig('12') + ' / ' + fig('500') + '\u00a0كلمة</div>')
 })
 
 test('1.13 A2 rule 1 (§7a Q1): the charts are boxes kept left to right — the daily bars\' plot and day axis, the sparkline, the year strip, the hour strip and its hours, the weekday grid carry dir="ltr" in their markup; the words inside them carry the page\'s direction in a right-to-left page, and nothing else of them a dir', () => {
@@ -12108,17 +12117,20 @@ test('1.14 B5 (R-RLC-113-glue, §7a Q17): a label stays with its figure and a wo
     ['الملفات: 4', `الملفات:${nb}4`],
     ['share (83 %)', `share${nb}(83 %)`],
     ['K محسوبون هنا (83 %)', `K محسوبون هنا${nb}(83 %)`],
-    ['a word (~12 min)', `a word${nb}(~12 min)`],
+    // 1.15 P3 (pinned and changed: "12 min" — §3 B1 rule 1): the unit is a letter after the figure, joined too.
+    ['a word (~12 min)', `a word${nb}(~12${nb}min)`],
     ['models (9) ▾', `models${nb}(9) ▾`],
     // A translation's own label (ja "Generated {0}."), a closing bracket before the colon, French's space before it.
     ['生成: 12:00。', `生成:${nb}12:00。`],
-    ['calls (7 d): 244', `calls${nb}(7 d):${nb}244`],
+    // 1.15 P3 (pinned and changed: "(7 d)" — §3 B1 rule 1): a figure and the letter after it are one run too.
+    ['calls (7 d): 244', `calls${nb}(7${nb}d):${nb}244`],
     [`Fichiers${nb}: 4`, `Fichiers${nb}:${nb}4`],
     ['文件： 4', `文件：${nb}4`],
     // A figure's marks and a currency before its digits.
     ['Cost: ~$5.33 · Share: <1 % · Left: ≈3 · Hooks: ⚠ 2', `Cost:${nb}~$5.33 · Share:${nb}<1 % · Left:${nb}≈3 · Hooks: ⚠ 2`],
     // Untouched: the bracket opens on a word, the label stands before a word, a figure (no letter) before the bracket.
-    ['5 h (in 2h14m)', '5 h (in 2h14m)'],
+    // 1.15 P3 (pinned and changed: "5 h" — §3 B1 rule 1): the figure's unit joined now; the bracket on a word still apart.
+    ['5 h (in 2h14m)', `5${nb}h (in 2h14m)`],
     ['ratio: x', 'ratio: x'],
     ['12:30 (4)', '12:30 (4)'],
     ['Claude Code 96 % (doskonała)', 'Claude Code 96 % (doskonała)'],
@@ -12174,6 +12186,134 @@ test('1.14 B6 (R-RLC-113-lists, §7a Q18): the page joins its lists by its own w
   assert.equal(one('["a", "b", "c"]'), 'a، b، c')
   // No list of the page is joined with a literal ", " any more.
   assert.deepEqual(SOURCE.split('\n').filter((l) => /\.join\(', '\)/.test(l)), [])
+})
+
+// ---------------------------------------------------------------------------
+// 1.15 B1, B2 (P3): a figure stays with the word after it and with its label without a colon; the page's Data quality
+// draws the folded projects.
+// ---------------------------------------------------------------------------
+
+test('1.15 B1 rule 1 (R-RLR1-114-figure-noun-glue): a figure stays with the word after it — glueLabelText makes the one space between a digit and a letter a no-break space, in every script; a figure before a figure, a bracket or a sign keeps its space; the pass over the drawn text glues it and leaves every attribute alone', () => {
+  const g = (s: string): string => String(nodeVm.runInContext('glueLabelText(' + JSON.stringify(s) + ')', ctx))
+  const nb = '\u00a0'
+  const cases: Array<[string, string]> = [
+    ['at least — session records older than 21 days are not kept', `at least — session records older than 21${nb}days are not kept`],
+    ['از 21 روز', `از 21${nb}روز`],
+    // Only the one space after the figure: "3 of" and "5 requests" joined, the space between "of" and "5" kept.
+    ['3 of 5 requests', `3${nb}of 5${nb}requests`],
+    ['0.36 · 0 spiky day(s)', `0.36 · 0${nb}spiky day(s)`],
+    ['06:00 AM', `06:00${nb}AM`],
+    ['3 件', `3${nb}件`],
+    // A figure before a figure, a bracket, a sign or a mark: untouched.
+    ['2026-09-26 14:20', '2026-09-26 14:20'],
+    ['12:30 (4)', '12:30 (4)'],
+    ['5 −3', '5 −3'],
+    ['4 · 5 %', '4 · 5 %'],
+    // A unit is a letter too: "5 h" joined, nothing else of "5 h window" — as glue() joins it on the markup.
+    ['5 h window', `5${nb}h window`],
+    // Already joined: nothing to do.
+    [`21${nb}days`, `21${nb}days`],
+    // An identifier that ends in a digit is no figure: a session id, a model id, a pseudonym keep the space before a word.
+    ['3f9a2c1d-7b4e-4c8a-9e21-5d6f7a8b9c01 token-pace', '3f9a2c1d-7b4e-4c8a-9e21-5d6f7a8b9c01 token-pace'],
+    ['claude-haiku-3-5 Claude Code', 'claude-haiku-3-5 Claude Code'],
+    ['p:8f31c0a4e2b1 sub', 'p:8f31c0a4e2b1 sub'],
+    ['', ''],
+  ]
+  for (const [raw, want] of cases) assert.equal(g(raw), want, raw)
+  // After the two joins of 1.14, in one function: a label's colon, its figure and the figure's word are one run.
+  assert.equal(g('Files: 4 days'), `Files:${nb}4${nb}days`)
+  assert.equal(g('share (83 days)'), `share${nb}(83${nb}days)`)
+  assert.ok(SOURCE.includes('const FIGURE_NOUN_GLUE_RE = /(?<=(?:^|\\s)[^\\s\\p{L}]*)(\\d) (?=\\p{L})/gu;'), 'the rule changed')
+  assert.ok(SOURCE.includes(".replace(BRACKET_GLUE_RE, '$1\\u00a0').replace(FIGURE_NOUN_GLUE_RE, '$1\\u00a0');"), 'the rule left glueLabelText')
+  // On what a render drew: the texts only — a data-* value and a title keep their plain spaces —, and a figure in the element
+  // before its word's text, a word in the element after its figure's.
+  const h = glueDom('<span data-x="21 days" title="3 of 5">older than 21 days</span>'
+    + '<b><span class="fig">7</span></b> days<i>at 12 <em>requests</em></i>')
+  assert.ok(h.includes('data-x="21 days"') && h.includes('title="3 of 5"'), h)
+  assert.ok(h.includes(`>older than 21${nb}days</span>`), h)
+  assert.ok(h.includes(`<b><span class="fig">7</span></b>${nb}days`), h)
+  assert.ok(h.includes(`<i>at 12${nb}<em>requests</em></i>`), h)
+  // A form control's text and a drawing's are no words of the page (FIGURE_SKIP).
+  const skip = glueDom('<textarea>older than 21 days</textarea><svg><title>3 of 5</title></svg>')
+  assert.equal(skip.includes(nb), false, skip)
+  // Right to left the same, in logical order, before the figures are isolated.
+  assert.ok(glueDom('<div>السجلات الأقدم من 21 يومًا</div>', 'rtl').includes(`السجلات الأقدم من 21${nb}يومًا`))
+})
+
+test('1.15 B1 rule 1 × 1.14 Review 1 F1: the kept flash line compares with glueLabelText\'s new form too — a push with the same flash rewrites nothing, whether the region holds the raw words or the glued ones', () => {
+  const p = promptPage()
+  const line = p.q('.pr-flash') as FEl
+  const text = 'Sent to Claude Code in terminal 2 of 3.'
+  const glued114 = 'Sent to Claude Code in terminal 2\u00a0of 3.'
+  assert.equal(nodeVm.runInContext('glueLabelText', p.c)(text), glued114, 'the case: a figure\'s word inside the flash')
+  p.push(promptsVm({ flash: { text, ok: true } }))
+  assert.equal(line.textContent, text)
+  line.textContent = glued114
+  const node = line.nodes[0]
+  p.push(promptsVm({ flash: { text, ok: true } }))
+  assert.equal(p.q('.pr-flash'), line, 'the live region was replaced')
+  assert.equal(line.nodes[0], node, 'the same flash rewrote the glued words')
+  line.textContent = text
+  const raw = line.nodes[0]
+  p.push(promptsVm({ flash: { text, ok: true } }))
+  assert.equal(line.nodes[0], raw, 'the same flash rewrote the raw words')
+})
+
+test('1.15 B1 rules 3–4 (R-P3-114-figure-after-word, §7a Q7): FIGURE_LABEL_KEYS — tr() makes the space before a listed key\'s placeholder a no-break space after the word that names the figure, in whatever language the template is, before the arguments are filled; an unlisted key, a placeholder after a colon or at the start keep their spaces; every listed key a page word holding its placeholder', () => {
+  const nb = '\u00a0'
+  const rows = JSON.parse(JSON.stringify(nodeVm.runInContext('FIGURE_LABEL_KEYS', ctx))) as Array<[string, string]>
+  // The two keys of the spec's code fact 3 and the pairs the harness's before-run found parted at 260 px (each row's reason
+  // in main.ts); every row once, every key a page word whose English holds its placeholder.
+  assert.equal(rows.length, 18)
+  for (const want of [['CV {0} · {1} spiky day(s)', '{0}'], ['Avg turn time {0} · P90 {1}', '{1}']]) assert.ok(rows.some((r) => r[0] === want[0] && r[1] === want[1]), want[0])
+  assert.equal(new Set(rows.map((r) => r.join('|'))).size, rows.length)
+  for (const [key, ph] of rows) {
+    assert.ok(Object.prototype.hasOwnProperty.call(DICT, key), key)
+    assert.ok(key.includes(ph), key)
+  }
+  const trIn = (c: nodeVm.Context, key: string, ...args: string[]): string => String(nodeVm.runInContext('tr(' + [key, ...args].map((x) => JSON.stringify(x)).join(', ') + ')', c))
+  assert.equal(trIn(ctx, 'CV {0} · {1} spiky day(s)', '0.36', '2'), `CV${nb}0.36 · 2 spiky day(s)`)
+  // The argument's own spaces are never touched ("1 min 10 s" as the caller glued it or not).
+  assert.equal(trIn(ctx, 'Avg turn time {0} · P90 {1}', '42 s', '1 min 10 s'), `Avg turn time 42 s · P90${nb}1 min 10 s`)
+  assert.equal(trIn(ctx, 'Avg turn time {0}', '42 s'), 'Avg turn time 42 s')
+  // Under a dictionary of another language: its own label glued, whatever it is; a colon's or a leading placeholder left alone.
+  const other = makeContext()
+  nodeVm.runInContext(between(germanPage({
+    'CV {0} · {1} spiky day(s)': 'VK {0} · {1} Ausreißertag(e)',
+    'Avg turn time {0} · P90 {1}': '{1} P90 · Ø Turn-Dauer: {0}',
+  }), /<script nonce="[A-Za-z0-9]+">/, '</script>'), other)
+  assert.equal(trIn(other, 'CV {0} · {1} spiky day(s)', '0,36', '2'), `VK${nb}0,36 · 2 Ausreißertag(e)`)
+  assert.equal(trIn(other, 'Avg turn time {0} · P90 {1}', '42 s', '1 min'), '1 min P90 · Ø Turn-Dauer: 42 s')
+  const el = makeContext()
+  nodeVm.runInContext(between(germanPage({ 'CV {0} · {1} spiky day(s)': 'ΣΜ {0} · ημέρες με αιχμή: {1}' }), /<script nonce="[A-Za-z0-9]+">/, '</script>'), el)
+  assert.equal(trIn(el, 'CV {0} · {1} spiky day(s)', '0,36', '2'), `ΣΜ${nb}0,36 · ημέρες με αιχμή: 2`)
+  // Without arguments the template as the page would fill it.
+  assert.equal(trIn(ctx, 'CV {0} · {1} spiky day(s)'), `CV${nb}{0} · {1} spiky day(s)`)
+  // On the page: the Activity line and a model's turn line.
+  const heat = render('sHeatmap()', { heatmap: { ...(model().heatmap as Record<string, unknown>), variability: { cv: '0.36', spikyDays: '2' } } })
+  assert.ok(heat.includes(`CV${nb}0.36 · 2 spiky day(s)`), heat)
+  const m = render('sModels()', { models: { rows: [modelRow({ turnAvg: '42 s', turnP90: '1 min' })], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } } })
+  assert.ok(m.includes(`Avg turn time 42${nb}s · P90${nb}1${nb}min`), m)
+})
+
+test('1.15 B2 (R-P9-114-dataquality-folded, §7a Q14): the Data quality section draws the view model\'s folded-projects sentence as its own line after the Consent line, escaped; none without one', () => {
+  const sentence = '1 project folded into other projects (at most 200 are kept)'
+  const h = render('sDataQuality()', { dataQuality: dataQualityOf({ attribution: 'project', projectsFolded: sentence }) })
+  const consent = h.indexOf('<li>Consent: ')
+  const line = h.indexOf('<li>' + sentence + '</li>')
+  assert.ok(consent >= 0 && line > consent, h)
+  // The last line of the list: the text views' order (textViews.ts pushes it after the list).
+  assert.ok(h.includes('<li>' + sentence + '</li></ul>'), h)
+  assert.equal(h.split('<li>').length - 1, render('sDataQuality()', { dataQuality: dataQualityOf({ attribution: 'project' }) }).split('<li>').length)
+  // Escaped as the view model's words are.
+  const odd = render('sDataQuality()', { dataQuality: dataQualityOf({ projectsFolded: '<b>3</b> projects folded & kept' }) })
+  assert.ok(odd.includes('<li>&lt;b&gt;3&lt;/b&gt; projects folded &amp; kept</li></ul>'), odd)
+  // None: null (attribution none, nothing folded), absent, empty, not a string.
+  for (const x of [null, undefined, '', 3, { text: sentence }]) {
+    const none = render('sDataQuality()', { dataQuality: dataQualityOf({ projectsFolded: x }) })
+    assert.ok(/<li>Consent: [^<]*<\/li><\/ul>/.test(none), JSON.stringify(x) + ': ' + none)
+    assert.equal(none.includes('folded'), false, JSON.stringify(x))
+  }
 })
 
 // ---------------------------------------------------------------------------

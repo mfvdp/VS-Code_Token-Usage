@@ -1060,3 +1060,54 @@ test('1.14 leak test (§0a.1–§0a.6): under hash no store, view or export of t
   assert.equal(json.buckets.some((b) => 'project' in b), false)
   assert.equal(json.sessions, undefined)
 })
+
+test('1.15 leak test (§0a.1): the label mode is a setting\'s value — the snapshot holds projectNames only as "basename" or "hash", only with attribution on, and no view, export, summary or text view carries it; a stored value outside the two strings is never read back or written on', () => {
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const { toCsv, toJson, toMarkdownSummary } = require('../src/exporter') as typeof import('../src/exporter')
+  const { buildViewModel } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { markdownDocument, quickPickItems } = require('../src/textViews') as typeof import('../src/textViews')
+  const { claudeLine } = require('./fixtures/helpers') as typeof import('./fixtures/helpers')
+  const { makeConfig, makeInput, timeConfig, NOW, TODAY } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  const SLUG = '-home-u-synthetic-secret-dir-synthetic-project-123'
+  const CWD = '/home/u/synthetic-secret-dir/synthetic-project-123'
+  const main = `/virtual/claude/projects/${SLUG}/sess-syn.jsonl`
+  const range = { from: '2026-08-25', to: TODAY, label: 'Last 10 days', preset: 'custom' }
+  const world = (attribution: 'none' | 'project' | 'session', names: boolean, stored?: unknown) => {
+    const seed = stored === undefined ? undefined : { ...Aggregator.fromSnapshot(undefined, attribution, names).toSnapshot(), projectNames: stored }
+    const agg = Aggregator.fromSnapshot(seed as never, attribution, names)
+    agg.cursors.set(main, { offset: 0, size: 0, ino: 1, dev: 1 })
+    agg.addClaudeLine(claudeLine({ id: 'p1', ts: NOW - 3_600_000, cwd: CWD, sessionId: 'sess-syn', usage: { input: 70, output: 7 }, final: true }),
+      { isSub: false, file: main, attribution, projectSalt: 'f0e1d2c3b4a5968778695a4b3c2d1e0f', hashProjects: !names })
+    const cfg = makeConfig({ 'tokenPace.attribution': attribution, 'tokenPace.showProjectNames': names ? 'basename' : 'hash',
+      'tokenPace.dashboard.sections': ['summary', 'tokens', 'agents', 'projects', 'sessions', 'records'] })
+    const vm = buildViewModel(makeInput({ agg, cfg }))
+    return {
+      snap: JSON.parse(JSON.stringify(agg.toSnapshot())) as Record<string, unknown>,
+      outputs: [
+        ['the view model', JSON.stringify(vm)],
+        ['the CSV', toCsv(agg, range, cfg, timeConfig(cfg))],
+        ['the JSON export', toJson(agg, range, cfg, timeConfig(cfg), NOW)],
+        ['the summary', toMarkdownSummary(vm)],
+        ['the markdown document', markdownDocument(vm)],
+        ['the Quick Pick', JSON.stringify(quickPickItems(vm))],
+      ] as Array<[string, string]>,
+    }
+  }
+  for (const attribution of ['project', 'session'] as const) {
+    for (const names of [false, true]) {
+      const w = world(attribution, names)
+      assert.equal(w.snap.projectNames, names ? 'basename' : 'hash', `${attribution} ${names}`)
+      for (const [what, text] of w.outputs) assert.equal(text.includes('projectNames'), false, `${attribution}: ${what} carries the label mode`)
+    }
+  }
+  // Under none: no key of it, whatever the names setting.
+  for (const names of [false, true]) assert.equal('projectNames' in world('none', names).snap, false)
+  // A stored value outside the two strings — a folder's name among them — is read as absent: the snapshot written next
+  // holds the mode of now, never the stored text.
+  for (const bad of ['Mein Projekt', 'synthetic-project-123', '../x', 42, { name: 'synthetic-project-123' }]) {
+    const w = world('project', false, bad)
+    assert.equal(w.snap.projectNames, 'hash', JSON.stringify(bad))
+    assert.equal(JSON.stringify(w.snap).includes('Mein Projekt'), false)
+    assert.equal(JSON.stringify(w.snap.projectNames).includes('synthetic'), false)
+  }
+})

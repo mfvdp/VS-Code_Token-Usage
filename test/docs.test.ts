@@ -5339,6 +5339,8 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
     ['*Attribution switched to "project" — re-reading the transcripts.*', 'Attribution switched to "${cfg.attribution}" — re-reading the transcripts.'],
     ['*Project names switched to "hash" — the names are dropped; nothing is re-read.*', 'Project names switched to "hash" — the names are dropped; nothing is re-read.'],
     ['*The per-project figures of 1.14 need one re-read of the transcripts.*', 'The per-project figures of 1.14 need one re-read of the transcripts.'],
+    // 1.15 P4 (§3 A4 rule 3): the names switched while VS Code was closed.
+    ['*Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.*', 'Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.'],
   ] as const) {
     assert.ok(host.includes(code), `src/extension.ts no longer logs: ${code}`)
     assert.ok(sessions.includes(line), `docs/sessions.md does not quote: ${line}`)
@@ -5360,8 +5362,10 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
     'Since 1.14 both follow the selected range.', 'under the provider switch, the model chips and the project chips',
     'the newest first, at most 50 — under the provider switch and the project chips; a model chip does not narrow it',
     'the quota cards, the agents, the tools, the budgets, the history, the data quality, the context and the prompts are not filtered by it',
-    '**A known limit:** a switch from `hash` to `basename` made while VS Code is closed is not noticed at the next start',
-    '*Token Pace: Re-read Token History* reads them all at once',
+    // 1.15 P4 (pinned and changed: 1.14's known limit is gone — §3 A4, the snapshot records the names setting; the
+    // case left is a switch made while closed across the update from 1.14, §7a Q3).
+    'so a switch from `hash` to `basename` made while VS Code is closed is noticed at the next start',
+    'A snapshot written by 1.14 does not record the setting', '*Token Pace: Re-read Token History* reads them all at once',
     `At most **${project.PROJECT_CAP} projects** keep their own key`, `at most **${SESSION_CAP}** of them, the newest`,
     '`tokenPace.retentionDays` (400 days by default)', '`tokenPace.hourRetentionDays` (45 days by default)',
     'a folder that is **renamed or moved** is a new project for both programs', 'path (it may shorten it) is not traced',
@@ -5370,7 +5374,9 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
   assert.ok(readDoc('src/webview/main.ts').includes("return '<p class=\"empty\">' + tr('Session attribution is off (tokenPace.attribution).') + '</p>';"))
   // Code fact 3's sentence and 1.0's claims are gone from the page.
   for (const stale of ['follow the range, the model chips and the provider switch at the top of the page', 'the last path segment of the working directory',
-    '**project basenames**', 'Changing `attribution` triggers a full re-scan', 'carries the project label of the table above — the salted hash']) {
+    '**project basenames**', 'Changing `attribution` triggers a full re-scan', 'carries the project label of the table above — the salted hash',
+    // 1.15 P4: 1.14's known limit.
+    '**A known limit:** a switch from `hash` to `basename` made while VS Code is closed is not noticed']) {
     assert.equal(sessions.includes(stale), false, `docs/sessions.md still says: ${stale}`)
   }
 

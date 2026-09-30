@@ -675,12 +675,26 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
 
    Before each slot a label, a colon or brackets, never a preposition that takes a clock hour only; a value whose form
    reads with a day already stays as it is — say which you kept and list each change old → new.
-3. **The Quick Pick's project rows** (`translate`) — the keys follow when the package that adds them lists them.
+3. **The Quick Pick's project rows** (`translate`) — the ledger's n=12–15, all in the `text` part: four new keys, each
+   a whole sentence with one slot, a figure (the usage, `12.4K`) — never a name.
+   * `No project: {0}` ({0}) and `Other projects: {0}` ({0}) — the Quick Pick's Projects rows of the unattributed key and
+     of the folded projects, which read "Project (no project): 12.4K" and "Project other projects: 12.4K" through
+     `Project {0}: {1}` in 1.14, a folder's name in the slot of a folder;
+   * `Top project — no project: {0}` ({0}) and `Top project — other projects: {0}` ({0}) — the same two among the Records'
+     top projects, beside `Top project {0}: {1}`.
+
+   Take the words of your `(no project)` and `other projects` (the ledger's n=53 and n=54 of 1.14) and of your
+   `Top project {0}: {1}`, as a label of their own — a capital where your language starts a label with one, no
+   brackets —, the figure after the colon. German: „Kein Projekt: {0}", „Weitere Projekte: {0}", „Top-Projekt — kein
+   Projekt: {0}", „Top-Projekt — weitere Projekte: {0}". The rows are told apart by their key, not by their words:
+   `Project {0}: {1}` stays for every other project, a folder named "other projects" among them.
 4. **The quota source** (`translate`) — the keys follow when the package that adds them lists them.
 5. **The attribution sentences** (`review` of three manifest keys, their `why` says "translate anew"):
    `config.attribution.enum.project`, `config.attribution.enum.session` and `config.dashboard.sections.enum.sessions`.
    The English said that `project` and `session` differ; they store and show the same since 1.0, and the new English says
-   so. Translate each anew from the new English; `tokenPace.attribution`, `project` and `session` stay as written.
+   so. Translate each anew from the new English; `tokenPace.attribution`, `project` and `session` stay as written —
+   the value “project” in the sentence of `session` in its quotation marks (German „Dasselbe wie “project” — bleibt,
+   damit ein früher geschriebener Wert gültig bleibt"), the ledger's n=16–18.
 6. The questions 1.10's to 1.14's readers left for native speakers stay open: where a key of your list is one of them — a
    reset key of Polish or Brazilian Portuguese among them —, keep its meaning, change only the form item 1 asks for, and
    name the question beside the change.

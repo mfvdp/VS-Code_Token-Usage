@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 11,
+  "applied": 18,
   "bundle": {
     "resets at {0}": {
       "parts": [
@@ -78,7 +78,48 @@
       ],
       "state": "review",
       "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
+    },
+    "No project: {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "translate",
+      "why": "1.15 A3 (R-RLR1-114-quickpick-label): a new key, the Quick Pick's row of the unattributed key (a Codex rollout without a working directory) — the words of your '(no project)' (1.14 n=53) as a label of their own, the figure after the colon, never read as a folder's name. It replaces 'Project {0}: {1}' for that row only (\"Project (no project): 12.4K\")"
+    },
+    "Other projects: {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "translate",
+      "why": "1.15 A3 (R-RLR1-114-quickpick-label): a new key, the Quick Pick's row of the folded projects (beyond the 200 kept) — the words of your 'other projects' (1.14 n=54) as a label of their own, the figure after the colon, never read as a folder's name. It replaces 'Project {0}: {1}' for that row only (\"Project other projects: 12.4K\")"
+    },
+    "Top project — no project: {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "translate",
+      "why": "1.15 A3 (R-RLR1-114-quickpick-label): a new key, the Quick Pick's Records row of the unattributed key among the top projects — your 'Top project {0}: {1}' with the words of your '(no project)' (1.14 n=53) in place of the name, the figure after the colon"
+    },
+    "Top project — other projects: {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "translate",
+      "why": "1.15 A3 (R-RLR1-114-quickpick-label): a new key, the Quick Pick's Records row of the folded projects among the top projects — your 'Top project {0}: {1}' with the words of your 'other projects' (1.14 n=54) in place of the name, the figure after the colon"
     }
   },
-  "nls": {}
+  "nls": {
+    "config.attribution.enum.project": {
+      "state": "review",
+      "why": "1.15 A8 (R-P9-114-attribution-enum-wording): reword — translate anew. project and session store and show the same since 1.0, and the old English said they differ. The value project: per-project figures and per-session records (both are kept under project, the Sessions table among them). Keep project, session and tokenPace.attribution as written"
+    },
+    "config.attribution.enum.session": {
+      "state": "review",
+      "why": "1.15 A8 (R-P9-114-attribution-enum-wording): reword — translate anew. project and session store and show the same since 1.0, and the old English said they differ. The value session: the same as “project”, kept so that a value written earlier stays valid (nothing migrates). Keep “project” in its quotation marks as written"
+    },
+    "config.dashboard.sections.enum.sessions": {
+      "state": "review",
+      "why": "1.15 A8 (R-P9-114-attribution-enum-wording): reword — translate anew. project and session store and show the same since 1.0, and the old English said they differ. The Sessions section needs attribution on (project or session), no longer set to session — the projects value's form, (needs tokenPace.attribution). Keep tokenPace.attribution as written"
+    }
+  }
 }

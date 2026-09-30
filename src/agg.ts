@@ -251,6 +251,21 @@ export function needsProjectReread(s: Snapshot | undefined, attribution: Attribu
 }
 
 /**
+ * 1.15 §3 A4 (§0a.1, R-P4-114-closed-switch): whether a stored snapshot's label table was built under
+ * `showProjectNames: hash` and is read under `basename` with attribution on — a names switch made while VS Code was
+ * closed. Its table holds no folder's name (none was read), so the host re-reads the transcripts, as the running switch
+ * does. `projectNames` absent (a 1.14 snapshot, §7a Q3) or any value but the two strings claims nothing: no re-read.
+ */
+export function needsNamesReread(s: Snapshot | undefined, attribution: Attribution, names: boolean): boolean {
+  return s !== undefined && s !== null && attribution !== 'none' && names && storedNamesMode(s.projectNames) === 'hash'
+}
+
+/** 1.15 §0a.1's allow-list: exactly `'basename'` or `'hash'`; anything else — the key absent too — is read as absent. */
+function storedNamesMode(v: unknown): 'basename' | 'hash' | null {
+  return v === 'basename' || v === 'hash' ? v : null
+}
+
+/**
  * A stored session record (version 9, attribution on): its project key checked (§0a.6 — anything else is the
  * unattributed key), and 1.0–1.13's `projectHash` and `hourUsage` left behind (§3 A3 rule 4). Null for no record.
  */
@@ -1527,6 +1542,12 @@ export class Aggregator {
   private agentsRevisionValue = 0
   /** 1.8 §0a.3: the newest counted turn of a non-forked Codex rollout; persisted (`Snapshot.codexLast`). */
   private codexLastValue: CodexTurn | null = null
+  /**
+   * 1.15 §0a.1: the `showProjectNames` the label table is built under — set by `fromSnapshot` (an empty aggregator too),
+   * `basename` when a line brings a folder's name (`noteProject`), `hash` after `dropProjectNames`; persisted as
+   * `Snapshot.projectNames` only while attribution is on.
+   */
+  private projectNamesValue: 'basename' | 'hash' = 'hash'
   /** 1.6 L5: what was written since `takeChanges` was last asked. Not persisted. */
   private changes: IngestChanges = { buckets: false, agents: false }
   /**
@@ -1646,6 +1667,9 @@ export class Aggregator {
     }
     if (ts !== null && Number.isFinite(ts) && ts > label.lastTs) label.lastTs = ts
     if (name !== null && label.name === undefined && key !== UNATTRIBUTED && key !== OTHER_PROJECTS) label.name = name
+    // 1.15 §0a.1: a name is read only under basename (`IngestContext.hashProjects` false) — the table is built so. The
+    // host's aggregator already says so (fromSnapshot); one made with `new Aggregator()` learns it here.
+    if (name !== null) this.projectNamesValue = 'basename'
   }
 
   /**
@@ -1678,6 +1702,8 @@ export class Aggregator {
   /** §3 A7: `showProjectNames` switched to hash — every name leaves the label table at once, no re-read. */
   dropProjectNames(): void {
     for (const label of this.projectMap.values()) delete label.name
+    // 1.15 §0a.1: the table now holds what a hash build holds — the next snapshot says so.
+    this.projectNamesValue = 'hash'
   }
 
   /** A new request in a session: its distance to the previous one approximates a turn. */
@@ -3139,6 +3165,8 @@ export class Aggregator {
     }
     // 1.14 §3 A2 rule 5: the label table only with attribution on — a none snapshot carries no key of it.
     if (this.attribution !== 'none') snap.projects = this.projects()
+    // 1.15 §0a.1: the label mode beside the table, by the same rule — a none snapshot stays byte for byte 1.14's.
+    if (this.attribution !== 'none') snap.projectNames = this.projectNamesValue
     return snap
   }
 
@@ -3159,12 +3187,16 @@ export class Aggregator {
   static fromSnapshot(s: Snapshot | undefined, attribution: Attribution = 'none', names = false): Aggregator {
     const a = new Aggregator()
     a.attribution = attribution
+    // 1.15 §0a.1: the table below is built under the names of now — an empty aggregator's re-read too.
+    a.projectNamesValue = names ? 'basename' : 'hash'
     if (!s || !READABLE_STATE_VERSIONS.includes(s.version)) return a
     const stored: Attribution = s.attribution ?? 'none'
     if (attribution !== 'none' && stored === 'none') return a
     // 1.14 §3 A2 rule 4: a version 5–8 snapshot has no project on a bucket — under project or session only a
     // re-read can split its hours by folder (a 1.13 session record has lifetime counters only).
     if (needsProjectReread(s, attribution)) return a
+    // 1.15 §3 A4: a table built under hash, read under basename — no name in it was ever read; only a re-read reads them.
+    if (needsNamesReread(s, attribution, names)) return a
     const on = attribution !== 'none'
     for (const b of s.buckets ?? []) {
       // The source has to be a provider this build knows, not merely a non-empty string: the

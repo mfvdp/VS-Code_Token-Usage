@@ -43,7 +43,7 @@ import {
   HOOK_MIRROR_NAME, HOOK_SCRIPT_NAME, HookMirror, hookSetupDocument, installHookScript, refreshHookScript,
 } from './agentHook'
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
-import { AGENT_TABLES_REVISION, Aggregator, cleanAgentId, IngestChanges, needsProjectReread } from './agg'
+import { AGENT_TABLES_REVISION, Aggregator, cleanAgentId, IngestChanges, needsNamesReread, needsProjectReread } from './agg'
 import { Alerts } from './alerts'
 import { isolate, itemAriaLabel } from './bidi'
 import {
@@ -350,6 +350,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   const stored = loadSnapshot(paths.state)
   // 1.14 §3 A2 rule 4: a 1.13 snapshot under project or session is not read on — the host re-reads, and says why.
   if (needsProjectReread(stored, cfg.attribution)) log.info('The per-project figures of 1.14 need one re-read of the transcripts.')
+  // 1.15 §3 A4: a names switch made while VS Code was closed — the stored table was built under hash, so no name was read.
+  else if (needsNamesReread(stored, cfg.attribution, cfg.showProjectNames === 'basename')) {
+    log.info('Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.')
+  }
   if (cfg.attribution !== 'none') projectSalt()
   let agg = restoreAgg(stored)
   let snapshotBytes = fileSize(paths.state)

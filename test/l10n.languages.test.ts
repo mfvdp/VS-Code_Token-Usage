@@ -674,7 +674,9 @@ export const PROJECT_LABEL_KEYS: ReadonlyArray<readonly [string, string]> = [
  */
 export const PROJECT_LABEL_BY_FIELD: ReadonlyArray<readonly [string, string, string, string, string]> = [
   ['Project {0}: {1}', '{0}', 'project', "t('Project {0}: {1}', p.project, p.usage)", 'src/textViews.ts'],
-  ['Top project {0}: {1}', '{0}', 'label', "table((row, usage) => t('Top project {0}: {1}', row, usage), r.topProjects)", 'src/textViews.ts'],
+  // 1.15 P4 (pinned and changed: the call's text — §3 A3 rule 2 names the unattributed key and the folded projects by keys
+  // of their own, `table`'s label now takes the row's projectKey; the key and its slot unchanged).
+  ['Top project {0}: {1}', '{0}', 'label', ": t('Top project {0}: {1}', row, usage)), r.topProjects)", 'src/textViews.ts'],
 ]
 
 /**
@@ -4142,5 +4144,37 @@ test('the brief\'s 1.15 section, item 2: the clocks that name their day — the 
       [...RESET_CLOCK_KEYS_1_15, ...CLOCK_STAMP_KEYS_1_15].map((key, i) => [i + 7, 'P2', 'review', 'model', key]))
     for (const e of ledger.entries.slice(6, 8)) assert.ok(String(e.why).startsWith('the slot may now hold a weekday (Tu 14:00)'), `entry ${e.n}: its why`)
     for (const e of ledger.entries.slice(8, 11)) assert.ok(String(e.why).startsWith('the slot may now hold a date (2026-09-28 22:10)'), `entry ${e.n}: its why`)
+  }
+})
+
+test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project rows, each whole with its slot, the words of (no project) and other projects as a label of their own, the German; the three attribution sentences; the ledger\'s n=12–18 (1.15 A3 rules 4, 5; A8 rules 2, 3)', () => {
+  const flat = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8').replace(/\s+/g, ' ')
+  const list = flat.indexOf('## 1.15: your pending list')
+  const a = flat.slice(flat.indexOf('3. **The Quick Pick\'s project rows**', list), flat.indexOf('4. **The quota source**', list))
+  assert.ok(list >= 0 && a.length > 0, 'the brief\'s 1.15 list lacks item 3 before item 4')
+  const FOUR = ['No project: {0}', 'Other projects: {0}', 'Top project — no project: {0}', 'Top project — other projects: {0}']
+  const s = src()
+  for (const key of FOUR) {
+    assert.ok(s.keys.includes(key), `${J(key)} is no t() key of src/`)
+    assert.ok(a.includes(`\`${key}\` ({0})`), `item 3 does not name ${J(key)} with its slot`)
+    // Not a project-label slot: the placeholder holds a figure (§3 A3 rule 3).
+    assert.equal(PROJECT_LABEL_KEYS.some(([k]) => k === key), false, `${J(key)} stands in PROJECT_LABEL_KEYS`)
+  }
+  for (const needed of [
+    'the ledger\'s n=12–15, all in the `text` part', 'a figure (the usage, `12.4K`) — never a name', '`(no project)` and `other projects`',
+    'the ledger\'s n=53 and n=54 of 1.14', '`Project {0}: {1}` stays for every other project',
+    '„Kein Projekt: {0}"', '„Weitere Projekte: {0}"', '„Top-Projekt — kein Projekt: {0}"', '„Top-Projekt — weitere Projekte: {0}"',
+  ]) assert.ok(a.includes(needed), `the brief's 1.15 item 3 does not say: ${needed}`)
+  const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
+  assert.deepEqual(FOUR.map((k) => german[k]), ['Kein Projekt: {0}', 'Weitere Projekte: {0}', 'Top-Projekt — kein Projekt: {0}', 'Top-Projekt — weitere Projekte: {0}'])
+  const five = flat.slice(flat.indexOf('5. **The attribution sentences**', list), flat.indexOf('## The gates'))
+  assert.ok(five.includes('the ledger\'s n=16–18') && five.includes('„Dasselbe wie “project” — bleibt, damit ein früher geschriebener Wert gültig bleibt"'), 'item 5 lacks the ledger\'s n=16–18 or the German')
+  // The ledger's entries n=12–18 (while its base is the 1.14.0 release): four add in the text part, three nls-reword.
+  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
+  if (ledger.base === '1339323') {
+    assert.deepEqual(ledger.entries.slice(11, 15).map((e) => [e.n, e.by, e.kind, e.part, e.key]), FOUR.map((key, i) => [i + 12, 'P4', 'add', 'text', key]))
+    assert.deepEqual(ledger.entries.slice(15, 18).map((e) => [e.n, e.by, e.kind, e.key]),
+      ['config.attribution.enum.project', 'config.attribution.enum.session', 'config.dashboard.sections.enum.sessions'].map((key, i) => [i + 16, 'P4', 'nls-reword', key]))
+    for (const e of ledger.entries.slice(15, 18)) assert.ok(String(e.why).includes('reword — translate anew'), `entry ${e.n}: its why`)
   }
 })

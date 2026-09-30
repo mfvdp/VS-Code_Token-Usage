@@ -656,6 +656,12 @@ export interface Snapshot {
    * folder's name. Written only while attribution is on; absent from a none snapshot (§3 A2 rule 5).
    */
   projects?: Record<string, ProjectLabel>
+  /**
+   * 1.15 §0a.1 (R-P4-114-closed-switch): the `tokenPace.showProjectNames` the label table was built under — written only
+   * while attribution is on (beside `projects`); absent from a none snapshot and from every 1.14 snapshot. Read once, at
+   * load: exactly `'basename'` or `'hash'`, anything else is read as absent. A setting's value, never data about a project.
+   */
+  projectNames?: 'basename' | 'hash'
   /** Roll-up bookkeeping: last run (ms) and the retention the run used. */
   rollup: { lastRun: number; hourRetentionDays: number; retentionDays: number }
   /** First ingest (ms) — heatmap days before it are "outside coverage", not zero. */

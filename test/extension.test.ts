@@ -5697,6 +5697,78 @@ test('1.14 §3 A2 rule 4: a 1.13 snapshot (version 8) under session is read agai
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
 
+// 1.15 §3 A4 (P4, §0a.1, R-P4-114-closed-switch): the names switched while VS Code was closed.
+test('1.15 §3 A4: names switched to basename while VS Code was closed re-read once at the next start — the log says so once, the names come back, the snapshot says basename and the start after it reads on; a 1.14 snapshot without the mode reads on (no names, no line); basename → hash while closed drops the names without a line; the running switch leaves nothing for the next start', async () => {
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const kept = new Map<string, unknown>()
+  const WORDS = 'Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.'
+  const closedLines = (): number => state.log.filter((l) => l.message.includes(WORDS)).length
+  const on = (names: 'hash' | 'basename'): Record<string, unknown> => ({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': names })
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const hasName = (snap: Snapshot): boolean => JSON.stringify(snap.projects ?? {}).includes('"name":"synthetic-project-123"')
+  /** One activation under the names given, to its exit save: the snapshot it left and how often it logged the line. */
+  const start = async (names: 'hash' | 'basename'): Promise<{ snap: Snapshot; lines: number }> => {
+    await activateHost(fx, REPO, { globalState: kept, settings: on(names) })
+    await waitOwnColdStart(state)
+    const lines = closedLines()
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    return { snap: stored(), lines }
+  }
+  // Built under hash: the mode hash, no name.
+  const first = await start('hash')
+  assert.equal(first.snap.projectNames, 'hash')
+  assert.equal(hasName(first.snap), false)
+  assert.equal(first.lines, 0)
+  // (a) basename while closed: the line once, the transcripts read again — the folder's name is in the table.
+  const second = await start('basename')
+  assert.equal(second.lines, 1)
+  assert.equal(second.snap.projectNames, 'basename')
+  assert.ok(hasName(second.snap), 'the re-read brought no name')
+  // The start after it: read on, no line, the name kept.
+  const third = await start('basename')
+  assert.equal(third.lines, 0)
+  assert.ok(hasName(third.snap))
+  // (c) basename → hash while closed: no line, no re-read needed — the names dropped, the snapshot says hash.
+  const fourth = await start('hash')
+  assert.equal(fourth.lines, 0)
+  assert.equal(fourth.snap.projectNames, 'hash')
+  assert.equal(hasName(fourth.snap), false)
+  // (b) a 1.14 snapshot — the same table without projectNames — under basename: read on as 1.14 does (§7a Q3), no line,
+  // no name (it returns only with a main transcript's next line); the snapshot says basename from now on.
+  const v114 = stored() as unknown as Record<string, unknown>
+  delete v114.projectNames
+  fs.writeFileSync(fx.stateFile, JSON.stringify(v114))
+  const fifth = await start('basename')
+  assert.equal(fifth.lines, 0)
+  assert.equal(hasName(fifth.snap), false)
+  assert.equal(fifth.snap.projectNames, 'basename')
+  // (f) the running switch hash → basename re-reads once while open; its snapshot says basename, so the next start
+  // reads on — one re-read, not two.
+  await start('hash')
+  await activateHost(fx, REPO, { globalState: kept, settings: on('hash') })
+  await waitOwnColdStart(state)
+  const cold = coldStartLines(state)
+  state.set('tokenPace.showProjectNames', 'basename')
+  state.fireConfigChange(['tokenPace.showProjectNames'])
+  await waitColdStartLine(state, cold, 'the re-read for the names')
+  assert.equal(closedLines(), 0)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.equal(stored().projectNames, 'basename')
+  assert.ok(hasName(stored()))
+  const after = await start('basename')
+  assert.equal(after.lines, 0)
+  assert.ok(hasName(after.snap))
+  // Under none: no mode in the snapshot.
+  const none = await (async () => {
+    await activateHost(fx, REPO, { globalState: kept })
+    await waitOwnColdStart(state)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    return stored()
+  })()
+  assert.equal('projectNames' in none, false)
+})
+
 test('1.14 (after P7, the lead): Copy Usage Summary says what the clipboard carries — model names alone under attribution none, model names and project labels with attribution on under either names mode; the words follow the setting without a reload', async () => {
   const fx = makeFixture()
   addSyntheticProject(fx)

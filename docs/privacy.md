@@ -186,7 +186,8 @@ identifiers and counts, never content:
   key, and with `basename` the name), beside the `forked_from_id` and `thread_source` read since 1.2 to skip a
   fork's copied history. Never the path itself, never `gitBranch`, nothing else of these lines. The key goes on the
   hour, day and month figures of the token snapshot, into its label table (with the time of the project's newest
-  line) and on the session records; the salt `tokenPace.projectSalt`, 16 random bytes, is kept in VS Code's global
+  line, and since 1.15 beside it `projectNames`, the `showProjectNames` value the table was built under — `basename`
+  or `hash`, a setting's value, never a name) and on the session records; the salt `tokenPace.projectSalt`, 16 random bytes, is kept in VS Code's global
   state, made the first time Token Pace reads with attribution on and never under `none`, and deleted with the
   token snapshot by *Clear Stored Data…*. The key, a name and the salt are never in the log, the diagnostics report, a
   notification or the status bar. The pseudonym protects what Token Pace shows and exports, not its own storage:

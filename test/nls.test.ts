@@ -419,8 +419,39 @@ test('the bar\'s two manifest sentences read the fill by reaching the marker, no
   }
   // Every language's value stands on its list for review until its package has read it anew (B7 rule 3: Arabic, Hebrew
   // and Persian read so since 1.13's fix pass and keep theirs; the twenty-four translate anew).
+  // 1.15 P4 (pinned and changed: read only while the ledger is 1.14's — base c036c7c; from 1.15's --start 1339323 on a list
+  // holds 1.15's manifest keys, the attribution sentences of §3 A8, and 1.14's two were translated before the 1.14.0 release).
+  const ledgerBase = (JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string }).base
   for (const { id } of LANGUAGES.filter((l) => l.id !== 'en' && l.id !== 'de')) {
     const pending = pendingNlsKeys(id)
-    if (pending.size > 0) assert.ok(pending.has(style) && pending.has(walk), `${id}: the two bar sentences are not on its list`)
+    if (ledgerBase === 'c036c7c' && pending.size > 0) assert.ok(pending.has(style) && pending.has(walk), `${id}: the two bar sentences are not on its list`)
+  }
+})
+
+test('1.15 §3 A8 (R-P9-114-attribution-enum-wording): the attribution sentences say what the code does — project and session store and show the same since 1.0; both values stay, the Sessions section needs attribution on — in both languages, the old words gone', () => {
+  const keys = ['config.attribution.enum.project', 'config.attribution.enum.session', 'config.dashboard.sections.enum.sessions']
+  assert.deepEqual(keys.map((k) => englishNls[k]), [
+    'Per-project figures and per-session records',
+    'The same as “project” — kept so that a value written earlier stays valid',
+    'Per-session breakdown (needs tokenPace.attribution)',
+  ])
+  assert.deepEqual(keys.map((k) => germanNls[k]), [
+    'Zahlen je Projekt und Datensätze je Sitzung',
+    'Dasselbe wie “project” — bleibt, damit ein früher geschriebener Wert gültig bleibt',
+    'Aufschlüsselung je Sitzung (braucht tokenPace.attribution)',
+  ])
+  // The Sessions section's sentence has the Projects section's form.
+  assert.equal(englishNls['config.dashboard.sections.enum.projects'], 'Per-project breakdown (needs tokenPace.attribution)')
+  // Both values stay in the manifest, each with its sentence — nothing migrates.
+  type Prop = { enum?: string[]; enumDescriptions?: string[] }
+  const sections = (rawManifest.contributes as { configuration: Array<{ properties: Record<string, Prop> }> }).configuration
+  const attribution = sections.map((c) => c.properties['tokenPace.attribution']).find(Boolean) as Prop
+  assert.deepEqual(attribution.enum, ['none', 'project', 'session'])
+  assert.deepEqual(attribution.enumDescriptions, ['%config.attribution.enum.none%', '%config.attribution.enum.project%', '%config.attribution.enum.session%'])
+  // The mutation: the old English (or German) back.
+  for (const [what, table] of [['English', englishNls], ['German', germanNls]] as const) {
+    for (const k of keys) {
+      assert.equal(/set to session|Group usage by|auf session\)|nach Projekt gruppieren|Sitzung gruppieren/.test(table[k]), false, `${what} ${k}: the old words are back`)
+    }
   }
 })

@@ -3,7 +3,7 @@
 
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { AGENT_TABLES_REVISION, Aggregator, IngestContext, USER_LINE_TIME_RE, billable, localDay, needsProjectReread, userLineTimeOf } from '../src/agg'
+import { AGENT_TABLES_REVISION, Aggregator, IngestContext, USER_LINE_TIME_RE, billable, localDay, needsNamesReread, needsProjectReread, userLineTimeOf } from '../src/agg'
 import { freshInput } from '../src/stats'
 import { hourIndex, TimeConfig } from '../src/time'
 import { Bucket, MainRec, Snapshot, Source, ToolStat, bucketKey, STATE_VERSION } from '../src/types'
@@ -1006,6 +1006,9 @@ test('1.14 §0a.6: a version 9 snapshot is checked on the way in — a malformed
   rec.hourUsage = { 5: 1 }
   rec.project = 'not a key'
   snap.projects = { [a]: { lastTs: T0, name: 'bad name<b>' }, 'not-a-key': { lastTs: T0, name: 'x' }, [OTHER_PROJECTS]: { lastTs: 1, name: 'n', folded: 3 } }
+  // 1.15 P4 (pinned and changed: the table with its names claims basename — the lines above bring none, so the snapshot
+  // said hash, and hash read under basename is re-read, §3 A4; the check on the way in is this test's).
+  snap.projectNames = 'basename'
   const back = Aggregator.fromSnapshot(snap, 'project', true)
   assert.equal(back.all().some((b) => b.project === ''), true)
   assert.equal(back.all().every((b) => isProjectKey(b.project)), true)
@@ -1067,4 +1070,92 @@ test('1.14 §3 A7 (§7a Q19): attribution switched off folds the per-project buc
   agg.addClaudeLine(claudeLine({ id: 'open', ts: T0 + 3 * HOUR_MS + 1, usage: { input: 1, output: 9 }, final: true }), noneCtx('-home-u-a'))
   none.addClaudeLine(claudeLine({ id: 'open', ts: T0 + 3 * HOUR_MS + 1, usage: { input: 1, output: 9 }, final: true }), noneCtx('-home-u-a'))
   assert.deepEqual(withoutProjects(agg.all()), withoutProjects(none.all()))
+})
+
+// ---------------------------------------------------------------------------
+// 1.15 §3 A4 (P4, §0a.1, R-P4-114-closed-switch): the label mode in the snapshot, a names switch made while closed
+// ---------------------------------------------------------------------------
+
+test('1.15 §3 A4: the snapshot says which names its label table was built under — project and session write projectNames beside projects, none writes neither; the mode follows fromSnapshot, a folder\'s name and dropProjectNames', () => {
+  // Built under hash: no name read, the mode hash.
+  const hashed = Aggregator.fromSnapshot(undefined, 'project', false)
+  twoProjectLines(hashed, (slug) => pctx(slug, { hashProjects: true }))
+  const hs = hashed.toSnapshot()
+  assert.equal(hs.projectNames, 'hash')
+  assert.deepEqual(Object.keys(hs).slice(-2), ['projects', 'projectNames'])
+  // Built under basename: the mode basename, also before any line (an empty aggregator's re-read).
+  const named = Aggregator.fromSnapshot(undefined, 'session', true)
+  assert.equal(named.toSnapshot().projectNames, 'basename')
+  named.addClaudeLine(claudeLine({ id: 'n', ts: T0, cwd: '/home/u/a', usage: { input: 1 } }), pctx('-home-u-a', { hashProjects: false, attribution: 'session' }))
+  assert.equal(named.projects()[projectKeyOf(P_SALT, '-home-u-a')].name, 'a')
+  assert.equal(named.toSnapshot().projectNames, 'basename')
+  // A new Aggregator() learns it from the first name a line brings.
+  const fresh = new Aggregator()
+  fresh.attribution = 'project'
+  assert.equal(fresh.toSnapshot().projectNames, 'hash')
+  fresh.addClaudeLine(claudeLine({ id: 'm', ts: T0, cwd: '/home/u/b', usage: { input: 1 } }), pctx('-home-u-b', { hashProjects: false }))
+  assert.equal(fresh.toSnapshot().projectNames, 'basename')
+  // dropProjectNames: the names go, and the mode with them (the mutation: the mode left basename).
+  named.dropProjectNames()
+  assert.equal(named.toSnapshot().projectNames, 'hash')
+  // Under none: neither key — the snapshot as 1.14 wrote it (1.14 §3 A2 rule 5), whatever the names setting.
+  for (const names of [false, true]) {
+    const off = Aggregator.fromSnapshot(undefined, 'none', names)
+    twoProjectLines(off, noneCtx)
+    const snap = off.toSnapshot()
+    assert.equal('projectNames' in snap, false)
+    assert.equal('projects' in snap, false)
+    assert.equal(JSON.stringify(snap).includes('projectNames'), false)
+  }
+})
+
+test('1.15 §3 A4 rules 2, 4, 5: a table built under hash read under basename (attribution on) is not read on — the host re-reads; basename read under hash drops the names; a 1.14 snapshot without the field and any value but the two strings are read as absent — no re-read', () => {
+  const agg = Aggregator.fromSnapshot(undefined, 'project', false)
+  twoProjectLines(agg, (slug) => pctx(slug, { hashProjects: true }))
+  const underHash = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+  assert.equal(underHash.projectNames, 'hash')
+  // (a) hash → basename while closed: the empty aggregator, the cold re-read's signal — under project and session.
+  for (const attribution of ['project', 'session'] as const) {
+    assert.equal(needsNamesReread(underHash, attribution, true), true, attribution)
+    const back = Aggregator.fromSnapshot(underHash, attribution, true)
+    assert.equal(back.all().length, 0)
+    assert.equal(back.cursors.size, 0)
+    assert.deepEqual(back.projects(), {})
+    // The re-read that follows is built under basename: its snapshot says so, and the next start reads it on.
+    assert.equal(back.toSnapshot().projectNames, 'basename')
+    assert.equal(needsNamesReread(back.toSnapshot(), attribution, true), false)
+  }
+  // The same table read under hash, or under none, or with no snapshot: nothing to re-read.
+  assert.equal(needsNamesReread(underHash, 'project', false), false)
+  assert.equal(needsNamesReread(underHash, 'none', true), false)
+  assert.equal(needsNamesReread(undefined, 'project', true), false)
+  assert.deepEqual(sums(Aggregator.fromSnapshot(underHash, 'project', false).all()), sums(agg.all()))
+  // (b) a 1.14 snapshot — no projectNames — under basename: read on, as 1.14 does (§7a Q3); the next snapshot says basename.
+  const v114 = JSON.parse(JSON.stringify(underHash)) as Snapshot
+  delete v114.projectNames
+  assert.equal(needsNamesReread(v114, 'project', true), false)
+  const read114 = Aggregator.fromSnapshot(v114, 'project', true)
+  assert.deepEqual(sums(read114.all()), sums(agg.all()))
+  assert.equal(read114.toSnapshot().projectNames, 'basename')
+  // (e) any other value is read as absent — a name, an empty string, a number, an object — and never written back.
+  for (const bad of ['Mein Projekt', 'x', '', 'BASENAME', 'Hash', 1, true, null, { v: 'hash' }, ['hash']]) {
+    const snap = { ...underHash, projectNames: bad } as unknown as Snapshot
+    assert.equal(needsNamesReread(snap, 'project', true), false, JSON.stringify(bad))
+    const back = Aggregator.fromSnapshot(snap, 'project', true)
+    assert.deepEqual(sums(back.all()), sums(agg.all()), JSON.stringify(bad))
+    assert.equal(back.toSnapshot().projectNames, 'basename')
+  }
+  // (c) basename → hash while closed: the names dropped at load, no re-read, the next snapshot says hash.
+  const withNames = Aggregator.fromSnapshot(undefined, 'project', true)
+  withNames.addClaudeLine(claudeLine({ id: 'n', ts: T0, cwd: '/home/u/a', usage: { input: 1 } }), pctx('-home-u-a', { hashProjects: false }))
+  const underBasename = JSON.parse(JSON.stringify(withNames.toSnapshot())) as Snapshot
+  assert.equal(underBasename.projectNames, 'basename')
+  assert.equal(needsNamesReread(underBasename, 'project', false), false)
+  const dropped = Aggregator.fromSnapshot(underBasename, 'project', false)
+  assert.equal(dropped.all().length, withNames.all().length)
+  assert.equal(JSON.stringify(dropped.projects()).includes('"name"'), false)
+  const next = dropped.toSnapshot()
+  assert.equal(next.projectNames, 'hash')
+  // basename → basename: read on, the names kept.
+  assert.equal(Aggregator.fromSnapshot(underBasename, 'project', true).projects()[projectKeyOf(P_SALT, '-home-u-a')].name, 'a')
 })

@@ -15,6 +15,7 @@ import type { AgentTally, AgentTreeVm, AgentWeek, NodeState, RunningItem, TreeNo
 import { tallySpoken, tallyText } from './agentTreeBuild'
 import { rangeArrow } from './bidi'
 import { listOf, t } from './i18n'
+import { OTHER_PROJECTS, UNATTRIBUTED } from './project'
 import { DEFAULT_BAR, estimate, full, renderBar } from './render'
 import type { Forecast, Source } from './types'
 import { SOURCE_TITLE } from './viewModel'
@@ -396,7 +397,12 @@ export function quickPickItems(vm: ViewModel): PickItem[] {
   group(t('Projects'))
   for (const p of vm.projects.rows) {
     add({
-      label: t('Project {0}: {1}', p.project, p.usage),
+      // 1.15 §3 A3 (R-RLR1-114-quickpick-label): the unattributed key and the folded projects by a whole key of their
+      // own ("Project other projects: …" read as a folder of that name) — told apart by the key, never by the label: a
+      // folder may be named "other projects" (cleaned `other_projects`).
+      label: p.key === UNATTRIBUTED ? t('No project: {0}', p.usage)
+        : p.key === OTHER_PROJECTS ? t('Other projects: {0}', p.usage)
+          : t('Project {0}: {1}', p.project, p.usage),
       description: [
         p.cost === '–' ? null : `${p.cost}${p.costLowerBound || p.costFamily ? ' ⚠' : ''}`,
         t('{0} req', p.requests),
@@ -557,17 +563,21 @@ function recordLines(vm: ViewModel): PickItem[] {
   })
   // The heading is passed in whole, never assembled from "Top" plus a noun: a language that
   // inflects the noun after "Top" cannot be served by a phrase glued together here.
-  const table = (label: (row: string, usage: string) => string, rows: ViewModel['records']['topModels']): void => {
+  const table = (label: (row: string, usage: string, projectKey: string | undefined) => string,
+    rows: ViewModel['records']['topModels']): void => {
     for (const e of rows) {
       out.push({
-        label: label(e.label, e.usage),
+        label: label(e.label, e.usage, e.projectKey),
         description: [t('{0} of usage', e.share), e.cost === '–' ? null : e.cost].filter(Boolean).join(' · '),
         detail: e.detail ?? undefined,
       })
     }
   }
   table((row, usage) => t('Top model {0}: {1}', row, usage), r.topModels)
-  table((row, usage) => t('Top project {0}: {1}', row, usage), r.topProjects)
+  // 1.15 §3 A3 rule 2: the two special top projects by `RecordEntry.projectKey`, as the Projects rows above.
+  table((row, usage, key) => (key === UNATTRIBUTED ? t('Top project — no project: {0}', usage)
+    : key === OTHER_PROJECTS ? t('Top project — other projects: {0}', usage)
+      : t('Top project {0}: {1}', row, usage)), r.topProjects)
   table((row, usage) => t('Top session {0}: {1}', row, usage), r.topSessions)
   if (!r.attributionOn) {
     out.push({ label: t('Top projects and sessions need tokenPace.attribution'), command: 'tokenPace.openSettings' })

@@ -86,17 +86,21 @@ context and the prompts are not filtered by it and say so.
 | `project` ↔ `session` | nothing | no |
 | `project` or `session` → `none` | the per-project split is folded back (the totals stay exact), the label table and the session records are deleted, the project chips are cleared | no |
 | `basename` → `hash` | every name is dropped at once; the log says *Project names switched to "hash" — the names are dropped; nothing is re-read.* | no |
-| `hash` → `basename` | the transcripts are read again (a name is read only while names are on) | yes |
+| `hash` → `basename` | the transcripts are read again (a name is read only while names are on) — also when the switch was made while VS Code was closed | yes |
 
 A snapshot of 1.13 or earlier is read on as it is under `none`; under `project` or `session` the
 transcripts are read once more, because an old snapshot has no project on its hour figures, and the log says
 *The per-project figures of 1.14 need one re-read of the transcripts.* Going back to 1.13 after that, 1.13
 does not read the snapshot 1.14 wrote and reads the transcripts itself.
 
-**A known limit:** a switch from `hash` to `basename` made while VS Code is closed is not noticed at the next
-start — the snapshot does not record which names setting wrote it —, so the names come back only as new lines of
-each project's main sessions are read; *Token Pace: Re-read Token History* reads them all at once. A switch the
-other way while VS Code is closed is noticed: the names are dropped when the snapshot is loaded.
+Since 1.15 the snapshot records which names setting its label table was built under — `projectNames`, `basename`
+or `hash`, written beside the label table only while attribution is on —, so a switch from `hash` to `basename`
+made while VS Code is closed is noticed at the next start: the transcripts are read again, and the log says
+*Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.* A switch the
+other way while VS Code is closed drops the names when the snapshot is loaded. A snapshot written by 1.14 does not
+record the setting: a switch to `basename` made while VS Code was closed across the update to 1.15 is not noticed,
+the names come back as new lines of each project's main sessions are read, and *Token Pace: Re-read Token
+History* reads them all at once.
 
 ## Limits
 

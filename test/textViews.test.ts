@@ -2616,3 +2616,58 @@ test('1.14 Review 2 F8 (the text views, the lead): the folded line under the Pro
   assert.ok(markdownDocument(on).includes('*project filter: beta*'))
   assert.ok(toMarkdownSummary(on).includes('project filter: beta'))
 })
+
+// ---------------------------------------------------------------------------
+// 1.15 §3 A3 (P4, R-RLR1-114-quickpick-label): the Quick Pick's two special project rows
+// ---------------------------------------------------------------------------
+
+test('1.15 §3 A3: the Quick Pick names the unattributed key and the folded projects by labels of their own — "No project: …", "Other projects: …" and the Records\' "Top project — no project: …", "Top project — other projects: …" — told apart by the key, never by the label: a folder named "other projects" and a row whose label reads so keep "Project …"; the German; the markdown\'s cells unchanged', () => {
+  const { OTHER_PROJECTS, UNATTRIBUTED, cleanProjectName } = require('../src/project') as typeof import('../src/project')
+  const cfgOn = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename' })
+  const built = buildViewModel(makeInput({ cfg: cfgOn, agg: buildAgg('project') }))
+  assert.ok(built.projects.rows.length > 0 && built.records.topProjects.length > 0)
+  // A folder named "other projects" is cleaned to other_projects (§0's alphabet has no space) — a folder's name, a
+  // project's row. A label that reads "other projects" under a project's own key cannot come from a folder, and is
+  // here to hold that the row is told by its key: comparing the label would take it for the folded projects.
+  const folder = cleanProjectName('other projects')
+  assert.equal(folder, 'other_projects')
+  const KEY_A = projectKeyOf('salt', slugOf('/home/t/other projects'))
+  const KEY_B = projectKeyOf('salt', slugOf('/home/t/gamma'))
+  const base = built.projects.rows[0]
+  const rowsIn: Array<[string, string, string]> = [
+    [UNATTRIBUTED, '(no project)', '1.2K'], [OTHER_PROJECTS, 'other projects', '12.4K'], [KEY_A, folder, '3.4K'],
+    [KEY_B, 'other projects', '5.6K'], [projectKeyOf('salt', slugOf('/home/t/alpha')), 'alpha', '7.8K'],
+  ]
+  const topBase = built.records.topProjects[0]
+  const vm: ViewModel = {
+    ...built,
+    projects: { ...built.projects, rows: rowsIn.map(([key, project, usage]) => ({ ...base, key, project, usage })) },
+    records: { ...built.records, topProjects: rowsIn.map(([key, label, usage]) => ({ ...topBase, projectKey: key, label, usage })) },
+  }
+  const wanted = ['No project: 1.2K', 'Other projects: 12.4K', 'Project other_projects: 3.4K', 'Project other projects: 5.6K', 'Project alpha: 7.8K']
+  const labels = quickPickItems(vm).map((i) => i.label)
+  const projects = labels.slice(labels.indexOf('Projects') + 1, labels.indexOf('Projects') + 1 + rowsIn.length)
+  assert.deepEqual(projects, wanted)
+  assert.equal(labels.some((l) => l.startsWith('Project (no project)') || l.startsWith('Project other projects: 12.4K')), false)
+  const tops = labels.filter((l) => l.startsWith('Top project'))
+  assert.deepEqual(tops, ['Top project — no project: 1.2K', 'Top project — other projects: 12.4K', 'Top project other_projects: 3.4K',
+    'Top project other projects: 5.6K', 'Top project alpha: 7.8K'])
+  // Every other part of an item is the row's as before: the description and the detail.
+  const item = quickPickItems(vm).find((i) => i.label === 'Other projects: 12.4K')
+  assert.equal(item?.detail, `Last activity: ${base.lastActive}`)
+  // The markdown document's tables print the label in a cell of its own, no word before it — unchanged.
+  const md = markdownDocument(vm)
+  assert.deepEqual(rowsOf(md, '## Projects').map((l) => l.split(' | ')[0]), ['| (no project)', '| other projects', '| other\\_projects', '| other projects', '| alpha'])
+  // German (§6).
+  const bundle = JSON.parse(readFileSync(path.join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  try {
+    setBundle(bundle)
+    const de = quickPickItems(vm).map((i) => i.label)
+    for (const want of ['Kein Projekt: 1.2K', 'Weitere Projekte: 12.4K', 'Projekt other_projects: 3.4K', 'Projekt other projects: 5.6K',
+      'Top-Projekt — kein Projekt: 1.2K', 'Top-Projekt — weitere Projekte: 12.4K', 'Top-Projekt alpha: 7.8K']) {
+      assert.ok(de.includes(want), `the German Quick Pick lacks ${want}`)
+    }
+  } finally {
+    setBundle(undefined)
+  }
+})

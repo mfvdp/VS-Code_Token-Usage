@@ -135,7 +135,10 @@ Two guards keep the verdict honest:
   no pace text at all. Above that share the reading is far too large to be an artefact of the
   short clock — 60 % of a window spent in its first two minutes is a fact, not a rounding
   error — so it is judged from the first minute, and bar, verdict, status bar and sparkline
-  colour together.
+  colour together. The explanation of the colour names where the phase ends —
+  `Measuring until 20 % of the window has passed (Tu 14:00)` — with the weekday in front once
+  that end is a day or more ahead, as the reset is written: at the setting's maximum of 20 % a
+  seven-day window measures for 33.6 hours.
 
 `tokenPace.pace.sensitivity` picks how long a window counts as just reset:
 

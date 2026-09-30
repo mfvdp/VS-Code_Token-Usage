@@ -1763,9 +1763,8 @@ function quotaCard(
       now,
       ageMinutes: age,
       staleAfterMinutes: cfg.staleAfterMinutes,
-      formatTime: (ms) => formatTime(ms, tcfg),
       // 1.14 B1: the reset a full window waits for with its weekday a day or more ahead, as the bar writes it; a passed
-      // reset with its day when it passed on an earlier day (§7a Q8).
+      // reset with its day when it passed on an earlier day (§7a Q8). 1.15 A1: the measuring phase's end by the reset's form.
       resetClock: (ms) => resetClock(ms, now, tcfg),
       stamp: (ms) => clockStamp(ms, now, tcfg),
     })
@@ -1960,7 +1959,8 @@ function promptCacheCard(
   watched = false,
 ): PromptCacheCard | null {
   if (!reading) return null
-  const line = promptCacheText(reading, now, (ms) => formatTime(ms, tcfg), cfg.staleAfterMinutes)
+  // 1.15 A2 (R-R1-114-cache-expiry): the expiry of a reading of an earlier day names its day.
+  const line = promptCacheText(reading, now, (ms) => clockStamp(ms, now, tcfg), cfg.staleAfterMinutes)
   return {
     warm: reading.warm,
     ttl: reading.ttl,

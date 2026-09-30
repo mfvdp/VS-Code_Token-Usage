@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 6,
+  "applied": 11,
   "bundle": {
     "resets at {0}": {
       "parts": [
@@ -43,6 +43,41 @@
       ],
       "state": "review",
       "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.": {
+      "parts": [
+        "model"
+      ],
+      "state": "review",
+      "why": "the slot may now hold a weekday (Tu 14:00) — check your form before {1}: a label, a colon or brackets, never a clock-only preposition"
+    },
+    "Measuring until {0} % of the window has passed ({1}); no verdict before that.": {
+      "parts": [
+        "model"
+      ],
+      "state": "review",
+      "why": "the slot may now hold a weekday (Tu 14:00) — check your form before {1}: a label, a colon or brackets, never a clock-only preposition"
+    },
+    "prompt cache · expired at {0} (last reading)": {
+      "parts": [
+        "model"
+      ],
+      "state": "review",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
+    },
+    "prompt cache · expired at {0} (last reading) · hit ratio {1}": {
+      "parts": [
+        "model"
+      ],
+      "state": "review",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
+    },
+    "Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.": {
+      "parts": [
+        "model"
+      ],
+      "state": "review",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
     }
   },
   "nls": {}

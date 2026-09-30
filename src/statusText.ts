@@ -33,8 +33,8 @@ import {
   percentText, renderBar, usd,
 } from './render'
 import {
-  ageText, attemptWhen, formatReset, formatTime, lastDays, lastFailureText, nextAttemptWords, relativeShort, resetClock,
-  retryWords, TimeConfig,
+  ageText, attemptWhen, clockStamp, formatReset, formatTime, lastDays, lastFailureText, nextAttemptWords, relativeShort,
+  resetClock, retryWords, TimeConfig,
 } from './time'
 import {
   Bucket, emptyBucket, Forecast, isTransientFailure, PaceLevel, PaceVerdict, ProblemKind, QuotaState,
@@ -1015,7 +1015,8 @@ function quotaBlock(q: QuotaState, ctx: RenderContext, compactMode: boolean): st
   const pcSession = ctx.promptCache?.sessionId ?? null
   if (q.source === 'claude' && ctx.promptCache && !(pcSession !== null && shown.some((e) => e.sessionId === pcSession))) {
     out.push('')
-    const pc = promptCacheText(ctx.promptCache, now, (ms) => formatTime(ms, tcfg), cfg.staleAfterMinutes)
+    // 1.15 A2: the expiry by the clock stamp's form — the day in front when it lay on another day.
+    const pc = promptCacheText(ctx.promptCache, now, (ms) => clockStamp(ms, now, tcfg), cfg.staleAfterMinutes)
     // The age of the reading, beside the line it built: the freshness row below belongs to
     // the quota state, which may come from a different and much newer source.
     const seen = [pc.ageText ? t('updated {0}', pc.ageText) : null,

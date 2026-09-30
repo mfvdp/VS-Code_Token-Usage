@@ -268,6 +268,20 @@ test('the local block sums the last five hours and names the first hour that cou
   )
 })
 
+test('the local block\'s first counted hour names its day when it lies before midnight — the clock stamp\'s form (1.15 A2 rule 2)', () => {
+  // now 01:30 UTC on 4 September; the first counted hour 23:00 of the 3rd, the second 00:00 of the 4th.
+  const now = Date.UTC(2026, 8, 4, 1, 30)
+  const at = (ms: number, d: string, input: number): Bucket =>
+    ({ ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'h', Math.floor(ms / MS_HOUR), d), input, requests: 1, outputFinal: 1 })
+  const agg = fromBuckets([at(Date.UTC(2026, 8, 3, 23), '2026-09-03', 1000), at(Date.UTC(2026, 8, 4, 0), '2026-09-04', 2000)])
+  const row = localBlock(ctxOf(agg, { now, sources: ['claude'] }), 'claude', now)
+  assert.equal(row?.firstAt, '2026-09-03 23:00')
+  assert.ok(row?.text.includes('first counted at 2026-09-03 23:00.'), row?.text)
+  // The same hour counted first on its own day — the clock alone, as before.
+  const today = localBlock(ctxOf(fromBuckets([at(Date.UTC(2026, 8, 4, 0), '2026-09-04', 2000)]), { now, sources: ['claude'] }), 'claude', now)
+  assert.equal(today?.firstAt, '00:00')
+})
+
 test('the local block says nothing when nothing was counted in the span', () => {
   // Six hours ago is outside a five-hour block, and an empty row would state a measured
   // idle span — the buckets cannot tell an idle hour from an unread one.

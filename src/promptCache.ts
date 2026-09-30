@@ -19,7 +19,7 @@
  * cold, the watch's line replaces this one (never two lines for one session); `countdownText`
  * below is shared by both, so the two count down in the same form.
  *
- * Pure: `now` and the time formatter come in as parameters, so the countdown is whatever
+ * Pure: `now` and the expiry's stamp come in as parameters, so the countdown is whatever
  * the caller's render clock says and a test can pin it.
  */
 
@@ -65,10 +65,15 @@ function hitRatioText(ratio: number | null): string | null {
   return `${Math.round(ratio * 100)} %`
 }
 
+/**
+ * `stamp` writes the expiry of a cache the last reading reports as ended — 1.15 A2 (R-R1-114-cache-expiry): the callers
+ * pass `clockStamp`'s form, "21:40" today and "2026-09-28 22:10" for a reading of an earlier day, since an expiry the
+ * card says was read "3 d ago" is no clock of today.
+ */
 export function promptCacheText(
   r: PromptCacheReading,
   now: number,
-  formatTime: (ms: number) => string,
+  stamp: (ms: number) => string,
   staleAfterMinutes: number,
 ): PromptCacheLine {
   const ratio = hitRatioText(r.hitRatio)
@@ -84,7 +89,7 @@ export function promptCacheText(
   // Each spelling of the line is one whole message: a sentence a translator only ever sees
   // in halves cannot be put into another language's word order.
   if (expires !== null && now >= expires) {
-    const at = formatTime(expires)
+    const at = stamp(expires)
     return {
       text: ratio
         ? t('prompt cache · expired at {0} (last reading) · hit ratio {1}', at, ratio)

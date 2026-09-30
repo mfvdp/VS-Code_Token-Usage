@@ -49,6 +49,46 @@
       "part": "host",
       "key": "{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.",
       "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    {
+      "n": 7,
+      "by": "P2",
+      "kind": "review",
+      "part": "model",
+      "key": "Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.",
+      "why": "the slot may now hold a weekday (Tu 14:00) — check your form before {1}: a label, a colon or brackets, never a clock-only preposition"
+    },
+    {
+      "n": 8,
+      "by": "P2",
+      "kind": "review",
+      "part": "model",
+      "key": "Measuring until {0} % of the window has passed ({1}); no verdict before that.",
+      "why": "the slot may now hold a weekday (Tu 14:00) — check your form before {1}: a label, a colon or brackets, never a clock-only preposition"
+    },
+    {
+      "n": 9,
+      "by": "P2",
+      "kind": "review",
+      "part": "model",
+      "key": "prompt cache · expired at {0} (last reading)",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
+    },
+    {
+      "n": 10,
+      "by": "P2",
+      "kind": "review",
+      "part": "model",
+      "key": "prompt cache · expired at {0} (last reading) · hit ratio {1}",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
+    },
+    {
+      "n": 11,
+      "by": "P2",
+      "kind": "review",
+      "part": "model",
+      "key": "Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.",
+      "why": "the slot may now hold a date (2026-09-28 22:10) — check your form before it: a label, a colon or brackets, never a clock-only preposition"
     }
   ]
 }

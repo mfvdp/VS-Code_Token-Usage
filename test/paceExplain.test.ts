@@ -58,7 +58,7 @@ function explain(
     : percent > 100.5 ? 'overflow' : percent >= 99.5 ? 'exhausted' : 'normal'
   return explainWindow({
     percent, elapsed, verdict, display, pace, resetsAt, windowMinutes, now: NOW,
-    ageMinutes: 2, staleAfterMinutes: 20, formatTime: fmt, ...clocks, ...over,
+    ageMinutes: 2, staleAfterMinutes: 20, ...clocks, ...over,
   })
 }
 
@@ -70,7 +70,7 @@ function explainWeek(percent: number, hoursToReset: number, over: Partial<Explai
   const display: WindowDisplay = percent > 100.5 ? 'overflow' : percent >= 99.5 ? 'exhausted' : 'normal'
   return explainWindow({
     percent, elapsed, verdict, display, pace: NO_BAND, resetsAt, windowMinutes: 10080, now: NOW,
-    ageMinutes: 2, staleAfterMinutes: 20, formatTime: fmt, ...clocks, ...over,
+    ageMinutes: 2, staleAfterMinutes: 20, ...clocks, ...over,
   })
 }
 
@@ -248,6 +248,38 @@ test('the reset a full window waits for names its weekday a day or more ahead, a
   }
 })
 
+test('the measuring line names the day of its end a day or more ahead — resetClock\'s form, "We 19:36" for a seven-day window measured to 20 %, the clock alone for a five-hour one, „Mi 19:36" in German (1.15 A1 rules 1, 5)', () => {
+  // Tuesday 2026-09-08 12:00 UTC, two hours after a seven-day window's start (Tuesday 10:00): with minElapsedPercent 20 the
+  // phase ends 33.6 h after the start — Wednesday 19:36, 31.6 h ahead.
+  const now = Date.UTC(2026, 8, 8, 12, 0)
+  const pace: EffectivePace = { tolerancePoints: 0, minElapsedPercent: 20, levels: 'binary' }
+  const measuring = (windowMinutes: number, sinceStartMin: number, over: Partial<ExplainInput> = {}): string | undefined => {
+    const resetsAt = now - sinceStartMin * 60_000 + windowMinutes * 60_000
+    const elapsed = windowElapsed(resetsAt, windowMinutes, now)
+    const verdict = paceVerdict(3, elapsed, cfgOf(pace))
+    assert.equal(verdict.measuring, true)
+    return explainWindow({
+      percent: 3, elapsed, verdict, display: 'normal', pace, resetsAt, windowMinutes, now, ageMinutes: 2, staleAfterMinutes: 20,
+      resetClock: (ms) => resetClock(ms, now, UTC), stamp: (ms) => clockStamp(ms, now, UTC), ...over,
+    }).lines.find((l) => l.startsWith('Measuring until') || l.startsWith('Messung läuft'))
+  }
+  const cap = paceThresholds(pace).measuringCap
+  assert.equal(measuring(10080, 120), `Measuring until 20 % of the window has passed (We 19:36); no verdict before that unless usage exceeds ${cap} %.`)
+  // A five-hour window 30 minutes in: its phase ends at 12:30 today — the clock alone.
+  assert.equal(measuring(300, 30), `Measuring until 20 % of the window has passed (12:30); no verdict before that unless usage exceeds ${cap} %.`)
+  // The mutation of rule 1: the clock of today (1.14's formatTime) in the measuring end's place loses the day.
+  assert.ok(measuring(10080, 120, { resetClock: fmt })?.includes('(19:36)'))
+  const german = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  try {
+    setBundle(german)
+    setLocale('de')
+    assert.equal(measuring(10080, 120), `Messung läuft, bis 20 % des Fensters vergangen sind (Mi 19:36); vorher kein Urteil, außer der Verbrauch übersteigt ${cap} %.`)
+  } finally {
+    setBundle(undefined)
+    setLocale(undefined)
+  }
+})
+
 test('a passed reset makes the bar neutral, and the words say whose figure is left on it', () => {
   const e = explain(62, -5 / 60, NO_BAND, { display: 'resetDue' })
   assert.equal(e.title, 'Why grey')
@@ -260,7 +292,7 @@ test('a passed reset makes the bar neutral, and the words say whose figure is le
 test('no limit and no reading are explained as absences, never as a green pace', () => {
   const unlimited = explainWindow({
     percent: 0, elapsed: 60, display: 'unlimited', pace: NO_BAND, resetsAt: NOW + 2 * HOUR,
-    windowMinutes: 300, now: NOW, ageMinutes: 2, staleAfterMinutes: 20, formatTime: fmt, ...clocks,
+    windowMinutes: 300, now: NOW, ageMinutes: 2, staleAfterMinutes: 20, ...clocks,
     verdict: { level: 'ok', points: null, ratio: null, measuring: false, text: 'unlimited' },
   })
   assert.equal(unlimited.title, 'Why no colour')

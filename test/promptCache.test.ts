@@ -10,6 +10,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { countdownText, promptCacheText } from '../src/promptCache'
 import type { PromptCacheReading } from '../src/quotaSources'
+import { TimeConfig, clockStamp, formatTime } from '../src/time'
 
 /** 2026-09-06 12:00 UTC. */
 const NOW = Date.UTC(2026, 8, 6, 12, 0, 0)
@@ -110,4 +111,18 @@ test('the line never estimates: no tilde, no "about", no session-index guess', (
       assert.ok(text.startsWith('prompt cache'), text)
     }
   }
+})
+
+test('an ended cache names the day of its expiry when it lay on an earlier day — the callers\' clock stamp, "22:10" today and "2026-09-28 22:10" before (1.15 A2 rule 1)', () => {
+  // now 2026-09-30 09:00 UTC; the stamp as statusText.ts and viewModel.ts hand it in.
+  const now = Date.UTC(2026, 8, 30, 9, 0)
+  const utc: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
+  const stamp = (ms: number): string => clockStamp(ms, now, utc)
+  const old = reading({ expiresAt: Date.UTC(2026, 8, 28, 22, 10), readAt: Math.round(Date.UTC(2026, 8, 28, 22, 5) / 1000) })
+  assert.equal(promptCacheText(old, now, stamp, STALE).text, 'prompt cache · expired at 2026-09-28 22:10 (last reading) · hit ratio 82 %')
+  assert.equal(promptCacheText({ ...old, hitRatio: null }, now, stamp, STALE).text, 'prompt cache · expired at 2026-09-28 22:10 (last reading)')
+  const fresh = reading({ expiresAt: Date.UTC(2026, 8, 30, 8, 10), readAt: Math.round(Date.UTC(2026, 8, 30, 8, 5) / 1000) })
+  assert.equal(promptCacheText(fresh, now, stamp, STALE).text, 'prompt cache · expired at 08:10 (last reading) · hit ratio 82 %')
+  // The mutation of rule 1: a clock of today in the stamp's place loses the day.
+  assert.equal(promptCacheText(old, now, (ms) => formatTime(ms, utc), STALE).text, 'prompt cache · expired at 22:10 (last reading) · hit ratio 82 %')
 })

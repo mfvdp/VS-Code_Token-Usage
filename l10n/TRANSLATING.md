@@ -598,6 +598,10 @@ that reads with both: a label (`Recorded: {0}`), a colon or brackets; never a pr
   * `since {0}` ({0})
 * a project's last activity — the Quick Pick's project row:
   * `Last activity: {0}` ({0})
+* 1.15: the prompt cache's expiry of the last reading, and the local estimate's first counted hour, five hours back:
+  * `prompt cache · expired at {0} (last reading)` ({0})
+  * `prompt cache · expired at {0} (last reading) · hit ratio {1}` ({0})
+  * `Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.` ({2})
 
 A key that takes a clock of today alone is not one — `{0} finished a turn at {1}`, `This channel works: Token Pace can
 reach it. Sent at {0}.` —: its slot never holds a date.
@@ -654,7 +658,23 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
 
    **Every other language** keeps its form — unless it is a preposition that takes a clock hour only, which the
    [1.13 section](#113-your-pending-list), item 2, already asked you to avoid —, and says in its report which form it keeps.
-2. **The clocks that name their day** (`review`) — the keys follow when the package that changes their clocks lists them.
+2. **The clocks that name their day** (`review`) — the ledger's n=7–11, all in the `model` part, the English unchanged:
+   five slots that held a clock of today alone in 1.14 and may now hold a day.
+   * The measuring phase's end takes the reset clock's form — `Tu 14:00` a day or more ahead, `14:00` today (a seven-day
+     window measures up to 33.6 hours):
+     `Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.` ({1}) and
+     `Measuring until {0} % of the window has passed ({1}); no verdict before that.` ({1}) — `RESET_CLOCK_KEYS`, the rule
+     of [1.13: your pending list](#113-your-pending-list), item 2. German keeps its brackets („… vergangen sind ({1}); …").
+   * The prompt cache's expiry of the last reading and the local estimate's first counted hour take the clock stamp's form
+     — `22:10` today, `2026-09-28 22:10` on another day:
+     `prompt cache · expired at {0} (last reading)` ({0}),
+     `prompt cache · expired at {0} (last reading) · hit ratio {1}` ({0}) and
+     `Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.`
+     ({2}) — `CLOCK_STAMP_KEYS`, the rule of [1.14: clock stamps](#114-clock-stamps). German turns „abgelaufen um {0}" and
+     „erstmals gezählt um {2}" into the label form „abgelaufen: {0}" and „erstmals gezählt: {2}".
+
+   Before each slot a label, a colon or brackets, never a preposition that takes a clock hour only; a value whose form
+   reads with a day already stays as it is — say which you kept and list each change old → new.
 3. **The Quick Pick's project rows** (`translate`) — the keys follow when the package that adds them lists them.
 4. **The quota source** (`translate`) — the keys follow when the package that adds them lists them.
 5. **The attribution sentences** (`review` of three manifest keys, their `why` says "translate anew"):

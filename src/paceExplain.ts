@@ -60,12 +60,11 @@ export interface ExplainInput {
   /** Age of the reading in minutes; null when the source named no time. */
   ageMinutes: number | null
   staleAfterMinutes: number
-  /** The clock alone, without a day — the measuring phase's end. */
-  formatTime: (ms: number) => string
   /**
    * 1.14 B1 (R1-F7-113): the clock of the reset a full window waits for, as the bar and the notifications write it —
    * `resetClock`'s form: the weekday in front a day or more ahead ("Th 06:00"), the clock alone today ("06:00"). A
-   * seven-day window's reset three days away is no clock of today.
+   * seven-day window's reset three days away is no clock of today. 1.15 A1 (R-P2-114-measuring): also the measuring
+   * phase's end, a time ahead as a reset is — a seven-day window's phase may end the next day or later ("Tu 14:00").
    */
   resetClock: (ms: number) => string
   /**
@@ -205,9 +204,12 @@ function measuringLine(i: ExplainInput, th: PaceThresholds): string {
     ? i.windowMinutes * 60_000
     : null
   // The clock time at which the minimum elapsed share is reached: the window started one
-  // span before its reset, and the phase ends that share of the span later.
+  // span before its reset, and the phase ends that share of the span later. 1.15 A1: through the
+  // reset clock's form — up to 20 % of a seven-day window is 33.6 h, so the end may lie on another
+  // day and then names it ("Tu 14:00"); the phase is still running (`verdict.measuring`: less of the
+  // window has passed than the share), so the end is never a time already passed.
   const at = span !== null && i.resetsAt !== null && Number.isFinite(i.resetsAt)
-    ? i.formatTime(i.resetsAt - span + (span * i.pace.minElapsedPercent) / 100)
+    ? i.resetClock(i.resetsAt - span + (span * i.pace.minElapsedPercent) / 100)
     : null
   const share = figure(i.pace.minElapsedPercent)
   if (at !== null) {

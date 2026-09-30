@@ -193,7 +193,9 @@ shows them.
 With the bridge connected the Claude card also keeps the line it has had since 1.3, for the session
 the status line last wrote about — warm or cold, the expiry countdown with the lifetime, the hit ratio,
 a `–` for every part the report did not carry: `prompt cache warm · expires in 3 m 40 s (1 h TTL) · hit
-ratio 87 %`. It is measured, never estimated. For a session the card lists as cooling or cold the
+ratio 87 %`. It is measured, never estimated. Past the stated expiry it reports the last reading:
+`prompt cache · expired at 21:40 (last reading)`, with the day in front —
+`expired at 2026-09-28 22:10` — when that expiry lay on an earlier day. For a session the card lists as cooling or cold the
 listed lines replace it — one line per session, on the card, in a tooltip and in the Quick Pick; the
 markdown view, which lists warm sessions too, prints it only for a session it does not list. A
 five-minute cache, a reading without a session id and a warm one-hour cache keep it.

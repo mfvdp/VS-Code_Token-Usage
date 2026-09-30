@@ -2834,7 +2834,8 @@ export function localBlock(ctx: StatsCtx, source: Source, now: number = ctx.now)
   const first = firstUsedHour(ctx, source, fromHour, toHour)
   const mark = (t: string): string => (complete || t === '–' ? t : `≈${t}`)
   const usage = mark(tokens(use))
-  const firstAt = first === null ? null : formatTime(first * MS_HOUR, ctx.tcfg)
+  // 1.15 A2 (R-R1-114-cache-expiry): five hours reach back past midnight — yesterday evening's hour names its day.
+  const firstAt = first === null ? null : clockStamp(first * MS_HOUR, now, ctx.tcfg)
   return {
     source,
     hours: LOCAL_BLOCK_HOURS,

@@ -447,12 +447,25 @@ export const RESET_CLOCK_KEYS: ReadonlyArray<readonly [string, string]> = [
   // input's `resetClock` (viewModel.ts quotaCard: resetClock(ms, now, tcfg)); a seven-day window's is days away.
   ['{0} % used — over the limit until the reset at {1}.', '{1}'],
   ['{0} % used — exhausted until the reset at {1}.', '{1}'],
+  // 1.15 A1 (P2, R-P2-114-measuring): paceExplain.ts measuringLine — the measuring phase's end, through the explanation
+  // input's `resetClock`; up to 20 % of a seven-day window is 33.6 h, so the end may lie on another day ("Tu 14:00").
+  ['Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.', '{1}'],
+  ['Measuring until {0} % of the window has passed ({1}); no verdict before that.', '{1}'],
 ]
 
 /** 1.14 B1 (P2): the keys RESET_CLOCK_KEYS gained in 1.14 — the brief names them in "1.14: your pending list", not in 1.13's. */
 export const RESET_CLOCK_KEYS_1_14: ReadonlyArray<string> = [
   '{0} % used — over the limit until the reset at {1}.',
   '{0} % used — exhausted until the reset at {1}.',
+]
+
+/**
+ * 1.15 A1 (P2): the keys RESET_CLOCK_KEYS gained in 1.15 — the measuring line's two keys with the clock; the brief names
+ * them in "1.15: your pending list", item 2, and the ledger lists them `review` (n=7, n=8).
+ */
+export const RESET_CLOCK_KEYS_1_15: ReadonlyArray<string> = [
+  'Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.',
+  'Measuring until {0} % of the window has passed ({1}); no verdict before that.',
 ]
 
 /**
@@ -491,7 +504,8 @@ export const RESET_CLOCK_SOURCES: ReadonlyArray<readonly [string, string, number
   ['src/time.ts', 'resetClock', 1],
   // The window's `reset` (relative — a countdown) and `resetAbsolute` (absolute — the Quick Pick's "reset at {0}").
   ['src/viewModel.ts', 'formatReset', 2],
-  // 1.14 B1 (P2): the explanation input's `resetClock` — the full window's "until the reset at {1}".
+  // 1.14 B1 (P2): the explanation input's `resetClock` — the full window's "until the reset at {1}"; 1.15 A1 (P2): the same
+  // one call, a second use — the measuring phase's end.
   ['src/viewModel.ts', 'resetClock', 1],
 ]
 
@@ -563,6 +577,22 @@ export const CLOCK_STAMP_KEYS: ReadonlyArray<readonly [string, string]> = [
   // 1.14 A4 rule 10 (P5): textViews.ts, the Quick Pick's project row — its last activity (ProjectRow.lastActive, stats.ts
   // projectRows: clockStamp of the project's newest counted line).
   ['Last activity: {0}', '{0}'],
+  // 1.15 A2 (P2, R-R1-114-cache-expiry): promptCache.ts promptCacheText — the expiry of the last reading, through its
+  // parameter `stamp` (statusText.ts and viewModel.ts pass clockStamp(ms, now, tcfg)); a reading of an earlier day names it.
+  ['prompt cache · expired at {0} (last reading)', '{0}'],
+  ['prompt cache · expired at {0} (last reading) · hit ratio {1}', '{0}'],
+  // 1.15 A2 (P2): stats.ts localBlock — the local estimate's first counted hour, five hours back and so past midnight.
+  ['Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.', '{2}'],
+]
+
+/**
+ * 1.15 A2 (P2): the keys CLOCK_STAMP_KEYS gained in 1.15 — the brief names them in "1.15: your pending list", item 2, and
+ * in "1.14: clock stamps", and the ledger lists them `review` (n=9–11).
+ */
+export const CLOCK_STAMP_KEYS_1_15: ReadonlyArray<string> = [
+  'prompt cache · expired at {0} (last reading)',
+  'prompt cache · expired at {0} (last reading) · hit ratio {1}',
+  'Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.',
 ]
 
 /**
@@ -585,12 +615,18 @@ export const CLOCK_STAMP_SOURCES: ReadonlyArray<readonly [string, string, number
   // Two English log lines of the keep-warm host (the Output channel's data, never translated) — no t() slot.
   ['src/keepWarmHost.ts', 'clockStamp', 2],
   // The records' sessions: a session's start, a table cell shown as it is (CLOCK_STAMP_FIELDS `start`); 1.14 P5: a project's
-  // last activity (CLOCK_STAMP_FIELDS `lastActive`).
-  ['src/stats.ts', 'clockStamp', 2],
+  // last activity (CLOCK_STAMP_FIELDS `lastActive`); 1.15 A2 (P2): the local estimate's first counted hour.
+  ['src/stats.ts', 'clockStamp', 3],
   // The failed quota attempt's sentence.
   ['src/time.ts', 'clockStamp', 1],
-  // 1.14 B1 rule 2 (P2): the explanation input's `stamp` — the passed reset's "The stated reset ({0}) has passed …".
-  ['src/viewModel.ts', 'clockStamp', 1],
+  // 1.14 B1 rule 2 (P2): the explanation input's `stamp` — the passed reset's "The stated reset ({0}) has passed …"; 1.15
+  // A2 (P2): promptCacheCard's stamp for promptCacheText, the card's expiry.
+  ['src/viewModel.ts', 'clockStamp', 2],
+  // 1.15 A2 (P2): the tooltip's prompt-cache line — its stamp for promptCacheText.
+  ['src/statusText.ts', 'clockStamp', 1],
+  // 1.15 A2 (P2): promptCacheText's call of its parameter `stamp` — the expiry of an ended cache (the callee's name is the
+  // tree wrapper's, so the scan counts it; its value is the callers' clockStamp).
+  ['src/promptCache.ts', 'stamp', 1],
 ]
 
 /**
@@ -601,6 +637,7 @@ export const CLOCK_STAMP_SOURCES: ReadonlyArray<readonly [string, string, number
  * exactly these.
  */
 export const CLOCK_STAMP_FIELDS: ReadonlyArray<readonly [string, boolean, string]> = [
+  ['firstAt', false, 'stats.ts localBlock (1.15 A2) — LocalBlockRow.firstAt, the local estimate\'s first counted hour, held beside the row\'s text that already says it ("first counted at {2}") and read by no view; a common name (PendingMessage.firstAt in agg.ts, the keep-warm siblings\' firstAt) of times in milliseconds, never a stamp'],
   ['lastActive', true, 'stats.ts projectRows (1.14 P5) — a project\'s last activity, ProjectRow.lastActive: the Quick Pick\'s "Last activity: {0}", the page\'s and the markdown\'s table cell'],
   ['lastClock', true, 'agentTreeBuild.ts clockOf — the view model\'s clock of a node\'s last line; the page words it "silent since {0}"'],
   ['startClock', true, 'agentTreeBuild.ts clockOf — the view model\'s clock of a node\'s start; the page words it "since {0}"'],
@@ -3372,7 +3409,11 @@ const CLOCK_STAMP_SPEC: ClockScanSpec = {
  * variables bound to it there, never the function's returned value (else every `esc(…)` of the page would be one). A t()
  * or tr() call is a barrier — its result is a sentence, not a clock —, and a text that merely contains a clock (a
  * template, a `+`) is followed into a t() argument only, never into a binding. Scopes are functions (a block's shadowing
- * is ignored).
+ * is ignored). 1.15 P2 (A2 rule 3): the parameter door opens across files — a call of a function a file imports by name
+ * from another scanned file (a relative module) follows its arguments into that function's parameters as a local call
+ * does, and a function passed as an argument that returns one makes the parameter's calls clocks inside the function
+ * (`promptCacheText(r, now, (ms) => clockStamp(ms, now, tcfg), …)`: its `stamp(expires)`) — for a t() slot there, never
+ * for the function's returned value.
  */
 const CLOCK_SCAN = `
 const ts = require('typescript')
@@ -3396,6 +3437,7 @@ const isScope = (n) => ts.isSourceFile(n) || ts.isFunctionLike(n)
 const scopeOf = (n) => { let p = n.parent; while (p && !isScope(p)) p = p.parent; return p }
 const vars = new Map()
 const pvars = new Map()
+const pfns = new Map()
 const fns = new Map()
 const decls = new Map()
 const fields = new Set()
@@ -3404,6 +3446,20 @@ const unfollowed = new Map()
 const add = (m, scope, name) => { if (!m.has(scope)) m.set(scope, new Set()); if (m.get(scope).has(name)) return false; m.get(scope).add(name); return true }
 const bound = (m, node, name) => { for (let p = node.parent; p; p = p.parent) if (isScope(p) && m.has(p) && m.get(p).has(name)) return true; return false }
 const declOf = (node, name) => { for (let p = node.parent; p; p = p.parent) if (isScope(p) && decls.has(p) && decls.get(p).has(name)) return decls.get(p).get(name); return null }
+const bySource = new Map(files.map((f) => [f.sf.fileName, f.sf]))
+const importedOf = (sf, name) => {
+  for (const s of sf.statements) {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier) || !s.moduleSpecifier.text.startsWith('.')) continue
+    const nb = s.importClause && s.importClause.namedBindings
+    if (!nb || !ts.isNamedImports(nb)) continue
+    const el = nb.elements.find((x) => x.name.text === name)
+    if (!el) continue
+    const target = bySource.get(path.resolve(path.dirname(sf.fileName), s.moduleSpecifier.text) + '.ts')
+    const top = target && decls.get(target)
+    return top && top.has(el.propertyName ? el.propertyName.text : name) ? top.get(el.propertyName ? el.propertyName.text : name) : null
+  }
+  return null
+}
 const isTr = (c) => ts.isIdentifier(c.expression) && (c.expression.text === 't' || c.expression.text === 'tr')
 const relative = (c) => !!c.arguments[2] && ts.isStringLiteral(c.arguments[2]) && (c.arguments[2].text === 'relative' || c.arguments[2].text === 'none')
 const isFnLit = (a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)
@@ -3424,6 +3480,7 @@ function carries(e, texts, viaParams) {
       if (kind === 'clock') return true
       if (kind === 'formatReset') return !relative(e)
       if (bound(fns, e, c.text)) return true
+      if (viaParams && bound(pfns, e, c.text)) return true
     }
     if (ts.isPropertyAccessExpression(c) && fnFields.has(c.name.text)) return true
     if (ts.isPropertyAccessExpression(c) && carries(c.expression, false, viaParams)) return true
@@ -3476,10 +3533,11 @@ for (let changed = true, round = 0; changed && round < 20; round++) {
         && returnsOf(n.initializer).some((r) => carries(r, false, false))) changed = field(n.name.text, sf, n, fnFields) || changed
       if (ts.isShorthandPropertyAssignment(n) && bound(vars, n, n.name.text)) changed = field(n.name.text, sf, n) || changed
       if (spec.params && ts.isCallExpression(n) && ts.isIdentifier(n.expression) && !isTr(n)) {
-        const fn = declOf(n, n.expression.text)
+        const fn = declOf(n, n.expression.text) || importedOf(n.getSourceFile(), n.expression.text)
         if (fn) n.arguments.forEach((a, i) => {
           const p = fn.parameters[i]
           if (p && ts.isIdentifier(p.name) && carries(a, false, true)) changed = add(pvars, fn, p.name.text) || changed
+          if (p && ts.isIdentifier(p.name) && isFnLit(a) && returnsOf(a).some((r) => carries(r, false, false))) changed = add(pfns, fn, p.name.text) || changed
         })
       }
       ts.forEachChild(n, visit)
@@ -3543,8 +3601,10 @@ test('RESET_CLOCK_KEYS: every key a t() key that holds its placeholder, and exac
     assert.ok(/^\{\d\}$/.test(ph) && key.includes(ph), `${J(key)} does not hold ${ph}`)
   }
   // 1.14 P2 (pinned and changed: [9, 8, 1] → [11, 10, 1] — B1 rule 3: the explanation's two "until the reset at {1}" keys).
-  assert.deepEqual([RESET_CLOCK_KEYS.length, new Set(RESET_CLOCK_KEYS.map(([k]) => k)).size, RESET_CLOCK_EXCEPTED.length], [11, 10, 1])
+  // 1.15 P2 (pinned and changed: [11, 10, 1] → [13, 12, 1] — A1 rule 2: the measuring line's two keys with the clock).
+  assert.deepEqual([RESET_CLOCK_KEYS.length, new Set(RESET_CLOCK_KEYS.map(([k]) => k)).size, RESET_CLOCK_EXCEPTED.length], [13, 12, 1])
   assert.ok(RESET_CLOCK_KEYS_1_14.every((k) => RESET_CLOCK_KEYS.some(([key]) => key === k)), 'a key of 1.14 is not in RESET_CLOCK_KEYS')
+  assert.ok(RESET_CLOCK_KEYS_1_15.every((k) => RESET_CLOCK_KEYS.some(([key]) => key === k)), 'a key of 1.15 is not in RESET_CLOCK_KEYS')
   for (const [key, , why] of RESET_CLOCK_EXCEPTED) assert.ok(why.length > 20 && !listed.some((x) => x.startsWith(`${key}\u0000`)), `${J(key)}: no reason, or listed too`)
   const scan = resetClockScan()
   assert.ok(scan.calls.t >= 1000 && scan.calls.tr >= 300, `the scan read ${scan.calls.t} t() and ${scan.calls.tr} tr() calls`)
@@ -3591,6 +3651,9 @@ test('the German reset clock: no German value of a RESET_CLOCK_KEYS key writes �
     ['{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.', '{4}', '{0}, Fenster {1}: {2} verbraucht, leer: {3} — vor dem Reset ({4}).'],
     ['{0} % used — over the limit until the reset at {1}.', '{1}', '{0} % verbraucht — über dem Limit bis zum Reset ({1}).'],
     ['{0} % used — exhausted until the reset at {1}.', '{1}', '{0} % verbraucht — erschöpft bis zum Reset ({1}).'],
+    // 1.15 P2 (pinned and changed: the measuring line's two keys, their German brackets since 1.4 unchanged — A1 rule 3).
+    ['Measuring until {0} % of the window has passed ({1}); no verdict before that unless usage exceeds {2} %.', '{1}', 'Messung läuft, bis {0} % des Fensters vergangen sind ({1}); vorher kein Urteil, außer der Verbrauch übersteigt {2} %.'],
+    ['Measuring until {0} % of the window has passed ({1}); no verdict before that.', '{1}', 'Messung läuft, bis {0} % des Fensters vergangen sind ({1}); vorher kein Urteil.'],
   ])
   // Keys outside the list keep their „um" — a clock of today, never a weekday.
   assert.equal(german['This channel works: Token Pace can reach it. Sent at {0}.'], 'Dieser Kanal funktioniert: Token Pace erreicht ihn. Gesendet um {0}.')
@@ -3675,8 +3738,10 @@ test('CLOCK_STAMP_KEYS: every key a t() or tr() key that holds its placeholder, 
   }
   // 1.14 P1: 36 slots in 34 keys, none excepted. 1.14 P2 (pinned and changed: [36, 34, 0] → [37, 35, 0] — B1 rule 2,
   // §7a Q8: the passed reset's key). 1.14 P5 (pinned and changed: [37, 35, 0] → [38, 36, 0] — A4 rule 10: the Quick Pick's
-  // "Last activity: {0}").
-  assert.deepEqual([CLOCK_STAMP_KEYS.length, new Set(CLOCK_STAMP_KEYS.map(([k]) => k)).size, CLOCK_STAMP_EXCEPTED.length], [38, 36, 0])
+  // "Last activity: {0}"). 1.15 P2 (pinned and changed: [38, 36, 0] → [41, 39, 0] — A2 rule 3: the prompt cache's two
+  // expiry keys and the local estimate's first counted hour).
+  assert.deepEqual([CLOCK_STAMP_KEYS.length, new Set(CLOCK_STAMP_KEYS.map(([k]) => k)).size, CLOCK_STAMP_EXCEPTED.length], [41, 39, 0])
+  assert.ok(CLOCK_STAMP_KEYS_1_15.every((k) => CLOCK_STAMP_KEYS.some(([key]) => key === k)), 'a key of 1.15 is not in CLOCK_STAMP_KEYS')
   for (const [key, , why] of CLOCK_STAMP_EXCEPTED) assert.ok(why.length > 20 && !listed.some((x) => x.startsWith(`${key}\u0000`)), `${J(key)}: no reason, or listed too`)
   const fields = CLOCK_STAMP_FIELDS.map(([f]) => f)
   assert.equal(new Set(fields).size, fields.length, 'a field stands twice in CLOCK_STAMP_FIELDS')
@@ -3749,6 +3814,11 @@ test('the German clock stamps: no German value of a CLOCK_STAMP_KEYS key writes 
     ['The stated reset ({0}) has passed and no reading since has caught up: the {1} % belongs to the window before it, so the bar stays neutral until a newer reading arrives.', '{0}', 'Der angegebene Reset ({0}) ist vorbei und kein Messwert seither hat aufgeholt: Die {1} % gehören zum Fenster davor, daher bleibt der Balken neutral, bis ein neuerer Messwert eintrifft.'],
     // 1.14 P5 (pinned and changed: the Quick Pick's project row, the label form).
     ['Last activity: {0}', '{0}', 'Letzte Aktivität: {0}'],
+    // 1.15 P2 (pinned and changed: the prompt cache's expiry and the local estimate's first hour, the label form where 1.14
+    // wrote „abgelaufen um {0}" and „erstmals gezählt um {2}" — A2 rule 4).
+    ['prompt cache · expired at {0} (last reading)', '{0}', 'Prompt-Cache · abgelaufen: {0} (letzter Messwert)'],
+    ['prompt cache · expired at {0} (last reading) · hit ratio {1}', '{0}', 'Prompt-Cache · abgelaufen: {0} (letzter Messwert) · Trefferquote {1}'],
+    ['Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.', '{2}', 'Lokale Schätzung — {0} Token in den letzten {1} h, erstmals gezählt: {2}. Nicht das Fenster des Anbieters; es ist kein Limit bekannt.'],
   ])
   // A clock of today keeps its „um" — never a date in the slot: the turn's end, the test message's sending.
   assert.equal(german['{0} finished a turn at {1}, after at least {2}.'], '{0} hat um {1} einen Turn beendet, nach mindestens {2}.')
@@ -3759,6 +3829,12 @@ test('the German clock stamps: no German value of a CLOCK_STAMP_KEYS key writes 
   assert.equal(germanClockProblems({ ...german, [two]: 'Unbekannt — abgeleitet: Das Transkript wurde weitergeschrieben, nachdem um {0} ein Ausgang aufgezeichnet wurde, und hat sich um {1} nicht mehr geändert.' }).length, 2)
   const passed = 'The stated reset ({0}) has passed and no reading since has caught up: the {1} % belongs to the window before it, so the bar stays neutral until a newer reading arrives.'
   assert.equal(germanClockProblems({ ...german, [passed]: 'Der angegebene Reset um {0} ist vorbei.' }).length, 1)
+  // 1.15 A2 rule 4: 1.14's „abgelaufen um {0}" and „erstmals gezählt um {2}" back — each caught by key and slot.
+  const expired = 'prompt cache · expired at {0} (last reading)'
+  assert.deepEqual(germanClockProblems({ ...german, [expired]: 'Prompt-Cache · abgelaufen um {0} (letzter Messwert)' }),
+    [`de: ${J(expired)} writes „um {0}": "Prompt-Cache · abgelaufen um {0} (letzter Messwert)"`])
+  const local = 'Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.'
+  assert.equal(germanClockProblems({ ...german, [local]: 'Lokale Schätzung — {0} Token in den letzten {1} h, erstmals gezählt um {2}.' }).length, 1)
 })
 
 test('CLOCK_STAMP_KEYS\' scan follows a stamp through a wrapper function, a function\'s parameter, a function passed as an argument and a followed field, names a field it does not follow, and stops at formatTime, at a log line and at a wrapper\'s other calls — and a new t(…, clockStamp(…)) call beside src/ is a slot the list lacks (1.14 B2 rule 5\'s mutation)', () => {
@@ -3804,6 +3880,37 @@ test('CLOCK_STAMP_KEYS\' scan follows a stamp through a wrapper function, a func
   const mutated = clockStampScan(join(ROOT, 'src'), more)
   assert.deepEqual(slotsOf(mutated).filter((x) => !listed.includes(x)), ['Recorded at {0}\u0000{0}'])
   assert.deepEqual(slotsOf(clockStampScan(join(ROOT, 'src'))), listed)
+})
+
+test('the clock scan follows a stamp into an imported function\'s parameter — a function passed as an argument (promptCacheText\'s `stamp`) whose call is a stamp for a t() slot there, and a value — never into the function\'s returned value, and not a function that returns none (1.15 A2 rule 3)', () => {
+  const dir = tempDir()
+  mkdirSync(join(dir, 'y'), { recursive: true })
+  writeFileSync(join(dir, 'y', 'lib.ts'), [
+    "import { t } from './i18n'",
+    "export function line(now: number, stamp: (ms: number) => string): string { const at = stamp(now); return t('Lib {0}', at) }",
+    "export function plain(at: string, n: number): string { return t('Value {0} of {1}', at, n) }",
+    'export function back(f: (ms: number) => string): string { return f(1) }',
+    "export const arrow = (g: (ms: number) => string): string => t('Arrow {0}', g(2))",
+    '',
+  ].join('\n'))
+  writeFileSync(join(dir, 'y', 'host.ts'), [
+    "import { t } from './i18n'",
+    "import { clockStamp, formatTime } from './time'",
+    "import { arrow, back, line, plain as renamed } from './lib'",
+    'declare const cfg: never',
+    'export const a = (): string => line(1, (ms) => clockStamp(ms, 0, cfg))',
+    'export const b = (): string => renamed(clockStamp(1, 0, cfg), 2)',
+    'export const c = (): string => arrow((ms) => clockStamp(ms, 0, cfg))',
+    'export const bound = (): string => back((ms) => clockStamp(ms, 0, cfg))',
+    "export const d = (): string => t('Back {0}', back((ms) => formatTime(ms)))",
+    "export const e = (): string => line(1, (ms) => formatTime(ms))",
+    '',
+  ].join('\n'))
+  // Lib, Value and Arrow: the parameter holds a stamp. Back: `bound` passes `back` a stamp's function, yet `back`'s result
+  // is no stamp of its own — `d`'s call with formatTime makes no slot (and `e`'s adds none beside `a`'s).
+  assert.deepEqual(slotsOf(clockStampScan(join(dir, 'y'))), ['Arrow {0}\u0000{0}', 'Lib {0}\u0000{0}', 'Value {0} of {1}\u0000{0}'])
+  // The reset-clock spec over the same files finds nothing: no reset clock in them.
+  assert.deepEqual(slotsOf(resetClockScan(join(dir, 'y'))), [])
 })
 
 test('the brief\'s 1.13 sections: right to left — the isolates the code\'s, logical order, the arrows, the digits and %, names and code Latin, the quotation marks, ZWNJ, the native names; a new language, whole — ar, he, fa with their register, plurals and weekday words; your pending list — the language names, the count, L1–L4, the reset-clock slots with every key of RESET_CLOCK_KEYS (1.13 E1 rule 4, B5 rule 1)', () => {
@@ -4008,5 +4115,32 @@ test('the brief\'s 1.15 section: your pending list — the ledger\'s start at th
     assert.deepEqual(ledger.entries.slice(0, 6).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
       six.map((key, i) => [i + 1, 'P1', 'review', i < 3 ? 'text' : 'host', key]))
     for (const e of ledger.entries.slice(0, 6)) assert.ok(String(e.why).startsWith('fr pt-br it pl nl vi: one form before a reset clock'), `entry ${e.n}: its why`)
+  }
+})
+
+test('the brief\'s 1.15 section, item 2: the clocks that name their day — the measuring line\'s two keys (RESET_CLOCK_KEYS_1_15) and the prompt cache\'s and the local estimate\'s three (CLOCK_STAMP_KEYS_1_15), each whole with its slot, the two forms and the German, the three in "1.14: clock stamps" too, and the ledger\'s n=7–11 (1.15 A1 rules 2, 4; A2 rules 3, 5)', () => {
+  const flat = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8').replace(/\s+/g, ' ')
+  const list = flat.indexOf('## 1.15: your pending list')
+  const a = flat.slice(flat.indexOf('2. **The clocks that name their day**', list), flat.indexOf('3. **The Quick Pick\'s project rows**', list))
+  assert.ok(list >= 0 && a.length > 0, 'the brief\'s 1.15 list lacks item 2 before item 3')
+  for (const needed of [
+    'the ledger\'s n=7–11, all in the `model` part, the English unchanged', '`Tu 14:00` a day or more ahead, `14:00` today', '33.6 hours',
+    '`RESET_CLOCK_KEYS`', '`22:10` today, `2026-09-28 22:10` on another day', '`CLOCK_STAMP_KEYS`', '[1.14: clock stamps](#114-clock-stamps)',
+    '„abgelaufen: {0}"', '„erstmals gezählt: {2}"', 'a label, a colon or brackets, never a preposition that takes a clock hour only', 'old → new',
+  ]) assert.ok(a.includes(needed), `the brief's 1.15 item 2 does not say: ${needed}`)
+  const slot = (key: string, keys: ReadonlyArray<readonly [string, string]>): string => (keys.find(([k]) => k === key) as readonly [string, string])[1]
+  assert.deepEqual(RESET_CLOCK_KEYS_1_15.map((k) => slot(k, RESET_CLOCK_KEYS)), ['{1}', '{1}'])
+  assert.deepEqual(CLOCK_STAMP_KEYS_1_15.map((k) => slot(k, CLOCK_STAMP_KEYS)), ['{0}', '{0}', '{2}'])
+  for (const key of RESET_CLOCK_KEYS_1_15) assert.ok(a.includes(`\`${key}\` (${slot(key, RESET_CLOCK_KEYS)})`), `item 2 does not name ${J(key)} with its slot`)
+  for (const key of CLOCK_STAMP_KEYS_1_15) assert.ok(a.includes(`\`${key}\` (${slot(key, CLOCK_STAMP_KEYS)})`), `item 2 does not name ${J(key)} with its slot`)
+  const stamps = flat.slice(flat.indexOf('## 1.14: clock stamps'), flat.indexOf('## 1.14: hard wraps are a rule now'))
+  for (const key of CLOCK_STAMP_KEYS_1_15) assert.ok(stamps.includes(`\`${key}\` (${slot(key, CLOCK_STAMP_KEYS)})`), `"1.14: clock stamps" does not name ${J(key)}`)
+  // The ledger's entries n=7–11 (while its base is the 1.14.0 release): review, by P2, the model part, each with its why.
+  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
+  if (ledger.base === '1339323') {
+    assert.deepEqual(ledger.entries.slice(6, 11).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
+      [...RESET_CLOCK_KEYS_1_15, ...CLOCK_STAMP_KEYS_1_15].map((key, i) => [i + 7, 'P2', 'review', 'model', key]))
+    for (const e of ledger.entries.slice(6, 8)) assert.ok(String(e.why).startsWith('the slot may now hold a weekday (Tu 14:00)'), `entry ${e.n}: its why`)
+    for (const e of ledger.entries.slice(8, 11)) assert.ok(String(e.why).startsWith('the slot may now hold a date (2026-09-28 22:10)'), `entry ${e.n}: its why`)
   }
 })

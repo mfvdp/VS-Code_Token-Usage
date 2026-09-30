@@ -317,8 +317,12 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 1.14 P8: false — O1 worked the twenty-seven lists to the ledger's end (67 entries) and deleted them; no list is left,
  * and every rule holds every key of all twenty-seven languages and German again — T17's wraps among them, which the
  * consent keys' entries (n=1–9) exempted while they were listed.
+ * 1.15 P1: true again — `l10n-rekey.mjs --start 1339323` (the 1.14.0 release) started 1.15's ledger with a list at cursor
+ * 0 for each of the twenty-seven languages beyond English and German; its first six entries (n=1–6, `review`) put the six
+ * reset-clock keys of fr, pt-br, it, pl, nl and vi's one form (RESET_FORM_LANGUAGES_1_15) on every list. 1.15's join
+ * (P6 (a)) sets it false. test/languages.test.ts's join test reads this line.
  */
-export const PENDING_ALLOWED: boolean = false
+export const PENDING_ALLOWED: boolean = true
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -450,6 +454,17 @@ export const RESET_CLOCK_KEYS_1_14: ReadonlyArray<string> = [
   '{0} % used — over the limit until the reset at {1}.',
   '{0} % used — exhausted until the reset at {1}.',
 ]
+
+/**
+ * 1.15 A7 (P1, R-RLC-114-reset-forms, §7a Q1): the six languages that wrote a clock-only preposition before a reset clock
+ * in 1.14 ("réinit. à {0}", "renova às {0}", "reset alle {0}", "reset o {0}", "reset om {0}", "đặt lại lúc {0}") and take
+ * the label or the bracket form in every RESET_CLOCK_KEYS slot from 1.15 on — the German's and 1.14's n=10/11 form. The
+ * ledger's n=1–6 list the six keys `review` for every language (the ledger has no per-language entry); the brief's "1.15:
+ * your pending list" names the six languages' task. The test that holds their values — no clock-only preposition right
+ * before a slot, a list per language as germanClockProblems has one for German — is the join's (P6 (a)), never a rule
+ * over the other twenty-one.
+ */
+export const RESET_FORM_LANGUAGES_1_15: ReadonlyArray<string> = ['fr', 'pt-br', 'it', 'pl', 'nl', 'vi']
 
 /**
  * 1.13 B5 rule 1: what the scan finds that is no reset clock — `[key, placeholder, reason]`, each read at its call site
@@ -3952,4 +3967,46 @@ test('the brief\'s 1.14 sections: your pending list — the ledger\'s start, the
   ]) assert.ok(c.includes(needed), `the brief's "1.14: hard wraps are a rule now" does not say: ${needed}`)
   // T17 in the rules' list.
   assert.ok(flat.includes('**T17 · Wraps** (1.14)'), 'the brief does not describe T17')
+})
+
+test('the brief\'s 1.15 section: your pending list — the ledger\'s start at the 1.14.0 release, the six reset-clock keys and the six languages\' one form (label or brackets, never à, às, alle, o, om, lúc), the two manifest examples T15 holds, the clocks, the Quick Pick\'s rows and the quota source for the later packages, the three attribution sentences to translate anew, the open questions, the report (1.15 C2 rule 3, A7 rules 2, 3, 5)', () => {
+  const brief = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8')
+  const flat = brief.replace(/\s+/g, ' ')
+  const wraps = flat.indexOf('## 1.14: hard wraps are a rule now')
+  const list = flat.indexOf('## 1.15: your pending list')
+  const gates = flat.indexOf('## The gates')
+  assert.ok(wraps >= 0 && wraps < list && list < gates, 'the brief lacks "1.15: your pending list" after 1.14\'s sections, before the gates')
+  const a = flat.slice(list, gates)
+  for (const needed of [
+    'For the twenty-seven languages beyond English and German.', 'node scripts/l10n-rekey.mjs --start 1339323', 'node scripts/l10n-rekey.mjs --print <id>',
+    '**One form before a reset clock**', 'the ledger\'s first six entries, `review`, the English unchanged',
+    '*à*, *às*, *alle*, *o*, *om*, *lúc*', '**a label** before the slot in the three `text` keys', '**brackets**, or a label with its colon, inside a sentence in the three `host` keys',
+    'the slot `{3}` of "runs out at {3}" included', '„Reset: {0}"', '„vor dem Reset ({4})"', 'list each value old → new',
+    '`config.resetFormat.enum.absolute`', '`config.resetFormat.enum.both`', 'T15 holds each example to what the bar prints',
+    '**Every other language** keeps its form', 'the ledger\'s n=10 and n=11 of 1.14',
+    '**The clocks that name their day** (`review`)', '**The Quick Pick\'s project rows** (`translate`)', '**The quota source** (`translate`)',
+    '**The attribution sentences**', '`config.attribution.enum.project`', '`config.attribution.enum.session`', '`config.dashboard.sections.enum.sessions`',
+    'translate anew', 'they store and show the same since 1.0', 'stay open', 'name the question beside the change',
+    'Not a native speaker: the translations are an AI agent\'s.', 'node scripts/nls-sources.mjs <id>', 'test ! -e l10n/pending/<id>.json',
+  ]) assert.ok(a.includes(needed), `the brief's "1.15: your pending list" does not say: ${needed}`)
+  // The six keys the ledger's n=1–6 list, each whole in backticks with its slot — the reset-clock keys of the bar, the Quick
+  // Pick and the notifications (RESET_CLOCK_KEYS' entries of the three files), and the six languages by their ids.
+  const six = ['resets at {0}', 'resets at {0} (in {1})', 'reset at {0}', '{0}, {1} window: {2} used — resets at {3}.',
+    '{0}, {1} window: exhausted — resets at {2}.', '{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.']
+  for (const key of six) {
+    assert.ok(RESET_CLOCK_KEYS.some(([k]) => k === key), `${J(key)} is no RESET_CLOCK_KEYS key`)
+    assert.ok(a.includes(`\`${key}\` ({`), `the brief's 1.15 list does not name the reset-clock key ${J(key)} with its slot`)
+  }
+  assert.deepEqual([...RESET_FORM_LANGUAGES_1_15], ['fr', 'pt-br', 'it', 'pl', 'nl', 'vi'])
+  for (const id of RESET_FORM_LANGUAGES_1_15) {
+    assert.ok(isLanguageId(id), `${id} is no language of the registry`)
+    assert.ok(a.includes(`(\`${id}\`)`), `the brief's 1.15 list does not name ${id}`)
+  }
+  // The ledger's own entries n=1–6 (while its base is the 1.14.0 release): review, by P1, the six keys in their parts.
+  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
+  if (ledger.base === '1339323') {
+    assert.deepEqual(ledger.entries.slice(0, 6).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
+      six.map((key, i) => [i + 1, 'P1', 'review', i < 3 ? 'text' : 'host', key]))
+    for (const e of ledger.entries.slice(0, 6)) assert.ok(String(e.why).startsWith('fr pt-br it pl nl vi: one form before a reset clock'), `entry ${e.n}: its why`)
+  }
 })

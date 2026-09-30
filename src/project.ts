@@ -46,7 +46,7 @@ export function isProjectKey(v: unknown): v is string {
 
 /**
  * Claude Code's directory rule, read from the directory names on disk: every character outside
- * `[A-Za-z0-9]` becomes '-' — `/home/fm/Claude/VS-Code_Tokens` → `-home-fm-Claude-VS-Code-Tokens`. Per UTF-16
+ * `[A-Za-z0-9]` becomes '-' — `/home/alice/work/app` → `-home-alice-work-app`. Per UTF-16
  * code unit, as the program's own JavaScript replace does (not traced for a path long enough for Claude Code
  * to shorten its directory name).
  */

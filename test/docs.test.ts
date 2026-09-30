@@ -5159,15 +5159,20 @@ test('the German pass: every interface text the 1.13 pages and notes quote has t
 // 1.14 P9 (§4 P9, §3 A11, §1, §7c's notes for P9): the release notes, the pages' project sentences, the German pass
 // ---------------------------------------------------------------------------
 
-/** 1.14 P9: the 1.14 ledger as the file holds it — its base the 1.13.0 release, its count read from its entries. */
-function ledger114(): { base: string; entries: unknown[] } {
-  return JSON.parse(readDoc('l10n/rekey.json')) as { base: string; entries: unknown[] }
-}
+/**
+ * 1.15 P1 (§3 C1, pinned and changed: `ledger114()`, the 1.14 ledger read from l10n/rekey.json — its base the 1.13.0
+ * release, its count from its entries — and the live STATE_VERSION, EXPORT_SCHEMA_VERSION and AGENT_TABLES_REVISION):
+ * `l10n-rekey.mjs --start 1339323` (the 1.14.0 release) began 1.15's ledger and emptied the entries, so what the 1.14.0
+ * notes and the 1.14 pages state is history — the snapshot version, the export's schema and the agent tables' revision
+ * 1.14.0 wrote, and the 67 entries of l10n/rekey.json at 1339323 (base c036c7c): literals from here on, defined before
+ * their first use. The 1.15.0 notes' own test reads the live constants and the live ledger until the next --start.
+ */
+const RELEASED_1_14 = { STATE_VERSION: 9, EXPORT_SCHEMA_VERSION: 5, AGENT_TABLES_REVISION: 10, LEDGER: 67 } as const
 
-test('the 1.14.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, the projects, the filter, the key, the caps and the leftovers as the code has them, the versions and the ledger read live, nothing unverified (1.14 P9)', () => {
+test('the 1.14.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, the projects, the filter, the key, the caps and the leftovers as the code has them, the versions and the ledger as 1.14.0 shipped them, nothing unverified (1.14 P9; 1.15 P1: the literals of RELEASED_1_14)', () => {
   const project = require('../src/project') as typeof import('../src/project')
   const { SESSION_CAP } = require('../src/agg') as typeof import('../src/agg')
-  const { STATE_VERSION, READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
+  const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
   const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
   const { resetClock } = require('../src/time') as typeof import('../src/time')
   const log = readDoc('CHANGELOG.md')
@@ -5210,7 +5215,8 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
   assert.deepEqual(properties['tokenPace.showProjectNames'].enum, ['basename', 'hash'])
   assert.ok(nlsEn['config.showProjectNames.enum.hash'].includes('p:8f31c0a4e2b1'))
   assert.equal(project.projectLabel('8f31c0a4e2b1', {}, false), 'p:8f31c0a4e2b1')
-  assert.equal(EXPORT_SCHEMA_VERSION, 5)
+  // 1.15 P1 (pinned and changed: `assert.equal(EXPORT_SCHEMA_VERSION, 5)`, the live constant quoted below): the schema
+  // 1.14.0 wrote is RELEASED_1_14's literal — the live constant is the 1.15.0 notes' to read.
   assert.equal(CSV_COLUMNS[CSV_COLUMNS.length - 1], 'project')
   const views = readDoc('src/nativeViews.ts')
   assert.ok(views.includes("t('Token Pace: usage summary copied as markdown (model names and project labels included).')"))
@@ -5228,7 +5234,7 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
     '**`tokenPace.showProjectNames` defaults to `hash`**: a project is shown as `p:8f31c0a4e2b1` — the form the setting\'s example has quoted since 1.0, where the views printed the bare twelve digits —',
     '**A worktree\'s agents count to their project.**', '**Switching names or attribution off reads nothing again.**',
     '**A Codex session without a working directory is *(no project)*,**',
-    `**The export's schema ${EXPORT_SCHEMA_VERSION}.** The CSV has a last column \`project\`, always in the header and empty while attribution is off`,
+    `**The export's schema ${RELEASED_1_14.EXPORT_SCHEMA_VERSION}.** The CSV has a last column \`project\`, always in the header and empty while attribution is off`,
     'never the key beside a name', '`sessions[]` holds the sessions active in the range, where it held every record', 'The files stay English in every language and follow no filter',
     '**Copy Usage Summary follows the project filter**', '*usage summary copied as markdown (model names and project labels included).*',
     '*sessions count each session’s whole lifetime, which can reach outside this range*',
@@ -5269,22 +5275,25 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
     assert.ok(privacy.includes(claim), `the 1.14.0 entry does not say: ${claim}`)
   }
 
-  // Internal: the live versions, the ledger read from l10n/rekey.json, the frame's lists, the bounds, the harness.
+  // Internal: the versions, the ledger's count and the frame's lists as 1.14.0 shipped them, the bounds, the harness.
+  // 1.15 P1 (pinned and changed: the live STATE_VERSION, EXPORT_SCHEMA_VERSION and AGENT_TABLES_REVISION): RELEASED_1_14's
+  // literals; a 1.15 build still reads a snapshot of 1.14.0's version.
   const internal = section('### Internal')
-  assert.ok(READABLE_STATE_VERSIONS.includes(8) && READABLE_STATE_VERSIONS.includes(STATE_VERSION))
-  assert.ok(internal.includes(`\`STATE_VERSION\` ${STATE_VERSION} and \`EXPORT_SCHEMA_VERSION\` ${EXPORT_SCHEMA_VERSION}; \`AGENT_TABLES_REVISION\` ${AGENT_TABLES_REVISION} is unchanged`))
+  assert.ok(READABLE_STATE_VERSIONS.includes(8) && READABLE_STATE_VERSIONS.includes(RELEASED_1_14.STATE_VERSION))
+  assert.ok(internal.includes(`\`STATE_VERSION\` ${RELEASED_1_14.STATE_VERSION} and \`EXPORT_SCHEMA_VERSION\` ${RELEASED_1_14.EXPORT_SCHEMA_VERSION}; \`AGENT_TABLES_REVISION\` ${RELEASED_1_14.AGENT_TABLES_REVISION} is unchanged`))
   assert.ok(readDoc('src/extension.ts').includes("log.info('The per-project figures of 1.14 need one re-read of the transcripts.')"))
   assert.ok(internal.includes('the log says *The per-project figures of 1.14 need one re-read of the transcripts.*'))
-  // The ledger's count read live while its base is the 1.13.0 release; at 1.15's --start it becomes a literal of history.
-  const ledger = ledger114()
-  assert.equal(ledger.base, 'c036c7c', 'the ledger is no longer 1.14\'s: make its count a literal here (67)')
-  assert.equal(existsSync(join(ROOT, 'l10n/pending')) && readdirSync(join(ROOT, 'l10n/pending')).length > 0, false, 'a pending list is on disk: the join is not done')
-  assert.ok(internal.includes(`1.14's holds ${ledger.entries.length} entries since the 1.13.0 release (\`l10n/rekey.json\`, its count read by a test)`), `1.14's ledger holds ${ledger.entries.length} entries`)
-  const frame = readDoc('test/l10n.languages.test.ts')
-  assert.ok(frame.includes('export const PENDING_ALLOWED: boolean = false') && frame.includes('export const HARD_WRAP_MAX = 100'))
-  assert.ok(frame.includes('CLOCK_STAMP_EXCEPTED.length], [38, 36, 0])'), 'CLOCK_STAMP_KEYS no longer holds 36 keys: say so in the notes')
-  const labelKeys = frame.slice(frame.indexOf('export const PROJECT_LABEL_KEYS'), frame.indexOf('\n]\n', frame.indexOf('export const PROJECT_LABEL_KEYS')))
-  assert.equal([...labelKeys.matchAll(/^ {2}\['[^']+', '\{0\}'\],$/gm)].length, 3, 'PROJECT_LABEL_KEYS no longer holds three keys: say so in the notes')
+  // 1.15 P1 (pinned and changed: the base read from l10n/rekey.json and asserted c036c7c, the count from its entries, no
+  // pending list on disk, and the live frame's `PENDING_ALLOWED: boolean = false`, `HARD_WRAP_MAX = 100`, CLOCK_STAMP_KEYS'
+  // [38, 36, 0] and PROJECT_LABEL_KEYS' three entries): `l10n-rekey.mjs --start 1339323` began 1.15's ledger, emptied the
+  // entries and wrote a list at cursor 0 for each of the twenty-seven, P1 set PENDING_ALLOWED true again, and 1.15's
+  // clocks add slots to CLOCK_STAMP_KEYS — so 1.14's figures are history: the 67 entries of l10n/rekey.json at 1339323
+  // (base c036c7c), PENDING_ALLOWED false at 1.14's join, 100 characters, 38 slots in 36 keys and three label keys — the
+  // literals of the claims below, as the 1.14.0 notes shipped them —, and no list on disk is one of 1.14's ledger. The
+  // frame's live line is test/languages.test.ts's join test's, not the notes'.
+  assert.ok(internal.includes(`1.14's holds ${RELEASED_1_14.LEDGER} entries since the 1.13.0 release (\`l10n/rekey.json\`, its count read by a test)`), `1.14's ledger held ${RELEASED_1_14.LEDGER} entries`)
+  const ledgerBase = (JSON.parse(readDoc('l10n/rekey.json')) as { base: string }).base
+  assert.equal(ledgerBase === 'c036c7c' && existsSync(join(ROOT, 'l10n/pending')) && readdirSync(join(ROOT, 'l10n/pending')).length > 0, false, 'a pending list of 1.14 is on disk: the join is not done')
   assert.ok(readDoc('test/i18n.test.ts').includes("const LIST_JOIN_ALLOWED: ReadonlyArray<readonly [string, string]> = [\n  ['src/diagnostics.ts',"))
   const rollup = readDoc('test/rollup.test.ts')
   assert.ok(rollup.includes('(PROJECT_CAP + 50, one line each)') && rollup.includes('2100 records (SESSION_CAP + 100)'))
@@ -5308,7 +5317,6 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
 test('the pages carry the sentences of the 1.14 documentation package, held to the code — sessions.md end to end, the filter, the table, the numbers, the store, the languages, the frame — and the old claims are gone (1.14 P9)', () => {
   const project = require('../src/project') as typeof import('../src/project')
   const { SESSION_CAP } = require('../src/agg') as typeof import('../src/agg')
-  const { STATE_VERSION } = require('../src/types') as typeof import('../src/types')
   const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
   const bundle = (id: string): Record<string, string> => JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
   const host = readDoc('src/extension.ts')
@@ -5394,7 +5402,8 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
   // counting.md, settings.md, agents.md.
   const counting = flatText(doc.counting)
   for (const claim of ['**Projects** (with `tokenPace.attribution` on, 1.14).', 'two projects active in one hour are two buckets of that hour, whose sum is the one bucket `none` keeps',
-    'a project\'s hours fold into its days, its days into its months', `snapshot is schema version ${STATE_VERSION} since 1.14.0`,
+    // 1.15 P1 (pinned and changed: the live STATE_VERSION): the version 1.14.0 wrote, RELEASED_1_14's literal.
+    'a project\'s hours fold into its days, its days into its months', `snapshot is schema version ${RELEASED_1_14.STATE_VERSION} since 1.14.0`,
     'so no upgrade forces a cold re-read under `none` — with attribution on, 1.14\'s is the one that does']) {
     assert.ok(counting.includes(claim), `docs/counting.md does not say: ${claim}`)
   }
@@ -5413,7 +5422,9 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
   const others = LANGUAGE_IDS.filter((id) => !['en', 'ar', 'fa', 'ja', 'zh-cn', 'zh-tw'].includes(id))
   assert.deepEqual(others.filter((id) => bundle(id)['{0}, {1}'] !== '{0}, {1}'), [], 'a language writes another separator: name it on the page')
   assert.ok(readDoc('src/i18n.ts').includes('export function listOf('))
-  const ledger = ledger114()
+  // 1.15 P1 (pinned and changed: the count read from l10n/rekey.json's entries — here and in development.md's "The ledger
+  // closed at … entries" below): `--start 1339323` emptied the ledger, so 1.14's count is history — RELEASED_1_14.LEDGER,
+  // the 67 entries of l10n/rekey.json at 1339323 (base c036c7c).
   for (const claim of [
     'Since 1.14 a label stays with its figure in every language — `Files: 4`, `الملفات: 4`, `share (83 %)`',
     'A reading\'s age (`2 min ago`, `vor 2 min`) is one run.', 'keep their words whole and stack at the row\'s end instead of breaking inside a word',
@@ -5423,17 +5434,19 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
     '**Clock stamps** (1.14).', 'German writes „abgelehnt (14:20)", „Der Agent-Hook meldete (14:20): wartet auf Freigabe.", and the quota explanation\'s reset of a full window „erschöpft bis zum Reset (Do 06:00)"',
     'still write a preposition before it — the two need not look alike.',
     'and since 1.14 a project\'s folder name or pseudonym, `p:8f31c0a4e2b1` — is one left-to-right unit on its line',
-    `**In 1.14** the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the first time — worked through 1.14's ledger of English changes (${ledger.entries.length} entries) in one package by an AI agent (Claude Opus 5.5)`,
+    `**In 1.14** the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the first time — worked through 1.14's ledger of English changes (${RELEASED_1_14.LEDGER} entries) in one package by an AI agent (Claude Opus 5.5)`,
     'none of them a native speaker; it found nothing to change', '1.14 answers none of them either and leaves a few of its own',
   ]) assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
   assert.equal(GERMAN['{0} % used — over the limit until the reset at {1}.'], '{0} % verbraucht — über dem Limit bis zum Reset ({1}).')
 
-  // development.md: the ledger in the past (Review L F8), the tests of 1.14, the frame's lists.
+  // development.md: the ledger in the past (Review L F8), the tests of 1.14, the frame's lists. 1.15 P1 (pinned and changed:
+  // the ledger's live count and the live STATE_VERSION, EXPORT_SCHEMA_VERSION and AGENT_TABLES_REVISION): RELEASED_1_14's
+  // literals — the page's 1.14 paragraphs state what 1.14.0 shipped.
   const dev = flatText(doc.development)
   for (const claim of ['and `PENDING_ALLOWED` was true again until 1.14\'s join.',
-    `The ledger closed at ${ledger.entries.length} entries when the English was frozen`, '1.13\'s 11 entries stay in the history at `c036c7c`.',
-    'Since 1.14 the project dimension has tests of its own.', `The snapshot's schema is \`STATE_VERSION\` ${STATE_VERSION}`, `the export's \`EXPORT_SCHEMA_VERSION\` ${EXPORT_SCHEMA_VERSION}`,
-    `and \`AGENT_TABLES_REVISION\` stays ${AGENT_TABLES_REVISION}`, `250 synthetic projects, \`PROJECT_CAP\` + 50, fold to ${project.PROJECT_CAP}`, `\`SESSION_CAP\`, ${SESSION_CAP}`,
+    `The ledger closed at ${RELEASED_1_14.LEDGER} entries when the English was frozen`, '1.13\'s 11 entries stay in the history at `c036c7c`.',
+    'Since 1.14 the project dimension has tests of its own.', `The snapshot's schema is \`STATE_VERSION\` ${RELEASED_1_14.STATE_VERSION}`, `the export's \`EXPORT_SCHEMA_VERSION\` ${RELEASED_1_14.EXPORT_SCHEMA_VERSION}`,
+    `and \`AGENT_TABLES_REVISION\` stays ${RELEASED_1_14.AGENT_TABLES_REVISION}`, `250 synthetic projects, \`PROJECT_CAP\` + 50, fold to ${project.PROJECT_CAP}`, `\`SESSION_CAP\`, ${SESSION_CAP}`,
     'By 1.14\'s join `CLOCK_STAMP_KEYS` held 38 slots in 36 keys', '`PROJECT_LABEL_KEYS` lists the keys whose placeholder receives a project\'s label — `Project {0}: {1}`, `Top project {0}: {1}` and `project filter: {0}` —',
     'a static test finds `.join(\', \')` in `src/` only where `LIST_JOIN_ALLOWED` names the file and why']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)

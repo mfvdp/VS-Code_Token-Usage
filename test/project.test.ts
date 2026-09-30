@@ -23,10 +23,12 @@ const SALT = 'salt-1'
 
 test('slugOf is Claude Code\'s directory rule: every character outside [A-Za-z0-9] becomes -', () => {
   const table: Array<[string, string]> = [
-    ['/home/fm/Claude/VS-Code_Tokens', '-home-fm-Claude-VS-Code-Tokens'],
-    // The measuring machine's second directory ([read 2026-09-29]): a folder below ~/.claude — the dot a dash too.
-    ['/home/fm/.claude/projects/-home-fm-Claude-VS-Code-Tokens/research/real-window/vsc-ws',
-      '-home-fm--claude-projects--home-fm-Claude-VS-Code-Tokens-research-real-window-vsc-ws'],
+    ['/home/alice/work/app', '-home-alice-work-app'],
+    // A folder below a dot directory whose path holds a slug of its own: the dot a dash too, so '/.' and '/-' each become
+    // a double dash. 1.15 P1 (§3 C4, pinned and changed: the two rows named a real machine's folders — a user's home
+    // below /home and a folder below its ~/.claude, read 2026-09-29): the same two cases on a neutral path.
+    ['/home/alice/.config/tool/projects/-home-alice-work-app/notes/vsc-ws',
+      '-home-alice--config-tool-projects--home-alice-work-app-notes-vsc-ws'],
     ['C:\\Users\\u\\proj', 'C--Users-u-proj'],
     ['/home/u/Büro', '-home-u-B-ro'],
     ['/home/u/token-pace', '-home-u-token-pace'],

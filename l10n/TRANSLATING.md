@@ -623,6 +623,52 @@ before a bullet's following lines); never break inside a URL, a path, a placehol
 that missed the rule were re-wrapped with it in 1.14 — two of them a little shorter, since their words did not fit in the
 English's lines of 100.
 
+## 1.15: your pending list
+
+For the twenty-seven languages beyond English and German. 1.15's ledger started at the 1.14.0 release
+(`node scripts/l10n-rekey.mjs --start 1339323`) with an empty list for each of you; its entries fill it, and you work
+through it as [the 1.10 section](#working-through-your-pending-list-110) says — `node scripts/l10n-rekey.mjs --print <id>`,
+every `translate` key into the parts it names, every `review` key read against the English and its `why`, every manifest
+key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.mjs <id>` and the file deleted (the gates of
+[1.11: a new language, whole](#111-a-new-language-whole), item 11, ending in `test ! -e l10n/pending/<id>.json`).
+
+1. **One form before a reset clock** — the ledger's first six entries, `review`, the English unchanged: the six keys with
+   a reset clock of the bar, the Quick Pick and the notifications —
+   * `resets at {0}` ({0}), `resets at {0} (in {1})` ({0}), `reset at {0}` ({0}) — the `text` part;
+   * `{0}, {1} window: {2} used — resets at {3}.` ({3}), `{0}, {1} window: exhausted — resets at {2}.` ({2}) and
+     `{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.` ({3} and {4}) — the `host` part.
+
+   **French (`fr`), Brazilian Portuguese (`pt-br`), Italian (`it`), Polish (`pl`), Dutch (`nl`) and Vietnamese (`vi`)**
+   wrote a preposition that takes a clock hour only before these slots in 1.14 — *à*, *às*, *alle*, *o*, *om*, *lúc*
+   ("réinit. à {0}", "renova às {0}", "reset alle {0}", "reset o {0}", "reset om {0}", "đặt lại lúc {0}") —, while the slot
+   holds `Th 06:00` a day or more ahead, and while your 1.14 values of the reset in the explanation (item 5 of
+   [1.14: your pending list](#114-your-pending-list), the ledger's n=10 and n=11 of 1.14) already took brackets. From 1.15 on
+   each of the six writes one form everywhere: **a label** before the slot in the three `text` keys (your word for the
+   reset, a colon, the slot — as German „Reset: {0}", „Reset: {0} (in {1})"), and **brackets**, or a label with its
+   colon, inside a sentence in the three `host` keys, the slot `{3}` of "runs out at {3}" included (as German
+   „— Reset: {3}.", „leer: {3}" and „vor dem Reset ({4})").
+   Your words for reset, window, used and runs out stay the ones of 1.12–1.14; list each value old → new. Then the two
+   manifest examples that quote the bar's reset, `config.resetFormat.enum.absolute` and `config.resetFormat.enum.both`
+   in your `package.nls.<id>.json`, follow your new bar words — T15 holds each example to what the bar prints. They are on
+   no list (the English did not change), and `node scripts/nls-sources.mjs <id>` records them as it records every value.
+
+   **Every other language** keeps its form — unless it is a preposition that takes a clock hour only, which the
+   [1.13 section](#113-your-pending-list), item 2, already asked you to avoid —, and says in its report which form it keeps.
+2. **The clocks that name their day** (`review`) — the keys follow when the package that changes their clocks lists them.
+3. **The Quick Pick's project rows** (`translate`) — the keys follow when the package that adds them lists them.
+4. **The quota source** (`translate`) — the keys follow when the package that adds them lists them.
+5. **The attribution sentences** (`review` of three manifest keys, their `why` says "translate anew"):
+   `config.attribution.enum.project`, `config.attribution.enum.session` and `config.dashboard.sections.enum.sessions`.
+   The English said that `project` and `session` differ; they store and show the same since 1.0, and the new English says
+   so. Translate each anew from the new English; `tokenPace.attribution`, `project` and `session` stay as written.
+6. The questions 1.10's to 1.14's readers left for native speakers stay open: where a key of your list is one of them — a
+   reset key of Polish or Brazilian Portuguese among them —, keep its meaning, change only the form item 1 asks for, and
+   name the question beside the change.
+7. Your report opens with the line "Not a native speaker: the translations are an AI agent's." — then the branch and its
+   commit, the gates with their exit codes, per language the counts, the six reset keys old → new (the six languages) or
+   the form kept (every other language), the two manifest examples, and anything in the English that looked wrong
+   (reported, not changed).
+
 ## The gates
 
 ```

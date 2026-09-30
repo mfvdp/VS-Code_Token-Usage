@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "applied": 6,
+  "bundle": {
+    "resets at {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "resets at {0} (in {1})": {
+      "parts": [
+        "text"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "reset at {0}": {
+      "parts": [
+        "text"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "{0}, {1} window: {2} used — resets at {3}.": {
+      "parts": [
+        "host"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "{0}, {1} window: exhausted — resets at {2}.": {
+      "parts": [
+        "host"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    },
+    "{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.": {
+      "parts": [
+        "host"
+      ],
+      "state": "review",
+      "why": "fr pt-br it pl nl vi: one form before a reset clock — the label or bracket form as your n=10/11 of 1.14. Every other language: keep, unless your form is a clock-only preposition"
+    }
+  },
+  "nls": {}
+}

@@ -6,7 +6,7 @@ import * as assert from 'node:assert/strict'
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SOURCES } from '../src/adapters'
+import { SOURCES, adapterFor } from '../src/adapters'
 import {
   LEGACY_CHECKED,
   MODEL_MEMO_MAX,
@@ -487,6 +487,44 @@ test('Codex input already contains the cached tokens', () => {
   close(costOf(noisy).usd, costOf(b).usd)
   // Never negative when the cached count exceeds the reported input.
   close(costOf(bucket({ model: 'gpt-5', source: 'codex', input: 100, cacheRead: 500 })).usd, (500 * 0.125) / M)
+})
+
+/**
+ * 2.0 §3 A1 rule 4: a provider whose id is not 'codex' but whose cache rule is Codex's — cache reads
+ * inside the input, no write billed, no server tool priced. The registry has no door for a third
+ * adapter (P5 adds Gemini's), so the rule is put under Claude's id for the length of `run` (Claude's
+ * adapter object, its four cache fields swapped and restored in a `finally`). A price that still asks
+ * `source === 'codex'` charges this provider Claude's terms, and the case fails.
+ */
+function asThirdProvider<T>(run: (id: Source) => T): T {
+  const a = adapterFor('claude')
+  const saved = {
+    cacheReadsInInput: a.cacheReadsInInput, billsCacheWrite: a.billsCacheWrite,
+    billsServerTools: a.billsServerTools, cacheNote: a.cacheNote,
+  }
+  Object.assign(a, { cacheReadsInInput: true, billsCacheWrite: false, billsServerTools: false, cacheNote: adapterFor('codex').cacheNote })
+  try {
+    return run(a.id)
+  } finally {
+    Object.assign(a, saved)
+  }
+}
+
+test('one formula prices every provider, each term by the provider\'s cache rule, never by its id (2.0 §3 A1)', () => {
+  const shape = { model: 'gpt-5', input: M, cacheRead: 400_000, cacheWrite: M, cacheWrite1h: 300_000, output: 50_000, webSearch: 1000 }
+  const codex = costOf(bucket({ ...shape, source: 'codex' })).usd
+  // Codex: fresh input = input − cache reads, the reads at their rate, no write, no web search.
+  close(codex, (600_000 * 1.25 + 400_000 * 0.125 + 50_000 * 10) / M)
+  // Claude's rule for the same counters: every token of `input` is fresh, the writes and the searches are billed.
+  const claude = costOf(bucket({ ...shape, source: 'claude' })).usd
+  assert.ok(claude > codex)
+  // A third provider with Codex's rule pays Codex's price for Codex's counters, in every tier.
+  for (const tier of ['standard', 'us'] as Tier[]) {
+    const want = costOf(bucket({ ...shape, source: 'codex', tier }))
+    asThirdProvider((id) => assert.deepEqual(costOf(bucket({ ...shape, source: id, tier })), want, tier))
+  }
+  // Restored: Claude's terms again.
+  assert.equal(costOf(bucket({ ...shape, source: 'claude' })).usd, claude)
 })
 
 // ---------------------------------------------------------------- table hygiene

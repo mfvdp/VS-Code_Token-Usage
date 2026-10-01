@@ -15,7 +15,7 @@
  * number that looks measured.
  */
 
-import { SOURCES, SOURCE_TITLE, maybeAdapterFor } from './adapters'
+import { SOURCES, SOURCE_TITLE, adapterFor, cacheHitParts, freshInput } from './adapters'
 import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS } from './agentTree'
 import { Aggregator, BucketFilter, HourQuery, Metric, SESSION_CAP, billable } from './agg'
 import { rangeArrow } from './bidi'
@@ -774,17 +774,10 @@ export function costOfBucketOn(b: Bucket, ctx: StatsCtx) {
 }
 
 /**
- * Fresh input: Codex reports cached tokens inside `input_tokens`, Claude reports them apart.
- *
- * Total on purpose. A bucket can come back from a snapshot on disk carrying any string as its
- * source, and every view sits behind a `try`: a throw here would blank the dashboard instead of
- * stating an absence. An unknown provider gets the plain reading, exactly as `agg.billable`
- * treats everything that is not Codex.
+ * Fresh input and the cache hit parts are the registry's (2.0 §3 A1: the cache rule in one place,
+ * `cacheReadsInInput`); re-exported here for the views that read them beside the other figures.
  */
-export function freshInput(b: Bucket): number {
-  const a = maybeAdapterFor(b.source)
-  return a ? a.freshInput(b) : b.input
-}
+export { cacheHitParts, freshInput }
 
 /**
  * Every token that carries a price, for the blended rate. Cache reads are counted once —
@@ -792,17 +785,6 @@ export function freshInput(b: Bucket): number {
  */
 export function allTokens(b: Bucket): number {
   return freshInput(b) + b.cacheWrite + b.cacheRead + b.output
-}
-
-/**
- * Numerator and denominator of the cache hit rate, kept apart so several buckets can be
- * combined without averaging averages. Claude counts cache reads next to fresh input,
- * Codex counts them inside it — one formula for both would be wrong for one of them.
- */
-export function cacheHitParts(b: Bucket): { num: number; den: number } {
-  return b.source === 'codex'
-    ? { num: b.cacheRead, den: b.input }
-    : { num: b.cacheRead, den: b.input + b.cacheRead }
 }
 
 function sumParts(list: Bucket[]): { num: number; den: number } {
@@ -1475,9 +1457,8 @@ export function cacheEconomy(ctx: StatsCtx, range: DayRange): CacheEconomyRow[] 
       hitValue: hit.den > 0 ? (hit.num / hit.den) * 100 : null,
       savedUsd: ctx.showCost ? savedText : '–',
       blendedPerM: ctx.showCost ? ratePerM(cost, priced) : '–',
-      note: source === 'claude'
-        ? t('counterfactual: cache reads at the input rate, minus what the writes cost')
-        : t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
+      // 2.0 §3 A1: the provider's own sentence — what its cache rule does and does not bill.
+      note: adapterFor(source).cacheNote(),
       partial: unpricedTokens > 0,
     })
   }

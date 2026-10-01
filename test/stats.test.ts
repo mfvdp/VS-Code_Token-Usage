@@ -3,6 +3,7 @@
 
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { adapterFor } from '../src/adapters'
 import { Aggregator, billable } from '../src/agg'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -143,6 +144,30 @@ test('cache reads that beat their write cost show a positive saving, Codex witho
   // No write term: the saving is exactly the read discount, so it cannot go negative here.
   assert.match(codex.savedUsd, /^~\$/)
   assert.match(codex.note, /no cache write/)
+})
+
+test('the cache-economy note is the provider\'s own sentence, asked of its adapter (2.0 §3 A1)', () => {
+  const agg = fromBuckets([
+    { ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, TODAY), input: 1000, cacheWrite: 1000, cacheRead: 50_000, output: 100, requests: 1 },
+    { ...emptyBucket('codex', 'gpt-5.3-codex', false, 'standard', 'd', null, TODAY), input: 10_000, cacheRead: 8_000, output: 500, requests: 1 },
+  ])
+  const rows = cacheEconomy(ctxOf(agg), range('today'))
+  assert.deepEqual(rows.map((r) => r.source), ['claude', 'codex'])
+  // The two sentences the card printed before 2.0, unchanged and each with its provider.
+  assert.equal(rows[0].note, 'counterfactual: cache reads at the input rate, minus what the writes cost')
+  assert.equal(rows[1].note, 'counterfactual: cache reads at the input rate (Codex bills no cache write)')
+  for (const r of rows) assert.equal(r.note, adapterFor(r.source).cacheNote())
+  // In German too: the keys moved into the registry module and kept their translations.
+  const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  setBundle(de)
+  try {
+    const german = cacheEconomy(ctxOf(agg), range('today'))
+    assert.equal(german[0].note, de['counterfactual: cache reads at the input rate, minus what the writes cost'])
+    assert.equal(german[1].note, de['counterfactual: cache reads at the input rate (Codex bills no cache write)'])
+    assert.notEqual(german[1].note, rows[1].note)
+  } finally {
+    setBundle(undefined)
+  }
 })
 
 test('the blended rate divides the cost by every priced token', () => {

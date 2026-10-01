@@ -12,7 +12,7 @@
  * No `vscode` import, ever: this module is loaded by the test bundle.
  */
 
-import { LABEL, SOURCES, SOURCE_TITLE as TITLE, USAGE_PAGE } from './adapters'
+import { LABEL, SOURCES, SOURCE_TITLE as TITLE, USAGE_PAGE, cacheHitParts, freshInput } from './adapters'
 // Type only: the status bar is handed the running list the agent tree built, never the tree builder.
 import type { RunningItem } from './agentTree'
 import { billable, BucketFilter, CostSummary } from './agg'
@@ -907,13 +907,17 @@ function usageTable(source: Source, ctx: RenderContext): string[] {
   return out
 }
 
-/** The fields the aggregator collects and nothing else displays. */
-function compositionLine(b: Bucket, source: Source): string {
-  const fresh = source === 'codex' ? Math.max(0, b.input - b.cacheRead) : b.input
-  // Claude reports cache reads against fresh input; Codex counts them inside `input`.
-  const hit = source === 'codex'
-    ? percentOf(b.cacheRead, b.input)
-    : percentOf(b.cacheRead, b.input + b.cacheRead)
+/**
+ * The fields the aggregator collects and nothing else displays. `b` is a sum of one provider's
+ * buckets; fresh input and the hit ratio follow that provider's cache rule (2.0 §3 A1 — the
+ * registry's `freshInput` and `cacheHitParts`, never a test of its id). Exported for the
+ * equality test of the cache rule's move (test/adapters.test.ts).
+ */
+export function compositionLine(b: Bucket, source: Source): string {
+  const own = { ...b, source }
+  const fresh = freshInput(own)
+  const parts = cacheHitParts(own)
+  const hit = percentOf(parts.num, parts.den)
   const w1h = b.cacheWrite1h > 0 ? ` (1 h ${compact(b.cacheWrite1h)})` : ''
   // One key for the whole line: six labelled figures whose order a translator may need to
   // change, and the "1 h" parenthesis rides along inside its own placeholder.

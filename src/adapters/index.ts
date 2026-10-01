@@ -14,10 +14,11 @@
  *
  * What belongs here: facts about a provider (its names, its usage page, where
  * its transcripts live, how a line of them is ingested, which quota sources it
- * has). What deliberately does NOT: pricing (that is per model, not per
- * provider), the persisted quota history (its keys are storage, not identity)
- * and the settings enums (per-provider settings stay spelled out in the
- * manifest, where a user reads them).
+ * has, and its cache rule — whether cache reads sit inside the input, whether
+ * cache writes and server tools are billed). What deliberately does NOT: the
+ * rates (they are per model, not per provider), the persisted quota history
+ * (its keys are storage, not identity) and the settings enums (per-provider
+ * settings stay spelled out in the manifest, where a user reads them).
  *
  * `Source` stays a two-member union on purpose: the exhaustiveness checks the
  * compiler does on it are exactly what makes a registry safe to refactor into.
@@ -30,6 +31,7 @@ import * as os from 'os'
 import * as path from 'path'
 
 import type { Aggregator, IngestContext } from '../agg'
+import { t } from '../i18n'
 import {
   CLAUDE_QUOTA_FILE, CODEX_QUOTA_FILE, codexStateFromTranscript, readClaudeJsonUtilization,
   readClaudeQuota, readCodexQuota, readStatuslineMirror,
@@ -72,8 +74,20 @@ export interface ProviderAdapter {
    * whose counters are cumulative have anything to undo here.
    */
   resetCursor(cur: Cursor): void
-  /** Input tokens that are not cache reads — the two tools report them differently. */
-  freshInput(b: Bucket): number
+  /**
+   * 2.0 §3 A1: the cache rule, once. true: the provider counts its cache reads inside `input`
+   * (Codex); false: beside it (Claude). Fresh input and the cache hit ratio's denominator are
+   * derived from this one fact — `freshInput` and `cacheHitParts` below — and every figure that
+   * needs either (the aggregator's usage, the bar's composition line, the page's hit rate, the
+   * price) asks them, never the provider's id.
+   */
+  cacheReadsInInput: boolean
+  /** 2.0 §3 A1: whether the provider bills cache writes (Claude's 5 m and 1 h rates); false: no write is priced. */
+  billsCacheWrite: boolean
+  /** 2.0 §3 A1: whether server-tool counters (web search, per 1,000 calls) carry a price — Claude's alone today. */
+  billsServerTools: boolean
+  /** 2.0 §3 A1: the cache-economy card's counterfactual note — a sentence of the provider's own, in the reader's language. */
+  cacheNote(): string
   /** The quota sources this provider can be read from, in the manifest's default order. */
   quotaSourceIds: readonly SourceId[]
   /** One reading of one source. Never merges sources — that rule lives in `quotaSources`. */
@@ -195,7 +209,11 @@ const CLAUDE: ProviderAdapter = {
   // A re-read from the start needs no reset: message ids still in `pending` dedupe
   // themselves, and there is no cumulative state to unwind.
   resetCursor: () => { /* nothing derived */ },
-  freshInput: (b) => b.input,
+  // Claude reports cache reads beside the input, prices cache writes (5 m and 1 h) and web searches.
+  cacheReadsInInput: false,
+  billsCacheWrite: true,
+  billsServerTools: true,
+  cacheNote: () => t('counterfactual: cache reads at the input rate, minus what the writes cost'),
   quotaSourceIds: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
   readQuota: (id, inputs, now) => readClaude(id as ClaudeSourceId, inputs, now),
 }
@@ -229,8 +247,12 @@ const CODEX: ProviderAdapter = {
     cur.startTs = undefined
     cur.forked = false
   },
-  // Codex reports cached tokens inside `input_tokens`; Claude reports them apart.
-  freshInput: (b) => Math.max(0, b.input - b.cacheRead),
+  // Codex reports cached tokens inside `input_tokens` (Claude reports them apart), bills no cache
+  // write and reports no server-tool counter.
+  cacheReadsInInput: true,
+  billsCacheWrite: false,
+  billsServerTools: false,
+  cacheNote: () => t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
   quotaSourceIds: ['cacheFile', 'transcript', 'poll'],
   readQuota: (id, inputs, now) => readCodex(id as CodexSourceId, inputs, now),
 }
@@ -254,6 +276,50 @@ export function maybeAdapterFor(source: string): ProviderAdapter | undefined {
   // Via the id list, not a plain lookup: `BY_ID` is an object literal, so `'toString'` would
   // otherwise come back as a function that is not an adapter at all.
   return isKnownSource(source) ? BY_ID[source] : undefined
+}
+
+// ---------------------------------------------------------------------------
+// The cache rule (2.0 §3 A1)
+// ---------------------------------------------------------------------------
+
+/** The three facts of a provider's cache rule — what every figure of fresh input, hit rate and price reads. */
+export type CacheRule = Pick<ProviderAdapter, 'cacheReadsInInput' | 'billsCacheWrite' | 'billsServerTools'>
+
+/**
+ * The rule for a source this build does not know — a bucket read back from a snapshot on disk can
+ * carry any string as its source. The plain reading: the counters as recorded, cache reads beside
+ * the input, every counter priced. Exactly what the figures gave such a bucket before 2.0 (each copy
+ * of the rule tested for Codex and treated everything else as the plain case), so no figure moves.
+ */
+const PLAIN_CACHE_RULE: CacheRule = Object.freeze({ cacheReadsInInput: false, billsCacheWrite: true, billsServerTools: true })
+
+/** The cache rule of a source — its adapter's, or the plain reading for an id this build does not know. */
+export function cacheRuleOf(source: string): CacheRule {
+  return maybeAdapterFor(source) ?? PLAIN_CACHE_RULE
+}
+
+/**
+ * Fresh input: the input tokens that are not cache reads. The one definition — the aggregator's
+ * usage figure, the bar, the page and the price all read it.
+ *
+ * Total on purpose. A bucket can come back from a snapshot on disk carrying any string as its
+ * source, and every view sits behind a `try`: a throw here would blank the dashboard instead of
+ * stating an absence. An unknown provider gets the plain reading (`cacheRuleOf`).
+ */
+export function freshInput(b: Bucket): number {
+  return cacheRuleOf(b.source).cacheReadsInInput ? Math.max(0, b.input - b.cacheRead) : b.input
+}
+
+/**
+ * Numerator and denominator of the cache hit rate, kept apart so several buckets can be
+ * combined without averaging averages. A provider that counts cache reads inside its input has
+ * the input as the denominator; one that counts them beside it, input plus cache reads — one
+ * formula for both would be wrong for one of them.
+ */
+export function cacheHitParts(b: Bucket): { num: number; den: number } {
+  return cacheRuleOf(b.source).cacheReadsInInput
+    ? { num: b.cacheRead, den: b.input }
+    : { num: b.cacheRead, den: b.input + b.cacheRead }
 }
 
 /** The provider ids, in registry order — read-only, because that order *is* the

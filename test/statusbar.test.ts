@@ -775,6 +775,25 @@ test('the tooltip surfaces the fields nothing else shows', () => {
   assert.ok(tip.includes('cache hit 91 %'), tip)
 })
 
+test('the composition line follows the cache rule of the provider it is drawn for (2.0 §3 A1)', () => {
+  // The aggregator's sum carries the filter's source; this stub hands out a Claude-labelled bucket for
+  // every filter, so the line must take the rule from the provider the tooltip draws, not the bucket.
+  const counters = { input: 10_000, cacheRead: 4_000, output: 500, requests: 2, outputFinal: 2 }
+  const agg: UsageSource = {
+    sum: () => ({ ...emptyBucket('claude', 'gpt-5.3-codex', false, 'standard', 'd', null, '2026-09-03'), ...counters }),
+    cost: () => ({
+      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+      familyPriced: [], custom: false,
+    }),
+  }
+  // Codex counts its cache reads inside the input: 6K fresh, 4K of 10K a hit.
+  const codexTip = tokenTooltip(makeContext(input({ agg, cfg: cfg({ 'tokenPace.summary.scope': 'codex' }) })), 'tokens')
+  assert.ok(codexTip.includes('today: fresh 6K · cache write – · cache read 4K · output 500 · reasoning – · cache hit 40 %'), codexTip)
+  // Claude counts them beside it: 10K fresh, 4K of 14K a hit.
+  const claudeTip = tokenTooltip(makeContext(input({ agg, cfg: cfg({ 'tokenPace.summary.scope': 'claude' }) })), 'tokens')
+  assert.ok(claudeTip.includes('today: fresh 10K · cache write – · cache read 4K · output 500 · reasoning – · cache hit 29 %'), claudeTip)
+})
+
 test('nothing measured is a dash, in the status bar and in the tooltip; a request count is not', () => {
   const empty: UsageSource = {
     sum: () => emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, '2026-09-03'),

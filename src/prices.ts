@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Frederik Marx
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { cacheRuleOf, freshInput } from './adapters'
 import { Bucket, Source } from './types'
 
 /**
@@ -597,28 +598,28 @@ function isFast(b: Bucket): boolean {
   return b.tier === 'fast' || b.tier === 'fast-us'
 }
 
+/**
+ * 2.0 §3 A1: one formula for every provider, its terms decided by the provider's cache rule
+ * (`cacheRuleOf`, the registry) — never by its id. Fresh input is the registry's: a provider that
+ * counts cache reads inside `input` would otherwise pay for them twice. Cache writes are priced only
+ * where the provider bills them, server tools (web search per 1,000 calls, web fetch not at all)
+ * only where it reports a priced counter. The terms are added one by one in the order the two
+ * branches before 2.0 added them, so every figure is the same number to the last bit.
+ */
 function costWith(b: Bucket, price: ModelPrice, multiplier: number, baseInput: number): number {
   const p = isFast(b) ? fastRates(price, baseInput) : price
   const geo = b.tier === 'us' || b.tier === 'fast-us' ? US_INFERENCE_MULTIPLIER : 1
   const M = 1e6
-  let tokens: number
-  if (b.source === 'codex') {
-    // input_tokens already includes the cached tokens — otherwise they get paid for twice.
-    const fresh = Math.max(0, b.input - b.cacheRead)
-    tokens = (fresh * p.input + b.cacheRead * p.cacheRead + b.output * p.output) / M
-  } else {
-    const write5m = Math.max(0, b.cacheWrite - b.cacheWrite1h)
-    tokens =
-      (b.input * p.input +
-        write5m * p.cacheWrite5m +
-        b.cacheWrite1h * p.cacheWrite1h +
-        b.cacheRead * p.cacheRead +
-        b.output * p.output) /
-      M
+  const rule = cacheRuleOf(b.source)
+  let sum = freshInput(b) * p.input
+  if (rule.billsCacheWrite) {
+    sum += Math.max(0, b.cacheWrite - b.cacheWrite1h) * p.cacheWrite5m
+    sum += b.cacheWrite1h * p.cacheWrite1h
   }
-  // Server tools are billed per call: web search per 1,000 searches, web fetch not at all.
-  // Codex reports no such counter, so it contributes nothing there.
-  const tools = b.source === 'codex' ? 0 : (b.webSearch / 1000) * WEB_SEARCH_USD_PER_1K
+  sum += b.cacheRead * p.cacheRead
+  sum += b.output * p.output
+  const tokens = sum / M
+  const tools = rule.billsServerTools ? (b.webSearch / 1000) * WEB_SEARCH_USD_PER_1K : 0
   return (tokens * geo + tools) * multiplier
 }
 

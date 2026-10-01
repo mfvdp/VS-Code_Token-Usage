@@ -3,7 +3,7 @@
 
 import * as path from 'path'
 // Value import, and safe: `adapters` imports this module for types only, so the cycle is erased.
-import { isKnownSource } from './adapters'
+import { freshInput, isKnownSource } from './adapters'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf } from './discover'
@@ -106,10 +106,10 @@ export function localDay(ms: number): string {
 }
 
 /** The figure that actually means "usage": fresh input plus output. Cache reads
- *  otherwise dominate by a factor of ~1000 and make any total unreadable. */
+ *  otherwise dominate by a factor of ~1000 and make any total unreadable. Fresh input is the
+ *  registry's (2.0 §3 A1: the provider's cache rule, never its id). */
 export function billable(b: Bucket): number {
-  const fresh = b.source === 'codex' ? Math.max(0, b.input - b.cacheRead) : b.input
-  return fresh + b.cacheWrite + b.output
+  return freshInput(b) + b.cacheWrite + b.output
 }
 
 const MS_HOUR = 3_600_000

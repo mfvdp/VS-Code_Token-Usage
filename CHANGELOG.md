@@ -3,6 +3,94 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 1.15.0 — <date set at publish>
+
+**The quota card says when Token Pace is not fetching.** With `tokenPace.quotaSource` at its default `auto`, Token
+Pace shows what Claude Code, its status line, a cache file or Codex last wrote on this machine and fetches nothing
+itself; now the card says so beside an old reading and names where the figure comes from, and *Fetch Quota Now* asks
+whether to fetch from the provider from now on instead of doing nothing you could see. Beside it the 1.14 leftovers:
+every clock that may lie on another day names it, a figure stays with its label and its word in a narrow sidebar, the
+dashboard's data quality says how many projects folded, the Quick Pick's two special project rows read as themselves,
+a names switch made while VS Code was closed is noticed, the attribution settings say what they do, and six languages
+write the reset clock one way.
+
+### Added
+
+* **The quota card says that Token Pace made no fetch of its own.** Under `tokenPace.quotaSource` `auto` or `cache`,
+  once a reading is older than `tokenPace.staleAfterMinutes` (20 minutes by default) and marked ⚠ stale, a line
+  beside it says why and where the figure comes from — *Token Pace makes no fetch of its own while
+  tokenPace.quotaSource is “auto”. Source of this figure: claude.json.* (or the status line, the cache file, a
+  transcript) —, and the tooltip, the Quick Pick and the markdown document carry the same sentence. Under `poll`, for
+  a fresh reading and for a reading Token Pace fetched itself earlier there is none.
+* **Fetch Quota Now under `auto` asks.** The command, and the card's *Fetch quota now* button beside the line, ask
+  every time whether to fetch from the provider from now on — *That uses your Claude Code access token.* —: *Show
+  what is sent* opens the consent dialog, and only its *Allow* sets `tokenPace.quotaSource` to `poll` in your user
+  settings and fetches; once network access is allowed the button reads *Switch to poll*; *Not now* changes nothing,
+  and the local sources are read again. Under `cache` the command says how to fetch and asks nothing. The question
+  comes only after the command.
+* **The dashboard's Data quality section says how many projects folded** into *other projects* — *3 projects folded
+  into other projects (at most 200 are kept)* —, as the Quick Pick and the markdown document did, under a project
+  filter too.
+
+### Changed
+
+* **French, Brazilian Portuguese, Italian, Polish, Dutch and Vietnamese write the reset clock one way**: a label in
+  the status bar, the Quick Pick and the notifications — `réinit. : lun. 06:00`, `renovação: 06:00`, `reset: 06:00`,
+  `đặt lại: 06:00` —, brackets inside a sentence, where they wrote a word for *at* that reads with a clock hour only;
+  their examples of `tokenPace.resetFormat` follow the bar.
+* **The attribution settings say what they do**: `project` reads *Per-project figures and per-session records*,
+  `session` *The same as “project” — kept so that a value written earlier stays valid*, and the dashboard's
+  `sessions` section *needs tokenPace.attribution*. The two values have always stored and shown the same; a `session`
+  in your settings stays valid, and nothing is migrated.
+* **The Quick Pick's two special project rows** read *No project: 12.4K* and *Other projects: 3.1K* — among the
+  records *Top project — no project: …* and *Top project — other projects: …* —, where they read *Project other
+  projects: …*. A folder that is really named *other projects* keeps its own row.
+* **The twenty-seven languages beyond English and German carry every text 1.15 added or changed**, translated by an
+  AI agent and read again by further AI agents, not by native speakers.
+
+### Fixed
+
+* **Every clock that may lie on another day names it.** The pace explanation's measuring line names the day its
+  phase ends once that is a day or more ahead — *Measuring until 20 % of the window has passed (Tu 14:00)*, which a
+  seven-day window can reach with `tokenPace.pace.minElapsedPercent` above 14.3 —; the prompt cache's last reading
+  names the day it expired (*expired at 2026-09-28 22:10*), and the local estimate the day of its first counted hour
+  after midnight. German writes „abgelaufen: …" and „erstmals gezählt: …".
+* **A figure stays with its label and its word in a narrow sidebar.** `CV 0.36`, `P90 12 min`, `21 days` and their
+  translations no longer break between the figure and its name or its noun, in every language; a figure after an
+  ordinary word of a sentence may still start the next line.
+* **A names switch made while VS Code was closed is noticed.** Switching `tokenPace.showProjectNames` to `basename`
+  while VS Code was closed reads the transcripts again at the next start, and the names come back; the log says
+  *Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.* A window that
+  only displays another window's figures shows them as that window keeps them, and reads again when it takes over. A
+  switch made across the update from 1.14 is not noticed — *Re-read Token History* brings the names back.
+
+### Privacy
+
+* **Nothing new is read.** The card's line is made from the reading's origin and the setting, the clocks from times
+  already held; no field of a transcript, a Codex rollout, `~/.claude.json` or a credentials document is read that
+  1.14 did not read.
+* **The snapshot records the names setting** its project table was built under — `basename` or `hash`, a setting's
+  value, never a name —, and only while attribution is on: under `none` the snapshot is what 1.14 wrote. It is in no
+  export, log line, report or notification.
+* **The question leads into the existing consent.** *Fetch Quota Now* under `auto` fetches nothing and writes no
+  setting by itself: the access token is read only after the consent dialog's *Allow*, with `poll` set, as before.
+
+### Internal
+
+* **Snapshot and export unchanged**: `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 5 and `AGENT_TABLES_REVISION` 10. A
+  1.14 build reading a 1.15 snapshot passes over the names setting, and a 1.15 build reading a 1.14 snapshot finds
+  none and re-reads nothing.
+* **The re-key ledger.** 1.15's holds 25 entries since the 1.14.0 release (`l10n/rekey.json`), which the twenty-seven
+  languages beyond English and German worked through in one package.
+* **The frame's clock lists**: `RESET_CLOCK_KEYS` holds 13 slots in 12 keys, the measuring line's two among them, and
+  `CLOCK_STAMP_KEYS` 41 slots in 39 keys, the prompt cache's two expiries and the local estimate among them; one test
+  holds the six languages' one reset form, another keeps `tokenPace.quotaSource`, `auto`, `cache` and `poll` as
+  written in every language's quota texts.
+* **`FIGURE_LABEL_KEYS`** lists the 14 page texts whose figure follows its name without a colon, 18 places in all —
+  a list, not a guess about which word is a label.
+* **The dashboard harness** draws the quota card's line and its button in every language, right to left in Arabic,
+  Hebrew and Persian too — 677 probe files —, and holds every figure with its word at the narrowest sidebar.
+
 ## 1.14.0 — <date set at publish>
 
 **What did this project cost?** With `tokenPace.attribution` switched on, the dashboard's Projects section lists

@@ -271,15 +271,23 @@ list left, and `node scripts/nls-sources.mjs --check --strict` is the gate again
 at `c036c7c`.
 
 1.15's ledger started at the 1.14.0 release (`node scripts/l10n-rekey.mjs --start 1339323`: 1316 `t()` keys, 334 manifest
-keys) with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` is
-true again until 1.15's join. Two tests read the live ledger's figures and the live version constants until then — the
-1.14.0 notes' and the 1.14 pages' — and hold literals of history since: `RELEASED_1_14` in `test/docs.test.ts` (67
+keys) with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED`
+was true again until 1.15's join. Two tests had read the live ledger's figures and the live version constants until
+that `--start 1339323` — the 1.14.0 notes' and the 1.14 pages' — and hold literals of history since: `RELEASED_1_14` in `test/docs.test.ts` (67
 entries on base `c036c7c`, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 5, `AGENT_TABLES_REVISION` 10); the ledger's own
 test pins `1339323`'s counts. Its first six entries change no English: they are `review` entries that put the six keys
 with a reset clock of the bar, the Quick Pick and the notifications on every list, so that French, Brazilian Portuguese,
 Italian, Polish, Dutch and Vietnamese — `RESET_FORM_LANGUAGES_1_15` in the frame — write one form before a reset clock,
 a label or brackets, where they wrote a preposition that takes a clock hour only; every other language keeps its own
-form. 1.14's 67 entries stay in the history at `1339323`.
+form. The ledger closed at 25 entries when the English was frozen — those six, the five clocks that may now hold a
+weekday or a date to read again (the measuring line's two, the prompt cache's two expiries, the local estimate's
+first hour), the Quick Pick's four project rows, the three attribution sentences reworded, and the quota source's
+words: the card's sentence under `auto` and under `cache`, the question and the message of *Fetch Quota Now* and
+*Switch to poll*, the card's two sentences reworded once more before the freeze into the label form *Source of this
+figure: {0}.* —, which the twenty-seven worked through in one package; at the join `PENDING_ALLOWED` went back to
+false, 25 entries since `1339323` and no list left, and `node scripts/nls-sources.mjs --check --strict` is the gate
+again. The 1.15.0 notes' test holds the literals of 1.15 (`RELEASED_1_15`: 25 entries, `STATE_VERSION` 9,
+`EXPORT_SCHEMA_VERSION` 5, `AGENT_TABLES_REVISION` 10) and reads no live figure. 1.14's 67 entries stay in the history at `1339323`.
 
 While lists exist (`PENDING_ALLOWED` in `test/l10n.languages.test.ts` is true), the frame reads them: T1
 and T2 let a key listed `translate` be absent, a manifest key on a list stays out of the rules that
@@ -390,6 +398,31 @@ text around it must read with both. And no shown list is joined with a literal `
 `.join(', ')` in `src/` only where `LIST_JOIN_ALLOWED` names the file and why — the diagnostics report's English data —,
 and every other list goes through `listOf`, the language's `{0}, {1}` applied pair by pair, which T16 holds free of a
 direction mark. At the join T1–T17 held every key of the twenty-eight languages on disk with no new exception.
+
+In 1.15 the clock lists grew. `RESET_CLOCK_KEYS` holds 13 slots in 12 keys, one excepted — the measuring line's two
+keys joined it, the end of its phase written by `resetClock` with the weekday a day or more ahead —, and
+`CLOCK_STAMP_KEYS` 41 slots in 39 keys — the prompt cache's two expiries and the local estimate's first hour, written
+by `clockStamp` —; for the expiries the scan learned to follow a function passed as an argument into an imported
+function's parameter (the prompt cache's `stamp`), and `CLOCK_STAMP_SOURCES` counts the calls in `src/statusText.ts`
+and `src/promptCache.ts` too. Two tests came with the join. `RESET_FORM_PREPOSITIONS_1_15` names, for each language of
+`RESET_FORM_LANGUAGES_1_15`, the prepositions that take a clock hour only and that it wrote before a reset clock (`à`;
+`às`, `as`; `alle`, `alla`; `o`; `om`; `lúc`): no value of a `RESET_CLOCK_KEYS` slot writes one right before the slot,
+which opens its value or follows a colon or a bracket, and the bar two days before its reset prints the label each
+language chose — not a rule over the other twenty-one, whose prepositions no pattern judges. `QUOTA_SOURCE_LITERALS_1_15`
+holds the quota source's five texts (the card's two sentences, the question, the message under `cache`, *Switch to
+poll*) to the English's count of `tokenPace.quotaSource`, `auto`, `cache` and `poll` in every language — a value is
+never translated, whatever quotation marks surround it. At the join T1–T17 held every key of the twenty-eight languages
+on disk with no list extension and no new exception.
+
+The page's glue learned two rules in 1.15 (`src/webview/main.ts`, held by `test/dashboard.test.ts`).
+`FIGURE_NOUN_GLUE_RE` makes the space between a figure and the next word a no-break space in every language, after
+the label and bracket joins of 1.14 and on the drawn text only; a figure is a run without a letter, so an identifier
+that ends in a digit keeps its space. `FIGURE_LABEL_KEYS` lists the page's texts whose figure follows its name without
+a colon — 18 `[key, placeholder]` rows over 14 texts, each with its reason —, and `tr()` makes the space before a
+listed placeholder a no-break space in whatever language the template is, before the arguments are filled in. A list,
+not a class rule (an uppercase word before a figure would glue a sentence's words too): the Records' *Peak day* is not
+on it, since glued to its date the name tore inside its word in a narrow card. The dashboard harness holds every such
+pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join.
 
 ## The price table
 

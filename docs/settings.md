@@ -21,7 +21,7 @@ power-user settings sit at the end of their group.
 | `clickAction` | `dashboard` | What a click does: `dashboard`, `menu`, `refresh`, `openWebsite`. A problem state always performs its repair instead |
 | `usagePageLinks` | `true` | Make the tooltip title a link to the provider's official usage page and offer it in the menu. The extension never contacts those pages itself |
 | `alignment` | `left` | `left` or `right`. Right-aligned entries are hidden without notice when the window is narrow |
-| `staleAfterMinutes` | `20` | Age (1–1440) from which a reading counts as stale: greyed out, marked, and barred from raising alerts. A stale entry whose reading a transient failure of our own fetch followed adds the next attempt, `· $(clock) retry 1h12m` |
+| `staleAfterMinutes` | `20` | Age (1–1440) from which a reading counts as stale: greyed out, marked, and barred from raising alerts; under `quotaSource` `auto` or `cache` the quota card, the tooltip and the text views say beside it that Token Pace makes no fetch of its own (1.15). A stale entry whose reading a transient failure of our own fetch followed adds the next attempt, `· $(clock) retry 1h12m` |
 | `timezone` | `system` | `system`, `utc`, or an IANA name. Governs the status bar summary as well as the dashboard. Display only — nothing is re-counted; an unusable value falls back |
 | `dayBoundaryHour` | `0` | The hour a “day” starts (0–23), for the status bar summary as well as the dashboard. `4` books work after midnight onto the previous day |
 | `planName` | `{}` | Plan name shown beside the provider title, e.g. `{"claude": "Max 20x"}` (40 characters max). Display only — never a limit; a name a provider states itself wins, and yours prints as `plan Max 20x (as configured)`. Backticks, control characters and line breaks are stripped and runs of spaces collapse before the 40-character cut, so a plan name cannot end the code span it sits in or forge a row of the tooltip |
@@ -89,7 +89,7 @@ power-user settings sit at the end of their group.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `quotaSource` | `auto` | `auto` (local sources only, offers once), `poll` (fetch, after consent), `cache` (local only, never asks). Machine-scoped, so a workspace cannot switch fetching on |
+| `quotaSource` | `auto` | `auto` (local sources only, offers once; since 1.15 a stale reading says on the card that Token Pace makes no fetch of its own, and *Fetch Quota Now* asks whether to switch to `poll`), `poll` (fetch, after consent), `cache` (local only, never asks). Machine-scoped, so a workspace cannot switch fetching on |
 | `pollIntervalMinutes` | `30` | Interval between our own fetches (5–1440). The consent dialog names the value you set |
 | `claudeQuotaSources` | `["cacheFile","statusline","claudeJson","poll"]` | Which Claude sources may be used; the order breaks ties, the freshest wins |
 | `codexQuotaSources` | `["cacheFile","transcript","poll"]` | Which Codex sources may be used |

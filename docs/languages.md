@@ -237,7 +237,7 @@ own choice.
 **At a narrow width** (1.10) a line never ends between a figure and its unit — `2 min`, `54 %`, `4 m`
 stay together in every language —, and since 1.12 a duration's parts stay together too: `~18 h 46 min`,
 `3 d 4 h` and `49 min 00 s` are one run each, so each figure of a model's turn line stays whole (`~12 h
-05 min`, `P90 ~18 h 46 min` — the line may wrap between the two, and between `P90` and its figure). Since
+05 min`, `P90 ~18 h 46 min` — the line may wrap between the two; since 1.15 `P90` stays with its figure). Since
 1.13 so does the prompt cache's countdown: `4 m 10 s` and `1 h 2 m` are one run each. An ISO day never
 breaks at its hyphen, and a window's percentage never stands alone on a line: it wraps together with the
 verdict beside it. Since 1.14 a label stays with its figure in every language — `Files: 4`, `الملفات: 4`,
@@ -245,8 +245,16 @@ verdict beside it. Since 1.14 a label stays with its figure in every language �
 no-break space, set by the page for every language rather than by each translation. A reading's age (`2 min
 ago`, `vor 2 min`) is one run. The chips beside a row's text — the Activity section's usage and cost, the hours'
 local and UTC, the cache and chart chips — keep their words whole and stack at the row's end instead of breaking
-inside a word. A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may still
-start the next line.
+inside a word. Since 1.15 a figure stays with the word after it as well — `21 days`, `از 21 روز` —: the space
+between a figure and the next word is a no-break space in every language, one space only (`3 of 5 requests` keeps
+the space between *of* and `5`), and a figure is a run without a letter, so an identifier that ends in a digit — a
+session id, a model id, a pseudonym — keeps its space before the next word. A figure after a plain word without a
+colon stays with that word only where the word is the figure's name — `CV 0.36` (German `VK 0,36`), `P90` before a
+turn time, the Activity line's *streak*, *longest*, *active* and *peak*, the Records' longest streak, the counts the
+Data quality lines and the chart's caption name in the languages that put the name first —: a list of the page's
+texts, not a rule about every word. A figure after an ordinary word of a sentence (`used 45 %`, `in 3 h`) may still
+start the next line, and so may the Records' *Peak day* and its date, which glued together would tear the name
+inside its word in a narrow card.
 
 **Lists** (1.14). A list of names — model ids, folder names, sources, roots — is joined by the language's own
 list separator, one translated text `{0}, {1}` applied pair by pair: `, ` in English and German and in most
@@ -264,9 +272,22 @@ Agent-Hook meldete (14:20): wartet auf Freigabe.", and the quota explanation's r
 „erschöpft bis zum Reset (Do 06:00)" — the weekday a day or more ahead. Where a language's word for *at* reads with
 a date as well, it stays (Indonesian *pada*, Romanian *la*, Vietnamese *vào* in a sentence, Arabic *في*, Hebrew
 *ב-*, Persian *در*, the particles of Japanese, Korean and Chinese) — each of them the translating agent's reading,
-a question for a native speaker below. The reset clock in the status bar, the Quick Pick and the
-notifications follows the forms each language chose in 1.12 and 1.13, which in French, Brazilian Portuguese,
-Italian, Polish, Dutch and Vietnamese still write a preposition before it — the two need not look alike.
+a question for a native speaker below. Since 1.15 two more clocks may lie on another day — the prompt cache's
+expiry of an earlier day's reading and the local estimate's first counted hour before midnight (German „abgelaufen:
+…", „erstmals gezählt: …") —: seventeen languages write a label before them, and Japanese, Korean, Simplified and
+Traditional Chinese, Hindi, Indonesian, Romanian, Arabic, Hebrew and Persian keep the particle or preposition that
+reads with a date, as their 1.14 clock stamps do — again a question for a native speaker. The pace explanation's
+measuring line writes the end of its phase in brackets in every language, the weekday in front a day or more ahead
+(`Measuring until 20 % of the window has passed (Tu 14:00)`).
+
+**The reset clock** (1.15) takes one form in each language — in the status bar, the Quick Pick and the
+notifications alike. French, Brazilian Portuguese, Italian, Polish, Dutch and Vietnamese, which until 1.14 wrote a
+word for *at* that takes a clock hour only (*à*, *às*, *alle*, *o*, *om*, *lúc*), write a label — `réinit. : lun.
+06:00` (a no-break space before the colon), `renovação: 06:00`, `reset: 06:00`, `đặt lại: 06:00` — or, inside a
+sentence, brackets (`avant la réinitialisation (06:00)`), as German does, and their examples of
+`tokenPace.resetFormat` in the settings follow the bar. A test holds it: none of those words right before a reset
+clock, which opens its text or follows a colon or a bracket. The other twenty-one languages keep their forms —
+Russian *в* and Czech *v* take a weekday as well.
 
 **A stacked table's label** (1.10). Where the side bar is too narrow for a table's columns and its rows
 stack, each cell prints its column's name in front of its value, with the colon the language writes:
@@ -437,6 +458,20 @@ pass by two further AI agents (Claude Opus 5.5) followed — one over all twenty
 Hebrew and Persian —, none of them a native speaker; it found nothing to change. No German text changed after 1.14's
 English was frozen.
 
+**In 1.15** the twenty-seven languages worked through 1.15's ledger of English changes (25 entries) in one package by
+an AI agent (Claude Opus 5.5): per language 23 texts — 9 new (the Quick Pick's four project rows, the quota card's two
+sentences, the question of *Fetch Quota Now*, its message under `cache` and *Switch to poll*), 11 read again (the six
+texts with a reset clock, the measuring line's two, the prompt cache's two expiries and the local estimate's first
+hour) and 3 settings sentences translated anew (the attribution values, where *records* is the data's word) —, 621
+values in all, and beside them the six languages' two examples of `tokenPace.resetFormat`. The Quick Pick's *No
+project: …* and *Other projects: …* rows reuse each language's 1.14 words for *(no project)* and *other projects*.
+The quota card's sentences and the question keep `tokenPace.quotaSource` and `auto`, `cache` and `poll` as written in
+every language, each value in its language's own quotation marks (Korean turns the colon after “auto” in the
+question into a sentence break, the words unchanged); right to left the setting's name and the origin word are one
+left-to-right unit each on the page. A reading pass by two further AI agents (Claude Opus 5.5) followed — one over
+all twenty-seven side by side, one over Arabic, Hebrew and Persian —, none of them a native speaker; it found nothing
+to change. No German text changed after 1.15's English was frozen.
+
 **Open questions.** Neither the questions the 1.10 readers left for native speakers nor those of 1.11 are answered in
 1.12 — one is closed by a fact: VS Code itself writes 受限模式 for Restricted Mode in Traditional Chinese —, and 1.12
 leaves questions of its own, per language family. In French, Spanish, Brazilian Portuguese, Italian and Romanian:
@@ -475,7 +510,17 @@ clock hour only, so that its brackets were needed; Vietnamese *vào* beside *lú
 (*ultima modifica:*, *inizio:*); `、` or `,` between Latin names in Japanese and Chinese; Norwegian *(uten
 prosjekt)* beside the Swedish and Danish *no project*; and, in French, Brazilian Portuguese, Italian, Polish, Dutch
 and Vietnamese, whether the reset clock's preposition before a weekday and a time should give way to the brackets
-the clock stamps use.
+the clock stamps use. 1.15 answers that last one by default — the label or the brackets, as German writes them —,
+and a native speaker may overrule it.
+
+1.15 answers none of the others and leaves its own: whether French `réinit. :` (an abbreviation's full stop, a
+no-break space and a colon) and Brazilian Portuguese `renovação:` read well in the status bar; Polish *Oba* in the
+reset format's setting; Norwegian *uten prosjekt* in the Quick Pick's new rows; Romanian *la*, Indonesian *pada*,
+Hindi *पर* and Arabic *في*, Hebrew *ב-* and Persian *در* before a clock that may now hold a date, and Hungarian
+*-kor* before the reset clock; Arabic `Claude Code و Codex` with a space after *و*; in Persian, whether the quota
+card's sentences read well without a verb and the question without *آیا*; in Hebrew, *ייגמר:* before the clock a
+window runs out at, and *מספרים* for the attribution setting's *figures*; and in Arabic, the agreement of *حُسب* in
+the local estimate. None of them is decided by an agent.
 
 **Register.** Each language addresses you as its software does: Ukrainian *ви*, Hindi *आप*, Indonesian
 *Anda*, Greek the plural of politeness, Romanian the *dumneavoastră* forms, Hungarian the *Ön* forms

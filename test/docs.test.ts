@@ -3360,7 +3360,9 @@ test('the pages say what 1.9 shipped where a reader looks: the picker, the setti
     // 1.12 P11 (pinned and changed — §3 D2 rule 4, P2-O1, P2-O2): a duration's parts stay together since 1.12 P2
     // (DURATION_GLUE_RE), the countdown's `m` is not glued to its seconds — `4 m 10 s` never was one run, only `4 m` and
     // `10 s` each —, and the turn line may also wrap between `P90` and its figure.
-    '**At a narrow width** (1.10) a line never ends between a figure and its unit — `2 min`, `54 %`, `4 m` stay together in every language —, and since 1.12 a duration\'s parts stay together too: `~18 h 46 min`, `3 d 4 h` and `49 min 00 s` are one run each, so each figure of a model\'s turn line stays whole (`~12 h 05 min`, `P90 ~18 h 46 min` — the line may wrap between the two, and between `P90` and its figure).',
+    // 1.15 P7 (pinned and changed: "and between `P90` and its figure" — Review 1 forDocs 1): since 1.15 P3
+    // FIGURE_LABEL_KEYS glues 'Avg turn time {0} · P90 {1}''s `P90` to its figure, so the line wraps only between the two.
+    '**At a narrow width** (1.10) a line never ends between a figure and its unit — `2 min`, `54 %`, `4 m` stay together in every language —, and since 1.12 a duration\'s parts stay together too: `~18 h 46 min`, `3 d 4 h` and `49 min 00 s` are one run each, so each figure of a model\'s turn line stays whole (`~12 h 05 min`, `P90 ~18 h 46 min` — the line may wrap between the two; since 1.15 `P90` stays with its figure).',
     'An ISO day never breaks at its hyphen, and a window\'s percentage never stands alone on a line: it wraps together with the verdict beside it.',
   ]) assert.ok(lang.includes(claim), `docs/languages.md does not say: ${claim}`)
   assert.ok(flatText(doc.numbers).includes('**Decimals** follow the language too (1.10), wherever the dashboard, the tooltips and the text views print one: a key figure\'s change against the period before (`▼ -0,7%` in German — the sign and the `%` are the badge\'s own and stay attached to the figure)'))
@@ -3772,7 +3774,8 @@ test('the pages carry the sentences of the documentation package, held to the co
     // 1.11 P9 (pinned and changed): the full-width colon's wider gap is gone (D1, P3), and the turn line keeps each figure
     // with its unit, not the whole line (Review 1 F4: glue() binds figure and unit).
     // 1.12 P11 (pinned and changed — §3 D2 rule 4): since 1.12 a duration's parts stay together, so each figure stays whole.
-    'each figure of a model\'s turn line stays whole (`~12 h 05 min`, `P90 ~18 h 46 min` — the line may wrap between the two, and between `P90` and its figure)', 'are new in 1.9.0', 'are new in 1.11.0']) {
+    // 1.15 P7 (pinned and changed: "and between `P90` and its figure" — Review 1 forDocs 1, FIGURE_LABEL_KEYS since 1.15 P3).
+    'each figure of a model\'s turn line stays whole (`~12 h 05 min`, `P90 ~18 h 46 min` — the line may wrap between the two; since 1.15 `P90` stays with its figure)', 'are new in 1.9.0', 'are new in 1.11.0']) {
     assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
   }
   const bundle = (id: string): Record<string, string> => JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
@@ -5176,11 +5179,14 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
   const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
   const { resetClock } = require('../src/time') as typeof import('../src/time')
   const log = readDoc('CHANGELOG.md')
-  const first = log.indexOf('\n## ')
+  // 1.15 P7 (pinned and changed: "the newest CHANGELOG entry is 1.14.0"): 1.15.0 stands above it now, so the 1.14.0
+  // entry is found by its heading (1.14 P9's pattern for the 1.13.0 notes).
+  const first = log.indexOf('\n## 1.14.0 ')
+  assert.ok(first > 0 && log.indexOf('\n## 1.15.0 ') >= 0 && log.indexOf('\n## 1.15.0 ') < first, 'the 1.15.0 entry does not stand above the 1.14.0 entry')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
   // The release cadence: the date is set at publish; 1.13.0, 1.12.0 and 1.11.0 below it, undated.
-  assert.match(entry, /^\n## 1\.14\.0 — <date set at publish>\n\n\*\*What did this project cost\?\*\*/, 'the newest CHANGELOG entry is not 1.14.0 with its date left for the publish, or does not open with its summary')
+  assert.match(entry, /^\n## 1\.14\.0 — <date set at publish>\n\n\*\*What did this project cost\?\*\*/, 'the 1.14.0 CHANGELOG entry is not undated, or does not open with its summary')
   assert.ok(log.slice(second).startsWith('\n## 1.13.0 — <date set at publish>\n'), 'the 1.13.0 entry does not follow, undated')
   for (const v of ['1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
@@ -5434,11 +5440,15 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
   for (const claim of [
     'Since 1.14 a label stays with its figure in every language — `Files: 4`, `الملفات: 4`, `share (83 %)`',
     'A reading\'s age (`2 min ago`, `vor 2 min`) is one run.', 'keep their words whole and stack at the row\'s end instead of breaking inside a word',
-    'A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may still start the next line.',
+    // 1.15 P7 (pinned and changed: "A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may
+    // still start the next line." — false since 1.15 P3: FIGURE_NOUN_GLUE_RE and FIGURE_LABEL_KEYS; Review 1 forDocs 6).
+    'A figure after an ordinary word of a sentence (`used 45 %`, `in 3 h`) may still start the next line',
     '**Lists** (1.14).', '`, ` in English and German and in most languages, `، ` in Arabic and Persian, `、` without a space in Japanese and in Simplified and Traditional Chinese',
     '`Intl.ListFormat` is not used', 'The diagnostics report, English data pasted into issues, keeps the English `, `.',
     '**Clock stamps** (1.14).', 'German writes „abgelehnt (14:20)", „Der Agent-Hook meldete (14:20): wartet auf Freigabe.", and the quota explanation\'s reset of a full window „erschöpft bis zum Reset (Do 06:00)"',
-    'still write a preposition before it — the two need not look alike.',
+    // 1.15 P7 (pinned and changed: "… still write a preposition before it — the two need not look alike." — §7a Q1, O1:
+    // the six languages write one form since 1.15; Review L forDocs 1).
+    'Since 1.15 two more clocks may lie on another day',
     'and since 1.14 a project\'s folder name or pseudonym, `p:8f31c0a4e2b1` — is one left-to-right unit on its line',
     `**In 1.14** the twenty-seven languages beyond English and German — Arabic, Hebrew and Persian among them for the first time — worked through 1.14's ledger of English changes (${RELEASED_1_14.LEDGER} entries) in one package by an AI agent (Claude Opus 5.5)`,
     'none of them a native speaker; it found nothing to change', '1.14 answers none of them either and leaves a few of its own',
@@ -5514,4 +5524,338 @@ test('the German pass: every interface text the 1.14 pages and notes quote has t
   // holds every CLOCK_STAMP_KEYS value to it; these are the ones a reader of the pages meets).
   assert.deepEqual([GERMAN['The agent hook reported at {0}: waiting for approval.'], GERMAN['Last attempt at {0} failed: {1}']],
     ['Der Agent-Hook meldete ({0}): wartet auf Freigabe.', 'Letzter Versuch ({0}) fehlgeschlagen: {1}'])
+})
+
+// ---------------------------------------------------------------------------
+// 1.15 P7 (§4 P7, §3 F3, §1, §7c's notes for P7): the release notes, the pages' 1.15 sentences, the German pass
+// ---------------------------------------------------------------------------
+
+/**
+ * 1.15 P7 (the lead's note for P7): what the 1.15.0 notes state of the versions and the ledger are literals of 1.15.0 —
+ * the snapshot version, the export's schema and the agent tables' revision it ships, and the 25 entries of
+ * l10n/rekey.json on base 1339323 (the 1.14.0 release) —, so that 1.16's `--start` and a later version bump leave this
+ * test as it is; the notes test reads no live constant and no live ledger. The pages test below compares the counts the
+ * pages state with the repository only while the ledger is 1.15's (its base 1339323): 1.16 P1 pins or drops those reads.
+ */
+const RELEASED_1_15 = { STATE_VERSION: 9, EXPORT_SCHEMA_VERSION: 5, AGENT_TABLES_REVISION: 10, LEDGER: 25 } as const
+const UTC_1_15: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
+const QUOTA_AUTO_LINE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.'
+const QUOTA_CACHE_LINE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.'
+const QUOTA_QUESTION = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.'
+const QUOTA_CACHE_MESSAGE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.'
+const NAMES_CLOSED_LINE = 'Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.'
+/** 1.15 §3 A7, §7a Q1, O1: the six languages' reset clock in the bar — one label, the slot opening its value (French with
+ *  its no-break space before the colon; the pages write a plain one, as they write *Période :*). */
+const RESET_LABEL_1_15: Readonly<Record<string, string>> = {
+  fr: 'réinit.\u00a0: {0}', 'pt-br': 'renovação: {0}', it: 'reset: {0}', pl: 'reset: {0}', nl: 'reset: {0}', vi: 'đặt lại: {0}',
+}
+
+test('the 1.15.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, the quota card\'s line and the question, the clocks, the glue, the projects, the six reset forms as the code has them, the versions and the ledger as 1.15.0 ships them, nothing unverified (1.15 P7)', () => {
+  const project = require('../src/project') as typeof import('../src/project')
+  const { resetClock, clockStamp } = require('../src/time') as typeof import('../src/time')
+  const { needsNamesReread } = require('../src/agg') as typeof import('../src/agg')
+  const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
+  const log = readDoc('CHANGELOG.md')
+  const first = log.indexOf('\n## ')
+  const second = log.indexOf('\n## ', first + 4)
+  const entry = log.slice(first, second)
+  // The release cadence: the date is set at publish; 1.14.0 below it, undated, as 1.13.0, 1.12.0 and 1.11.0.
+  assert.match(entry, /^\n## 1\.15\.0 — <date set at publish>\n\n\*\*The quota card says when Token Pace is not fetching\.\*\*/, 'the newest CHANGELOG entry is not 1.15.0 with its date left for the publish, or does not open with its summary')
+  assert.ok(log.slice(second).startsWith('\n## 1.14.0 — <date set at publish>\n'), 'the 1.14.0 entry does not follow, undated')
+  for (const v of ['1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  const flat = flatText(entry)
+  const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
+  const order = heads.map((h) => flat.indexOf(h))
+  assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'the 1.15.0 entry\'s sections are missing or out of order')
+  const section = (h: string): string => { const at = heads.indexOf(h); return flat.slice(order[at], at + 1 < heads.length ? order[at + 1] : undefined) }
+  const vm = readDoc('src/viewModel.ts')
+  const host = readDoc('src/extension.ts')
+  const main = readDoc('src/webview/main.ts')
+
+  // Added: the quota card's line (its two sentences, the stale rule, the origins left out), the question, the folded line.
+  assert.ok(vm.includes(`t('${QUOTA_AUTO_LINE}', holder)`) && vm.includes(`t('${QUOTA_CACHE_LINE}', holder)`), 'the quota card\'s line is not the view model\'s')
+  assert.ok(vm.includes("if (mode !== 'auto' && mode !== 'cache') return null") && vm.includes("q.origin === 'poll' || q.origin === 'push') return null")
+    && vm.includes('if (age === null || !(age > cfg.staleAfterMinutes)) return null'), 'the line is drawn under another rule now: say so in the notes')
+  assert.ok(vm.includes("action: { label: t('Fetch quota now'), command: 'tokenPace.refreshQuota' },"))
+  assert.deepEqual([properties['tokenPace.quotaSource'].default, properties['tokenPace.staleAfterMinutes'].default], ['auto', 20])
+  for (const key of [QUOTA_QUESTION, 'Switch to poll', 'Show what is sent', 'Not now', QUOTA_CACHE_MESSAGE]) {
+    assert.ok(host.includes(`t('${key}')`), `src/extension.ts no longer asks with: ${key}`)
+  }
+  assert.ok(host.includes("if (await askToPoll()) return") && host.includes("if (consent.state() === 'denied') {"), 'Fetch Quota Now under auto no longer asks first')
+  assert.ok(main.includes("if (typeof d.projectsFolded === 'string' && d.projectsFolded) li.push(esc(d.projectsFolded));"), 'the page\'s Data quality no longer draws the folded line')
+  assert.equal(project.PROJECT_CAP, 200)
+  const added = section('### Added')
+  for (const claim of [
+    '**The quota card says that Token Pace made no fetch of its own.** Under `tokenPace.quotaSource` `auto` or `cache`, once a reading is older than `tokenPace.staleAfterMinutes` (20 minutes by default) and marked ⚠ stale',
+    `*${QUOTA_AUTO_LINE.replace('{0}', 'claude.json')}*`, 'and the tooltip, the Quick Pick and the markdown document carry the same sentence',
+    'Under `poll`, for a fresh reading and for a reading Token Pace fetched itself earlier there is none.',
+    '**Fetch Quota Now under `auto` asks.**', '*That uses your Claude Code access token.*', '*Show what is sent* opens the consent dialog, and only its *Allow* sets `tokenPace.quotaSource` to `poll` in your user settings and fetches',
+    'once network access is allowed the button reads *Switch to poll*', '*Not now* changes nothing, and the local sources are read again',
+    'Under `cache` the command says how to fetch and asks nothing.', 'The question comes only after the command.',
+    '**The dashboard\'s Data quality section says how many projects folded** into *other projects* — *3 projects folded into other projects (at most 200 are kept)* —', 'under a project filter too',
+  ]) assert.ok(added.includes(claim), `the 1.15.0 entry does not say: ${claim}`)
+
+  // Changed: the six reset forms (the bundles and their manifest examples), the attribution sentences, the Quick Pick rows.
+  const bundle = (id: string): Record<string, string> => JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
+  const nlsOf = (id: string): Record<string, string> => JSON.parse(readDoc(`package.nls.${id}.json`)) as Record<string, string>
+  for (const [id, label] of Object.entries(RESET_LABEL_1_15)) {
+    assert.equal(bundle(id)['resets at {0}'], label, `${id} writes the bar's reset otherwise`)
+    assert.ok(nlsOf(id)['config.resetFormat.enum.absolute'].includes(label.replace('{0}', '06:00')), `${id}'s resetFormat example does not follow the bar`)
+  }
+  assert.equal(bundle('fr')['{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.'].replace(/\u00a0/g, ' '), '{0}, fenêtre {1} : {2} utilisés, épuisement prévu : {3} — avant la réinitialisation ({4}).')
+  assert.deepEqual([nlsEn['config.attribution.enum.project'], nlsEn['config.attribution.enum.session'], nlsEn['config.dashboard.sections.enum.sessions']],
+    ['Per-project figures and per-session records', 'The same as “project” — kept so that a value written earlier stays valid', 'Per-session breakdown (needs tokenPace.attribution)'])
+  assert.deepEqual(properties['tokenPace.attribution'].enum, ['none', 'project', 'session'])
+  const views = readDoc('src/textViews.ts')
+  for (const call of ["p.key === UNATTRIBUTED ? t('No project: {0}', p.usage)", ": p.key === OTHER_PROJECTS ? t('Other projects: {0}', p.usage)",
+    "key === UNATTRIBUTED ? t('Top project — no project: {0}', usage)", ": key === OTHER_PROJECTS ? t('Top project — other projects: {0}', usage)"]) {
+    assert.ok(views.includes(call), `src/textViews.ts no longer writes: ${call}`)
+  }
+  assert.equal(project.cleanProjectName('other projects'), 'other_projects')
+  const changed = section('### Changed')
+  for (const claim of [
+    '**French, Brazilian Portuguese, Italian, Polish, Dutch and Vietnamese write the reset clock one way**: a label in the status bar, the Quick Pick and the notifications — `réinit. : lun. 06:00`, `renovação: 06:00`, `reset: 06:00`, `đặt lại: 06:00` —, brackets inside a sentence',
+    'their examples of `tokenPace.resetFormat` follow the bar',
+    `\`project\` reads *${nlsEn['config.attribution.enum.project']}*`, `\`session\` *${nlsEn['config.attribution.enum.session']}*`, '`sessions` section *needs tokenPace.attribution*',
+    'The two values have always stored and shown the same; a `session` in your settings stays valid, and nothing is migrated.',
+    '**The Quick Pick\'s two special project rows** read *No project: 12.4K* and *Other projects: 3.1K*', '*Top project — no project: …* and *Top project — other projects: …*',
+    'where they read *Project other projects: …*', 'not by native speakers',
+  ]) assert.ok(changed.includes(claim), `the 1.15.0 entry does not say: ${claim}`)
+
+  // Fixed: the clocks (the code's forms, from the fixtures' own clock), the glue, the closed switch.
+  assert.ok(readDoc('src/paceExplain.ts').includes('? i.resetClock(i.resetsAt - span + (span * i.pace.minElapsedPercent) / 100)'), 'the measuring line no longer writes resetClock\'s form')
+  assert.equal(underLocale(undefined, () => resetClock(Date.UTC(2026, 8, 29, 14, 0), Date.UTC(2026, 8, 28, 9, 0), UTC_1_15)), 'Tu 14:00')
+  assert.equal(properties['tokenPace.pace.minElapsedPercent'].maximum, 20)
+  assert.ok((24 / 168) * 100 < 14.3 && (24 / 168) * 100 > 14.2, 'a day of a seven-day window is not 14.3 %')
+  assert.equal(underLocale(undefined, () => clockStamp(Date.UTC(2026, 8, 28, 22, 10), Date.UTC(2026, 8, 29, 9, 0), UTC_1_15)), '2026-09-28 22:10')
+  assert.ok(readDoc('src/stats.ts').includes('const firstAt = first === null ? null : clockStamp(first * MS_HOUR, now, ctx.tcfg)'))
+  assert.deepEqual([GERMAN['prompt cache · expired at {0} (last reading)'], GERMAN['Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.']],
+    ['Prompt-Cache · abgelaufen: {0} (letzter Messwert)', 'Lokale Schätzung — {0} Token in den letzten {1} h, erstmals gezählt: {2}. Nicht das Fenster des Anbieters; es ist kein Limit bekannt.'])
+  assert.ok(main.includes('const FIGURE_NOUN_GLUE_RE = ') && main.includes('const FIGURE_LABEL_KEYS: ReadonlyArray<readonly [string, string]> = ['))
+  assert.ok(main.includes("['Avg turn time {0} · P90 {1}', '{1}'],") && main.includes("['CV {0} · {1} spiky day(s)', '{0}'],"))
+  assert.ok(host.includes(`log.info('${NAMES_CLOSED_LINE}')`), 'src/extension.ts no longer logs the closed switch')
+  assert.ok(host.includes('function restoreFollowerAgg(') && host.includes('if (followerKeptHash) {'), 'a follower no longer keeps its leader\'s table, or no longer re-reads at a takeover')
+  assert.equal(needsNamesReread({ version: 9, projectNames: 'hash' } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), true)
+  assert.equal(needsNamesReread({ version: 9 } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), false, 'a 1.14 snapshot is re-read now: say so in the notes')
+  const fixed = section('### Fixed')
+  for (const claim of [
+    '**Every clock that may lie on another day names it.**', '*Measuring until 20 % of the window has passed (Tu 14:00)*',
+    'with `tokenPace.pace.minElapsedPercent` above 14.3', '(*expired at 2026-09-28 22:10*)', 'German writes „abgelaufen: …" and „erstmals gezählt: …".',
+    '**A figure stays with its label and its word in a narrow sidebar.** `CV 0.36`, `P90 12 min`, `21 days`', 'a figure after an ordinary word of a sentence may still start the next line',
+    '**A names switch made while VS Code was closed is noticed.**', `*${NAMES_CLOSED_LINE}*`,
+    'A switch made across the update from 1.14 is not noticed — *Re-read Token History* brings the names back.',
+  ]) assert.ok(fixed.includes(claim), `the 1.15.0 entry does not say: ${claim}`)
+
+  // Privacy: the read contract, the snapshot field only with attribution on, the question and the consent.
+  assert.ok(readDoc('src/types.ts').includes("projectNames?: 'basename' | 'hash'"))
+  assert.ok(readDoc('src/agg.ts').includes("if (this.attribution !== 'none') snap.projectNames = this.projectNamesValue"), 'the names setting is written under none now')
+  for (const file of ['src/exporter.ts', 'src/diagnostics.ts', 'src/notify.ts']) {
+    if (existsSync(join(ROOT, file))) assert.equal(readDoc(file).includes('projectNames'), false, `${file} carries the names setting`)
+  }
+  assert.ok(host.includes('const allowed = await consent.request()\n      // As in offerFetchOnce'), 'the question no longer leads into the consent dialog')
+  const privacy = section('### Privacy')
+  for (const claim of ['**Nothing new is read.**', 'no field of a transcript, a Codex rollout, `~/.claude.json` or a credentials document is read that 1.14 did not read',
+    '**The snapshot records the names setting**', '`basename` or `hash`, a setting\'s value, never a name', 'under `none` the snapshot is what 1.14 wrote',
+    '**The question leads into the existing consent.**', 'the access token is read only after the consent dialog\'s *Allow*, with `poll` set, as before']) {
+    assert.ok(privacy.includes(claim), `the 1.15.0 entry does not say: ${claim}`)
+  }
+
+  // Internal: the versions and the ledger as 1.15.0 ships them (RELEASED_1_15's literals), the frame's counts, the list.
+  assert.ok(READABLE_STATE_VERSIONS.includes(RELEASED_1_15.STATE_VERSION))
+  const internal = section('### Internal')
+  for (const claim of [
+    `\`STATE_VERSION\` ${RELEASED_1_15.STATE_VERSION}, \`EXPORT_SCHEMA_VERSION\` ${RELEASED_1_15.EXPORT_SCHEMA_VERSION} and \`AGENT_TABLES_REVISION\` ${RELEASED_1_15.AGENT_TABLES_REVISION}`,
+    `1.15's holds ${RELEASED_1_15.LEDGER} entries since the 1.14.0 release (\`l10n/rekey.json\`)`,
+    '`RESET_CLOCK_KEYS` holds 13 slots in 12 keys', '`CLOCK_STAMP_KEYS` 41 slots in 39 keys', 'one test holds the six languages\' one reset form',
+    '**`FIGURE_LABEL_KEYS`** lists the 14 page texts whose figure follows its name without a colon, 18 places in all', '677 probe files',
+  ]) assert.ok(internal.includes(claim), `the 1.15.0 entry does not say: ${claim}`)
+
+  // Claims the notes must not make: nothing beyond an AI agent's reading, no path, file, package, review or date of publish.
+  for (const never of [/professional/i, /native[- ]quality/i, /proofread/i, /certified/i, /fluent/i, /\breview/i, /(?<!un)tested on macOS/i,
+    /set to session/, /Group usage by/, /this is the figure/, /last held/]) {
+    assert.equal(never.test(entry), false, `the 1.15.0 entry says ${never}`)
+  }
+  for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\b/, /\bO1\b/, /\b1339323\b/]) {
+    assert.equal(never.test(entry), false, `the 1.15.0 entry mentions ${never}`)
+  }
+  // The one date in the entry is the prompt cache's example; the entry's own date is left for the publish.
+  assert.deepEqual(entry.match(/\d{4}-\d{2}-\d{2}/g), ['2026-09-28'])
+})
+
+test('the pages carry the sentences of the 1.15 documentation package, held to the code — the quota card\'s line and the question, the clocks, the glue, the folded line, the Quick Pick\'s rows, the closed switch and the follower, the six reset forms, the ledger and the frame — and the old claims are gone (1.15 P7)', () => {
+  const project = require('../src/project') as typeof import('../src/project')
+  const { clockStamp } = require('../src/time') as typeof import('../src/time')
+  const main = readDoc('src/webview/main.ts')
+  const auto = QUOTA_AUTO_LINE.replace('{0}', 'claude.json')
+
+  // quota-sources.md, troubleshooting.md, commands.md, dashboard.md, status-bar.md, settings.md, privacy.md, the
+  // walkthrough: the line, the question with its answers, the re-read after it, cache and its greyed command.
+  assert.equal(properties['tokenPace.staleAfterMinutes'].default, 20)
+  assert.ok(readDoc('package.json').includes('"enablement": "config.tokenPace.quotaSource != \'cache\'"'), 'Fetch Quota Now is no longer greyed out under cache: say so on the pages')
+  assert.ok(readDoc('src/textViews.ts').includes("{ label: t('Fetch quota now'), command: 'tokenPace.refreshQuota' },"), 'the Quick Pick no longer offers Fetch quota now')
+  assert.ok(readDoc('src/statusText.ts').includes("return note === null ? [] : ['', `$(info) ${note.text}`]"), 'the tooltip no longer prints the line as a paragraph after the freshness line')
+  assert.ok(readDoc('src/quotaManager.ts').includes('No fetch of our own: quotaSource is "${this.opts.mode}". Set it to "poll" to fetch here.')
+    && readDoc('src/extension.ts').includes('quotaMgr.invalidate()\n    render(true)'), 'Fetch Quota Now without a switch no longer reads the local sources again')
+  const quota = flatText(doc.quotaSources)
+  for (const claim of ['**A stale reading under `auto` or `cache`.**', `"${auto}"`, '(the tooltip in a paragraph after the freshness line, `$(info) …`)',
+    '*Show what is sent* opens the consent dialog below, and only its *Allow* sets `tokenPace.quotaSource` to `poll` in your user settings and fetches',
+    '*Not now* or Escape changes nothing, and the command then reads the local sources again.', 'The question follows every *Fetch Quota Now* under `auto` — nothing is remembered —',
+    'Under `cache` the command is greyed out in the Command Palette; reached from the Quick Pick\'s *Fetch quota now*, it says how to fetch and asks nothing (*Open Settings*).',
+    'A reading of our own from a time the setting was `poll` gets no sentence']) {
+    assert.ok(quota.includes(claim), `docs/quota-sources.md does not say: ${claim}`)
+  }
+  const trouble = flatText(doc.troubleshooting)
+  for (const claim of ['**Fetch Quota Now only asks a question.** Under `tokenPace.quotaSource: auto`, the default, Token Pace makes no fetch of its own', `*${auto}* (since 1.15)`,
+    '*Fetch Quota Now* then asks, every time you run it, whether to fetch from the provider from now on', '*Not now* changes nothing and reads the local sources again',
+    'under `cache` it says how to fetch and asks nothing', 'A first hour that lay on the day before names it (since 1.15): *first counted at 2026-09-03 23:00*.']) {
+    assert.ok(trouble.includes(claim), `docs/troubleshooting.md does not say: ${claim}`)
+  }
+  assert.equal(underLocale(undefined, () => clockStamp(Date.UTC(2026, 8, 3, 23, 0), Date.UTC(2026, 8, 4, 1, 30), UTC_1_15)), '2026-09-03 23:00')
+  const fetchRow = doc.commands.split('\n').find((l) => l.startsWith('| `Token Pace: Fetch Quota Now`')) ?? ''
+  for (const claim of ['Under `quotaSource: auto`, the default, which makes no fetch of its own, it asks every time whether to fetch from the provider from now on',
+    '*Show what is sent* (or *Switch to poll* once network access is allowed) and *Not now*', 'reads the local sources again after the answer when nothing was switched',
+    'under `poll` it fetches', 'Greyed out in the Command Palette under `quotaSource: cache`; reached from the Quick Pick there, it says how to fetch and asks nothing']) {
+    assert.ok(fetchRow.includes(claim), `docs/commands.md's Fetch Quota Now row does not say: ${claim}`)
+  }
+  const dash = flatText(doc.dashboard)
+  for (const claim of [`(\`${auto}\`), under \`auto\` with a *Fetch quota now* button, which asks whether to fetch from the provider from now on`,
+    'the measuring phase with the time it ends (with its weekday a day or more ahead, 1.15)',
+    'and, with attribution on, how many projects folded into *other projects* (*3 projects folded into other projects (at most 200 are kept)*, since 1.15 as the Quick Pick and the markdown document print it — under a project filter too, since it speaks of the store)']) {
+    assert.ok(dash.includes(claim), `docs/dashboard.md does not say: ${claim}`)
+  }
+  assert.ok(main.includes('\'<div class="meta srcnote">\''), 'the card draws the line otherwise now')
+  assert.ok(flatText(doc.statusBar).includes(`paragraph after the freshness line (1.15): \`$(info) ${auto}\``))
+  const settingsRow = (name: string): string => doc.settings.split('\n').find((l) => l.startsWith(`| \`${name}\` |`)) ?? ''
+  assert.ok(settingsRow('quotaSource').includes('since 1.15 a stale reading says on the card that Token Pace makes no fetch of its own, and *Fetch Quota Now* asks whether to switch to `poll`'))
+  assert.ok(settingsRow('staleAfterMinutes').includes('under `quotaSource` `auto` or `cache` the quota card, the tooltip and the text views say beside it that Token Pace makes no fetch of its own (1.15)'))
+  assert.ok(settingsRow('attribution').includes('`project` and `session` store and show the same'), 'docs/settings.md no longer says what A8\'s sentences say')
+  const privacy = flatText(doc.privacy)
+  assert.ok(privacy.includes('Since 1.15 *Fetch Quota Now* under `auto` asks whether to fetch from now on; its *Show what is sent* opens the same consent dialog, and only that dialog\'s *Allow* writes `poll` into your user settings — the question reads nothing and fetches nothing by itself.'))
+  assert.ok(privacy.includes('and since 1.15 beside it `projectNames`, the `showProjectNames` value the table was built under — `basename` or `hash`, a setting\'s value, never a name)'))
+  // Review 2 F10: the attribution bullet P4 lengthened is wrapped again — every line of it at most 120 characters.
+  const lines = doc.privacy.split('\n')
+  const from = lines.findIndex((l) => l.startsWith('* with `tokenPace.attribution` on'))
+  const to = lines.findIndex((l, i) => i >= from && l.endsWith('and the snapshot carries no key.'))
+  assert.ok(from > 0 && to > from && lines.slice(from, to + 1).every((l) => l.length <= 120), 'docs/privacy.md\'s attribution bullet has a line longer than 120 characters')
+  assert.ok(flatText(readDoc('media/walkthrough/quota.md')).includes('the dashboard\'s quota card then says that Token Pace made no fetch of its own and where the figure comes from'))
+
+  // The clocks: numbers.md (the measuring end), prompt-cache.md (the expiry), history.md (the write guard's quiet hour).
+  assert.ok(flatText(doc.numbers).includes('`Measuring until 20 % of the window has passed (Tu 14:00)` — with the weekday in front once that end is a day or more ahead, as the reset is written: at the setting\'s maximum of 20 % a seven-day window measures for 33.6 hours.'))
+  assert.equal(Math.round(0.2 * 168 * 10) / 10, 33.6)
+  assert.ok(flatText(doc.promptCache).includes('`prompt cache · expired at 21:40 (last reading)`, with the day in front — `expired at 2026-09-28 22:10` — when that expiry lay on an earlier day.'))
+  assert.ok(flatText(doc.history).includes('A fetch whose windows all repeat the previous reading therefore leaves no sample, so a quiet hour shows one reading, not four'))
+  assert.ok(flatText(doc.history).includes('A sample that is kept is on disk right after the fetch that brought it — the file is saved at once, and again every five minutes and when the window closes.'))
+  assert.ok(readDoc('src/quotaManager.ts').includes('if (this.history.add('), 'the history is no longer saved at the fetch: say so in docs/history.md')
+
+  // sessions.md: the Quick Pick's rows (told apart by their key), the closed switch, the follower, the folded line's places.
+  const sessions = flatText(doc.sessions)
+  for (const claim of ['In the Quick Pick the two keys that are no folder read as themselves since 1.15 — *No project: 12.4K* and *Other projects: 3.1K*',
+    'where 1.14 wrote *Project other projects: …*; they are told apart by their key, so a folder that is really named `other projects` keeps *Project other_projects: …*',
+    'so a switch from `hash` to `basename` made while VS Code is closed is noticed at the next start',
+    'with `basename` in its own settings and `hash` in the snapshot it shows the pseudonyms, logs nothing and reads nothing again; when it takes the lease over, it reads the transcripts again under its own setting and the names come back',
+    'and the Data quality section of the dashboard (since 1.15), the Quick Pick and the markdown document always do — under a project filter too.']) {
+    assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
+  }
+  assert.equal(project.cleanProjectName('other projects'), 'other_projects')
+  assert.ok(readDoc('src/extension.ts').includes("if (namesRereadAtLoad) log.info('" + NAMES_CLOSED_LINE + "')"), 'the closed switch\'s line is logged otherwise now')
+
+  // languages.md: the glue, the clocks, the six reset forms, In 1.15, the open questions.
+  const languages = flatText(doc.languages)
+  for (const claim of ['Since 1.15 a figure stays with the word after it as well — `21 days`, `از 21 روز` —',
+    'one space only (`3 of 5 requests` keeps the space between *of* and `5`), and a figure is a run without a letter, so an identifier that ends in a digit — a session id, a model id, a pseudonym — keeps its space before the next word',
+    'a list of the page\'s texts, not a rule about every word', 'and so may the Records\' *Peak day* and its date',
+    'seventeen languages write a label before them, and Japanese, Korean, Simplified and Traditional Chinese, Hindi, Indonesian, Romanian, Arabic, Hebrew and Persian keep the particle or preposition that reads with a date',
+    '**The reset clock** (1.15) takes one form in each language', '`réinit. : lun. 06:00` (a no-break space before the colon), `renovação: 06:00`, `reset: 06:00`, `đặt lại: 06:00`',
+    'their examples of `tokenPace.resetFormat` in the settings follow the bar', 'The other twenty-one languages keep their forms — Russian *в* and Czech *v* take a weekday as well.',
+    `**In 1.15** the twenty-seven languages worked through 1.15's ledger of English changes (${RELEASED_1_15.LEDGER} entries) in one package by an AI agent (Claude Opus 5.5): per language 23 texts — 9 new`,
+    '11 read again', 'and 3 settings sentences translated anew', '621 values in all',
+    'The Quick Pick\'s *No project: …* and *Other projects: …* rows reuse each language\'s 1.14 words',
+    '(Korean turns the colon after “auto” in the question into a sentence break, the words unchanged)',
+    'No German text changed after 1.15\'s English was frozen.',
+    '1.15 answers that last one by default — the label or the brackets, as German writes them —, and a native speaker may overrule it.',
+    '1.15 answers none of the others and leaves its own', 'None of them is decided by an agent.']) {
+    assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
+  }
+  assert.equal(languages.includes('Korean and Arabic'), false, 'Arabic keeps the colon after “auto” (Review L reader R1): name Korean alone')
+  // The six languages' words for *at* that the page names are the frame's list, and the bar's label each of them chose.
+  const frame = readDoc('test/l10n.languages.test.ts')
+  assert.ok(frame.includes("export const RESET_FORM_LANGUAGES_1_15: ReadonlyArray<string> = ['fr', 'pt-br', 'it', 'pl', 'nl', 'vi']"))
+  const bundle = (id: string): Record<string, string> => JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
+  for (const [id, label] of Object.entries(RESET_LABEL_1_15)) assert.equal(bundle(id)['resets at {0}'], label, `${id} writes the bar's reset otherwise`)
+  assert.deepEqual(['ru', 'cs'].map((id) => bundle(id)['resets at {0}']).map((v) => /(^|\s)(в|v) \{0\}/.test(v)), [true, true], 'Russian or Czech writes its reset otherwise now')
+  // 23 texts a language, 27 languages: the 621 values the page counts.
+  assert.equal(23 * 27, 621)
+
+  // development.md: the ledger in the past, the frame's lists, the glue; the counts compared with the repository while the
+  // ledger is 1.15's (base 1339323) — 1.16 P1 pins or drops these reads.
+  const dev = flatText(doc.development)
+  for (const claim of ['and `PENDING_ALLOWED` was true again until 1.15\'s join.', 'Two tests had read the live ledger\'s figures and the live version constants until that `--start 1339323`',
+    `The ledger closed at ${RELEASED_1_15.LEDGER} entries when the English was frozen`, `at the join \`PENDING_ALLOWED\` went back to false, ${RELEASED_1_15.LEDGER} entries since \`1339323\` and no list left`,
+    '(`RELEASED_1_15`: 25 entries, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 5, `AGENT_TABLES_REVISION` 10)',
+    '`RESET_CLOCK_KEYS` holds 13 slots in 12 keys, one excepted', '`CLOCK_STAMP_KEYS` 41 slots in 39 keys', '`RESET_FORM_PREPOSITIONS_1_15`', '`QUOTA_SOURCE_LITERALS_1_15`',
+    '`FIGURE_NOUN_GLUE_RE`', '`FIGURE_LABEL_KEYS` lists the page\'s texts whose figure follows its name without a colon — 18 `[key, placeholder]` rows over 14 texts', 'on 677 probe files since 1.15\'s join']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+  const ledger = JSON.parse(readDoc('l10n/rekey.json')) as { base: string, entries: unknown[] }
+  if (ledger.base === '1339323') {
+    assert.equal(ledger.entries.length, RELEASED_1_15.LEDGER, '1.15\'s ledger holds another count: say so on the pages and in the notes')
+    assert.equal(existsSync(join(ROOT, 'l10n/pending')) && readdirSync(join(ROOT, 'l10n/pending')).length > 0, false, 'a pending list is on disk: the join is not done')
+    assert.ok(frame.includes('export const PENDING_ALLOWED: boolean = false'))
+    assert.ok(frame.includes('RESET_CLOCK_EXCEPTED.length], [13, 12, 1])') && frame.includes('CLOCK_STAMP_EXCEPTED.length], [41, 39, 0])'))
+    const block = main.slice(main.indexOf('const FIGURE_LABEL_KEYS'), main.indexOf('];', main.indexOf('const FIGURE_LABEL_KEYS')))
+    const rows = [...block.matchAll(/^\s*\['((?:[^'\\]|\\.)*)', '\{\d\}'\],$/gm)].map((m) => m[1])
+    assert.deepEqual([rows.length, new Set(rows).size], [18, 14], 'FIGURE_LABEL_KEYS holds another count: say so on the pages and in the notes')
+    assert.equal(EXPORT_SCHEMA_VERSION, RELEASED_1_15.EXPORT_SCHEMA_VERSION)
+  }
+
+  // README: the quota bullet, the index row, the cap.
+  const readme = flatText(README)
+  assert.ok(readme.includes('read from local sources somebody else wrote, and an old reading says so. Fetching them ourselves is a separate decision, asked once; under `auto` *Fetch Quota Now* offers it.'))
+  assert.ok(readme.includes('| [Quota sources](docs/quota-sources.md) | The cache file, what `auto` and `cache` say beside an old reading and what *Fetch Quota Now* asks, consent, our own fetch'))
+  assert.ok(README.split('\n').length <= 200, 'README.md is longer than 200 lines')
+
+  // The old claims stand nowhere a reader looks.
+  const log = readDoc('CHANGELOG.md')
+  const entry = log.slice(log.indexOf('\n## 1.15.0'), log.indexOf('\n## 1.14.0'))
+  const pages: Array<[string, string]> = [['CHANGELOG.md 1.15.0', entry], ['README.md', README],
+    ...Object.entries(doc).map(([k, v]): [string, string] => [`docs/${k}`, v]),
+    ...readdirSync(join(ROOT, 'media/walkthrough')).map((f): [string, string] => [`media/walkthrough/${f}`, readDoc(`media/walkthrough/${f}`)])]
+  for (const [pageName, text] of pages) {
+    for (const stale of ['**A known limit:** a switch from `hash` to `basename`', 'the two need not look alike', 'and between `P90` and its figure',
+      'A figure after a plain word, without a colon (`CV 0.36`, a count before its noun), may still start the next line', 'is true again until 1.15\'s join',
+      'set to session', 'Group usage by', 'this is the figure', 'Disabled in `quotaSource: cache`']) {
+      assert.equal(flatText(text).includes(stale), false, `${pageName} still says: ${stale}`)
+    }
+  }
+  for (const id of ['', ...LANGUAGE_IDS.filter((i) => i !== 'en')]) {
+    const file = id ? `package.nls.${id}.json` : 'package.nls.json'
+    if (!existsSync(join(ROOT, file))) continue
+    const nls = readDoc(file)
+    if (id === '' || id === 'de') for (const stale of ['set to session', 'Group usage by']) assert.equal(nls.includes(stale), false, `${file} still says: ${stale}`)
+  }
+})
+
+test('the German pass: every interface text the 1.15 pages and notes quote has the German counterpart the glossary names (1.15 P7, §6)', () => {
+  // §6 of 1.15 and the fix pass after Review 2 (F1, F3): the quota source's words, the existing ones they reuse.
+  assert.deepEqual([GERMAN[QUOTA_AUTO_LINE], GERMAN[QUOTA_CACHE_LINE]],
+    ['Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: {0}.', 'Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist. Quelle dieses Werts: {0}.'])
+  assert.equal(GERMAN[QUOTA_QUESTION], 'Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Die Werte sind, was Claude Code und Codex zuletzt auf diesem Rechner geschrieben haben. Künftig beim Anbieter abrufen? Dafür wird Ihr Claude-Code-Zugriffstoken verwendet.')
+  assert.equal(GERMAN[QUOTA_CACHE_MESSAGE], 'Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist. Stellen Sie es auf „poll“, um beim Anbieter abzurufen.')
+  assert.deepEqual([GERMAN['Switch to poll'], GERMAN['Show what is sent'], GERMAN['Not now'], GERMAN['Fetch quota now'], GERMAN['Open Settings']],
+    ['Auf poll umstellen', 'Zeigen, was gesendet wird', 'Jetzt nicht', 'Kontingent jetzt abrufen', 'Einstellungen öffnen'])
+  // The Quick Pick's rows (§6: „Kein Projekt", „Weitere Projekte", „Top-Projekt — …"), the folded line the page now draws.
+  assert.deepEqual([GERMAN['No project: {0}'], GERMAN['Other projects: {0}'], GERMAN['Top project — no project: {0}'], GERMAN['Top project — other projects: {0}']],
+    ['Kein Projekt: {0}', 'Weitere Projekte: {0}', 'Top-Projekt — kein Projekt: {0}', 'Top-Projekt — weitere Projekte: {0}'])
+  assert.equal(GERMAN['{0} projects folded into other projects (at most {1} are kept)'], '{0} Projekte unter „weitere Projekte“ zusammengefasst (höchstens {1} werden behalten)')
+  // The clocks (§6: the label form before a slot that may hold a date, never „um {0}"; the measuring line's brackets).
+  assert.deepEqual([GERMAN['prompt cache · expired at {0} (last reading)'], GERMAN['prompt cache · expired at {0} (last reading) · hit ratio {1}']],
+    ['Prompt-Cache · abgelaufen: {0} (letzter Messwert)', 'Prompt-Cache · abgelaufen: {0} (letzter Messwert) · Trefferquote {1}'])
+  assert.ok(GERMAN['Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.'].includes('erstmals gezählt: {2}.'))
+  assert.equal(GERMAN['Measuring until {0} % of the window has passed ({1}); no verdict before that.'], 'Messung läuft, bis {0} % des Fensters vergangen sind ({1}); vorher kein Urteil.')
+  // The attribution sentences (§6, the German marks of the fix pass's F3).
+  assert.deepEqual([nlsDe['config.attribution.enum.project'], nlsDe['config.attribution.enum.session'], nlsDe['config.dashboard.sections.enum.sessions']],
+    ['Zahlen je Projekt und Datensätze je Sitzung', 'Dasselbe wie „project“ — bleibt, damit ein früher geschriebener Wert gültig bleibt', 'Aufschlüsselung je Sitzung (braucht tokenPace.attribution)'])
+  // The reset clock the German bar has written since 1.14 — the form the six languages took in 1.15.
+  assert.deepEqual([GERMAN['resets at {0}'], GERMAN['{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.']],
+    ['Reset: {0}', '{0}, Fenster {1}: {2} verbraucht, leer: {3} — vor dem Reset ({4}).'])
 })

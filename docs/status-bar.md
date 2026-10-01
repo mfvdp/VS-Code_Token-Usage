@@ -97,7 +97,10 @@ Part of the [Token Pace documentation](../README.md#documentation).
 * **Age.** `showAgeInItem`: `never`, `whenStale` (default), `always`. The age is recomputed at
   every redraw, so it never freezes at the value it had when it was fetched. A reading older
   than `staleAfterMinutes` (default 20) is greyed with `tokenPace.stale`, marked in the
-  tooltip, loses its alarm background, and may not raise an alert.
+  tooltip, loses its alarm background, and may not raise an alert. Under `quotaSource` `auto` or
+  `cache`, which make no fetch of their own, the tooltip says so beside such a reading, in a
+  paragraph after the freshness line (1.15): `$(info) Token Pace makes no fetch of its own while
+  tokenPace.quotaSource is “auto”. Source of this figure: claude.json.`
 * **A push from Codex.** With the standing app-server connection (the default,
   [The Codex app-server](quota-sources.md#the-codex-app-server)) the Codex entry's figure may change
   between two fetches, when Codex pushes an update — nothing else of the entry changes.

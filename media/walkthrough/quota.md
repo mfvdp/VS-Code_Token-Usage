@@ -13,7 +13,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 | Codex transcripts | the `rate_limits` block Codex writes itself | as old as your last Codex turn |
 
 All four cost nothing, need no credentials and touch no network. Their age is
-always shown, and a reading older than `staleAfterMinutes` is greyed out.
+always shown, and a reading older than `staleAfterMinutes` is greyed out — the
+dashboard's quota card then says that Token Pace made no fetch of its own and
+where the figure comes from.
 
 ### What "poll" means
 

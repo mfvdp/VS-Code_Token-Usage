@@ -91,9 +91,9 @@ trademarks of their respective owners and are used here only to name the tools w
   finished, a quota window past your threshold, exhausted, reset or running out before its reset — one short message
   to a webhook, Slack, Discord, Microsoft Teams, Mattermost, Rocket.Chat, Telegram, ntfy or e-mail, never a prompt, a
   project, a path or a session; the secret in VS Code's secret storage, sent only to the host you allowed. → [Notifications](docs/notifications.md)
-* **Quota without the network.** Percentages come from the provider and cover every client; out of the
-  box they are read from local sources somebody else wrote. Fetching them ourselves is a separate decision,
-  asked once. → [Quota sources](docs/quota-sources.md), [Windows](docs/windows-wsl-remote.md)
+* **Quota without the network.** Percentages come from the provider and cover every client; out of the box they are
+  read from local sources somebody else wrote, and an old reading says so. Fetching them ourselves is a separate
+  decision, asked once; under `auto` *Fetch Quota Now* offers it. → [Quota sources](docs/quota-sources.md), [Windows](docs/windows-wsl-remote.md)
 * **Nothing invented.** A missing figure is `–`, never `0 %`; a window without a stated length
   gets no pace rather than an invented denominator; estimates carry `~` and lower bounds `⚠`.
   → [Numbers, words and pace](docs/numbers.md)
@@ -162,7 +162,7 @@ full account is in [Privacy](docs/privacy.md).
 | [Status bar states](docs/status-bar-states.md) | Every text the bar can show, which state wins when several apply, and the one thing to check |
 | [Dashboard](docs/dashboard.md) | The provider switch and the language picker, the sections of the panel, the filter bar, the chart, the tables and the heatmap |
 | [Agents](docs/agents.md) | The running list, the 7-day block and the session → workflow → agent tree with its earlier sessions, state colours and guide lines: what is read, how every state is derived, the keyboard, the agent hook, what is kept and for how long |
-| [Quota sources](docs/quota-sources.md) | The cache file, consent, our own fetch — its user agent, the credentials per platform and a failed attempt beside an old figure —, the standing Codex app-server, the status-line bridge and where its script lives, extra usage |
+| [Quota sources](docs/quota-sources.md) | The cache file, what `auto` and `cache` say beside an old reading and what *Fetch Quota Now* asks, consent, our own fetch — its user agent, the credentials per platform and a failed attempt beside an old figure —, the standing Codex app-server, the status-line bridge and where its script lives, extra usage |
 | [Prompts](docs/prompts.md) | The dashboard's Prompts section: your own prompts for Claude Code's and Codex's terminals, the three shipped ones, editing, how a prompt is sent and into which terminal, when Token Pace asks first or does not send, the `/loop` variant, and where the list is kept |
 | [Prompt cache](docs/prompt-cache.md) | The cooling warning and what a cold start would cost, which figure is measured and which estimated, the Codex line, the opt-in keep-warm line with every check it makes and what it cannot see, and exactly which fields are read |
 | [The quota cache file](docs/quota-cache-format.md) | The contract for that JSON file, so you can write one yourself |

@@ -16,17 +16,19 @@ same on every platform:
 | `poll` | Fetches directly — but only after you have agreed in the dialog below |
 | `cache` | Local sources only, never fetches and never asks |
 
-**A stale reading under `auto` or `cache`.** Neither value fetches, so a reading moves only when Claude Code, its status
-line, the cache file or a Codex transcript writes a new one. Once it is older than `tokenPace.staleAfterMinutes` (default
-20) the quota card marks it ⚠ stale and says why beside it — "Token Pace makes no fetch of its own while
-tokenPace.quotaSource is “auto”. Source of this figure: claude.json." —, and so do the tooltip, the Quick Pick and the
-markdown document. Under `auto` the card has a *Fetch quota now* button, and *Token Pace: Fetch Quota Now* asks
-whether to fetch from the provider from now on: *Show what is sent* opens the consent dialog below, and only its *Allow*
-sets `tokenPace.quotaSource` to `poll` in your user settings and fetches; once network access is allowed the button reads
-*Switch to poll*; *Not now* changes nothing. The question follows every *Fetch Quota Now* under `auto` — nothing is
-remembered —, and after a *Never* in the consent dialog the command says how to be asked again instead. Under `cache`
-the command says how to fetch and asks nothing (*Open Settings*). A reading of our own from a time the setting was
-`poll` gets no sentence: it names no file or program that holds a figure.
+**A stale reading under `auto` or `cache`.** Neither value fetches, so a reading moves only when Claude Code, its
+status line, the cache file or a Codex transcript writes a new one. Once it is older than
+`tokenPace.staleAfterMinutes` (default 20) the quota card marks it ⚠ stale and says why beside it — "Token Pace makes
+no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: claude.json." —, and so do the
+tooltip, the Quick Pick and the markdown document (the tooltip in a paragraph after the freshness line, `$(info) …`).
+Under `auto` the card has a *Fetch quota now* button, and *Token Pace: Fetch Quota Now* asks whether to fetch from the
+provider from now on: *Show what is sent* opens the consent dialog below, and only its *Allow* sets
+`tokenPace.quotaSource` to `poll` in your user settings and fetches; once network access is allowed the button reads
+*Switch to poll*; *Not now* or Escape changes nothing, and the command then reads the local sources again. The
+question follows every *Fetch Quota Now* under `auto` — nothing is remembered —, and after a *Never* in the consent
+dialog the command says how to be asked again instead. Under `cache` the command is greyed out in the Command Palette;
+reached from the Quick Pick's *Fetch quota now*, it says how to fetch and asks nothing (*Open Settings*). A reading of
+our own from a time the setting was `poll` gets no sentence: it names no file or program that holds a figure.
 
 Within that, `tokenPace.claudeQuotaSources` and `tokenPace.codexQuotaSources` list which
 sources may be consulted:

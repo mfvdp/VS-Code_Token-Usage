@@ -74,9 +74,22 @@ markdown document each carry one extra line, the same line word for word:
 That is the number of tokens this machine ingested over the last five hours, and nothing more.
 No percentage, no bar, no pace, no forecast and no alert: there is no limit to divide by, and a
 share of an invented denominator would be our number wearing the provider’s clothes. It carries
-`≈` when part of those five hours is older than the hour buckets still kept. The moment a real
+`≈` when part of those five hours is older than the hour buckets still kept. A first hour that lay on
+the day before names it (since 1.15): *first counted at 2026-09-03 23:00*. The moment a real
 window arrives the line is gone, and the status bar is unchanged either way — a problem state
 stays a problem state.
+
+**Fetch Quota Now only asks a question.** Under `tokenPace.quotaSource: auto`, the default, Token
+Pace makes no fetch of its own: it shows what Claude Code, its status line, a cache file or Codex
+last wrote on this machine, and once that reading is older than `staleAfterMinutes` the quota card,
+the tooltip, the Quick Pick and the markdown document say so — *Token Pace makes no fetch of its own
+while tokenPace.quotaSource is “auto”. Source of this figure: claude.json.* (since 1.15). *Fetch
+Quota Now* then asks, every time you run it, whether to fetch from the provider from now on: *Show
+what is sent* opens the consent dialog, and its *Allow* sets `poll` in your user settings and
+fetches — *Switch to poll* once network access is allowed —; *Not now* changes nothing and reads
+the local sources again. After *Never* in the consent dialog it names *Reset Network Access
+Decision* instead, and under `cache` it says how to fetch and asks nothing
+([Quota sources](quota-sources.md)).
 
 ## The Codex app-server
 

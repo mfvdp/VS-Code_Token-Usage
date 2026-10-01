@@ -76,7 +76,10 @@ activity touches a day of the range — the newest first, at most 50 — under t
 chips; a model chip does not narrow it, and each row counts its session's whole lifetime, which can reach outside
 the range. With attribution on, the filter bar has a row of project chips ([The project
 filter](dashboard.md)); the quota cards, the agents, the tools, the budgets, the history, the data quality, the
-context and the prompts are not filtered by it and say so.
+context and the prompts are not filtered by it and say so. In the Quick Pick the two keys that are no folder read as
+themselves since 1.15 — *No project: 12.4K* and *Other projects: 3.1K*, and among the records *Top project — no
+project: …* and *Top project — other projects: …* —, where 1.14 wrote *Project other projects: …*; they are told
+apart by their key, so a folder that is really named `other projects` keeps *Project other_projects: …*.
 
 ## Switching
 
@@ -102,6 +105,12 @@ record the setting: a switch to `basename` made while VS Code was closed across 
 the names come back as new lines of each project's main sessions are read, and *Token Pace: Re-read Token
 History* reads them all at once.
 
+A window that only displays — another VS Code window holds the lease and reads the transcripts ([Several windows
+open](quota-sources.md#several-windows-open)) — reads the snapshot as that window wrote it: with `basename` in its
+own settings and `hash` in the snapshot it shows the pseudonyms, logs nothing and reads nothing again; when it takes
+the lease over, it reads the transcripts again under its own setting and the names come back. Set
+`showProjectNames` the same in every window.
+
 ## Limits
 
 At most **200 projects** keep their own key: at every roll-up the least recently active beyond 200 fold into
@@ -111,7 +120,8 @@ project chip of theirs goes), and so does a project whose newest line is older t
 unused for over a year would be a personal datum kept for nothing. A folded project used again has its own row
 from its next line on; what folded stays under other projects. While no project chip is pressed, the Projects
 table's last line says how many have folded (*3 projects folded into other projects (at most 200 are kept)*),
-and the data-quality part of the Quick Pick and the markdown document always does. The session records are kept for
+and the Data quality section of the dashboard (since 1.15), the Quick Pick and the markdown document always do — under
+a project filter too. The session records are kept for
 `tokenPace.hourRetentionDays` (45 days by default), at most **2000** of them, the newest; a project's session
 count over a range that reaches further back is a lower bound, marked `⚠`.
 

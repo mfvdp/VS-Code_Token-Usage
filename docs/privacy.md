@@ -31,7 +31,9 @@ digits of a hash of `CLAUDE_CONFIG_DIR` appended when that variable is set), the
 `~/.claude/.credentials.json`; on **Linux** the variable, the file, then the Secret Service through
 `secret-tool`; on **Windows** the variable and the file. The Keychain and the Secret Service are
 asked only with `tokenPace.credentials.keychain` on (the default), and nothing at all is read before
-`quotaSource: poll` and your consent.
+`quotaSource: poll` and your consent. Since 1.15 *Fetch Quota Now* under `auto` asks whether to fetch from now on;
+its *Show what is sent* opens the same consent dialog, and only that dialog's *Allow* writes `poll` into your user
+settings — the question reads nothing and fetches nothing by itself.
 
 On macOS the Keychain has a consent of its own: the network dialog names the item, and its *Allow*
 answers for both; a reader who allowed fetching before 1.12 is asked once more, inside *Fetch Quota
@@ -175,24 +177,25 @@ identifiers and counts, never content:
   that is not a fork, and the `model` its `turn_context` named, held to letters, digits and `_.:@/-`,
   at most 64 characters. Both were read before for the token count; the value is kept in the token
   snapshot and never exported;
-* with `tokenPace.attribution` on — `project` or `session`; read since 1.0, under these rules since 1.14
-  ([Sessions and projects](sessions.md)) —, for the project figures: of where a Claude transcript lies, the one
-  `slug` segment directly below `~/.claude/projects/` (or the other projects roots — the session's directory, the
-  first below the root however deep the file lies; never another segment, the file name or a line's field), hashed with a salt of this installation into the project key; of a Claude line the
-  `sessionId` (letters, digits, `_` and `-`, at most 64 characters, else the file's name) and — only with
-  `showProjectNames: basename`, only of a main transcript's line, and only when it names the project folder itself
-  — the `cwd`, of which the folder's name is kept (letters, digits and `_ . : @ -`, every other character a `_`, at
-  most 64 characters); of a Codex rollout's `session_meta` line in `~/.codex/sessions/` the `id` and the `cwd` (the
-  key, and with `basename` the name), beside the `forked_from_id` and `thread_source` read since 1.2 to skip a
-  fork's copied history. Never the path itself, never `gitBranch`, nothing else of these lines. The key goes on the
-  hour, day and month figures of the token snapshot, into its label table (with the time of the project's newest
-  line, and since 1.15 beside it `projectNames`, the `showProjectNames` value the table was built under — `basename`
-  or `hash`, a setting's value, never a name) and on the session records; the salt `tokenPace.projectSalt`, 16 random bytes, is kept in VS Code's global
-  state, made the first time Token Pace reads with attribution on and never under `none`, and deleted with the
-  token snapshot by *Clear Stored Data…*. The key, a name and the salt are never in the log, the diagnostics report, a
-  notification or the status bar. The pseudonym protects what Token Pace shows and exports, not its own storage:
-  the snapshot has kept each transcript's path as the key of its read position since 1.0, and a path holds the
-  project's directory. With `none` none of this is read, and the snapshot carries no key.
+* with `tokenPace.attribution` on — `project` or `session`; read since 1.0, under these rules since 1.14 ([Sessions
+  and projects](sessions.md)) —, for the project figures: of where a Claude transcript lies, the one `slug` segment
+  directly below `~/.claude/projects/` (or the other projects roots — the session's directory, the first below the
+  root however deep the file lies; never another segment, the file name or a line's field), hashed with a salt of
+  this installation into the project key; of a Claude line the `sessionId` (letters, digits, `_` and `-`, at most 64
+  characters, else the file's name) and — only with `showProjectNames: basename`, only of a main transcript's line,
+  and only when it names the project folder itself — the `cwd`, of which the folder's name is kept (letters, digits
+  and `_ . : @ -`, every other character a `_`, at most 64 characters); of a Codex rollout's `session_meta` line in
+  `~/.codex/sessions/` the `id` and the `cwd` (the key, and with `basename` the name), beside the `forked_from_id`
+  and `thread_source` read since 1.2 to skip a fork's copied history. Never the path itself, never `gitBranch`,
+  nothing else of these lines. The key goes on the hour, day and month figures of the token snapshot, into its label
+  table (with the time of the project's newest line, and since 1.15 beside it `projectNames`, the `showProjectNames`
+  value the table was built under — `basename` or `hash`, a setting's value, never a name) and on the session
+  records; the salt `tokenPace.projectSalt`, 16 random bytes, is kept in VS Code's global state, made the first time
+  Token Pace reads with attribution on and never under `none`, and deleted with the token snapshot by *Clear Stored
+  Data…*. The key, a name and the salt are never in the log, the diagnostics report, a notification or the status
+  bar. The pseudonym protects what Token Pace shows and exports, not its own storage: the snapshot has kept each
+  transcript's path as the key of its read position since 1.0, and a path holds the project's directory. With `none`
+  none of this is read, and the snapshot carries no key.
 
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),
 [Prompt cache](prompt-cache.md#what-is-read)) is written only while you have the opt-in

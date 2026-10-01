@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "cualquier dirección https que acepte JSON",
   "app-server returned no quota windows": "app-server no devolvió ninguna ventana de cuota",
   "apply": "aplicar",
-  "at least — session records older than {0} days are not kept": "al menos — los registros de sesión de más de {0} días no se conservan",
   "authentication failed": "error de autenticación",
   "auto: showing every window — every session window is below {0} %": "auto: se muestran todas las ventanas — todas las ventanas de sesión están por debajo del {0} %",
   "auto: showing every window — this provider reports no session window": "auto: se muestran todas las ventanas — este proveedor no indica ninguna ventana de sesión",

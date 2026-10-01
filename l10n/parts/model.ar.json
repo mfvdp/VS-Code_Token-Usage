@@ -292,7 +292,6 @@
   "about {0} running": "نحو {0} يعمل",
   "about {0} unknown": "نحو {0} غير معروف",
   "app-server returned no quota windows": "لم يُعد app-server نوافذ حصة",
-  "at least — session records older than {0} days are not kept": "على الأقل — بيانات الجلسات الأقدم من مدة الاحتفاظ لا تُحفظ (الأيام: {0})",
   "authentication failed": "فشلت المصادقة",
   "based on {0} week": "بناءً على {0} أسبوع",
   "based on {0} week — a single observation, not a habit": "بناءً على {0} أسبوع — ملاحظة واحدة، لا عادة",

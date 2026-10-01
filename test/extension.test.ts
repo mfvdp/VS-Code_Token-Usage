@@ -6075,6 +6075,103 @@ test('2.0 §3 C5: a cold scan started while one reads cancels it — two switche
   }
 })
 
+// 2.0 fix pass (Review 3 F1, F2): the real cancel — a newer scan terminates a worker that has not come online yet, which
+// Node 22 exits with code 0 and no answer. The cancelled run must settle (F1), land in the catch and fall back to nothing
+// (F2: the catch's newest() guard), leave the scanning flag to the newer scan (F2: the finally's guard), and bootstrap — the
+// superseded caller — must go on only after the newer scan (F2: the wait loop). Every wait is bounded: today's handler
+// (no reject on code 0) fails the test at its deadline instead of hanging the run.
+test('2.0 fix pass (Review 3 F1, F2): an attribution switch at the first start\'s birth cancels a worker not yet online (exit code 0, no answer) — the cancelled run settles in the catch without a fallback and leaves the scanning flag set; bootstrap waits for the newer scan, then disposes its progress item, saves and reaches the first quota tick — one "Cold start done", no fallback line', async () => {
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const gate = tmpDir('tp-gated-worker')
+  const wrapper = path.join(gate, 'gated-worker.js')
+  fs.writeFileSync(wrapper, [
+    "const { workerData } = require('worker_threads')",
+    "const fs = require('fs')",
+    "const path = require('path')",
+    'const wait = setInterval(() => {',
+    `  if (!fs.existsSync(path.join(${JSON.stringify(gate)}, 'go-' + workerData.gateIndex))) return`,
+    '  clearInterval(wait)',
+    '  require(workerData.gateReal)',
+    '}, 5)',
+    '',
+  ].join('\n'))
+  const go = (i: number): void => fs.writeFileSync(path.join(gate, `go-${i}`), '')
+  type Threads = typeof import('worker_threads')
+  const threads = require('worker_threads') as Threads
+  const RealWorker = threads.Worker
+  interface Made { worker: InstanceType<Threads['Worker']>; online: boolean; onlineAtTerminate: boolean | null; exitCode: number | null; answered: boolean }
+  const made: Made[] = []
+  class GatedWorker extends RealWorker {
+    constructor(file: string | URL, options?: import('worker_threads').WorkerOptions) {
+      const index = made.length
+      super(wrapper, { ...options, workerData: { ...(options?.workerData as object), gateIndex: index, gateReal: String(file) } })
+      const entry: Made = { worker: this, online: false, onlineAtTerminate: null, exitCode: null, answered: false }
+      made.push(entry)
+      this.on('online', () => { entry.online = true })
+      this.on('exit', (code: number) => { entry.exitCode = code })
+      this.on('message', (m: { type?: unknown }) => { if (m?.type === 'done') entry.answered = true })
+      // The first start's worker: the switch comes at once — runWorker has kept it by then, the thread is not online.
+      if (index === 0) {
+        setImmediate(() => {
+          state.set('tokenPace.attribution', 'project')
+          state.fireConfigChange(['tokenPace.attribution'])
+        })
+      }
+    }
+
+    override terminate(): Promise<number> {
+      const entry = made.find((m) => m.worker === this)
+      if (entry && entry.onlineAtTerminate === null) entry.onlineAtTerminate = entry.online
+      return super.terminate()
+    }
+  }
+  const SCAN_ITEM = 'tokenPace.scan'
+  const FALLBACK = /falling back to the main thread|Cold start in the worker failed|The fallback failed too/
+  const quotaLines = (): number => state.log.filter((l) => l.message.startsWith('Quota claude:')).length
+  ;(threads as { Worker: unknown }).Worker = GatedWorker
+  try {
+    const host = await activateHost(fx, REPO)
+    await waitFor('the switch\'s worker', () => made.length === 2, 10_000)
+    await waitFor('the first start\'s worker to exit', () => made[0].exitCode !== null, 10_000)
+    // The window Review 3 measured: terminated before it came online, Node exits the worker with code 0 and no answer.
+    assert.deepEqual([made[0].onlineAtTerminate, made[0].exitCode, made[0].answered], [false, 0, false])
+    // The cancelled run has settled; the newer scan still waits at its gate.
+    await sleep(300)
+    const during = state.log.map((l) => l.message)
+    assert.equal(during.filter((m) => m === 'Cold start: a newer scan replaces the one still reading.').length, 1, during.join('\n'))
+    // F2 — the catch's `if (!newest()) return`: a cancelled run falls back to nothing.
+    assert.equal(during.some((m) => FALLBACK.test(m)), false, `the cancelled run fell back to the main thread:\n${during.join('\n')}`)
+    // F2 — the wait loop: bootstrap, the superseded caller, goes on only after the newer scan.
+    assert.ok(state.textOf(SCAN_ITEM) !== undefined, 'bootstrap went on before the newer scan: its progress item is gone')
+    assert.equal(fs.existsSync(fx.stateFile), false, 'bootstrap saved before the newer scan')
+    assert.equal(quotaLines(), 0, 'bootstrap ticked the quota before the newer scan')
+    assert.equal(coldStartLines(state), host.coldLinesAtStart)
+    // F2 — the finally's `if (newest())`: the cancelled run leaves the flag to the scan still reading.
+    await state.execute('tokenPace.copyDiagnostics')
+    assert.match(state.clipboard[state.clipboard.length - 1] ?? '', /yes — some figures below cover only part of the sources/, 'the cancelled run cleared the scanning flag of the scan still reading')
+    // The newer scan answers: bootstrap goes on — F1: with a run left pending it never would.
+    go(1)
+    await waitFor('bootstrap to go on (its progress item disposed)', () => state.textOf(SCAN_ITEM) === undefined, 10_000)
+    await waitFor('the first quota tick', () => quotaLines() > 0, 10_000)
+    await waitFor('bootstrap\'s save', () => fs.existsSync(fx.stateFile), 10_000)
+    await waitOwnColdStart(state)
+    const after = state.log.map((l) => l.message)
+    assert.equal(coldStartLines(state), host.coldLinesAtStart + 1, after.join('\n'))
+    assert.equal(after.some((m) => FALLBACK.test(m)), false, after.join('\n'))
+    assert.equal(made.length, 2, 'a third worker ran')
+    assert.equal(made[1].answered, true)
+    await state.execute('tokenPace.copyDiagnostics')
+    assert.match(state.clipboard[state.clipboard.length - 1] ?? '', /^PARTIAL_DATA +no$/m, 'the scanning flag outlived the newer scan')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const snap = JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+    assert.equal(snap.attribution, 'project')
+  } finally {
+    (threads as { Worker: unknown }).Worker = RealWorker
+    for (const m of made) void RealWorker.prototype.terminate.call(m.worker)
+  }
+})
+
 // 2.0 §3 C7 (R-FP-115-follower-1-14-line): `attribution` is a window's setting — a follower under project reads a leader's
 // table built under none (or a 1.13 one) as it stands, and the 1.14 line is the leader's to say.
 test('2.0 §3 C7: a follower under project restoring its leader\'s snapshot built under none — and a 1.13 one (version 8) — shows every bucket as the leader does, logs no 1.14 line and writes nothing; taking the lease over, it reads the transcripts again once and the new leader says the 1.14 line once', async () => {

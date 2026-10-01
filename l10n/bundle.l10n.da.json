@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "enhver https-adresse, der tager imod JSON",
   "app-server returned no quota windows": "app-serveren returnerede ingen kvotevinduer",
   "apply": "anvend",
-  "at least — session records older than {0} days are not kept": "mindst — sessionsdata ældre end {0} dage gemmes ikke",
   "authentication failed": "autentificering mislykkedes",
   "auto: showing every window — every session window is below {0} %": "auto: viser alle vinduer — hvert sessionsvindue er under {0} %",
   "auto: showing every window — this provider reports no session window": "auto: viser alle vinduer — denne udbyder rapporterer intet sessionsvindue",

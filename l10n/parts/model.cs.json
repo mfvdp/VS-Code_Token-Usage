@@ -292,7 +292,6 @@
   "about {0} running": "běží: asi {0}",
   "about {0} unknown": "stav neznámý: asi {0}",
   "app-server returned no quota windows": "app-server nevrátil žádná okna kvóty",
-  "at least — session records older than {0} days are not kept": "nejméně — data relací starší než {0} d se neuchovávají",
   "authentication failed": "ověření selhalo",
   "based on {0} week": "na základě {0} týdne",
   "based on {0} week — a single observation, not a habit": "na základě {0} týdne — jediné pozorování, ne zvyk",

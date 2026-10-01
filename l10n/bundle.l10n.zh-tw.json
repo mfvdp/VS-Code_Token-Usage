@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "任何接受 JSON 的 https 位址",
   "app-server returned no quota windows": "app-server 未傳回任何配額時段",
   "apply": "套用",
-  "at least — session records older than {0} days are not kept": "至少 — 超過 {0} 天的工作階段資料不會保留",
   "authentication failed": "驗證失敗",
   "auto: showing every window — every session window is below {0} %": "auto：顯示所有時段 — 每個工作階段時段都低於 {0} %",
   "auto: showing every window — this provider reports no session window": "auto：顯示所有時段 — 此供應商未回報工作階段時段",

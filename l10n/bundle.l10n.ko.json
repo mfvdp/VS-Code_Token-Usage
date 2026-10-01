@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "JSON을 받는 모든 https 주소",
   "app-server returned no quota windows": "app-server가 할당량 구간을 반환하지 않았습니다",
   "apply": "적용",
-  "at least — session records older than {0} days are not kept": "최소 — {0}일보다 오래된 세션 데이터는 보관되지 않습니다",
   "authentication failed": "인증 실패",
   "auto: showing every window — every session window is below {0} %": "auto: 모든 구간 표시 — 모든 세션 구간이 {0} % 미만",
   "auto: showing every window — this provider reports no session window": "auto: 모든 구간 표시 — 이 공급자는 세션 구간을 보고하지 않음",

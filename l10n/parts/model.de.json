@@ -302,7 +302,7 @@
   "about {0} unknown": "etwa {0} unbekannt",
   "all providers": "alle Anbieter",
   "app-server returned no quota windows": "Der App-Server hat keine Kontingentfenster geliefert",
-  "at least — session records older than {0} days are not kept": "mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten",
+  "at least — session data older than {0} days are not kept": "mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten",
   "authentication failed": "Anmeldung fehlgeschlagen",
   "based on {0} week": "Grundlage: {0} Woche",
   "based on {0} week — a single observation, not a habit": "Grundlage: {0} Woche — eine einzelne Beobachtung, keine Gewohnheit",

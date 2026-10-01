@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "alamat https apa pun yang menerima JSON",
   "app-server returned no quota windows": "app-server tidak mengembalikan jendela kuota",
   "apply": "terapkan",
-  "at least — session records older than {0} days are not kept": "setidaknya — data sesi yang lebih lama dari {0} hari tidak disimpan",
   "authentication failed": "autentikasi gagal",
   "auto: showing every window — every session window is below {0} %": "auto: menampilkan semua jendela — setiap jendela sesi di bawah {0}%",
   "auto: showing every window — this provider reports no session window": "auto: menampilkan semua jendela — penyedia ini tidak melaporkan jendela sesi",

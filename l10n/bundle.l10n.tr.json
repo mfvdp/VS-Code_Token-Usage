@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "JSON kabul eden herhangi bir https adresi",
   "app-server returned no quota windows": "app-server kota penceresi döndürmedi",
   "apply": "uygula",
-  "at least — session records older than {0} days are not kept": "en az — {0} günden eski oturum kayıtları tutulmaz",
   "authentication failed": "kimlik doğrulama başarısız",
   "auto: showing every window — every session window is below {0} %": "auto: tüm pencereler gösteriliyor — her oturum penceresi {0} % altında",
   "auto: showing every window — this provider reports no session window": "auto: tüm pencereler gösteriliyor — bu sağlayıcı oturum penceresi bildirmiyor",

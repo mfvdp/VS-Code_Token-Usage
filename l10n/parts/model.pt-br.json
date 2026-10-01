@@ -292,7 +292,6 @@
   "about {0} running": "cerca de {0} em execução",
   "about {0} unknown": "cerca de {0} desconhecido(s)",
   "app-server returned no quota windows": "o app-server não retornou nenhuma janela de cota",
-  "at least — session records older than {0} days are not kept": "pelo menos — registros de sessão com mais de {0} dias não são mantidos",
   "authentication failed": "falha na autenticação",
   "based on {0} week": "com base em {0} semana",
   "based on {0} week — a single observation, not a habit": "com base em {0} semana — uma única observação, não um hábito",

@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "οποιαδήποτε διεύθυνση https που δέχεται JSON",
   "app-server returned no quota windows": "Ο app-server δεν επέστρεψε παράθυρα ποσόστωσης",
   "apply": "εφαρμογή",
-  "at least — session records older than {0} days are not kept": "τουλάχιστον — δεδομένα συνεδριών παλαιότερα από {0} ημέρες δεν διατηρούνται",
   "authentication failed": "ο έλεγχος ταυτότητας απέτυχε",
   "auto: showing every window — every session window is below {0} %": "auto: εμφανίζονται όλα τα παράθυρα — κάθε παράθυρο συνεδρίας είναι κάτω από {0}%",
   "auto: showing every window — this provider reports no session window": "auto: εμφανίζονται όλα τα παράθυρα — αυτός ο πάροχος δεν αναφέρει παράθυρο συνεδρίας",

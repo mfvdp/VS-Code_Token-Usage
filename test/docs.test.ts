@@ -5536,7 +5536,8 @@ test('the German pass: every interface text the 1.14 pages and notes quote has t
     ['Projekte', 'Projekte ({0}) ▾', '(kein Projekt)', 'weitere Projekte', 'Projektfilter: {0}', 'Letzte Aktivität: {0}'])
   assert.equal(GERMAN['{0} projects folded into other projects (at most {1} are kept)'], '{0} Projekte unter „weitere Projekte“ zusammengefasst (höchstens {1} werden behalten)')
   assert.equal(GERMAN['All projects — the project filter does not apply to this section.'], 'Alle Projekte — der Projektfilter gilt für diesen Abschnitt nicht.')
-  assert.equal(GERMAN['at least — session records older than {0} days are not kept'], 'mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten')
+  // 2.0 fix pass (pinned and changed: F5 — the Projects note says "session data", "records" is the Records section's word). The German was the data word already.
+  assert.equal(GERMAN['at least — session data older than {0} days are not kept'], 'mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten')
   assert.equal(GERMAN['Token Pace: usage summary copied as markdown (model names and project labels included).'], 'Token Pace: Verbrauchsübersicht als Markdown kopiert (Modellnamen und Projektbezeichnungen enthalten).')
   assert.equal(GERMAN['sessions count each session’s whole lifetime, which can reach outside this range'], 'Sitzungen zählen die gesamte Lebensdauer jeder Sitzung, die über diesen Zeitraum hinausreichen kann')
   assert.deepEqual([GERMAN['rejected at {0}'], GERMAN['{0} % used — exhausted until the reset at {1}.'], GERMAN['{0}, {1}']], ['abgelehnt ({0})', '{0} % verbraucht — erschöpft bis zum Reset ({1}).', '{0}, {1}'])

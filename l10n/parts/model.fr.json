@@ -292,7 +292,6 @@
   "about {0} running": "environ {0} en cours",
   "about {0} unknown": "environ {0} inconnus",
   "app-server returned no quota windows": "l’app-server n’a renvoyé aucune fenêtre de quota",
-  "at least — session records older than {0} days are not kept": "au moins — les enregistrements de session de plus de {0} jours ne sont pas conservés",
   "authentication failed": "échec de l’authentification",
   "based on {0} week": "sur la base de {0} semaine",
   "based on {0} week — a single observation, not a habit": "sur la base de {0} semaine — une seule observation, pas une habitude",

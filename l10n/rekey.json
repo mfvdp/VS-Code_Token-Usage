@@ -333,6 +333,16 @@
       "kind": "nls-reword",
       "key": "config.attribution.description",
       "why": "2.0 P9 (§3 C6, the same word): reword — check your value. The description’s last sentence says that none deletes “the per-session data” and the per-project split (was “the per-session records”), the word of the project value above. Everything else is as n=29 says. German unchanged, „löscht die Sitzungsdatensätze und die Aufteilung nach Projekten“."
+    },
+    {
+      "n": 43,
+      "by": "fix pass after Review 3",
+      "kind": "reword",
+      "part": "model",
+      "old": "at least — session records older than {0} days are not kept",
+      "key": "at least — session data older than {0} days are not kept",
+      "carry": false,
+      "why": "2.0 fix pass after Review 3 (F5, R-O1-115-records-word): reword — translate anew. The Projects table’s note (on the dashboard, in the Quick Pick and in the usage document) said “session records”, and “records” is the Records section’s word for personal bests. It now says “session data” — the word of the attribution setting’s project value (n=41) and its description (n=42), so write your word for data as you wrote it there. {0} a number of days. German unchanged, „mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten“."
     }
   ]
 }

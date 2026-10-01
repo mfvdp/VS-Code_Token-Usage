@@ -834,7 +834,7 @@ German.
      word of a reworded value is 1.15's — read the value against the new English and change only what the item names.
 5. **The records word** and the last English changes of 2.0 — the attribution setting's word for its rows, the
    Requests and Cache hit cards' explanations for three providers, and the Data quality lines' window. The ledger's
-   n=30–42 (by P9):
+   n=30–42 (by P9) and n=43 (by the fix pass after Review 3):
    * n=30, `reword` without carry — **translate anew**, `model` part: the Requests card's explanation, now
      `one per recorded response; a Codex token_count event is not necessarily one turn` (no slot; it was "one per assistant
      turn; …") — the first half Claude Code's and Gemini CLI's unit, the second half your Codex sentence of 1.15 as it
@@ -873,6 +873,10 @@ German.
      deletes "the per-session data" (was "records"). Most of you wrote data rows in 1.15 already: keep your value where it
      says so, else write your word for data. The German stays „Zahlen je Projekt und Datensätze je Sitzung" and
      „… löscht die Sitzungsdatensätze …".
+   * n=43 (by the fix pass after Review 3), `reword` without carry — **translate anew**, `model` part: the Projects
+     table's note, now `at least — session data older than {0} days are not kept` (`{0}` a number of days; it was
+     "session records") — the same word for data as n=41 and n=42. German „mindestens — Sitzungsdatensätze älter als {0}
+     Tage werden nicht behalten".
 6. The questions 1.10's to 1.15's readers left for native speakers stay open: where a key of your list is one of them,
    keep its meaning, change only what the item asks for, and name the question beside the change.
 7. Your report opens with the line "Not a native speaker: the translations are an AI agent's." — then the branch and its

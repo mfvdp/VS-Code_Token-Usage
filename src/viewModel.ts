@@ -2528,7 +2528,7 @@ function projectsVm(ctx: StatsCtx, range: DayRange, labels: Readonly<Record<stri
     rows,
     enabled: true,
     note: rows.some((r) => r.sessionsLowerBound)
-      ? t('at least — session records older than {0} days are not kept', ctx.hourRetentionDays ?? '–')
+      ? t('at least — session data older than {0} days are not kept', ctx.hourRetentionDays ?? '–')
       : null,
     folded: foldedOf(labels),
   }

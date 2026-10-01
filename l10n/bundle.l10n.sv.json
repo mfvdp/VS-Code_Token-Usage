@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "valfri https-adress som tar emot JSON",
   "app-server returned no quota windows": "app-servern returnerade inga kvotfönster",
   "apply": "verkställ",
-  "at least — session records older than {0} days are not kept": "minst — sessionsdata äldre än {0} dagar sparas inte",
   "authentication failed": "autentiseringen misslyckades",
   "auto: showing every window — every session window is below {0} %": "auto: visar alla fönster — varje sessionsfönster ligger under {0} %",
   "auto: showing every window — this provider reports no session window": "auto: visar alla fönster — den här leverantören rapporterar inget sessionsfönster",

@@ -292,7 +292,6 @@
   "about {0} running": "khoảng {0} đang chạy",
   "about {0} unknown": "khoảng {0} không rõ",
   "app-server returned no quota windows": "app-server không trả về cửa sổ hạn mức nào",
-  "at least — session records older than {0} days are not kept": "ít nhất — dữ liệu phiên cũ hơn {0} ngày không được giữ lại",
   "authentication failed": "xác thực thất bại",
   "based on {0} week": "dựa trên {0} tuần",
   "based on {0} week — a single observation, not a habit": "dựa trên {0} tuần — chỉ là một lần quan sát, không phải thói quen",

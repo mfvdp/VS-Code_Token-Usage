@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "elk https-adres dat JSON accepteert",
   "app-server returned no quota windows": "app-server gaf geen quotumvensters terug",
   "apply": "toepassen",
-  "at least — session records older than {0} days are not kept": "minstens — sessiegegevens ouder dan {0} dagen worden niet bewaard",
   "authentication failed": "authenticatie mislukt",
   "auto: showing every window — every session window is below {0} %": "auto: alle vensters worden getoond — elk sessievenster ligt onder {0}%",
   "auto: showing every window — this provider reports no session window": "auto: alle vensters worden getoond — deze aanbieder meldt geen sessievenster",

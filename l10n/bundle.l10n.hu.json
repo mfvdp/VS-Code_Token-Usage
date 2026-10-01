@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "bármely https-cím, amely JSON-t fogad",
   "app-server returned no quota windows": "az app-server nem adott vissza kvóta-időablakokat",
   "apply": "alkalmaz",
-  "at least — session records older than {0} days are not kept": "legalább — {0} napnál régebbi munkamenet-adatok nem maradnak meg",
   "authentication failed": "sikertelen hitelesítés",
   "auto: showing every window — every session window is below {0} %": "auto: minden időablak látható — minden munkamenet-időablak {0}% alatt van",
   "auto: showing every window — this provider reports no session window": "auto: minden időablak látható — ez a szolgáltató nem jelez munkamenet-időablakot",

@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "JSON を受け付ける任意の https アドレス",
   "app-server returned no quota windows": "app-server はクォータ枠を返しませんでした",
   "apply": "適用",
-  "at least — session records older than {0} days are not kept": "少なくとも — {0} 日より古いセッションのデータは保持されません",
   "authentication failed": "認証に失敗しました",
   "auto: showing every window — every session window is below {0} %": "auto: すべての枠を表示 — すべてのセッション枠が {0} % 未満です",
   "auto: showing every window — this provider reports no session window": "auto: すべての枠を表示 — このプロバイダーはセッション枠を報告しません",

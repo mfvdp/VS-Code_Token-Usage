@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "будь-яка адреса https, що приймає JSON",
   "app-server returned no quota windows": "app-server не повернув вікон квоти",
   "apply": "застосувати",
-  "at least — session records older than {0} days are not kept": "щонайменше — записи сеансів, старші за {0} дн., не зберігаються",
   "authentication failed": "автентифікація не вдалася",
   "auto: showing every window — every session window is below {0} %": "auto: показано всі вікна — кожне вікно сеансу нижче {0}%",
   "auto: showing every window — this provider reports no session window": "auto: показано всі вікна — цей постачальник не повідомляє вікна сеансу",

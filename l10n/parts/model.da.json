@@ -292,7 +292,6 @@
   "about {0} running": "ca. {0} kører",
   "about {0} unknown": "ca. {0} ukendte",
   "app-server returned no quota windows": "app-serveren returnerede ingen kvotevinduer",
-  "at least — session records older than {0} days are not kept": "mindst — sessionsdata ældre end {0} dage gemmes ikke",
   "authentication failed": "autentificering mislykkedes",
   "based on {0} week": "baseret på {0} uge",
   "based on {0} week — a single observation, not a habit": "baseret på {0} uge — en enkelt observation, ikke en vane",

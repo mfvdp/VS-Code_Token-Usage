@@ -819,7 +819,7 @@
   "any https address that accepts JSON": "jede https-Adresse, die JSON annimmt",
   "app-server returned no quota windows": "Der App-Server hat keine Kontingentfenster geliefert",
   "apply": "übernehmen",
-  "at least — session records older than {0} days are not kept": "mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten",
+  "at least — session data older than {0} days are not kept": "mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten",
   "authentication failed": "Anmeldung fehlgeschlagen",
   "auto: showing every window — every session window is below {0} %": "auto: Es werden alle Fenster gezeigt — jedes Sitzungsfenster liegt unter {0} %",
   "auto: showing every window — this provider reports no session window": "auto: Es werden alle Fenster gezeigt — dieser Anbieter meldet kein Sitzungsfenster",

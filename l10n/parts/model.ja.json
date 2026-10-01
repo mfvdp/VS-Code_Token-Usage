@@ -292,7 +292,6 @@
   "about {0} running": "約 {0} 件が実行中",
   "about {0} unknown": "約 {0} 件が不明",
   "app-server returned no quota windows": "app-server はクォータ枠を返しませんでした",
-  "at least — session records older than {0} days are not kept": "少なくとも — {0} 日より古いセッションのデータは保持されません",
   "authentication failed": "認証に失敗しました",
   "based on {0} week": "{0} 週間分に基づく",
   "based on {0} week — a single observation, not a habit": "{0} 週間分に基づく — 習慣ではなく 1 回の観察",

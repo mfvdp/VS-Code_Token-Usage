@@ -292,7 +292,6 @@
   "about {0} running": "yaklaşık {0} çalışıyor",
   "about {0} unknown": "yaklaşık {0} bilinmiyor",
   "app-server returned no quota windows": "app-server kota penceresi döndürmedi",
-  "at least — session records older than {0} days are not kept": "en az — {0} günden eski oturum kayıtları tutulmaz",
   "authentication failed": "kimlik doğrulama başarısız",
   "based on {0} week": "dayanak: {0} hafta",
   "based on {0} week — a single observation, not a habit": "dayanak: {0} hafta — tek bir gözlem, alışkanlık değil",

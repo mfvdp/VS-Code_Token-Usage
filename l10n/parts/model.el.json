@@ -292,7 +292,6 @@
   "about {0} running": "εκτελούνται: περίπου {0}",
   "about {0} unknown": "άγνωστοι: περίπου {0}",
   "app-server returned no quota windows": "Ο app-server δεν επέστρεψε παράθυρα ποσόστωσης",
-  "at least — session records older than {0} days are not kept": "τουλάχιστον — δεδομένα συνεδριών παλαιότερα από {0} ημέρες δεν διατηρούνται",
   "authentication failed": "ο έλεγχος ταυτότητας απέτυχε",
   "based on {0} week": "με βάση {0} εβδομάδα",
   "based on {0} week — a single observation, not a habit": "με βάση {0} εβδομάδα — μία μόνο παρατήρηση, όχι συνήθεια",

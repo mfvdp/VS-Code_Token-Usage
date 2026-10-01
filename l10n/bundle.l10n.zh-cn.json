@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "任何接受 JSON 的 https 地址",
   "app-server returned no quota windows": "app-server 未返回配额窗口",
   "apply": "应用",
-  "at least — session records older than {0} days are not kept": "至少——超过 {0} 天的会话数据不会保留",
   "authentication failed": "身份验证失败",
   "auto: showing every window — every session window is below {0} %": "auto：显示所有窗口——每个会话窗口都低于 {0} %",
   "auto: showing every window — this provider reports no session window": "auto：显示所有窗口——此提供商未报告会话窗口",

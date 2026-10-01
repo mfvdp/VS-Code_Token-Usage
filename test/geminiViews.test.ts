@@ -15,7 +15,7 @@ import { test } from 'node:test'
 import { SOURCES } from '../src/adapters'
 import { Aggregator, GEMINI_SEEN_CAP } from '../src/agg'
 import { CSV_COLUMNS, EXPORT_SCHEMA_VERSION, toCsv, toJson, toMarkdownSummary } from '../src/exporter'
-import { listOf, setBundle } from '../src/i18n'
+import { listOf, setBundle, setLocale } from '../src/i18n'
 import { PRICES_CHECKED_LATER } from '../src/prices'
 import { full } from '../src/render'
 import { markdownDocument, quickPickItems } from '../src/textViews'
@@ -166,6 +166,33 @@ test('2.0 P7 (§3 B4 rule 5, B10): Data quality carries the retention sentence w
   // The text views print the lines where the page has them.
   const md = markdownDocument(buildViewModel(makeInput({ agg: short })))
   assert.ok(md.includes(`- ${RETENTION}\n`) && md.includes('- Since this VS Code window opened: 1 Gemini CLI response with'), md)
+})
+
+// 2.0 fix pass (Review 3 F4): the counts above one go through full() — held by a count with a group separator, as
+// literals in the English and in the German digits (a test below 1000 cannot tell full(n) from n).
+test('2.0 fix pass (Review 3 F4): the Data quality Gemini lines print a count above one in the locale\'s digits — 1234 as "1,234" in English and "1.234" under the German dictionary, the cap as "20,000" / "20.000"', () => {
+  const q = { totalsShort: 1234, toolsDropped: 1234, idsForgotten: 0, filesAtCap: 1234 }
+  assert.equal(GEMINI_SEEN_CAP, 20_000)
+  assert.deepEqual(geminiQualityNotes(q), [
+    'Since this VS Code window opened: 1,234 Gemini CLI responses with a recorded total below input + output, counted as recorded.',
+    'Since this VS Code window opened: 1,234 Gemini CLI tool calls without a usable name or id, not counted.',
+    '1,234 Gemini CLI recordings hold 20,000 counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.',
+  ])
+  const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  let german: string[] = []
+  try {
+    setBundle(de)
+    setLocale('de')
+    german = geminiQualityNotes(q)
+  } finally {
+    setBundle(undefined)
+    setLocale(undefined)
+  }
+  assert.deepEqual(german, [
+    'Seit dem Öffnen dieses VS-Code-Fensters: 1.234 Antworten von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.',
+    'Seit dem Öffnen dieses VS-Code-Fensters: 1.234 Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.',
+    '1.234 Aufzeichnungen von Gemini CLI enthalten 20.000 gezählte IDs, das Höchstmaß je Aufzeichnung — wird eine davon neu geschrieben, kann eine vergessene ID erneut gezählt werden.',
+  ])
 })
 
 test('2.0 P7 (§3 B10): a scan worker\'s Gemini counts reach the aggregator its snapshot becomes — whole numbers ≥ 0 only', () => {

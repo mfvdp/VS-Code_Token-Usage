@@ -292,7 +292,6 @@
   "about {0} running": "omtrent {0} kjører",
   "about {0} unknown": "omtrent {0} ukjent",
   "app-server returned no quota windows": "app-serveren returnerte ingen kvotevinduer",
-  "at least — session records older than {0} days are not kept": "minst — øktdata eldre enn {0} dager beholdes ikke",
   "authentication failed": "autentisering mislyktes",
   "based on {0} week": "grunnlag: {0} uke",
   "based on {0} week — a single observation, not a habit": "grunnlag: {0} uke — én enkelt observasjon, ikke en vane",

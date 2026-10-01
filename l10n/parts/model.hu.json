@@ -292,7 +292,6 @@
   "about {0} running": "kb. {0} fut",
   "about {0} unknown": "kb. {0} ismeretlen",
   "app-server returned no quota windows": "az app-server nem adott vissza kvóta-időablakokat",
-  "at least — session records older than {0} days are not kept": "legalább — {0} napnál régebbi munkamenet-adatok nem maradnak meg",
   "authentication failed": "sikertelen hitelesítés",
   "based on {0} week": "alap: {0} hét",
   "based on {0} week — a single observation, not a habit": "alap: {0} hét — egyetlen megfigyelés, nem szokás",

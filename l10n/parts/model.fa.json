@@ -292,7 +292,6 @@
   "about {0} running": "حدود {0} در حال اجرا",
   "about {0} unknown": "حدود {0} نامعلوم",
   "app-server returned no quota windows": "app-server هیچ پنجرهٔ سهمیه‌ای برنگرداند",
-  "at least — session records older than {0} days are not kept": "دست‌کم — داده‌های جلسه‌های قدیمی‌تر از {0} روز نگه داشته نمی‌شوند",
   "authentication failed": "احراز هویت ناموفق بود",
   "based on {0} week": "بر پایهٔ {0} هفته",
   "based on {0} week — a single observation, not a habit": "بر پایهٔ {0} هفته — یک مشاهدهٔ تنها، نه یک عادت",

@@ -2568,9 +2568,10 @@ test('1.14 §3 A4 rule 10: the project filter is one line of both text views whi
   const withFold = { ...all, projects: { ...all.projects, folded: { count: 3, cap: 200, text: '3 projects folded into other projects (at most 200 are kept)' } } }
   const labels = quickPickItems(withFold).map((i) => i.label)
   const last = labels.lastIndexOf(`Project ${all.projects.rows[all.projects.rows.length - 1].project}: ${all.projects.rows[all.projects.rows.length - 1].usage}`)
-  assert.deepEqual(labels.slice(last + 1, last + 3), ['⚠ at least — session records older than 45 days are not kept', '3 projects folded into other projects (at most 200 are kept)'])
+  // 2.0 fix pass (pinned and changed: F5 — the Projects note says "session data", "records" is the Records section's word).
+  assert.deepEqual(labels.slice(last + 1, last + 3), ['⚠ at least — session data older than 45 days are not kept', '3 projects folded into other projects (at most 200 are kept)'])
   const doc = markdownDocument(withFold)
-  assert.ok(doc.includes('_⚠ at least — session records older than 45 days are not kept_\n\n_3 projects folded into other projects (at most 200 are kept)_'), doc)
+  assert.ok(doc.includes('_⚠ at least — session data older than 45 days are not kept_\n\n_3 projects folded into other projects (at most 200 are kept)_'), doc)
   // The data quality's folded line, in both views alike.
   const dq = { ...plain, dataQuality: { ...plain.dataQuality, projectsFolded: '3 projects folded into other projects (at most 200 are kept)' } }
   assert.ok(quickPickItems(dq).some((i) => i.label === '3 projects folded into other projects (at most 200 are kept)'))

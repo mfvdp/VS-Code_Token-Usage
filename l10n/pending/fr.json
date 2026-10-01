@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 42,
+  "applied": 43,
   "bundle": {
     "all providers": {
       "parts": [
@@ -155,6 +155,13 @@
       ],
       "state": "translate",
       "why": "2.0 P9 (Review 2 F7, the same rule): a new key — translate. The Data quality line of n=15 for exactly one recording, in the singular — {0} is the cap, 20,000. “it” is that one recording. German „1 Aufzeichnung von Gemini CLI enthält {0} gezählte IDs, das Höchstmaß je Aufzeichnung — wird sie neu geschrieben, kann eine vergessene ID erneut gezählt werden.“"
+    },
+    "at least — session data older than {0} days are not kept": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "2.0 fix pass after Review 3 (F5, R-O1-115-records-word): reword — translate anew. The Projects table’s note (on the dashboard, in the Quick Pick and in the usage document) said “session records”, and “records” is the Records section’s word for personal bests. It now says “session data” — the word of the attribution setting’s project value (n=41) and its description (n=42), so write your word for data as you wrote it there. {0} a number of days. German unchanged, „mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten“."
     }
   },
   "nls": {

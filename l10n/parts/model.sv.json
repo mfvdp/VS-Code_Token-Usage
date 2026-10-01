@@ -292,7 +292,6 @@
   "about {0} running": "cirka {0} körs",
   "about {0} unknown": "cirka {0} okända",
   "app-server returned no quota windows": "app-servern returnerade inga kvotfönster",
-  "at least — session records older than {0} days are not kept": "minst — sessionsdata äldre än {0} dagar sparas inte",
   "authentication failed": "autentiseringen misslyckades",
   "based on {0} week": "baserat på {0} vecka",
   "based on {0} week — a single observation, not a habit": "baserat på {0} vecka — en enda observation, inte en vana",

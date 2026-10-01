@@ -12224,7 +12224,8 @@ test('1.15 B1 rule 1 (R-RLR1-114-figure-noun-glue): a figure stays with the word
   const g = (s: string): string => String(nodeVm.runInContext('glueLabelText(' + JSON.stringify(s) + ')', ctx))
   const nb = '\u00a0'
   const cases: Array<[string, string]> = [
-    ['at least — session records older than 21 days are not kept', `at least — session records older than 21${nb}days are not kept`],
+    // 2.0 fix pass (pinned and changed: F5 — the Projects note says "session data", "records" is the Records section's word).
+    ['at least — session data older than 21 days are not kept', `at least — session data older than 21${nb}days are not kept`],
     ['از 21 روز', `از 21${nb}روز`],
     // Only the one space after the figure: "3 of" and "5 requests" joined, the space between "of" and "5" kept.
     ['3 of 5 requests', `3${nb}of 5${nb}requests`],
@@ -12437,7 +12438,8 @@ test('1.14 A5 rule 1 (§0a.8): a project chip posts setFilter with the pressed c
 })
 
 test('1.14 A5 rule 2 (§3 A4 rule 2, A9): the Projects table — Project · Usage · API cost (with showCost only) · Requests · Hit · Share · Sessions · Last activity, each cell labelled for the stacked form; the cost\'s marks with their words; the sessions\' lower bound with its title and the same words under the table; the folded line; the off and empty sentences as before', () => {
-  const note = 'at least — session records older than 45 days are not kept'
+  // 2.0 fix pass (pinned and changed: F5 — the Projects note says "session data", "records" is the Records section's word).
+  const note = 'at least — session data older than 45 days are not kept'
   const rows = [
     { key: PK[0], project: 'B_ro-App', usage: '1.2M', cost: '$4.10', costLowerBound: true, costFamily: false, requests: '120', cacheHit: '91 %',
       share: '62 %', sessions: '⚠ 12', sessionsLowerBound: true, lastActive: '2026-09-02 14:20' },

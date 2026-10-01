@@ -292,7 +292,6 @@
   "about {0} running": "ongeveer {0} actief",
   "about {0} unknown": "ongeveer {0} onbekend",
   "app-server returned no quota windows": "app-server gaf geen quotumvensters terug",
-  "at least — session records older than {0} days are not kept": "minstens — sessiegegevens ouder dan {0} dagen worden niet bewaard",
   "authentication failed": "authenticatie mislukt",
   "based on {0} week": "gebaseerd op {0} week",
   "based on {0} week — a single observation, not a habit": "gebaseerd op {0} week — één enkele waarneming, geen gewoonte",

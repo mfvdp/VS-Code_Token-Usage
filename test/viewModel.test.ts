@@ -3645,7 +3645,8 @@ test('1.14 §3 A3 rule 1: the folded line — the Projects table\'s last line an
   // The sessions' lower bound in words, beside a count that is one (a range reaching the records' horizon).
   const all = buildViewModel(makeInput({ cfg: onCfg, agg: buildAgg('project'), range: rangeFor('all', NOW, tcfg, '2026-07-01') }))
   assert.equal(all.projects.rows.every((r) => r.sessionsLowerBound), true)
-  assert.equal(all.projects.note, 'at least — session records older than 45 days are not kept')
+  // 2.0 fix pass (pinned and changed: F5 — the Projects note says "session data", "records" is the Records section's word).
+  assert.equal(all.projects.note, 'at least — session data older than 45 days are not kept')
   assert.equal(buildViewModel(makeInput({ cfg: onCfg, agg: buildAgg('project') })).projects.note, null)
 })
 

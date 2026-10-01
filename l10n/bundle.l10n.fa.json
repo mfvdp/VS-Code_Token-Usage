@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "هر نشانی https که JSON بپذیرد",
   "app-server returned no quota windows": "app-server هیچ پنجرهٔ سهمیه‌ای برنگرداند",
   "apply": "اعمال",
-  "at least — session records older than {0} days are not kept": "دست‌کم — داده‌های جلسه‌های قدیمی‌تر از {0} روز نگه داشته نمی‌شوند",
   "authentication failed": "احراز هویت ناموفق بود",
   "auto: showing every window — every session window is below {0} %": "auto: نمایش همهٔ پنجره‌ها — همهٔ پنجره‌های جلسه زیر {0} % هستند",
   "auto: showing every window — this provider reports no session window": "auto: نمایش همهٔ پنجره‌ها — این ارائه‌دهنده هیچ پنجرهٔ جلسه‌ای گزارش نمی‌کند",

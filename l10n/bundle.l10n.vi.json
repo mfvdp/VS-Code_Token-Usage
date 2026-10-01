@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "bất kỳ địa chỉ https nào nhận JSON",
   "app-server returned no quota windows": "app-server không trả về cửa sổ hạn mức nào",
   "apply": "áp dụng",
-  "at least — session records older than {0} days are not kept": "ít nhất — dữ liệu phiên cũ hơn {0} ngày không được giữ lại",
   "authentication failed": "xác thực thất bại",
   "auto: showing every window — every session window is below {0} %": "auto: hiển thị mọi cửa sổ — mọi cửa sổ phiên đều dưới {0}%",
   "auto: showing every window — this provider reports no session window": "auto: hiển thị mọi cửa sổ — nhà cung cấp này không báo cửa sổ phiên nào",

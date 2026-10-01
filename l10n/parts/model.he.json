@@ -292,7 +292,6 @@
   "about {0} running": "כ-{0} רצים",
   "about {0} unknown": "כ-{0} לא ידועים",
   "app-server returned no quota windows": "ה-app-server לא החזיר חלונות מכסה",
-  "at least — session records older than {0} days are not kept": "לפחות — נתוני סשנים ישנים יותר מתקופת השמירה אינם נשמרים (ימים: {0})",
   "authentication failed": "האימות נכשל",
   "based on {0} week": "מבוסס על {0} שבוע",
   "based on {0} week — a single observation, not a habit": "מבוסס על {0} שבוע — תצפית בודדת, לא הרגל",

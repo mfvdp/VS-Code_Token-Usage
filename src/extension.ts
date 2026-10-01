@@ -1034,7 +1034,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         else if (msg?.type === 'error') { release(); reject(new Error(msg.message ?? 'worker error')); void worker.terminate() }
       })
       worker.on('error', (err) => { release(); reject(err) })
-      worker.on('exit', (code) => { release(); if (code !== 0) reject(new Error(`Worker exited with code ${code}`)) })
+      // 2.0 fix pass (Review 3 F1): every exit without an answer settles the promise — a worker terminated before it
+      // came online exits with code 0 (Node 22), and a run left pending would hold its caller (bootstrap's progress item,
+      // the first quota tick, every question after it) for good. After the answer the reject is a no-op.
+      worker.on('exit', (code) => { release(); reject(new Error(`Worker exited (code ${code}) before answering`)) })
     })
   }
 

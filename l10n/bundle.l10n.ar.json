@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "أي عنوان https يقبل JSON",
   "app-server returned no quota windows": "لم يُعد app-server نوافذ حصة",
   "apply": "تطبيق",
-  "at least — session records older than {0} days are not kept": "على الأقل — بيانات الجلسات الأقدم من مدة الاحتفاظ لا تُحفظ (الأيام: {0})",
   "authentication failed": "فشلت المصادقة",
   "auto: showing every window — every session window is below {0} %": "تلقائي: تُعرض كل النوافذ — كل نافذة جلسة دون {0} %",
   "auto: showing every window — this provider reports no session window": "تلقائي: تُعرض كل النوافذ — لا يبلّغ هذا المزود عن نافذة جلسة",

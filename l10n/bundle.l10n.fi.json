@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "mikä tahansa https-osoite, joka ottaa vastaan JSON:ia",
   "app-server returned no quota windows": "app-server ei palauttanut kiintiöikkunoita",
   "apply": "käytä",
-  "at least — session records older than {0} days are not kept": "vähintään — yli {0} päivää vanhoja istuntotietoja ei säilytetä",
   "authentication failed": "todennus epäonnistui",
   "auto: showing every window — every session window is below {0} %": "auto: näytetään kaikki ikkunat — jokainen istuntoikkuna on alle {0} %",
   "auto: showing every window — this provider reports no session window": "auto: näytetään kaikki ikkunat — tämä palveluntarjoaja ei ilmoita istuntoikkunaa",

@@ -808,7 +808,6 @@
   "any https address that accepts JSON": "कोई भी https पता जो JSON स्वीकार करता है",
   "app-server returned no quota windows": "app-server ने कोई कोटा विंडो नहीं लौटाई",
   "apply": "लागू करें",
-  "at least — session records older than {0} days are not kept": "कम से कम — {0} दिन से पुराना सत्र डेटा नहीं रखा जाता",
   "authentication failed": "प्रमाणीकरण विफल",
   "auto: showing every window — every session window is below {0} %": "auto: हर विंडो दिखाई जा रही है — हर सत्र विंडो {0}% से नीचे है",
   "auto: showing every window — this provider reports no session window": "auto: हर विंडो दिखाई जा रही है — यह प्रदाता कोई सत्र विंडो नहीं बताता",

@@ -165,7 +165,7 @@ export function filesToScan() {
  * `recache_tokens_if_cold`). The bridge keeps nothing else in the mirror (statuslineBridge.ts
  * `MIRROR_KEEP`, tied to these rows by test/privacy.test.ts).
  *
- * @typedef {{ what: string, source: string, file: string, kind: 'fields', body: string, variable: string, fields: string[], pages?: string[] }
+ * @typedef {{ what: string, source: string, file: string, kind: 'fields', body: string, variable: string, fields: string[], recognised?: string[], pages?: string[] }
  *   | { what: string, source: string, file: string, kind: 'regex', regex: string, fields: string[], pages?: string[] }
  *   | { what: string, source: string, file: string, kind: 'tags', pattern: RegExp, fields: string[], pages?: string[] }
  *   | { what: string, source: string, file: string, kind: 'picks', body: string, variable: string, fields: string[], pages?: string[] }
@@ -174,6 +174,10 @@ export function filesToScan() {
  * 2.0 §0a.4 adds the kind `whole`: a file that has no fields, of which its reader takes one bounded line — the row names
  * the file in `fields`, and holds the reader to its body (`body`) and to the bound it reads under (`bound`, a name the
  * body must use); a reader that loses either is a broken row.
+ *
+ * 2.0 Review 2 F5 adds `recognised` to a `fields` row: keys the reader names only to tell a line's kind — a type test,
+ * never read into (`d.$set.messages`, `d.$set[…]` or `d.$set?.x` is a read of the key's content and breaks the row as
+ * `$set.messages` or `$set[…]`). A recognised key the body no longer names is a broken row too, as an unread field is.
  */
 
 /** 1.8 §0a.1: the pages a row of the status-line mirror is held to. */
@@ -419,7 +423,7 @@ export const READ_CONTRACT = [
   // a string `sessionId` and `projectHash` (the CLI's own tests); of the header only `sessionId` is kept (attribution on),
   // `projectHash` is tested for its type and never kept. `$set` and `$rewindTo` are recognised by their key, never read.
   { what: 'gemini: a recording line', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'fields', body: 'addGeminiLine(raw: string', variable: 'd',
-    fields: ['id', 'sessionId', 'projectHash'], pages: GEMINI_PAGES },
+    fields: ['id', 'sessionId', 'projectHash'], recognised: ['$rewindTo', '$set'], pages: GEMINI_PAGES },
   // 2.0 §0a.2 (P5): a message record — its `type` first (only `gemini` is read on), then its id, time, model, tool calls and tokens.
   { what: 'gemini: a message record', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'fields', body: 'private geminiMessage(', variable: 'd',
     fields: ['type', 'id', 'timestamp', 'model', 'toolCalls', 'tokens'], pages: GEMINI_PAGES },
@@ -450,9 +454,25 @@ export function bodyOf(src, signature) {
   return end > at ? text.slice(at, end) : null
 }
 
-/** The distinct `<variable>.<field>` names a body reads, in order of first appearance. */
+/**
+ * The distinct `<variable>.<field>` names a body reads, in order of first appearance. 2.0 Review 2 F5: a name may hold
+ * a `$` (Gemini CLI's `$set` and `$rewindTo` lines) — before, the reader stopped at it and saw no field at all.
+ */
 export function fieldsRead(body, variable) {
-  return [...new Set([...body.matchAll(new RegExp(`\\b${variable}\\??\\.([A-Za-z_]+)`, 'g'))].map((m) => m[1]))]
+  return [...new Set([...body.matchAll(new RegExp(`\\b${variable}\\??\\.([A-Za-z_$]+)`, 'g'))].map((m) => m[1]))]
+}
+
+/**
+ * 2.0 Review 2 F5: what a body reads *into* a recognised key of `variable` — `$set.messages` for `d.$set.messages` (or
+ * `d.$set?.messages`), `$set[…]` for an index —, in order of first appearance; empty while the key is only tested.
+ */
+export function readsInto(body, variable, key) {
+  const k = key.replace(/[$]/g, '\\$')
+  const found = []
+  for (const m of body.matchAll(new RegExp(`\\b${variable}\\??\\.${k}(?![A-Za-z_$0-9])\\s*(?:\\??\\.\\s*([A-Za-z_$][A-Za-z_$0-9]*)|(\\??\\.?\\s*\\[))`, 'g'))) {
+    found.push(m[1] !== undefined ? `${key}.${m[1]}` : `${key}[…]`)
+  }
+  return [...new Set(found)]
 }
 
 /**
@@ -513,7 +533,10 @@ export function quotedKeys(definition) {
 function readOf(row, src) {
   if (row.kind === 'fields') {
     const body = bodyOf(src, row.body)
-    return body === null ? { error: `${row.file} no longer contains ${row.body}` } : { read: fieldsRead(body, row.variable) }
+    if (body === null) return { error: `${row.file} no longer contains ${row.body}` }
+    // A recognised key read into is a field of its own, which no row lists.
+    const into = (row.recognised ?? []).flatMap((key) => readsInto(body, row.variable, key))
+    return { read: [...fieldsRead(body, row.variable), ...into] }
   }
   if (row.kind === 'regex') {
     const def = constantOf(src, row.regex)
@@ -564,8 +587,9 @@ export function checkReadContract(read = (f) => readFileSync(f, 'utf8'), contrac
       offenders.push({ what: row.what, file: row.file, unlisted: [], unread: [...row.fields], error: got.error })
       continue
     }
-    const unlisted = got.read.filter((f) => !row.fields.includes(f))
-    const unread = row.fields.filter((f) => !got.read.includes(f))
+    const allowed = [...row.fields, ...(row.recognised ?? [])]
+    const unlisted = got.read.filter((f) => !allowed.includes(f))
+    const unread = allowed.filter((f) => !got.read.includes(f))
     if (unlisted.length > 0 || unread.length > 0) offenders.push({ what: row.what, file: row.file, unlisted, unread, error: null })
   }
   return offenders

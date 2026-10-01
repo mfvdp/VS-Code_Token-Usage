@@ -372,6 +372,7 @@ interface ReadContractRow {
   file: string
   kind: 'fields' | 'regex' | 'tags' | 'picks'
   fields: string[]
+  recognised?: string[]
   /** 1.8 §0a.1: the pages (keys of `doc`) that must name the fields; absent means privacy and agents. */
   pages?: Array<keyof typeof doc>
 }
@@ -423,7 +424,9 @@ test('the privacy and agents pages name every field the agent tables read, and t
     // 1.8 §0a.1 (pinned and changed): a row names the pages it is held to; the default is 1.6's pair.
     const pages = row.pages ?? ['privacy', 'agents']
     assert.ok(pages.includes('privacy'), `the read contract's row for ${row.what} is not held to docs/privacy.md`)
-    for (const field of row.fields) {
+    // 2.0 Review 2 F5 (pinned and changed: a row's recognised keys — Gemini CLI's `$set` and `$rewindTo` — are named on its
+    // pages as its fields are).
+    for (const field of [...row.fields, ...(row.recognised ?? [])]) {
       const span = row.kind === 'tags' ? `\`<${field}>\`` : `\`${field}\``
       for (const page of pages) {
         assert.ok(page in doc, `the read contract's row for ${row.what} names a page the docs tests do not read: ${page}`)
@@ -5303,7 +5306,10 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
   const internal = section('### Internal')
   assert.ok(READABLE_STATE_VERSIONS.includes(8) && READABLE_STATE_VERSIONS.includes(RELEASED_1_14.STATE_VERSION))
   assert.ok(internal.includes(`\`STATE_VERSION\` ${RELEASED_1_14.STATE_VERSION} and \`EXPORT_SCHEMA_VERSION\` ${RELEASED_1_14.EXPORT_SCHEMA_VERSION}; \`AGENT_TABLES_REVISION\` ${RELEASED_1_14.AGENT_TABLES_REVISION} is unchanged`))
-  assert.ok(readDoc('src/extension.ts').includes("log.info('The per-project figures of 1.14 need one re-read of the transcripts.')"))
+  // 2.0 P9 (pinned and changed: §3 C7 — the line is a constant, said by the window that reads the transcripts: at its start
+  // or when it takes the lease over, never by a follower).
+  assert.ok(readDoc('src/extension.ts').includes("const PROJECT_REREAD_LINE = 'The per-project figures of 1.14 need one re-read of the transcripts.'"))
+  assert.ok(readDoc('src/extension.ts').includes('if (projectRereadAtLoad) log.info(PROJECT_REREAD_LINE)'))
   assert.ok(internal.includes('the log says *The per-project figures of 1.14 need one re-read of the transcripts.*'))
   // 1.15 P1 (pinned and changed: the base read from l10n/rekey.json and asserted c036c7c, the count from its entries, no
   // pending list on disk, and the live frame's `PENDING_ALLOWED: boolean = false`, `HARD_WRAP_MAX = 100`, CLOCK_STAMP_KEYS'
@@ -5619,8 +5625,10 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
     assert.ok(nlsOf(id)['config.resetFormat.enum.absolute'].includes(label.replace('{0}', '06:00')), `${id}'s resetFormat example does not follow the bar`)
   }
   assert.equal(bundle('fr')['{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.'].replace(/\u00a0/g, ' '), '{0}, fenêtre {1} : {2} utilisés, épuisement prévu : {3} — avant la réinitialisation ({4}).')
+  // 2.0 P9 (pinned and changed: §3 C6, R-O1-115-records-word — the manifest's project value says "per-session data" since
+  // 2.0; the 1.15.0 notes' *per-session records* is that release's history and stays as written, a literal below).
   assert.deepEqual([nlsEn['config.attribution.enum.project'], nlsEn['config.attribution.enum.session'], nlsEn['config.dashboard.sections.enum.sessions']],
-    ['Per-project figures and per-session records', 'The same as “project” — kept so that a value written earlier stays valid', 'Per-session breakdown (needs tokenPace.attribution)'])
+    ['Per-project figures and per-session data', 'The same as “project” — kept so that a value written earlier stays valid', 'Per-session breakdown (needs tokenPace.attribution)'])
   assert.deepEqual(properties['tokenPace.attribution'].enum, ['none', 'project', 'session'])
   const views = readDoc('src/textViews.ts')
   for (const call of ["p.key === UNATTRIBUTED ? t('No project: {0}', p.usage)", ": p.key === OTHER_PROJECTS ? t('Other projects: {0}', p.usage)",
@@ -5632,7 +5640,8 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
   for (const claim of [
     '**French, Brazilian Portuguese, Italian, Polish, Dutch and Vietnamese write the reset clock one way**: a label in the status bar, the Quick Pick and the notifications — `réinit. : lun. 06:00`, `renovação: 06:00`, `reset: 06:00`, `đặt lại: 06:00` —, brackets inside a sentence',
     'their examples of `tokenPace.resetFormat` follow the bar',
-    `\`project\` reads *${nlsEn['config.attribution.enum.project']}*`, `\`session\` *${nlsEn['config.attribution.enum.session']}*`, '`sessions` section *needs tokenPace.attribution*',
+    // 2.0 P9 (pinned and changed: §3 C6 — 1.15.0's value as a literal of history; the manifest says "per-session data" now).
+    '`project` reads *Per-project figures and per-session records*', `\`session\` *${nlsEn['config.attribution.enum.session']}*`, '`sessions` section *needs tokenPace.attribution*',
     'The two values have always stored and shown the same; a `session` in your settings stays valid, and nothing is migrated.',
     '**The Quick Pick\'s two special project rows** read *No project: 12.4K* and *Other projects: 3.1K*', '*Top project — no project: …* and *Top project — other projects: …*',
     'where they read *Project other projects: …*', 'not by native speakers',
@@ -5651,8 +5660,9 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
   assert.ok(main.includes("['Avg turn time {0} · P90 {1}', '{1}'],") && main.includes("['CV {0} · {1} spiky day(s)', '{0}'],"))
   assert.ok(host.includes(`log.info('${NAMES_CLOSED_LINE}')`), 'src/extension.ts no longer logs the closed switch')
   // 2.0 P5 (pinned and changed: the takeover re-reads for a second reason too — a provider the leader's build did not
-  // read, §0a.5 — so the condition names both; the 1.15.0 claim stands).
-  assert.ok(host.includes('function restoreFollowerAgg(') && host.includes('if (followerKeptHash || followerKeptUnread) {'), 'a follower no longer keeps its leader\'s table, or no longer re-reads at a takeover')
+  // read, §0a.5 — so the condition names both; the 1.15.0 claim stands). 2.0 P9 (pinned and changed: §3 C7 — and a third,
+  // a leader's table built under none or by 1.13 read by a follower under project or session).
+  assert.ok(host.includes('function restoreFollowerAgg(') && host.includes('if (followerKeptHash || followerKeptUnread || followerKeptBuckets) {'), 'a follower no longer keeps its leader\'s table, or no longer re-reads at a takeover')
   assert.equal(needsNamesReread({ version: 9, projectNames: 'hash' } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), true)
   assert.equal(needsNamesReread({ version: 9 } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), false, 'a 1.14 snapshot is re-read now: say so in the notes')
   const fixed = section('### Fixed')

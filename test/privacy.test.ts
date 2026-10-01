@@ -360,6 +360,7 @@ interface ContractRow {
   regex?: string
   pattern?: RegExp
   fields: string[]
+  recognised?: string[]
   pages?: string[]
 }
 interface ContractOffender { what: string; file: string; unlisted: string[]; unread: string[]; error: string | null }
@@ -369,6 +370,7 @@ const contract = require('../scripts/check-privacy.mjs') as {
   checkReadContract: (read?: (file: string) => string, rows?: ContractRow[]) => ContractOffender[]
   bodyOf: (src: string, signature: string) => string | null
   fieldsRead: (body: string, variable: string) => string[]
+  readsInto: (body: string, variable: string, key: string) => string[]
   constantOf: (src: string, name: string) => string | null
   quotedKeys: (definition: string) => string[]
   picksRead: (body: string, variable: string) => string[]
@@ -568,6 +570,8 @@ test('the read contract holds for the shipped sources: every reader names exactl
     ['gemini: a response\'s tokens', chats, 'regex', 'GEMINI_TOKEN_FIELDS', undefined, ['input', 'output', 'cached', 'thoughts', 'tool', 'total']],
     ['gemini: a tool call', chats, 'fields', 'private noteGeminiTools(', 'c', ['id', 'name']],
   ])
+  // 2.0 Review 2 F5: the two mutation lines are recognised by their key — named, never read into.
+  assert.deepEqual(contract.READ_CONTRACT.find((row) => row.what === 'gemini: a recording line')?.recognised, ['$rewindTo', '$set'])
   // The kind `whole` holds its reader to its body and to its bound: without either the row breaks.
   const marker = contract.READ_CONTRACT.find((row) => row.kind === 'whole')!
   const agg = fromRepo('src/agg.ts')
@@ -727,6 +731,29 @@ test('a reader that names one more field, or no longer reads a listed one, break
   const unreadable = contract.checkReadContract(() => { throw new Error('ENOENT') }, rows)
   assert.equal(unreadable.length, rows.length)
   assert.ok(unreadable.every((o) => typeof o.error === 'string'))
+})
+
+test('2.0 Review 2 F5: a `$` key is a field the contract sees — Gemini CLI\'s `$set` and `$rewindTo` lines are recognised by their key, and a read into one (`$set.messages`, an index, an optional chain) or a recognised key no longer tested breaks the row', () => {
+  // The reader sees a `$` in a name: before, `[A-Za-z_]+` stopped at it and saw no field at all.
+  assert.deepEqual(contract.fieldsRead('if (d.$set !== null) return; if (typeof d?.$rewindTo === \'string\') x(d.id)', 'd'), ['$set', '$rewindTo', 'id'])
+  assert.deepEqual(contract.readsInto('typeof d.$set === \'object\' && d.$rewindTo', 'd', '$set'), [])
+  assert.deepEqual(contract.readsInto('const m = d.$set.messages; const n = d.$set?.summary; const o = d.$set[k]; d.$settled', 'd', '$set'),
+    ['$set.messages', '$set.summary', '$set[…]'])
+  const rows = contract.READ_CONTRACT.filter((row) => row.what === 'gemini: a recording line')
+  assert.equal(rows.length, 1)
+  const agg = fromRepo('src/agg.ts')
+  assert.deepEqual(contract.checkReadContract(() => agg, rows), [])
+  // A `$set.messages` read — the re-listing §0a.3 forbids — fails the contract and names the field.
+  const test = "if (d.$set !== null && typeof d.$set === 'object') return false"
+  assert.ok(agg.includes(test), 'addGeminiLine no longer tests $set by its key')
+  const reads = agg.replace(test, "if (d.$set !== null && typeof d.$set === 'object') { this.noteAll(d.$set.messages); return false }")
+  assert.deepEqual(contract.checkReadContract(() => reads, rows).map((o) => [o.unlisted, o.unread]), [[['$set.messages'], []]])
+  // A field of `d` read beside them is unlisted as before; a recognised key the reader no longer names is unread.
+  const peeks = agg.replace(test, "if (d.$set !== null && typeof d.$set === 'object') return d.summary === undefined")
+  assert.deepEqual(contract.checkReadContract(() => peeks, rows).map((o) => o.unlisted), [['summary']])
+  const blind = agg.replace("if (typeof d.$rewindTo === 'string') return false", 'if (false) return false')
+  assert.notEqual(blind, agg)
+  assert.deepEqual(contract.checkReadContract(() => blind, rows).map((o) => o.unread), [['$rewindTo']])
 })
 
 test('the contract\'s readers: a body to its own closing brace, a constant to the end of its statement', () => {

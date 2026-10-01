@@ -118,8 +118,16 @@ History* reads them all at once.
 A window that only displays — another VS Code window holds the lease and reads the transcripts ([Several windows
 open](quota-sources.md#several-windows-open)) — reads the snapshot as that window wrote it: with `basename` in its
 own settings and `hash` in the snapshot it shows the pseudonyms, logs nothing and reads nothing again; when it takes
-the lease over, it reads the transcripts again under its own setting and the names come back. Set
-`showProjectNames` the same in every window.
+the lease over, it reads the transcripts again under its own setting and the names come back. Since 2.0 the same
+holds for `attribution` itself: with `project` or `session` in its own settings and a snapshot written under `none` —
+or one of 1.13 or earlier — it shows every figure of that snapshot without a project split, says nothing (the line
+*The per-project figures of 1.14 need one re-read of the transcripts.* is the reading window's alone) and reads
+nothing again; when it takes the lease over, it reads the transcripts once and, for an old snapshot, says that line
+once. Set `attribution` and `showProjectNames` the same in every window.
+
+A switch made while the transcripts are still being read — the first start's reading, or a second switch right
+after a first — stops the reading under way and starts again under the newest settings (since 2.0): whatever the
+earlier reading would have answered is never put in place of the newer one.
 
 ## Limits
 

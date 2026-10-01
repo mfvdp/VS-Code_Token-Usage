@@ -11,7 +11,7 @@ import { setBundle, setLocale } from '../src/i18n'
 import { intlTag, LANGUAGES } from '../src/languages'
 import { usd } from '../src/render'
 import {
-  CHART_MODEL_SERIES_PER_PROVIDER, HourSums, KpiExplain, MIN_P90_SAMPLES, StatsCtx, bucketsIn, cacheEconomy, cacheHitParts,
+  CHART_MODEL_SERIES_PER_PROVIDER, HourSums, cacheHitHow, KpiExplain, MIN_P90_SAMPLES, StatsCtx, bucketsIn, cacheEconomy, cacheHitParts,
   cacheStateOf, calendar, chart, costOfBucketOn, costText, dayOfBucket, drill, filterFor, heatmap, hours, kpis, localBlock, modelTable,
   niceCeil, planFactors, projectPeriod, projectRows, projectUsage, sessionRows, totalRow, totalsFor,
   durationText,
@@ -1203,11 +1203,47 @@ test('every key figure explains itself, in the words its own number was built wi
   assert.match(String(by.activeDays.compare?.previous), /^\d+ of 30$/)
   // The formula is the one the code applies, both denominators named.
   assert.match(by.cacheHit.how, /cache reads ÷ all input/)
-  assert.match(by.cacheHit.how, /Codex reports them inside its input/)
+  // 2.0 P9 (pinned and changed: Review 2 F2 — each shown provider's rule from the registry; this context shows two).
+  assert.equal(by.cacheHit.how, 'cache reads ÷ all input — counted beside fresh input (Claude Code); reported inside the input (Codex)')
   // Each basis is spelled out rather than left as the one-word badge.
   assert.equal(by.usage.provenance, 'measured')
   assert.equal(by.avgPerActiveDay.provenance, 'derived from measured figures')
   assert.match(by.cost.provenance, /^estimated \(~\)/)
+})
+
+test('2.0 Review 2 F2: the Requests and Cache hit cards explain what the shown providers do, by the registry\'s capabilities — a Gemini-only view names neither Codex\'s token_count events nor Claude\'s cache rule; All names all three; German', () => {
+  const r = range('30d')
+  const explained = (sources: Source[]): { note: string | null; how: string; cache: string } => {
+    const by = Object.fromEntries(kpis(ctxOf(buildAgg(), { sources }), r, previousRange(r)).map((k) => [k.key, k]))
+    return { note: by.requests.note, how: by.requests.explain.how, cache: by.cacheHit.explain.how }
+  }
+  const CODEX_NOTE = 'a Codex token_count event is not necessarily one turn'
+  assert.deepEqual(explained(['gemini']), { note: 'one per recorded response', how: 'one per recorded response', cache: 'cache reads ÷ all input — reported inside the input (Gemini CLI)' })
+  assert.deepEqual(explained(['claude']), { note: 'one per recorded response', how: 'one per recorded response', cache: 'cache reads ÷ all input — counted beside fresh input (Claude Code)' })
+  assert.deepEqual(explained(['codex']), { note: CODEX_NOTE, how: `one per recorded response; ${CODEX_NOTE}`, cache: 'cache reads ÷ all input — reported inside the input (Codex)' })
+  assert.deepEqual(explained(['claude', 'codex', 'gemini']), {
+    note: CODEX_NOTE, how: `one per recorded response; ${CODEX_NOTE}`,
+    cache: 'cache reads ÷ all input — counted beside fresh input (Claude Code); reported inside the input (Codex, Gemini CLI)',
+  })
+  // The groups follow the capability, not an id: the registry's rule decides which half a provider is in.
+  for (const s of ['claude', 'codex', 'gemini'] as const) {
+    const half = adapterFor(s).cacheReadsInInput ? 'reported inside the input' : 'counted beside fresh input'
+    assert.ok(cacheHitHow([s]).includes(`${half} (${adapterFor(s).title})`), s)
+  }
+  // Nothing selected explains every provider, as the figures' own fallback does.
+  assert.equal(explained([]).cache, explained(['claude', 'codex', 'gemini']).cache)
+  const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  setBundle(de)
+  try {
+    assert.deepEqual(explained(['claude', 'codex', 'gemini']), {
+      note: 'ein token_count-Ereignis von Codex ist nicht zwingend ein Turn',
+      how: 'eine je aufgezeichnete Antwort; ein token_count-Ereignis von Codex ist nicht zwingend ein Turn',
+      cache: 'Cache-Lesen ÷ gesamte Eingabe — neben der frischen Eingabe gezählt (Claude Code); innerhalb der Eingabe gemeldet (Codex, Gemini CLI)',
+    })
+    assert.equal(explained(['gemini']).note, 'eine je aufgezeichnete Antwort')
+  } finally {
+    setBundle(undefined)
+  }
 })
 
 test('the explanation splits per provider only while both providers are in the filter', () => {

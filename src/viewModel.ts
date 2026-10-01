@@ -2728,14 +2728,22 @@ function dataQuality(
  */
 export function geminiQualityNotes(q: GeminiQuality): string[] {
   const out: string[] = []
-  if (q.totalsShort > 0) {
-    out.push(t('Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', q.totalsShort))
+  // 2.0 Review 2 F7: "this VS Code window" — on the page a "window" is the quota window; and one of each is singular, as
+  // the page's other counts are (a whole key for 1, `~1 running`'s pattern).
+  if (q.totalsShort === 1) {
+    out.push(t('Since this VS Code window opened: 1 Gemini CLI response with a recorded total below input + output, counted as recorded.'))
+  } else if (q.totalsShort > 1) {
+    out.push(t('Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', full(q.totalsShort)))
   }
-  if (q.toolsDropped > 0) {
-    out.push(t('Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.', q.toolsDropped))
+  if (q.toolsDropped === 1) {
+    out.push(t('Since this VS Code window opened: 1 Gemini CLI tool call without a usable name or id, not counted.'))
+  } else if (q.toolsDropped > 1) {
+    out.push(t('Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.', full(q.toolsDropped)))
   }
-  if (q.filesAtCap > 0) {
-    out.push(t('{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.', q.filesAtCap, full(GEMINI_SEEN_CAP)))
+  if (q.filesAtCap === 1) {
+    out.push(t('1 Gemini CLI recording holds {0} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.', full(GEMINI_SEEN_CAP)))
+  } else if (q.filesAtCap > 1) {
+    out.push(t('{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.', full(q.filesAtCap), full(GEMINI_SEEN_CAP)))
   }
   return out
 }

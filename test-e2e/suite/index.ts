@@ -20,6 +20,8 @@
  */
 
 import { strict as assert } from 'node:assert'
+import * as os from 'node:os'
+import * as path from 'node:path'
 import * as vscode from 'vscode'
 // Type-only, so nothing of the extension is bundled into the suite: it exists to keep the
 // API this test relies on in step with the one `activate()` actually returns.
@@ -438,6 +440,46 @@ check('the notification commands are registered, and with no channel set up the 
   assert.deepEqual(missing, [], `not registered: ${missing.join(', ')}`)
   assert.equal(await extensionApi().notifyCheck(), 'noChannel')
   console.log(`     notifications: ${ids.length} commands registered, no channel set up`)
+})
+
+// 2.0 §3 B11 (§7a Q14): Gemini CLI, the third provider, in a real window. `test-e2e/run.mjs` wrote one synthetic recording
+// into the throw-away HOME (`~/.gemini/tmp/e2e/chats/`, a header and one response of `E2E_GEMINI_TOKENS` tokens) and
+// unset GEMINI_CLI_HOME, so the reader's root is the real `os.homedir()`'s — `rootsCheck('gemini')`, the smoke test's
+// alone, says so — and the real watcher and cold scan read the file: under `summary.scope: gemini` the tokens item
+// leaves the no-data form it has under `claude` (this profile holds no Claude transcript) and counts the response.
+/** The synthetic response's tokens (run.mjs: input 1200 + output 300, nothing cached) — `1.5K` on the bar. */
+const E2E_GEMINI_TOKENS = 'Σ 1.5K'
+check('a Gemini CLI recording in the throw-away HOME reaches the tokens item, read from the home\'s own Gemini root', async () => {
+  const tp = extensionApi()
+  const home = os.homedir()
+  const sep = path.sep
+  const roots = tp.rootsCheck('gemini')
+  assert.deepEqual(roots, [`${home}${sep}.gemini${sep}tmp`], `the Gemini root is not the throw-away HOME's: ${JSON.stringify(roots)} (HOME ${home})`)
+  assert.equal(home.includes('token-pace-e2e-'), true, `os.homedir() is not the throw-away HOME: ${home}`)
+  assert.deepEqual(tp.rootsCheck('copilot'), [], 'a provider outside the registry has a root')
+  await settings().update('summary.scope', 'claude', vscode.ConfigurationTarget.Global)
+  try {
+    const empty = await waitFor(
+      `${TOKENS_ITEM} to show Claude Code's figure — none in this profile`,
+      () => {
+        const text = textOf(tp.statusBar(), TOKENS_ITEM)
+        return text !== undefined && text.startsWith('Σ') ? text : undefined
+      },
+      READY_MS,
+    )
+    assert.equal(empty.includes(E2E_GEMINI_TOKENS), false, `Claude Code's figure already counts the Gemini response: "${empty}"`)
+    await settings().update('summary.scope', 'gemini', vscode.ConfigurationTarget.Global)
+    const gemini = await waitFor(
+      `${TOKENS_ITEM} to count the Gemini CLI response under summary.scope gemini`,
+      () => {
+        const text = textOf(tp.statusBar(), TOKENS_ITEM)
+        return text !== undefined && text !== empty && text.includes(E2E_GEMINI_TOKENS) ? text : undefined
+      },
+    )
+    console.log(`     gemini: root ${roots[0]}; "${empty}" → "${gemini}"`)
+  } finally {
+    await settings().update('summary.scope', undefined, vscode.ConfigurationTarget.Global)
+  }
 })
 
 // ---------------------------------------------------------------------------

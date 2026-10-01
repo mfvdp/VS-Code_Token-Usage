@@ -17,7 +17,9 @@ re-published.
 Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik says so.
 
 1. **Gates green.** `npx tsc --noEmit -p .`, `node build.mjs`,
-   `CI=true TZ=UTC LANG=en_US.UTF-8 HOME=$(mktemp -d) npm test`, `node scripts/check-privacy.mjs`.
+   `CI=true TZ=UTC LANG=en_US.UTF-8 HOME=$(mktemp -d) npm test`, `node scripts/check-privacy.mjs`, and the
+   extension-host smoke test on a display, `DISPLAY=:0 npm run test:e2e` — ten checks, ending in *10/10 checks
+   passed* (the [development page](development.md) says what each one proves).
 2. **CHANGELOG.** A new section at the top, written for a reader of the store page, not for a
    reader of the diff.
 3. **Version.** `npm version <x.y.z> --no-git-tag-version` — the tag comes from git, not from

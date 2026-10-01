@@ -223,6 +223,116 @@
       "kind": "nls-reword",
       "key": "config.attribution.description",
       "why": "2.0 P7 (§3 B7 rule 5, §3 B4): reword — translate anew: the third provider. A project folder now collects the sessions of all three providers: “… and so does a Codex or Gemini CLI session started in the same folder” (was “a Codex session”). Everything else is as before. German „… ebenso eine Sitzung von Codex oder Gemini CLI, die im selben Ordner gestartet wurde …“."
+    },
+    {
+      "n": 30,
+      "by": "P9",
+      "kind": "reword",
+      "part": "model",
+      "old": "one per assistant turn; a Codex token_count event is not necessarily one turn",
+      "key": "one per recorded response; a Codex token_count event is not necessarily one turn",
+      "carry": false,
+      "why": "2.0 P9 (Review 2 F2): reword — translate anew. The Requests card’s explanation on the dashboard (its “how” line) said a request is one per assistant turn, which is Claude Code’s word only: Gemini CLI records one response per request, and so does Claude Code. It now says “one per recorded response”, then — while Codex is shown — the Codex sentence as before (your translation of that second half is unchanged, keep it). German „eine je aufgezeichnete Antwort“ before the semicolon, the Codex half as before."
+    },
+    {
+      "n": 31,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "one per recorded response",
+      "why": "2.0 P9 (Review 2 F2): a new key — translate. The Requests card’s short note and its explanation while no shown provider counts its requests by token events (Claude Code, Gemini CLI — every view but Codex’s and All): a request is one recorded response. Your word for response as in the cache-request lines, a short noun phrase without a full stop. German „eine je aufgezeichnete Antwort“."
+    },
+    {
+      "n": 32,
+      "by": "P9",
+      "kind": "reword",
+      "part": "model",
+      "old": "cache reads ÷ all input — Claude counts cache reads beside fresh input, Codex reports them inside its input",
+      "key": "cache reads ÷ all input — {0}; {1}",
+      "carry": false,
+      "why": "2.0 P9 (Review 2 F2): reword — translate anew. The Cache hit card’s explanation named Claude and Codex only. It now says how each shown provider’s input is counted, from the registry’s cache rule: {0} is the group that counts cache reads beside fresh input, {1} the group that reports them inside the input — each one of the two phrases below with its providers in brackets — and a semicolon between them. Keep your words for cache reads and all input of 1.15. German „Cache-Lesen ÷ gesamte Eingabe — {0}“ followed by a semicolon and {1}."
+    },
+    {
+      "n": 33,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "cache reads ÷ all input — {0}",
+      "why": "2.0 P9 (Review 2 F2): a new key — translate. The same explanation when the shown providers form one group only — the Claude Code view ({0} the beside phrase) or the Codex or Gemini CLI view ({0} the inside phrase). Write it as the two-slot key without its second half. German „Cache-Lesen ÷ gesamte Eingabe — {0}“."
+    },
+    {
+      "n": 34,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "counted beside fresh input ({0})",
+      "why": "2.0 P9 (Review 2 F2): a new key — translate. One half of the Cache hit explanation: cache reads are counted beside fresh input (their sum is the denominator) for the providers in brackets — {0} is a list of product names, today Claude Code. A phrase without a subject, the cache reads of the sentence before it understood. German „neben der frischen Eingabe gezählt ({0})“."
+    },
+    {
+      "n": 35,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "reported inside the input ({0})",
+      "why": "2.0 P9 (Review 2 F2): a new key — translate. The other half: cache reads are reported inside the input (the input is the denominator) for the providers in brackets — {0} is a list of product names, today Codex, Gemini CLI. Write it as the beside phrase is written. German „innerhalb der Eingabe gemeldet ({0})“."
+    },
+    {
+      "n": 36,
+      "by": "P9",
+      "kind": "reword",
+      "part": "model",
+      "old": "Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.",
+      "key": "Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.",
+      "carry": false,
+      "why": "2.0 P9 (Review 2 F7): reword — translate anew (it was n=13). On the dashboard a window is the quota window, so the Data quality line now names the editor window: “Since this VS Code window opened” (was “Since this window started”). Everything else is as n=13 says, and {0} is now 2 or more — the count of one has its own key. German „Seit dem Öffnen dieses VS-Code-Fensters: {0} Antworten von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.“"
+    },
+    {
+      "n": 37,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "Since this VS Code window opened: 1 Gemini CLI response with a recorded total below input + output, counted as recorded.",
+      "why": "2.0 P9 (Review 2 F7): a new key — translate. The same Data quality line for exactly one response, in the singular, as the page’s other counts of one have a key of their own. Write the digit 1 as written. German „Seit dem Öffnen dieses VS-Code-Fensters: 1 Antwort von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.“"
+    },
+    {
+      "n": 38,
+      "by": "P9",
+      "kind": "reword",
+      "part": "model",
+      "old": "Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.",
+      "key": "Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.",
+      "carry": false,
+      "why": "2.0 P9 (Review 2 F7): reword — translate anew (it was n=14). The Data quality line names the editor window, as the line before it does: “Since this VS Code window opened”. {0} is now 2 or more. German „Seit dem Öffnen dieses VS-Code-Fensters: {0} Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.“"
+    },
+    {
+      "n": 39,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "Since this VS Code window opened: 1 Gemini CLI tool call without a usable name or id, not counted.",
+      "why": "2.0 P9 (Review 2 F7): a new key — translate. The same line for exactly one tool call, in the singular. Write the digit 1 as written. German „Seit dem Öffnen dieses VS-Code-Fensters: 1 Tool-Aufruf von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.“"
+    },
+    {
+      "n": 40,
+      "by": "P9",
+      "kind": "add",
+      "part": "model",
+      "key": "1 Gemini CLI recording holds {0} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.",
+      "why": "2.0 P9 (Review 2 F7, the same rule): a new key — translate. The Data quality line of n=15 for exactly one recording, in the singular — {0} is the cap, 20,000. “it” is that one recording. German „1 Aufzeichnung von Gemini CLI enthält {0} gezählte IDs, das Höchstmaß je Aufzeichnung — wird sie neu geschrieben, kann eine vergessene ID erneut gezählt werden.“"
+    },
+    {
+      "n": 41,
+      "by": "P9",
+      "kind": "nls-reword",
+      "key": "config.attribution.enum.project",
+      "why": "2.0 P9 (§3 C6, R-O1-115-records-word): reword — check your value. The setting value project reads “Per-project figures and per-session data” (was “per-session records”): “record” is the Records section’s word for a personal best, and this is data rows. Most languages already wrote data rows in 1.15 — keep yours if it says so, else write your word for data. German unchanged, „Zahlen je Projekt und Datensätze je Sitzung“."
+    },
+    {
+      "n": 42,
+      "by": "P9",
+      "kind": "nls-reword",
+      "key": "config.attribution.description",
+      "why": "2.0 P9 (§3 C6, the same word): reword — check your value. The description’s last sentence says that none deletes “the per-session data” and the per-project split (was “the per-session records”), the word of the project value above. Everything else is as n=29 says. German unchanged, „löscht die Sitzungsdatensätze und die Aufteilung nach Projekten“."
     }
   ]
 }

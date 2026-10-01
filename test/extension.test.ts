@@ -5985,6 +5985,172 @@ test('2.0 §0a.5: a follower restores a snapshot a 1.15 build saved over a 2.0 o
   }
 })
 
+// 2.0 §3 C5 (R-R2-115-cold-scan-race): two cold scans in a row — the second cancels the first, and the first's answer,
+// should it still arrive, is not applied.
+test('2.0 §3 C5: a cold scan started while one reads cancels it — two switches in a row (none → project, then hash → basename) while the first switch\'s worker has not answered: that worker is terminated, its answer arrives last and is not applied — the table and the names are the second switch\'s, one "Cold start done" line, no fallback', async () => {
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const hasName = (text: string): boolean => text.includes('synthetic-project-123')
+  // A gate before the real worker: each worker waits for its own go-file, then runs dist/scanWorker.js unchanged.
+  const gate = tmpDir('tp-gated-worker')
+  const wrapper = path.join(gate, 'gated-worker.js')
+  fs.writeFileSync(wrapper, [
+    "const { workerData } = require('worker_threads')",
+    "const fs = require('fs')",
+    "const path = require('path')",
+    'const wait = setInterval(() => {',
+    `  if (!fs.existsSync(path.join(${JSON.stringify(gate)}, 'go-' + workerData.gateIndex))) return`,
+    '  clearInterval(wait)',
+    '  require(workerData.gateReal)',
+    '}, 5)',
+    '',
+  ].join('\n'))
+  const go = (i: number): void => fs.writeFileSync(path.join(gate, `go-${i}`), '')
+  type Threads = typeof import('worker_threads')
+  const threads = require('worker_threads') as Threads
+  const RealWorker = threads.Worker
+  const made: Array<{ worker: InstanceType<Threads['Worker']>; terminated: number; answered: boolean }> = []
+  /** The worker whose first terminate() comes too late: its answer is already on its way (the race of R-R2-115). */
+  let late = -1
+  class GatedWorker extends RealWorker {
+    constructor(file: string | URL, options?: import('worker_threads').WorkerOptions) {
+      const index = made.length
+      super(wrapper, { ...options, workerData: { ...(options?.workerData as object), gateIndex: index, gateReal: String(file) } })
+      const entry = { worker: this, terminated: 0, answered: false }
+      made.push(entry)
+      this.on('message', (m: { type?: unknown }) => { if (m?.type === 'done') entry.answered = true })
+    }
+
+    override terminate(): Promise<number> {
+      const entry = made.find((m) => m.worker === this)
+      if (entry) {
+        entry.terminated++
+        if (made.indexOf(entry) === late && entry.terminated === 1) return Promise.resolve(0)
+      }
+      return super.terminate()
+    }
+  }
+  go(0)
+  ;(threads as { Worker: unknown }).Worker = GatedWorker
+  try {
+    await activateHost(fx, REPO)
+    await waitOwnColdStart(state)
+    assert.equal(made.length, 1, 'the first start ran no worker')
+    const tokens = state.textOf(TOKENS_ITEM)
+    const cold = coldStartLines(state)
+    const logAt = state.log.length
+    // The first switch: none → project — a re-read in worker 1, which waits at its gate.
+    late = 1
+    state.set('tokenPace.attribution', 'project')
+    state.fireConfigChange(['tokenPace.attribution'])
+    await waitFor('the first switch\'s worker', () => made.length === 2)
+    // The second switch while it waits: hash → basename — worker 2, and worker 1 is cancelled.
+    state.set('tokenPace.showProjectNames', 'basename')
+    state.fireConfigChange(['tokenPace.showProjectNames'])
+    await waitFor('the second switch\'s worker', () => made.length === 3)
+    assert.equal(made[1].terminated, 1, 'the newer scan did not cancel the one still reading')
+    // The second answers first …
+    go(2)
+    await waitColdStartLine(state, cold, 'the second switch\'s cold start')
+    // … and the first last: its table is of the switch before (no names) — the race's loser.
+    go(1)
+    await waitFor('the first switch\'s late answer', () => made[1].answered)
+    await sleep(300)
+    const after = state.log.slice(logAt).map((l) => l.message)
+    assert.equal(coldStartLines(state), cold + 1, `the superseded scan's answer was applied too:\n${after.join('\n')}`)
+    assert.equal(after.filter((m) => m === 'Cold start: a newer scan replaces the one still reading.').length, 1, after.join('\n'))
+    assert.equal(after.some((m) => /falling back to the main thread|Cold start in the worker failed/.test(m)), false, after.join('\n'))
+    // The names are the second switch's: the folder's name is in the document and the tokens are all there.
+    await state.execute('tokenPace.showUsageMarkdown')
+    assert.ok(hasName(lastMarkdown()), `the late answer emptied the table or took its names: ${lastMarkdown()}`)
+    assert.equal(state.textOf(TOKENS_ITEM), tokens)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const snap = JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+    assert.equal(snap.projectNames, 'basename')
+    assert.ok(JSON.stringify(snap.projects ?? {}).includes('"name":"synthetic-project-123"'))
+  } finally {
+    (threads as { Worker: unknown }).Worker = RealWorker
+    // A worker a failing assertion left waiting at its gate would keep the run from ending.
+    for (const m of made) void RealWorker.prototype.terminate.call(m.worker)
+  }
+})
+
+// 2.0 §3 C7 (R-FP-115-follower-1-14-line): `attribution` is a window's setting — a follower under project reads a leader's
+// table built under none (or a 1.13 one) as it stands, and the 1.14 line is the leader's to say.
+test('2.0 §3 C7: a follower under project restoring its leader\'s snapshot built under none — and a 1.13 one (version 8) — shows every bucket as the leader does, logs no 1.14 line and writes nothing; taking the lease over, it reads the transcripts again once and the new leader says the 1.14 line once', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const LINE = 'The per-project figures of 1.14 need one re-read of the transcripts.'
+  const lines = (): number => state.log.filter((l) => l.message === LINE).length
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const leads = (expiresAt: number): void => fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt }))
+  const PROJECT = { 'tokenPace.attribution': 'project' }
+  // The leader's table under none: every bucket, no project, no record.
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  const leaderTokens = state.textOf(TOKENS_ITEM)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const none = stored()
+  assert.equal(none.attribution ?? 'none', 'none')
+  assert.ok(none.buckets.length > 0)
+  const noneText = fs.readFileSync(fx.stateFile, 'utf8')
+  // (a) A follower under project: the leader's buckets as they stand — never the empty aggregator of the re-read verdict.
+  leads(Date.now() + 120_000)
+  await activateHost(fx, REPO, { settings: PROJECT })
+  await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+  await sleep(300)
+  assert.equal(state.textOf(TOKENS_ITEM), leaderTokens, 'the follower shows another table than its leader\'s')
+  assert.equal(lines(), 0)
+  assert.doesNotMatch(state.logText(), /Cold start done|re-reading the transcripts/)
+  assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), noneText, 'a follower wrote the shared state')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  // (b) A 1.13 snapshot (version 8, under session): the same — and the line the leader says at its start, the follower not.
+  const v8Text = JSON.stringify({ ...none, version: 8, attribution: 'session' })
+  fs.writeFileSync(fx.stateFile, v8Text)
+  leads(Date.now() + 120_000)
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { settings: PROJECT })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(300)
+    assert.equal(state.textOf(TOKENS_ITEM), leaderTokens, 'the follower shows another table than the 1.13 snapshot\'s')
+    assert.equal(lines(), 0, 'a follower said the 1.14 line')
+    assert.doesNotMatch(state.logText(), /Cold start done/)
+    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), v8Text, 'a follower wrote the shared state')
+    // The leader's window goes: this one takes the lease over, says the line once and reads the transcripts again.
+    leads(Date.now() - 1000)
+    const ingests = state.logText().split('Ingest:').length
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    await waitFor('the 1.14 line', () => lines() > 0)
+    await waitFor('the takeover\'s ingest', () => state.logText().split('Ingest:').length > ingests)
+    await waitFor('the re-read\'s figure', () => state.textOf(TOKENS_ITEM) === leaderTokens)
+    assert.equal(lines(), 1, 'the line is said once')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const back = stored()
+    assert.equal(back.version, STATE_VERSION)
+    assert.equal(back.attribution, 'project')
+    assert.ok(back.buckets.length > 0 && back.buckets.every((b) => typeof b.project === 'string'), 'the re-read put no project on a bucket')
+  } finally {
+    intervals.restore()
+  }
+})
+
+test('2.0 §3 B11: rootsCheck names a provider\'s transcript roots only in the test mode — the smoke test\'s question; in a normal window, and for an id outside the registry, an empty list', async () => {
+  const fx = makeFixture()
+  const host = await activateHost(fx, REPO)
+  assert.deepEqual(host.api.rootsCheck('gemini'), [])
+  assert.deepEqual(host.api.rootsCheck('claude'), [])
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const test = await activateHost(fx, REPO, { extensionMode: 3 })
+  assert.deepEqual(test.api.rootsCheck('gemini'), [path.join(fx.geminiDir, 'tmp')])
+  assert.ok(test.api.rootsCheck('claude').length > 0)
+  assert.deepEqual(test.api.rootsCheck('copilot'), [])
+  assert.deepEqual(test.api.rootsCheck('__proto__'), [])
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
 test('1.14 (after P7, the lead): Copy Usage Summary says what the clipboard carries — model names alone under attribution none, model names and project labels with attribution on under either names mode; the words follow the setting without a reload', async () => {
   const fx = makeFixture()
   addSyntheticProject(fx)

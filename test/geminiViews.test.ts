@@ -141,20 +141,31 @@ test('2.0 P7 (§3 B4 rule 5, B10): Data quality carries the retention sentence w
   assert.deepEqual(notes(['codex']), [])
   // The reader's counts — the window's (its cold scan's added) and the files at the cap.
   assert.deepEqual(geminiQualityNotes({ totalsShort: 0, toolsDropped: 0, idsForgotten: 0, filesAtCap: 0 }), [])
+  // 2.0 P9 (pinned and changed: Review 2 F7 — "this VS Code window", the quota window's word kept for the quota; a count of
+  // one in the singular, its own key, a count above it through full()).
   assert.deepEqual(geminiQualityNotes({ totalsShort: 2, toolsDropped: 1, idsForgotten: 7, filesAtCap: 1 }), [
-    'Since this window started: 2 Gemini CLI responses with a recorded total below input + output, counted as recorded.',
-    'Since this window started: 1 Gemini CLI tool calls without a usable name or id, not counted.',
-    `1 Gemini CLI recordings hold ${full(GEMINI_SEEN_CAP)} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.`,
+    'Since this VS Code window opened: 2 Gemini CLI responses with a recorded total below input + output, counted as recorded.',
+    'Since this VS Code window opened: 1 Gemini CLI tool call without a usable name or id, not counted.',
+    `1 Gemini CLI recording holds ${full(GEMINI_SEEN_CAP)} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.`,
   ])
+  assert.deepEqual(geminiQualityNotes({ totalsShort: 1, toolsDropped: 1234, idsForgotten: 0, filesAtCap: 2 }), [
+    'Since this VS Code window opened: 1 Gemini CLI response with a recorded total below input + output, counted as recorded.',
+    `Since this VS Code window opened: ${full(1234)} Gemini CLI tool calls without a usable name or id, not counted.`,
+    `2 Gemini CLI recordings hold ${full(GEMINI_SEEN_CAP)} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.`,
+  ])
+  // No line says "window" alone — on this page a window is the quota window.
+  for (const line of geminiQualityNotes({ totalsShort: 3, toolsDropped: 3, idsForgotten: 3, filesAtCap: 3 })) {
+    assert.equal(/\bthis window\b/.test(line), false, line)
+  }
   // A response whose total is short of input + output: counted as recorded, said under Claude Code's view too.
   const short = buildAgg()
   addGeminiResponse(short, NOW - HOUR, 'g-short', { input: 1000, output: 200, total: 900 })
   assert.equal(short.geminiQuality().totalsShort, 1)
   const claudeView = buildViewModel(makeInput({ agg: short, ui: { providers: ['claude'] } })).dataQuality.notes
-  assert.deepEqual(claudeView, ['Since this window started: 1 Gemini CLI responses with a recorded total below input + output, counted as recorded.'])
+  assert.deepEqual(claudeView, ['Since this VS Code window opened: 1 Gemini CLI response with a recorded total below input + output, counted as recorded.'])
   // The text views print the lines where the page has them.
   const md = markdownDocument(buildViewModel(makeInput({ agg: short })))
-  assert.ok(md.includes(`- ${RETENTION}\n`) && md.includes('- Since this window started: 1 Gemini CLI responses'), md)
+  assert.ok(md.includes(`- ${RETENTION}\n`) && md.includes('- Since this VS Code window opened: 1 Gemini CLI response with'), md)
 })
 
 test('2.0 P7 (§3 B10): a scan worker\'s Gemini counts reach the aggregator its snapshot becomes — whole numbers ≥ 0 only', () => {

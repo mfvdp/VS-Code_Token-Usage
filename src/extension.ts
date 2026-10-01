@@ -38,7 +38,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { Worker } from 'worker_threads'
 import * as vscode from 'vscode'
-import { ADAPTERS, QUOTA_SOURCES, SOURCES, SOURCE_TITLE } from './adapters'
+import { ADAPTERS, QUOTA_SOURCES, SOURCES, SOURCE_TITLE, isKnownSource } from './adapters'
 import {
   HOOK_MIRROR_NAME, HOOK_SCRIPT_NAME, HookMirror, hookSetupDocument, installHookScript, refreshHookScript,
 } from './agentHook'
@@ -210,6 +210,13 @@ export interface TokenPaceApi {
    * `notListed` and reads nothing. It sends nothing and returns no host, address or secret — a channel's id only.
    */
   notifyCheck(): Promise<string>
+  /**
+   * 2.0 §3 B11: the transcript roots a provider's reader uses in this window (`source` a registry id; an id outside it
+   * has none). Only for the smoke test, as `promptSendCheck`: in every mode but `vscode.ExtensionMode.Test` it answers an
+   * empty list and reads nothing — a root is a path of this machine, which no other extension is to learn from Token
+   * Pace. The e2e proves with it that the real `os.homedir()` of its throw-away HOME reaches Gemini CLI's root.
+   */
+  rootsCheck(source: string): readonly string[]
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<TokenPaceApi> {
@@ -369,21 +376,42 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * rule: that provider's cursors, buckets, tool rows and session records dropped together, and its files read again.
    */
   let followerKeptUnread = false
+  /**
+   * 2.0 §3 C7 (R-FP-115-follower-1-14-line): `attribution` is a window's setting too. A follower under project or
+   * session restoring a leader's snapshot built under none — or a 1.13 one (version 8) — would get the empty aggregator
+   * the re-read verdict gives (`fromSnapshot`: no record was ever collected, no bucket has a project), and a follower
+   * never scans. It reads the leader's table as it stands instead — every bucket, no project, no session record — and
+   * `followerKeptBuckets` remembers it, so a takeover reads the stored state again under the leader's rule (the
+   * transcripts once, the 1.14 line said once by the new leader). The 1.15 `followerKeptHash` pattern, a second flag.
+   */
+  let followerKeptBuckets = false
   function restoreFollowerAgg(snapshot: Snapshot | undefined): Aggregator {
     const verdict = needsNamesReread(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')
+    const noRecords = cfg.attribution !== 'none' && snapshot !== undefined && snapshot !== null
+      && ((snapshot.attribution ?? 'none') === 'none' || needsProjectReread(snapshot, cfg.attribution))
     followerKeptHash = verdict
+    followerKeptBuckets = noRecords
     followerKeptUnread = sourcesToReread(snapshot).length > 0
+    if (noRecords) {
+      // The table as the leader keeps it: read under none — buckets folded to no project, no record, no label.
+      const restored = Aggregator.fromSnapshot(snapshot, 'none', false, { dropUnread: false })
+      restored.timeConfig = readTimeConfig(cfg)
+      return restored
+    }
     return restoreAgg(snapshot, cfg.showProjectNames === 'basename' && !verdict, false)
   }
 
   // --------------------------------------------------------------- core objects
   const stored = loadSnapshot(paths.state)
   // 1.14 §3 A2 rule 4: a 1.13 snapshot under project or session is not read on — the host re-reads, and says why.
-  if (needsProjectReread(stored, cfg.attribution)) log.info('The per-project figures of 1.14 need one re-read of the transcripts.')
+  // Logged by `bootstrap` once the role is known (2.0 §3 C7, the 1.15 F4 pattern): a follower reads the leader's table as
+  // it stands, re-reads nothing and says nothing; a takeover says it then (`becomeLeader`).
+  const PROJECT_REREAD_LINE = 'The per-project figures of 1.14 need one re-read of the transcripts.'
+  const projectRereadAtLoad = needsProjectReread(stored, cfg.attribution)
   // 1.15 §3 A4: a names switch made while VS Code was closed — the stored table was built under hash, so no name was read.
   // Logged by `bootstrap` once the role is known (1.15 fix pass after Review 2, F4): a follower reads the leader's table
   // as it stands and re-reads nothing.
-  const namesRereadAtLoad = !needsProjectReread(stored, cfg.attribution)
+  const namesRereadAtLoad = !projectRereadAtLoad
     && needsNamesReread(stored, cfg.attribution, cfg.showProjectNames === 'basename')
   // 2.0 §0a.5: a provider the stored state's build did not read (a 1.15 build's file, which kept its cursors and dropped
   // its buckets) is read again from its files — said once by `bootstrap` (a leader) or at a takeover, English data; a
@@ -975,10 +1003,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   })
 
   // --------------------------------------------------------------- scanning
-  /** 2.0 §3 B10: the last scan worker's Gemini counts, until the cold scan restores its snapshot into `agg`. */
-  let workerGemini: GeminiQuality | null = null
+  /** What a scan worker answers: its snapshot and (2.0 §3 B10) the counts its Gemini reader set aside. */
+  interface WorkerAnswer { snapshot: Snapshot; gemini: GeminiQuality | null }
 
-  function runWorker(snapshot: Snapshot, onProgress: (done: number, total: number) => void): Promise<Snapshot> {
+  function runWorker(snapshot: Snapshot, onProgress: (done: number, total: number) => void): Promise<WorkerAnswer> {
     const workerFile = path.join(context.extensionPath, 'dist', 'scanWorker.js')
     return new Promise((resolve, reject) => {
       const worker = new Worker(workerFile, {
@@ -989,7 +1017,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           dirs: transcriptDirsOf(cfg),
         },
       })
-      // Kept until it is done, whichever way that happens: `dispose` terminates what is still here.
+      // Kept until it is done, whichever way that happens: `dispose` terminates what is still here, and so does a
+      // newer cold scan (2.0 §3 C5).
       scanWorker = worker
       const release = (): void => { if (scanWorker === worker) scanWorker = null }
       worker.on('message', (msg: {
@@ -998,11 +1027,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         if (msg?.type === 'progress') onProgress(msg.done ?? 0, msg.total ?? 0)
         else if (msg?.type === 'done') {
           release()
-          // 2.0 §3 B1/B5: what the worker's Gemini reader set aside — counts, said once.
-          if (msg.gemini) logGeminiQuality({ totalsShort: 0, toolsDropped: 0, idsForgotten: 0, filesAtCap: 0 }, msg.gemini)
-          // 2.0 §3 B10: and kept for the aggregator the snapshot becomes — the data quality states them.
-          workerGemini = msg.gemini ?? null
-          resolve(msg.snapshot as Snapshot)
+          // 2.0 §3 B10: the counts travel with the snapshot — a superseded scan's are dropped with it (§3 C5).
+          resolve({ snapshot: msg.snapshot as Snapshot, gemini: msg.gemini ?? null })
           void worker.terminate()
         }
         else if (msg?.type === 'error') { release(); reject(new Error(msg.message ?? 'worker error')); void worker.terminate() }
@@ -1012,7 +1038,39 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     })
   }
 
+  /**
+   * 2.0 §3 C5 (R-R2-115-cold-scan-race): the newest cold scan's number. A cold scan started while another reads — an
+   * attribution or names switch during the first start's scan, two switches in a row — terminates the running worker
+   * and takes the next number; a scan's answer is applied only while its number is still the newest, so a worker
+   * whose answer was already on its way when it was cancelled can never land last and empty the aggregator (or put
+   * back the table of the setting before the switch).
+   */
+  let scanGeneration = 0
+  /** The newest cold scan, so a superseded caller goes on only once the scan that replaced it is done. */
+  let newestScan: Promise<void> | null = null
+
   async function coldScan(onProgress: (done: number, total: number) => void = () => {}): Promise<void> {
+    const run = coldScanRun(onProgress)
+    newestScan = run
+    let waited: Promise<void> = run
+    await waited
+    // Superseded: the caller's roll-up, save and frame belong after the scan that replaced this one.
+    while (newestScan !== null && newestScan !== waited) {
+      waited = newestScan
+      await waited
+    }
+  }
+
+  async function coldScanRun(onProgress: (done: number, total: number) => void): Promise<void> {
+    const generation = ++scanGeneration
+    const newest = (): boolean => generation === scanGeneration
+    // 2.0 §3 C5: the cancel — the older scan's worker goes now; its answer, should one still arrive, is not applied.
+    if (scanWorker) {
+      const older = scanWorker
+      scanWorker = null
+      log.info('Cold start: a newer scan replaces the one still reading.')
+      void older.terminate().catch(() => undefined)
+    }
     scanning = true
     // 1.6 L5 (§7c, Review 1 #2): a scan that starts with no cursor at all — the first start, a
     // re-read, a switch of the attribution — reads every line from the first byte through this
@@ -1021,15 +1079,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // marked so, and the replay runs only after a stored state that was read on from its cursors.
     const fromNothing = agg.cursors.size === 0
     try {
-      const snapshot = await runWorker(agg.toSnapshot(), onProgress)
+      const { snapshot, gemini } = await runWorker(agg.toSnapshot(), onProgress)
       // 1.7 D-C: the worker's answer can arrive after `dispose` — Node still delivers a message
       // posted just before `terminate`. The exit save has stored what there was; an aggregator
       // swapped in now serves no window, and its "Cold start done" line would land in whatever
       // log comes next.
       if (disposed) return
+      // 2.0 §3 C5: the same for a scan a newer one replaced — its table is of the settings before the switch.
+      if (!newest()) return
+      // 2.0 §3 B1/B5: what the worker's Gemini reader set aside — counts, said once.
+      if (gemini) logGeminiQuality({ totalsShort: 0, toolsDropped: 0, idsForgotten: 0, filesAtCap: 0 }, gemini)
       agg = restoreAgg(snapshot)
-      if (workerGemini !== null) agg.addGeminiQuality(workerGemini)
-      workerGemini = null
+      // 2.0 §3 B10: and kept for the aggregator the snapshot becomes — the data quality states them.
+      if (gemini) agg.addGeminiQuality(gemini)
       if (fromNothing) agg.agentsRevision = AGENT_TABLES_REVISION
       log.info(`Cold start done: ${snapshot.buckets.length} bucket(s), ${Object.keys(snapshot.cursors).length} file(s)`)
       // 2.0 §0a.6: a Gemini file at the cap of its counted ids is said.
@@ -1040,6 +1102,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       // stored what there was, and a scan of every transcript on this thread now would read them
       // all for a window that is gone.
       if (disposed) return
+      // 2.0 §3 C5: cancelled by a newer scan — that one reads; this one falls back to nothing.
+      if (!newest()) return
       log.error(`Cold start in the worker failed, falling back to the main thread: ${err}`)
       const target = agg
       const done = await scan(target, { ctx: scanContext() }).then(() => true, (e) => {
@@ -1049,11 +1113,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       // Only a scan that read everything leaves whole tables; one that failed half-way is replayed.
       if (fromNothing && done && target === agg) target.agentsRevision = AGENT_TABLES_REVISION
     } finally {
-      scanning = false
-      dirty = true
-      // The scan may have read newer Codex rate limits out of the transcripts; a memoised
-      // reading taken before it would show "unavailable" for up to five seconds.
-      quotaMgr.invalidate()
+      // 2.0 §3 C5: a superseded scan leaves the flag to the scan still reading.
+      if (newest()) {
+        scanning = false
+        dirty = true
+        // The scan may have read newer Codex rate limits out of the transcripts; a memoised
+        // reading taken before it would show "unavailable" for up to five seconds.
+        quotaMgr.invalidate()
+      }
     }
   }
 
@@ -1443,10 +1510,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     stopSharedFileWatchers()
     // 1.15 fix pass after Review 2 (F4): the follower read a hash table under basename as it stood — the leader's rule
     // (§3 A4) reads the stored state again now: an empty aggregator, so the ingest below reads every transcript with names.
-    if (followerKeptHash || followerKeptUnread) {
+    if (followerKeptHash || followerKeptUnread || followerKeptBuckets) {
       followerKeptHash = false
       followerKeptUnread = false
+      followerKeptBuckets = false
       const snapshot = loadSnapshot(paths.state)
+      // 2.0 §3 C7: the line the follower did not say, said once by the new leader.
+      if (needsProjectReread(snapshot, cfg.attribution)) log.info(PROJECT_REREAD_LINE)
       const unread = sourcesToReread(snapshot)
       if (unread.length > 0) log.info(unreadLine(unread))
       agg = restoreAgg(snapshot)
@@ -2409,10 +2479,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       : typeof id === 'string' ? prompts.check(id, promptFacts()) : 'notFound'),
     // 1.12 C9 rule 7: the smoke test's question alone — outside the test mode nothing is read.
     notifyCheck: () => (context.extensionMode !== vscode.ExtensionMode.Test ? Promise.resolve('notListed') : notifier.check()),
+    // 2.0 §3 B11: the smoke test's question alone — outside the test mode no root is named.
+    rootsCheck: (source: string) => (context.extensionMode !== vscode.ExtensionMode.Test || !isKnownSource(source) ? [] : [...rootsFor(source)]),
   }
 
   async function bootstrap(): Promise<void> {
     if (role !== 'follower') {
+      if (projectRereadAtLoad) log.info(PROJECT_REREAD_LINE)
       if (namesRereadAtLoad) log.info('Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.')
       if (unreadAtLoad.length > 0) log.info(unreadLine(unreadAtLoad))
       const progress = vscode.window.createStatusBarItem(

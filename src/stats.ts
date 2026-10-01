@@ -1195,6 +1195,21 @@ function splitWith(
  * the comparison, the per-provider split and the basis. It is built here, beside the figure,
  * because an explanation written in a view is an explanation that can drift from the number.
  */
+/**
+ * 2.0 Review 2 F2: the cache hit card's denominator in words, from the registry's cache rule (`cacheReadsInInput`) of
+ * the providers shown — those that count cache reads beside fresh input (their sum is the denominator), then those that
+ * report them inside the input (the input is) — each group a list of the providers' titles, never an id compared.
+ */
+export function cacheHitHow(sources: readonly Source[]): string {
+  const beside = sources.filter((s) => !adapterFor(s).cacheReadsInInput).map((s) => adapterFor(s).title)
+  const inside = sources.filter((s) => adapterFor(s).cacheReadsInInput).map((s) => adapterFor(s).title)
+  const parts = [
+    ...(beside.length > 0 ? [t('counted beside fresh input ({0})', listOf(beside))] : []),
+    ...(inside.length > 0 ? [t('reported inside the input ({0})', listOf(inside))] : []),
+  ]
+  return parts.length === 2 ? t('cache reads ÷ all input — {0}; {1}', parts[0], parts[1]) : t('cache reads ÷ all input — {0}', parts[0] ?? '')
+}
+
 export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null): Kpi[] {
   const cur = factsFor(ctx, range.from, range.to)
   const prev = previous ? factsFor(ctx, previous.from, previous.to) : null
@@ -1233,6 +1248,10 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
     sparkNote: sparkNote(),
   })
   const usageText = (f: RangeFacts): string => tokens(f.usage)
+  // 2.0 Review 2 F2: what the request and cache cards explain follows the providers shown, by their capabilities — a
+  // Gemini-only view names neither Codex's token_count events nor Claude's cache rule.
+  const shown = ctx.sources.length > 0 ? ctx.sources : SOURCES
+  const eventRequests = shown.some((s) => adapterFor(s).requestsAreEvents)
 
   const out: Kpi[] = [
     todayKpi(ctx, delta),
@@ -1255,10 +1274,12 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
       delta: prev ? delta(cur.requests, prev.requests) : { glyph: '', text: t('new') },
       polarity: 'upBad',
       spark: reqSpark,
-      note: t('a Codex token_count event is not necessarily one turn'),
+      note: eventRequests ? t('a Codex token_count event is not necessarily one turn') : t('one per recorded response'),
       explain: explainOf(
         t('API requests the transcripts recorded'),
-        t('one per assistant turn; a Codex token_count event is not necessarily one turn'),
+        eventRequests
+          ? t('one per recorded response; a Codex token_count event is not necessarily one turn')
+          : t('one per recorded response'),
         'measured',
         (f) => tokens(f.requests),
       ),
@@ -1275,8 +1296,8 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
       explain: explainOf(
         t('Share of input served from the prompt cache'),
         // The denominator is each provider's own, exactly as `cacheHitParts` computes it:
-        // one formula for both would be wrong for one of them.
-        t('cache reads ÷ all input — Claude counts cache reads beside fresh input, Codex reports them inside its input'),
+        // one formula for all would be wrong for some of them (2.0 Review 2 F2: the registry's rule, per shown provider).
+        cacheHitHow(shown),
         'derived',
         (f) => percentOf(f.hit.num, f.hit.den),
       ),

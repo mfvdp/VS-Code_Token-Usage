@@ -812,7 +812,8 @@ German.
      0 — `Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as
      recorded.`, `Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.` and
      `{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten
-     id again.` (`{0}` a count, `{1}` 20,000). German „Seit dem Start dieses Fensters: {0} Antworten von Gemini CLI mit
+     id again.` (`{0}` a count, `{1}` 20,000) — n=13 and n=14 reworded since by item 5's n=36 and n=38 (your list holds
+     the new keys). German „Seit dem Start dieses Fensters: {0} Antworten von Gemini CLI mit
      einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.", „Seit dem Start dieses Fensters: {0}
      Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.", „{0} Aufzeichnungen von
      Gemini CLI enthalten {1} gezählte IDs, das Höchstmaß je Aufzeichnung — wird eine davon neu geschrieben, kann eine
@@ -831,7 +832,47 @@ German.
      `config.retentionDays.description` (Claude Code and Gemini CLI delete their transcripts after about 30 days by
      default) and `config.attribution.description` (a Codex or Gemini CLI session started in the same folder). Every other
      word of a reworded value is 1.15's — read the value against the new English and change only what the item names.
-5. **The records word** — `config.attribution.enum.project` says "per-session data" (translate anew; the German stays).
+5. **The records word** and the last English changes of 2.0 — the attribution setting's word for its rows, the
+   Requests and Cache hit cards' explanations for three providers, and the Data quality lines' window. The ledger's
+   n=30–42 (by P9):
+   * n=30, `reword` without carry — **translate anew**, `model` part: the Requests card's explanation, now
+     `one per recorded response; a Codex token_count event is not necessarily one turn` (no slot; it was "one per assistant
+     turn; …") — the first half Claude Code's and Gemini CLI's unit, the second half your Codex sentence of 1.15 as it
+     stands. German „eine je aufgezeichnete Antwort; ein token_count-Ereignis von Codex ist nicht zwingend ein Turn".
+   * n=31, `add` — **translate**, `model` part: `one per recorded response` (no slot), the card's note and explanation while
+     no shown provider counts token events (the Claude Code and Gemini CLI views). German „eine je aufgezeichnete Antwort".
+   * n=32, `reword` without carry — **translate anew**, `model` part: the Cache hit explanation, now
+     `cache reads ÷ all input — {0}; {1}` (it named Claude and Codex): `{0}` the providers that count cache reads beside
+     fresh input, `{1}` those that report them inside the input, each one of the two phrases of n=34 and n=35; n=33,
+     `add` — **translate**: `cache reads ÷ all input — {0}`, the same with one group only (a one-provider view). Keep your
+     words for cache reads and all input of 1.15. German „Cache-Lesen ÷ gesamte Eingabe — {0}; {1}", „Cache-Lesen ÷
+     gesamte Eingabe — {0}".
+   * n=34 and n=35, `add` — **translate**, `model` part: `counted beside fresh input ({0})` and
+     `reported inside the input ({0})` — `{0}` a list of product names (today Claude Code, and Codex, Gemini CLI), the cache
+     reads of the sentence understood as their subject. German „neben der frischen Eingabe gezählt ({0})", „innerhalb der
+     Eingabe gemeldet ({0})".
+   * n=36 and n=38, `reword` without carry — **translate anew**, `model` part: item 4's n=13 and n=14, now opening with
+     `Since this VS Code window opened:` (was "Since this window started:" — on the dashboard a window is the quota
+     window): `Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output,
+     counted as recorded.` and `Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not
+     counted.` — `{0}` now 2 or more. German „Seit dem Öffnen dieses VS-Code-Fensters: {0} Antworten von Gemini CLI mit
+     einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.", „Seit dem Öffnen dieses
+     VS-Code-Fensters: {0} Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt."
+   * n=37, n=39 and n=40, `add` — **translate**, `model` part: the same three Data quality lines for a count of one, in the
+     singular (the digit 1 written as it stands): `Since this VS Code window opened: 1 Gemini CLI response with a recorded
+     total below input + output, counted as recorded.`, `Since this VS Code window opened: 1 Gemini CLI tool call without a
+     usable name or id, not counted.` and `1 Gemini CLI recording holds {0} counted ids, the most kept per recording — a
+     rewrite of it may count a forgotten id again.` (`{0}` 20,000). German „Seit dem Öffnen dieses VS-Code-Fensters: 1
+     Antwort von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.", „Seit dem
+     Öffnen dieses VS-Code-Fensters: 1 Tool-Aufruf von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht
+     gezählt.", „1 Aufzeichnung von Gemini CLI enthält {0} gezählte IDs, das Höchstmaß je Aufzeichnung — wird sie neu
+     geschrieben, kann eine vergessene ID erneut gezählt werden."
+   * n=41 and n=42, `nls-reword` — **check your value**, each listed `review`: `config.attribution.enum.project` says
+     "Per-project figures and per-session data" (was "per-session records" — "record" is the Records section's word for a
+     personal best, and these are data rows), and `config.attribution.description`'s last sentence says that `none`
+     deletes "the per-session data" (was "records"). Most of you wrote data rows in 1.15 already: keep your value where it
+     says so, else write your word for data. The German stays „Zahlen je Projekt und Datensätze je Sitzung" and
+     „… löscht die Sitzungsdatensätze …".
 6. The questions 1.10's to 1.15's readers left for native speakers stay open: where a key of your list is one of them,
    keep its meaning, change only what the item asks for, and name the question beside the change.
 7. Your report opens with the line "Not a native speaker: the translations are an AI agent's." — then the branch and its

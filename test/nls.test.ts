@@ -433,8 +433,10 @@ test('the bar\'s two manifest sentences read the fill by reaching the marker, no
 
 test('1.15 §3 A8 (R-P9-114-attribution-enum-wording): the attribution sentences say what the code does — project and session store and show the same since 1.0; both values stay, the Sessions section needs attribution on — in both languages, the old words gone', () => {
   const keys = ['config.attribution.enum.project', 'config.attribution.enum.session', 'config.dashboard.sections.enum.sessions']
+  // 2.0 P9 (pinned and changed: §3 C6, R-O1-115-records-word — "per-session data": "records" is the Records section's
+  // word for a personal best, and these are data rows; the German „Datensätze je Sitzung“ already said so and stays).
   assert.deepEqual(keys.map((k) => englishNls[k]), [
-    'Per-project figures and per-session records',
+    'Per-project figures and per-session data',
     'The same as “project” — kept so that a value written earlier stays valid',
     'Per-session breakdown (needs tokenPace.attribution)',
   ])
@@ -445,6 +447,9 @@ test('1.15 §3 A8 (R-P9-114-attribution-enum-wording): the attribution sentences
     'Dasselbe wie „project“ — bleibt, damit ein früher geschriebener Wert gültig bleibt',
     'Aufschlüsselung je Sitzung (braucht tokenPace.attribution)',
   ])
+  // 2.0 P9 (§3 C6): the description's switch-off sentence says the same word — no "records" left in the setting's English.
+  assert.ok(englishNls['config.attribution.description'].includes('`none` deletes the per-session data and the per-project split'))
+  assert.equal(/\brecords?\b/.test(englishNls['config.attribution.description'] + englishNls['config.attribution.enum.project']), false)
   // The Sessions section's sentence has the Projects section's form.
   assert.equal(englishNls['config.dashboard.sections.enum.projects'], 'Per-project breakdown (needs tokenPace.attribution)')
   // Both values stay in the manifest, each with its sentence — nothing migrates.

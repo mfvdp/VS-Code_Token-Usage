@@ -89,7 +89,12 @@ anything. Since 1.12 it finds the three notification commands registered and ask
 with no channel set up, no request made —, gated on the test mode the same way. Since 1.13 a ninth check sets
 `tokenPace.language` to `ar` and finds every status bar entry with a word opening a right-to-left isolate right after its
 icons and closing it, balanced — the first entry given an icon by an empty `tokenPace.claudeQuotaSources` in the
-throwaway profile —, and back under `auto` the very English texts without a mark. The settings check is why it exists
+throwaway profile —, and back under `auto` the very English texts without a mark. Since 2.0 a tenth check finds Gemini
+CLI's root under the throwaway `HOME` — `test-e2e/run.mjs` writes one synthetic two-line recording into its
+`~/.gemini/tmp/` and unsets `GEMINI_CLI_HOME`, so a machine that sets it never points the window at real recordings —
+through the API's `rootsCheck('gemini')` (the test mode's alone, as `notifyCheck()`), and the tokens item under
+`tokenPace.summary.scope` `gemini` counting that recording's response, where under `claude` it shows no figure. The
+run ends with *10/10 checks passed*. The settings check is why it exists
 at all: from 1.0 to 1.2 every settings change quietly
 waited for a window reload, and ~800 unit tests against a fake host could not see it.
 

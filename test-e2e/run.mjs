@@ -11,7 +11,7 @@
  *  • Nothing of the developer's machine is read. The window gets a `--user-data-dir` and an
  *    `--extensions-dir` of its own under the OS temp directory, every other extension is
  *    disabled, and HOME points into that same throw-away box — the transcript readers derive
- *    `~/.claude` and `~/.codex` from `os.homedir()`, so a shared HOME would mean a smoke test
+ *    `~/.claude`, `~/.codex` and `~/.gemini` from `os.homedir()`, so a shared HOME would mean a smoke test
  *    reading real conversations. The few environment variables that could point the readers
  *    back at the real files are cleared with it.
  *  • Nothing is left behind. The box is removed afterwards; only `.vscode-test/` survives, and
@@ -22,7 +22,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +100,26 @@ const box = mkdtempSync(join(tmpdir(), 'token-pace-e2e-'))
 const home = join(box, 'home')
 mkdirSync(home, { recursive: true })
 
+/**
+ * 2.0 §3 B11 (§7a Q14): a synthetic Gemini CLI recording in the throw-away HOME — two lines in the writer's shape, the
+ * header and one response with its tokens, timed now so it falls in every period — for the suite's tenth check: only a
+ * real window proves the real `os.homedir()` path to Gemini CLI's root and the reader behind it. Removed with the box.
+ * Nothing here comes from a real recording; the figures are the suite's `E2E_GEMINI_TOKENS`.
+ */
+function writeGeminiRecording() {
+  const chats = join(home, '.gemini', 'tmp', 'e2e', 'chats')
+  mkdirSync(chats, { recursive: true })
+  const now = new Date()
+  const header = { sessionId: 'e2e00000-0000-4000-8000-000000000001', projectHash: '0'.repeat(64), startTime: now.toISOString(), lastUpdated: now.toISOString(), kind: 'main' }
+  const response = {
+    id: 'e2e-response-1', timestamp: now.toISOString(), type: 'gemini', content: 'synthetic', model: 'gemini-2.5-pro',
+    tokens: { input: 1200, output: 300, cached: 0, thoughts: 0, tool: 0, total: 1500 },
+  }
+  const minute = now.toISOString().slice(0, 16).replace(':', '-')
+  writeFileSync(join(chats, `session-${minute}-e2e00000.jsonl`), `${JSON.stringify(header)}\n${JSON.stringify(response)}\n`)
+}
+writeGeminiRecording()
+
 let code = 1
 try {
   const vscodeExecutablePath = await download()
@@ -129,6 +149,8 @@ try {
       CLAUDE_CODE_OAUTH_TOKEN: undefined,
       CODEX_HOME: undefined,
       CODEX_CLI_PATH: undefined,
+      // 2.0 §3 B11 rule 1: Gemini CLI's home — set on this machine it would point the reader at real recordings.
+      GEMINI_CLI_HOME: undefined,
       XAUTHORITY: xauthority(),
       // The same fixed clock and locale the unit suite runs under.
       TZ: 'UTC',

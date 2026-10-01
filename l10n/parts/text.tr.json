@@ -338,6 +338,7 @@
   "{0} days": "{0} gün",
   "{0} extra {1}": "{0} ek {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "Hızlı moddaki {0} token'ın yayımlanmış bir hızlı mod fiyatı yok, bu yüzden hesaba katılmadı.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "Uzun bağlamdaki {0} token'ın yayımlanmış bir uzun bağlam fiyatı yok, bu yüzden hesaba katılmadı.",
   "{0} idle": "{0} boşta",
   "{0} measuring": "{0} ölçülüyor",
   "{0} min": "{0} min",

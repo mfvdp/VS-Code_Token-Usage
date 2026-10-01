@@ -338,6 +338,7 @@
   "{0} days": "{0} dagen",
   "{0} extra {1}": "{0} extra {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} tokens in fast-modus hebben geen gepubliceerd fast-tarief en worden weggelaten.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} tokens met lange context hebben geen gepubliceerd tarief voor lange context en worden weggelaten.",
   "{0} idle": "{0} inactief",
   "{0} measuring": "{0} meten",
   "{0} min": "{0} min",

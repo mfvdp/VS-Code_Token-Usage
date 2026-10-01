@@ -338,6 +338,7 @@
   "{0} days": "{0} dager",
   "{0} extra {1}": "{0} ekstra {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} tokener i hurtigmodus har ingen publisert hurtigsats og er utelatt.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} tokener med lang kontekst har ingen publisert sats for lang kontekst og er utelatt.",
   "{0} idle": "{0} inaktiv",
   "{0} measuring": "{0} måler",
   "{0} min": "{0} min",

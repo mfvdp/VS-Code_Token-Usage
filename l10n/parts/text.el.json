@@ -338,6 +338,7 @@
   "{0} days": "{0} ημέρες",
   "{0} extra {1}": "{0} επιπλέον {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} tokens γρήγορης λειτουργίας δεν έχουν δημοσιευμένη χρέωση γρήγορης λειτουργίας και παραλείπονται.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} tokens εκτεταμένων συμφραζομένων δεν έχουν δημοσιευμένη χρέωση εκτεταμένων συμφραζομένων και παραλείπονται.",
   "{0} idle": "{0} αδράνεια",
   "{0} measuring": "{0} μέτρηση",
   "{0} min": "{0} min",

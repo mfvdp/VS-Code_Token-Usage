@@ -338,6 +338,7 @@
   "{0} days": "{0} أيام",
   "{0} extra {1}": "{0} إضافي {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} رمز في الوضع السريع بلا سعر سريع منشور، وقد استُبعدت.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} رمز من السياق الطويل بلا سعر منشور للسياق الطويل، وقد استُبعدت.",
   "{0} idle": "{0} خامل",
   "{0} measuring": "{0} قياس",
   "{0} min": "{0} min",

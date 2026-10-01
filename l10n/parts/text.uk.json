@@ -338,6 +338,7 @@
   "{0} days": "{0} дн.",
   "{0} extra {1}": "{0} додатково {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "Токени швидкого режиму ({0}) не мають опублікованого тарифу швидкого режиму й не враховуються.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "Токени довгого контексту ({0}) не мають опублікованого тарифу довгого контексту й не враховуються.",
   "{0} idle": "{0} простій",
   "{0} measuring": "{0} вимірювання",
   "{0} min": "{0} min",

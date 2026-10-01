@@ -338,6 +338,7 @@
   "{0} days": "{0} дн.",
   "{0} extra {1}": "{0} доп. {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "Для токенов быстрого режима ({0}) нет опубликованной ставки, поэтому они не учитываются.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "Для токенов длинного контекста ({0}) нет опубликованной ставки длинного контекста, поэтому они не учитываются.",
   "{0} idle": "{0} простой",
   "{0} measuring": "{0} замер",
   "{0} min": "{0} min",

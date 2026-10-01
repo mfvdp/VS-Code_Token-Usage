@@ -338,6 +338,7 @@
   "{0} days": "{0} 天",
   "{0} extra {1}": "{0} 额外 {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} 个 fast 模式 Token 没有公布的 fast 费率，已排除在外。",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} 个长上下文 Token 没有公布的长上下文费率，已排除在外。",
   "{0} idle": "{0} 空闲",
   "{0} measuring": "{0} 测量中",
   "{0} min": "{0} min",

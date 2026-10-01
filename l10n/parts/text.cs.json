@@ -338,6 +338,7 @@
   "{0} days": "{0} d",
   "{0} extra {1}": "{0} navíc {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "Tokeny rychlého režimu ({0}) nemají zveřejněnou sazbu pro rychlý režim a jsou vynechány.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "Tokeny dlouhého kontextu ({0}) nemají zveřejněnou sazbu pro dlouhý kontext a jsou vynechány.",
   "{0} idle": "{0} nečinné",
   "{0} measuring": "{0} měří se",
   "{0} min": "{0} min",

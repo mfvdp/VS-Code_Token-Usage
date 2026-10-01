@@ -338,6 +338,7 @@
   "{0} days": "{0} (zile)",
   "{0} extra {1}": "{0} suplimentar {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "Tokenurile în modul rapid ({0}) nu au un tarif rapid publicat și sunt omise.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "Tokenurile cu context lung ({0}) nu au un tarif publicat pentru context lung și sunt omise.",
   "{0} idle": "{0} inactiv",
   "{0} measuring": "{0} măsurare",
   "{0} min": "{0} min",

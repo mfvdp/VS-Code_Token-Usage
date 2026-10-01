@@ -338,6 +338,7 @@
   "{0} days": "{0} روز",
   "{0} extra {1}": "{0} اضافی {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} توکن حالت سریع نرخ سریع منتشرشده‌ای ندارند و کنار گذاشته می‌شوند.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} توکن زمینهٔ طولانی نرخ منتشرشده‌ای برای زمینهٔ طولانی ندارند و کنار گذاشته می‌شوند.",
   "{0} idle": "{0} بیکار",
   "{0} measuring": "{0} در حال سنجش",
   "{0} min": "{0} min",

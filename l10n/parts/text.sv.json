@@ -338,6 +338,7 @@
   "{0} days": "{0} dagar",
   "{0} extra {1}": "{0} extra {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} tokens i fast-läge har inget publicerat fast-pris och utelämnas.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} tokens med lång kontext har inget publicerat pris för lång kontext och utelämnas.",
   "{0} idle": "{0} vilar",
   "{0} measuring": "{0} mäter",
   "{0} min": "{0} min",

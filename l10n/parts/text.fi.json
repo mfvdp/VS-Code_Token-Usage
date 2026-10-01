@@ -338,6 +338,7 @@
   "{0} days": "{0} päivää",
   "{0} extra {1}": "{0} lisä {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} pikatilan tokenilla ei ole julkaistua pikahintaa, joten ne jätetään pois.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} pitkän kontekstin tokenilla ei ole julkaistua pitkän kontekstin hintaa, joten ne jätetään pois.",
   "{0} idle": "{0} joutilas",
   "{0} measuring": "{0} mitataan",
   "{0} min": "{0} min",

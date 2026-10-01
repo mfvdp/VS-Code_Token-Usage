@@ -109,6 +109,7 @@
   "This week": "今週",
   "This year": "今年",
   "Today": "今日",
+  "Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote \"{0}\"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes \"remote.extensionKind\" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.": "Token Pace は、このホスト（リモート「{0}」）で Claude Code、Codex、Gemini CLI のトランスクリプトを見つけられませんでした。拡張機能は接続の片側でのみ動作します。トランスクリプトがローカルマシンにある場合は、Token Pace をそちらに移動できます（1 回のクリックでユーザー設定に「remote.extensionKind」を書き込み、再読み込みを提案します）。このホストにある場合は、tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir でその場所を指定してください。",
   "Token Pace has not installed a status line.": "Token Pace はステータスラインをインストールしていません。",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.": "tokenPace.quotaSource が「auto」の間は独自の取得を行いません: 値は Claude Code と Codex がこのマシンに最後に書き込んだものです。今後はプロバイダーから取得しますか？ これには Claude Code のアクセストークンを使用します。",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.": "tokenPace.quotaSource が「cache」の間は独自の取得を行いません。プロバイダーから取得するには「poll」に設定してください。",

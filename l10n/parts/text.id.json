@@ -338,6 +338,7 @@
   "{0} days": "{0} hari",
   "{0} extra {1}": "{0} ekstra {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} token mode fast tidak memiliki tarif fast yang dipublikasikan dan tidak disertakan.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} token konteks panjang tidak memiliki tarif konteks panjang yang dipublikasikan dan tidak disertakan.",
   "{0} idle": "{0} diam",
   "{0} measuring": "{0} mengukur",
   "{0} min": "{0} min",

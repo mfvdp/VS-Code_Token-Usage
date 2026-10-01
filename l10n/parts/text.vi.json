@@ -338,6 +338,7 @@
   "{0} days": "{0} ngày",
   "{0} extra {1}": "{0} thêm {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} token chế độ fast không có giá fast được công bố và bị loại ra.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} token ngữ cảnh dài không có giá ngữ cảnh dài được công bố và bị loại ra.",
   "{0} idle": "{0} đứng yên",
   "{0} measuring": "{0} đang đo",
   "{0} min": "{0} min",

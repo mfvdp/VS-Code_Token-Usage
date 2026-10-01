@@ -338,6 +338,7 @@
   "{0} days": "{0} giorni",
   "{0} extra {1}": "{0} extra {1}",
   "{0} fast-mode tokens have no published fast rate and are left out.": "{0} token in modalità fast non hanno una tariffa fast pubblicata e sono esclusi.",
+  "{0} long-context tokens have no published long-context rate and are left out.": "{0} token a contesto lungo non hanno una tariffa a contesto lungo pubblicata e sono esclusi.",
   "{0} idle": "{0} inattiva",
   "{0} measuring": "{0} in misurazione",
   "{0} min": "{0} min",

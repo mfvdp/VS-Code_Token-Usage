@@ -109,6 +109,7 @@
   "This week": "이번 주",
   "This year": "올해",
   "Today": "오늘",
+  "Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote \"{0}\"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes \"remote.extensionKind\" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.": "Token Pace가 이 호스트(원격 “{0}”)에서 Claude Code, Codex 또는 Gemini CLI 대화 기록을 찾지 못했습니다. 확장은 연결의 한쪽에서만 실행됩니다. 대화 기록이 로컬 컴퓨터에 있다면 Token Pace를 그쪽으로 옮길 수 있습니다(한 번 클릭하면 사용자 설정에 “remote.extensionKind”를 쓰고 다시 로드를 제안합니다). 대화 기록이 이 호스트에 있다면 tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir에서 그 위치를 지정하십시오.",
   "Token Pace has not installed a status line.": "Token Pace가 설치한 상태 줄이 없습니다.",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.": "tokenPace.quotaSource가 “auto”인 동안에는 자체 가져오기를 하지 않습니다. 값은 Claude Code와 Codex가 이 컴퓨터에 마지막으로 기록한 것입니다. 앞으로 공급자에서 가져오시겠습니까? 이를 위해 Claude Code 액세스 토큰을 사용합니다.",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.": "tokenPace.quotaSource가 “cache”인 동안에는 자체 가져오기를 하지 않습니다. 공급자에서 가져오려면 “poll”로 설정하십시오.",

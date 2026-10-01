@@ -38,7 +38,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { Worker } from 'worker_threads'
 import * as vscode from 'vscode'
-import { ADAPTERS, SOURCES } from './adapters'
+import { ADAPTERS, QUOTA_SOURCES, SOURCES } from './adapters'
 import {
   HOOK_MIRROR_NAME, HOOK_SCRIPT_NAME, HookMirror, hookSetupDocument, installHookScript, refreshHookScript,
 } from './agentHook'
@@ -52,7 +52,8 @@ import {
 } from './bridge'
 import { CacheWatchEntry, watchCaches } from './cacheWatch'
 import {
-  affects, Config, CONFIG_KEYS, languageSetting, notifyOnly, readAlertConfig, readConfig, readPaceConfig, readTimeConfig,
+  affects, Config, CONFIG_KEYS, languageSetting, notifyOnly, quotaFilesOf, quotaOrdersOf, readAlertConfig, readConfig,
+  readPaceConfig, readTimeConfig, transcriptDirsOf,
 } from './config'
 import { KeepWarmConsent, NetworkConsent, WriteConsent } from './consent'
 import { KeychainGate, watchCredentials, watchKeychain } from './credentials'
@@ -61,7 +62,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, CODEX_ROOTS, configureRoots } from './discover'
+import { CLAUDE_ROOTS, allRoots, configureRoots, rootsFor, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -78,13 +79,13 @@ import { smtpTransport } from './notifySmtp'
 import { effectivePace, paceVerdict, windowElapsed } from './pace'
 import { PROMPTS_MAX, PromptOp } from './prompts'
 import { PromptHostFacts, PROMPTS_FILE_NAME, PromptsHost, PromptStore } from './promptsHost'
-import { CLAUDE_QUOTA_FILE, CODEX_QUOTA_FILE, configureQuotaFiles } from './quota'
+import { configureQuotaFiles, quotaFileFor } from './quota'
 import { QuotaHistory } from './quotaHistory'
 import { QuotaManager, QuotaOptions } from './quotaManager'
 import { agentPollFiles, agentReplayFiles, replayAgents, scan, ScanContext } from './scan'
 import { sectionSettingsQuery } from './sectionSettings'
 import { Role, showMenu, StatusBar, StatusInput } from './statusbar'
-import { buildItems, USAGE_PAGE } from './statusText'
+import { buildItems } from './statusText'
 import { TerminalWatch } from './terminalWatch'
 import {
   bridgeBlocksDelete, deleteItems, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory,
@@ -266,8 +267,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
   }
 
-  configureRoots(cfg.claudeDir, cfg.codexDir)
-  configureQuotaFiles(cfg.claudeQuotaFile, cfg.codexQuotaFile)
+  configureRoots(transcriptDirsOf(cfg))
+  configureQuotaFiles(quotaFilesOf(cfg))
 
   const storage = context.globalStorageUri.fsPath
   try {
@@ -315,9 +316,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   // CLAUDE_ROOTS[0] is `<claudeDir>/projects`.
   const claudeDir = CLAUDE_ROOTS[0] ? path.dirname(CLAUDE_ROOTS[0]) : path.join(os.homedir(), '.claude')
 
-  log.info(`Claude roots: ${CLAUDE_ROOTS.join(' · ') || 'none'}`)
-  log.info(`Codex roots:  ${CODEX_ROOTS.join(' · ') || 'none'}`)
-  log.info(`Quota files:  ${CLAUDE_QUOTA_FILE} | ${CODEX_QUOTA_FILE}`)
+  // 2.0 §3 A3 rule 7: one line per provider, from the registry — English data, the labels aligned.
+  const rootsLabel = (name: string): string => `${name} roots:`
+  const labelWidth = Math.max(...ADAPTERS.map((a) => rootsLabel(a.name).length)) + 1
+  for (const a of ADAPTERS) log.info(`${rootsLabel(a.name).padEnd(labelWidth)}${rootsFor(a.id).join(' · ') || 'none'}`)
+  log.info(`Quota files:  ${quotaFilesLine()}`)
 
   /**
    * 1.14 §0a.5: the per-machine random salt of the project keys — they stay stable across sessions but say nothing
@@ -508,7 +511,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * behind them can change while the window is open.
    */
   function externalQuotaFiles(): string[] {
-    const all = [CLAUDE_QUOTA_FILE, CODEX_QUOTA_FILE].filter((f) => typeof f === 'string' && f !== '')
+    const all = configuredQuotaFiles().filter((f) => f !== '')
     return all.filter((f, i) => all.indexOf(f) === i)
   }
 
@@ -518,8 +521,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       intervalMinutes: c.pollIntervalMinutes,
       claudeDir: c.claudeDir[0] || undefined,
       codexBinary: c.codexBinary || undefined,
-      claudeOrder: c.claudeQuotaSources,
-      codexOrder: c.codexQuotaSources,
+      order: quotaOrdersOf(c),
       keychain: c.credentials.keychain,
       userAgent: c.userAgent,
       // Two gates: the setting asks for it and the user has agreed to that specific write.
@@ -570,7 +572,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       leader: role !== 'follower',
       candidates: quotaMgr.candidates(),
       drift: quotaMgr.driftReport(),
-      dataFiles: { roots: [...CLAUDE_ROOTS, ...CODEX_ROOTS], files: agg.stats().files },
+      dataFiles: { roots: allRoots(), files: agg.stats().files },
       snapshotBytes,
       consent: consent.state(),
       bridge: bridgeInfo(),
@@ -964,8 +966,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           snapshot,
           ctx: scanContext(),
           timeConfig: readTimeConfig(cfg),
-          claudeDirs: cfg.claudeDir,
-          codexDirs: cfg.codexDir,
+          dirs: transcriptDirsOf(cfg),
         },
       })
       // Kept until it is done, whichever way that happens: `dispose` terminates what is still here.
@@ -1234,11 +1235,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   function watchTranscripts(): void {
     if (transcriptWatchers.length > 0) return
-    for (const root of [...CLAUDE_ROOTS, ...CODEX_ROOTS]) {
+    // 2.0 §3 A3 rule 7: every provider's roots, and an event counts only for a file its provider's
+    // adapter takes (`matches(name, file)`) — the walk's own predicate, not a suffix of its own.
+    for (const root of allRoots()) {
       try {
         const w = fs.watch(root, { recursive: true }, (_event, name) => {
-          if (!name || !String(name).endsWith('.jsonl')) return
-          scheduleIngest(path.join(root, String(name)))
+          if (!name) return
+          const file = path.join(root, String(name))
+          if (transcriptSourceOf(file) === null) return
+          scheduleIngest(file)
         })
         w.on('error', (e) => log.warn(`Watcher on ${root} disturbed: ${e}`))
         transcriptWatchers.push(w)
@@ -1285,7 +1290,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   function watchQuotaFiles(): void {
     closeAll(quotaWatchers)
     quotaWatchers = watchFiles(
-      [CLAUDE_QUOTA_FILE, CODEX_QUOTA_FILE, paths.mirror, claudeJsonFile],
+      [...configuredQuotaFiles(), paths.mirror, claudeJsonFile],
       () => {
         if (quotaFileTimer) return
         quotaFileTimer = setTimeout(() => {
@@ -1801,7 +1806,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       remoteName: vscode.env.remoteName ?? null,
       extensionKind: extensionKindName(),
       // Never a transcript path, and never an unshortened home directory.
-      roots: [...CLAUDE_ROOTS, ...CODEX_ROOTS].map((r) => tildify(r, home)),
+      roots: allRoots().map((r) => tildify(r, home)),
       fileCount: stats.files,
       snapshot: {
         buckets: { h: stats.hourBuckets, d: stats.dayBuckets, m: stats.monthBuckets },
@@ -2019,16 +2024,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   async function openUsagePage(arg?: unknown): Promise<void> {
-    let source: Source | null = SOURCES.some((s) => s === arg) ? (arg as Source) : null
-    if (source === null) {
+    // 2.0 §3 B8: only a provider with a usage page is offered or opened; any other argument asks.
+    const withPage = ADAPTERS.filter((a) => a.usagePageUrl !== null)
+    let url = withPage.find((a) => a.id === arg)?.usagePageUrl ?? null
+    if (url === null) {
       const pick = await showPick(
-        ADAPTERS.map((a) => ({ label: a.title, description: a.usagePageUrl, value: a.id })),
+        withPage.map((a) => ({ label: a.title, description: a.usagePageUrl ?? undefined, value: a.usagePageUrl })),
         { title: t('Open the official usage page'), placeHolder: t('Pick a provider') },
       )
       if (!pick) return
-      source = pick.value
+      url = pick.value
     }
-    await vscode.env.openExternal(vscode.Uri.parse(USAGE_PAGE[source]))
+    if (url === null) return
+    await vscode.env.openExternal(vscode.Uri.parse(url))
   }
 
   /**
@@ -2145,15 +2153,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       history.setRetentionDays(cfg.quotaHistoryDays)
       ensureCredentialsWatcher()
 
-      if (cfg.claudeQuotaFile !== before.claudeQuotaFile || cfg.codexQuotaFile !== before.codexQuotaFile) {
-        configureQuotaFiles(cfg.claudeQuotaFile, cfg.codexQuotaFile)
+      const filesNow = quotaFilesOf(cfg)
+      const filesBefore = quotaFilesOf(before)
+      if (QUOTA_SOURCES.some((s) => filesNow[s] !== filesBefore[s])) {
+        configureQuotaFiles(filesNow)
         watchQuotaFiles()
-        log.info(`Quota files: ${CLAUDE_QUOTA_FILE} | ${CODEX_QUOTA_FILE}`)
+        log.info(`Quota files: ${quotaFilesLine()}`)
       }
 
       // The roots carry every cursor and every watcher; rebinding them live would silently
       // mix two histories, so this one asks rather than guesses.
-      if (!sameList(cfg.claudeDir, before.claudeDir) || !sameList(cfg.codexDir, before.codexDir)) {
+      const dirsNow = transcriptDirsOf(cfg)
+      const dirsBefore = transcriptDirsOf(before)
+      if (SOURCES.some((s) => !sameList(dirsNow[s] ?? [], dirsBefore[s] ?? []))) {
         const reloadWindow = t('Reload Window')
         void showMessage('info',
           t('Token Pace: the transcript directories changed. Reload the window to read them.'),
@@ -2702,6 +2714,16 @@ function errorKind(err: unknown): string {
 
 function sameList(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i])
+}
+
+/** 2.0 §3 A3: the configured quota cache file of every provider with one, in registry order. */
+function configuredQuotaFiles(): string[] {
+  return QUOTA_SOURCES.map(quotaFileFor).filter((f): f is string => typeof f === 'string')
+}
+
+/** The log's line of the quota cache files — `a | b`, as since 1.0. */
+function quotaFilesLine(): string {
+  return configuredQuotaFiles().join(' | ')
 }
 
 function fileSize(file: string): number {

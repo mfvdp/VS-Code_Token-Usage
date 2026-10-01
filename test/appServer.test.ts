@@ -89,8 +89,7 @@ interface Real {
 const REAL_OPTIONS: QuotaOptions = {
   mode: 'poll',
   intervalMinutes: 30,
-  claudeOrder: ['poll'],
-  codexOrder: ['poll'],
+  order: { claude: ['poll'], codex: ['poll'] },
   keychain: false,
   userAgent: 'honest',
   writeQuotaCache: false,
@@ -116,7 +115,7 @@ function realManager(o: { flags?: FakeFlag[]; flagsFor?: (n: number) => FakeFlag
   const mgr = new QuotaManager(
     opts,
     { stateFile, historyFile: '', mirrorFile: path.join(dir, 'mirror.json'), claudeJsonFile: path.join(dir, 'claude.json'),
-      claudeCacheFile: path.join(dir, 'claude-cache.json'), codexCacheFile: path.join(dir, 'codex-cache.json') },
+      cacheFiles: { claude: path.join(dir, 'claude-cache.json'), codex: path.join(dir, 'codex-cache.json') } },
     (m) => logs.push(m),
     () => consent,
     () => [],

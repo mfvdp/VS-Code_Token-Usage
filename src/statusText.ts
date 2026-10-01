@@ -12,7 +12,7 @@
  * No `vscode` import, ever: this module is loaded by the test bundle.
  */
 
-import { LABEL, SOURCES, SOURCE_TITLE as TITLE, USAGE_PAGE, cacheHitParts, freshInput } from './adapters'
+import { LABEL, QUOTA_SOURCES, SOURCES, SOURCE_TITLE as TITLE, USAGE_PAGE, adapterFor, cacheHitParts, freshInput } from './adapters'
 // Type only: the status bar is handed the running list the agent tree built, never the tree builder.
 import type { RunningItem } from './agentTree'
 import { billable, BucketFilter, CostSummary } from './agg'
@@ -543,13 +543,15 @@ export interface ProblemView {
  */
 export function problemView(q: QuotaState, cfg: Config, now: number): ProblemView {
   const kind: ProblemKind = q.problemKind ?? 'unknown'
-  const codex = q.source === 'codex'
+  // 2.0 §3 A3 rule 8: what the reader checks follows how our own fetch reaches the quota — through the
+  // provider's CLI and its app-server (sign in there, find the binary), or its endpoint with the CLI's token.
+  const viaCli = adapterFor(q.source).pollVia === 'appServer'
   switch (kind) {
     case 'noToken':
       return {
         kind, icon: '$(key)', message: t('no token'), command: 'tokenPace.showOutput',
         explain: t('No credentials were found, so the quota cannot be polled.'),
-        check: codex
+        check: viaCli
           ? t('Check: run `codex login`, then fetch again. The log names the lookup that failed.')
           : t('Check: sign in to Claude Code (`claude`), or set `CLAUDE_CODE_OAUTH_TOKEN`. The log names the lookup that failed — it never contains the token itself.'),
       }
@@ -609,7 +611,7 @@ export function problemView(q: QuotaState, cfg: Config, now: number): ProblemVie
       }
     case 'noBinary':
       return {
-        kind, icon: '$(circle-slash)', message: codex ? t('no codex') : t('no binary'),
+        kind, icon: '$(circle-slash)', message: viaCli ? t('no codex') : t('no binary'),
         command: 'tokenPace.openSettings',
         explain: t('The provider CLI was not found on PATH, so its app-server could not be asked.'),
         check: t('Check: `tokenPace.codexBinary`, or install the CLI.'),
@@ -683,7 +685,9 @@ function span(s: string): string {
 
 function titleLine(q: QuotaState, cfg: Config): string {
   const name = TITLE[q.source]
-  const head = cfg.usagePageLinks ? `**[${name}](${USAGE_PAGE[q.source]})**` : `**${name}**`
+  // 2.0 §3 B8: a provider without a usage page gets its name without a link.
+  const page = USAGE_PAGE[q.source]
+  const head = cfg.usagePageLinks && page !== null ? `**[${name}](${page})**` : `**${name}**`
   // Same rule and same wording as the quota card: the provider's word, else the configured
   // name marked as configured. The tooltip is the only place in the bar that says it at all.
   // The name itself goes in a code span, like every other string this file takes from a
@@ -834,10 +838,9 @@ function periodSuffix(period: Config['summary']['period']): string {
   return period === 'today' ? t('today') : period
 }
 
+/** 2.0 §3 A3 rule 8: `both` (the stored value) is every provider; any other value names one. */
 function scopeSources(cfg: Config): Source[] {
-  if (cfg.summary.scope === 'claude') return ['claude']
-  if (cfg.summary.scope === 'codex') return ['codex']
-  return [...SOURCES]
+  return cfg.summary.scope === 'both' ? [...SOURCES] : [cfg.summary.scope]
 }
 
 function periodRange(ctx: RenderContext): { from: string; to: string } {
@@ -954,7 +957,11 @@ function priceLine(ctx: RenderContext, sources: readonly Source[]): string[] {
   return ['', `_${hosts === '' ? dated : `${dated} ${t('Price sources: {0}.', hosts)}`}_`]
 }
 
-function explanations(ctx: RenderContext, opts: { quota: boolean; codex: boolean }): string[] {
+/**
+ * The tooltip's explanation lines. `quota`: the quota lines; `eventRequests` (2.0 §3 A3 rule 8): a provider
+ * shown counts a request per token event of its transcript (`requestsAreEvents` — Codex), which the line says.
+ */
+function explanations(ctx: RenderContext, opts: { quota: boolean; eventRequests: boolean }): string[] {
   if (!ctx.cfg.tooltipExplanations) return []
   const out: string[] = []
   if (opts.quota) {
@@ -965,7 +972,7 @@ function explanations(ctx: RenderContext, opts: { quota: boolean; codex: boolean
   }
   out.push('')
   out.push(`_${t('“Usage” is fresh input + cache write + output; cache reads are listed separately because they outweigh everything else by orders of magnitude.')}_`)
-  if (opts.codex) {
+  if (opts.eventRequests) {
     out.push('')
     out.push(`_${t('For Codex, “Req.” counts `token_count` events — a single turn can produce several, so it is not a message count.')}_`)
   }
@@ -1007,7 +1014,9 @@ function quotaBlock(q: QuotaState, ctx: RenderContext, compactMode: boolean): st
   }
   // 1.8 A5: the sessions whose one-hour prompt cache cools or went cold — the dashboard card's
   // lines, at most CACHE_WATCH_MAX of them, each its state and its cost, then how many more there are.
-  const listed = q.source === 'claude' ? cacheRows(ctx, ['cooling', 'cold']) : []
+  // 2.0 §3 A3 rule 11: the prompt cache's rows belong to the provider with the status-line bridge's prompt cache.
+  const promptCache = adapterFor(q.source).hasPromptCache
+  const listed = promptCache ? cacheRows(ctx, ['cooling', 'cold']) : []
   const shown = listed.slice(0, CACHE_WATCH_MAX)
   for (const e of shown) {
     out.push('')
@@ -1027,7 +1036,7 @@ function quotaBlock(q: QuotaState, ctx: RenderContext, compactMode: boolean): st
   // cache, only while the status line reports it, with a dash for every part it left out.
   // Not for a session the rows above list (1.8 §3.0 b): one row per session.
   const pcSession = ctx.promptCache?.sessionId ?? null
-  if (q.source === 'claude' && ctx.promptCache && !(pcSession !== null && shown.some((e) => e.sessionId === pcSession))) {
+  if (promptCache && ctx.promptCache && !(pcSession !== null && shown.some((e) => e.sessionId === pcSession))) {
     out.push('')
     // 1.15 A2: the expiry by the clock stamp's form — the day in front when it lay on another day.
     const pc = promptCacheText(ctx.promptCache, now, (ms) => clockStamp(ms, now, tcfg), cfg.staleAfterMinutes)
@@ -1086,7 +1095,7 @@ export function quotaTooltip(q: QuotaState, ctx: RenderContext): string {
   out.push(...priceLine(ctx, [q.source]))
   out.push('')
   out.push(provenanceLine(ctx, true))
-  out.push(...explanations(ctx, { quota: true, codex: q.source === 'codex' }))
+  out.push(...explanations(ctx, { quota: true, eventRequests: adapterFor(q.source).requestsAreEvents }))
   out.push('')
   out.push(footerLine(ctx))
   return out.join('\n')
@@ -1128,7 +1137,7 @@ export function summaryTooltip(sources: Source[], ctx: RenderContext): string {
   out.push(...priceLine(ctx, scopeSources(cfg)))
   out.push('')
   out.push(provenanceLine(ctx, states.length > 0))
-  out.push(...explanations(ctx, { quota: true, codex: sources.includes('codex') }))
+  out.push(...explanations(ctx, { quota: true, eventRequests: sources.some((s) => adapterFor(s).requestsAreEvents) }))
   out.push('')
   out.push(footerLine(ctx))
   return out.join('\n')
@@ -1176,7 +1185,7 @@ export function tokenTooltip(ctx: RenderContext, what: 'tokens' | 'cost'): strin
   }
   out.push('')
   out.push(provenanceLine(ctx, false))
-  out.push(...explanations(ctx, { quota: false, codex: scopeSources(cfg).includes('codex') }))
+  out.push(...explanations(ctx, { quota: false, eventRequests: scopeSources(cfg).some((s) => adapterFor(s).requestsAreEvents) }))
   out.push('')
   out.push(footerLine(ctx))
   return out.join('\n')
@@ -1469,7 +1478,8 @@ function clickCommand(cfg: Config, source: Source | null): { command: string; ar
     case 'dashboard': return { command: 'tokenPace.showDashboard' }
     case 'refresh': return { command: 'tokenPace.refreshQuota' }
     case 'openWebsite':
-      return source === null
+      // 2.0 §3 B8: a provider without a usage page leaves the choice to the command's Quick Pick.
+      return source === null || USAGE_PAGE[source] === null
         ? { command: 'tokenPace.openUsagePage' }
         : { command: 'tokenPace.openUsagePage', args: [source] }
     default: return { command: 'tokenPace.menu' }
@@ -1747,9 +1757,11 @@ function forecastItemText(q: QuotaState, ctx: RenderContext): string | null {
 // The whole bar
 // ---------------------------------------------------------------------------
 
-const QUOTA_ENTRY: Record<'claudeQuota' | 'codexQuota', Source> = {
-  claudeQuota: 'claude', codexQuota: 'codex',
-}
+/**
+ * The bar's quota items and the provider each shows — 2.0 §3 A3 rule 8: a table of the registry's quota
+ * providers (`<id>Quota`), so the two entries stay exactly the manifest's two and no third appears.
+ */
+const QUOTA_ENTRY: ReadonlyMap<string, Source> = new Map(QUOTA_SOURCES.map((s) => [`${s}Quota`, s]))
 
 /**
  * Every item, in the order of `tokenPace.statusBar.show`.
@@ -1765,7 +1777,8 @@ export function buildItems(input: StatusTextInput): ItemModel[] {
   const out: ItemModel[] = []
   const visible: Source[] = []
   for (const entry of cfg.statusBar.show) {
-    if (entry === 'claudeQuota' || entry === 'codexQuota') visible.push(QUOTA_ENTRY[entry])
+    const shown = QUOTA_ENTRY.get(entry)
+    if (shown !== undefined) visible.push(shown)
   }
   const bySource = new Map<Source, QuotaState>()
   for (const q of ctx.quotas) if (!bySource.has(q.source)) bySource.set(q.source, q)
@@ -1775,7 +1788,8 @@ export function buildItems(input: StatusTextInput): ItemModel[] {
     switch (entry) {
       case 'claudeQuota':
       case 'codexQuota': {
-        const source = QUOTA_ENTRY[entry]
+        const source = QUOTA_ENTRY.get(entry)
+        if (source === undefined) break
         const q = bySource.get(source)
         if (cfg.density === 'minimal') {
           if (q && (!q.ok || q.windows.length === 0)) out.push(itemModel({ kind: 'problem', q }, ctx))

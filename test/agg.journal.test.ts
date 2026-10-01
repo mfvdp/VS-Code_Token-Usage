@@ -69,7 +69,7 @@ function appendLines(file: string, lines: string[]): void {
 function journalHome(prefix: string): { home: string; journal: string; dir: string; main: string } {
   const home = tmpDir(prefix)
   const dir = path.join(home, 'projects', CLAUDE_SLUG, SESSION, 'subagents', 'workflows', WF)
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   return { home, dir, journal: path.join(dir, 'journal.jsonl'), main: path.join(home, 'projects', CLAUDE_SLUG, `${SESSION}.jsonl`) }
 }
 

@@ -13,20 +13,19 @@
  */
 
 import * as fs from 'fs'
-import { SOURCES } from './adapters'
+import { QUOTA_SOURCES, adapterFor, pollQuota, tableOf } from './adapters'
 import {
   AppServerStatus, CodexConnection, PersistentAppServer, findCodexBinary as realFindCodexBinary,
 } from './appServer'
 import { ClaudeCredentials, KeychainConsentState, KeychainGate, KeychainOccasion } from './credentials'
 import { t } from './i18n'
 import {
-  CLAUDE_VERSION_FALLBACK, detectClaudeVersion as realDetectClaudeVersion, PollFn, PollOptions, poll as realPoll,
+  CLAUDE_VERSION_FALLBACK, detectClaudeVersion as realDetectClaudeVersion, PollFn, PollOptions,
 } from './poller'
 import { codexStateFromBody, quotaFileFor, writeQuotaCacheFile } from './quota'
 import { fingerprintFor } from './quotaHistory'
 import {
-  bestState, Candidate, ClaudeSourceId, CodexSourceId, ContextReading, PromptCacheReading, QuotaMode, SourceExtras,
-  SourceInputs,
+  bestState, Candidate, ContextReading, PromptCacheReading, QuotaMode, SourceExtras, SourceId, SourceInputs,
 } from './quotaSources'
 import { CodexRateLimitsSnapshot, isTransientFailure, ProblemKind, QuotaState, Source } from './types'
 
@@ -37,8 +36,8 @@ export interface QuotaOptions {
   intervalMinutes: number
   claudeDir?: string
   codexBinary?: string
-  claudeOrder: ClaudeSourceId[]
-  codexOrder: CodexSourceId[]
+  /** 2.0 §3 A3 rule 1: each provider's configured source order (`SourceInputs.order`). */
+  order: Partial<Record<Source, SourceId[]>>
   keychain: boolean
   userAgent: 'claudeCode' | 'honest'
   writeQuotaCache: boolean
@@ -60,9 +59,8 @@ export interface QuotaFiles {
   historyFile: string
   mirrorFile: string
   claudeJsonFile: string
-  /** Overrides for the external cache files; default to the configured paths. */
-  claudeCacheFile?: string
-  codexCacheFile?: string
+  /** Overrides for the external cache files, per provider; absent = the configured path (`quotaFileFor`). */
+  cacheFiles?: Partial<Record<Source, string>>
 }
 
 /** What the manager needs from the history — a fake is enough for tests. */
@@ -235,8 +233,9 @@ export class QuotaManager {
   private problem: Partial<Record<Source, OwnFailure>> = {}
   /** 1.7 W2: whether the focus hold of a due attempt was logged — one line per hold and source. */
   private heldLogged: Partial<Record<Source, boolean>> = {}
-  private failCount: Record<Source, number> = { claude: 0, codex: 0 }
-  private nextPollAt: Record<Source, number> = { claude: 0, codex: 0 }
+  // 2.0 §3 A3 rule 3: every per-provider table is the registry's (`tableOf`), never a literal of the ids.
+  private failCount: Record<Source, number> = tableOf(() => 0)
+  private nextPollAt: Record<Source, number> = tableOf(() => 0)
   private inFlight: Partial<Record<Source, boolean>> = {}
   /** Sources with a forced fetch pending — skips the freshness check. */
   private forced = new Set<Source>()
@@ -250,7 +249,7 @@ export class QuotaManager {
   private credentialsFrom: ClaudeCredentials['from'] | 'none' | null = null
 
   private lastStates: Partial<Record<Source, QuotaState>> = {}
-  private lastCandidates: Record<Source, Candidate[]> = { claude: [], codex: [] }
+  private lastCandidates: Record<Source, Candidate[]> = tableOf(() => [] as Candidate[])
   /** What the status line knew beyond the windows; only Claude ever has one. */
   private lastExtras: Partial<Record<Source, SourceExtras | null>> = {}
   /**
@@ -302,7 +301,7 @@ export class QuotaManager {
       ? { stateFile: files, historyFile: '', mirrorFile: '', claudeJsonFile: '' }
       : files
     this.deps = {
-      poll: deps.poll ?? realPoll,
+      poll: deps.poll ?? pollQuota,
       now: deps.now ?? (() => Date.now()),
       random: deps.random ?? Math.random,
       schedule: deps.schedule ?? defaultSchedule,
@@ -402,14 +401,14 @@ export class QuotaManager {
     // A clock that went backwards is not an age — read again rather than guess.
     if (this.memo !== null && age >= 0 && age < MEMO_MS) return [...this.memo.states]
     const out: QuotaState[] = []
-    for (const src of SOURCES) {
+    for (const src of QUOTA_SOURCES) {
       const r = bestState(src, this.inputs(), now)
       const state = this.enrich(src, r.state, now)
       this.lastCandidates[src] = r.candidates
       this.lastExtras[src] = r.extras
       // 1.8 A1: the mirror holds one session — the one whose status line ran last —, so each read
-      // adds that session's reading to the ones read before.
-      if (src === 'claude') this.noteCacheReading(r.extras?.promptCache ?? null, now)
+      // adds that session's reading to the ones read before. 2.0 §3 A3 rule 11: the provider with the prompt cache.
+      if (adapterFor(src).hasPromptCache) this.noteCacheReading(r.extras?.promptCache ?? null, now)
       this.lastStates[src] = state
       if (r.identityHint) this.identityHint[src] = r.identityHint
       // Followers read the same files; only the leader writes the shared history.
@@ -434,7 +433,7 @@ export class QuotaManager {
   }
 
   candidates(): Record<Source, Candidate[]> {
-    return { claude: [...this.lastCandidates.claude], codex: [...this.lastCandidates.codex] }
+    return tableOf((a) => [...this.lastCandidates[a.id]])
   }
 
   /**
@@ -497,10 +496,7 @@ export class QuotaManager {
   }
 
   driftReport(): Record<Source, string[]> {
-    return {
-      claude: [...(this.lastStates.claude?.drift ?? [])],
-      codex: [...(this.lastStates.codex?.drift ?? [])],
-    }
+    return tableOf((a) => [...(this.lastStates[a.id]?.drift ?? [])])
   }
 
   /**
@@ -511,7 +507,7 @@ export class QuotaManager {
    * type plus the set of limit ids.
    */
   fingerprints(): Record<Source, string> {
-    return { claude: this.fingerprintOf('claude'), codex: this.fingerprintOf('codex') }
+    return tableOf((a) => this.fingerprintOf(a.id))
   }
 
   // ------------------------------------------------------------- scheduling
@@ -561,8 +557,8 @@ export class QuotaManager {
     this.onUpdate = onUpdate
     // Deliberately KEEP the previous state: if the forced fetch fails, a slightly
     // older value still beats an empty display.
-    this.nextPollAt = { claude: 0, codex: 0 }
-    for (const src of SOURCES) {
+    this.nextPollAt = tableOf(() => 0)
+    for (const src of QUOTA_SOURCES) {
       this.forced.add(src)
       if (opts.userAction === true) this.userAction.add(src)
     }
@@ -581,10 +577,10 @@ export class QuotaManager {
     // 1.7 W1: the failed attempts go with the readings — the next persist writes no `failed`.
     this.problem = {}
     this.heldLogged = {}
-    this.failCount = { claude: 0, codex: 0 }
-    this.nextPollAt = { claude: 0, codex: 0 }
+    this.failCount = tableOf(() => 0)
+    this.nextPollAt = tableOf(() => 0)
     this.lastStates = {}
-    this.lastCandidates = { claude: [], codex: [] }
+    this.lastCandidates = tableOf(() => [] as Candidate[])
     this.lastExtras = {}
     // 1.8 A1: the per-session readings go with the rest.
     this.cacheReadings.clear()
@@ -604,7 +600,7 @@ export class QuotaManager {
       const f = this.problem[src]
       return f ? { kind: f.kind, at: f.at } : null
     }
-    return { claude: of('claude'), codex: of('codex') }
+    return tableOf((a) => of(a.id))
   }
 
   /** 1.12 B7 (§0a.11): where the last Claude poll's token came from, for *Copy Diagnostics* — a name, never a token. */
@@ -636,14 +632,12 @@ export class QuotaManager {
 
   private inputs(): SourceInputs {
     return {
-      claudeOrder: this.opts.claudeOrder,
-      codexOrder: this.opts.codexOrder,
+      order: this.opts.order,
       polled: this.polled,
       transcript: this.transcriptSnapshots,
       mirrorFile: this.files.mirrorFile,
       claudeJsonFile: this.files.claudeJsonFile,
-      claudeCacheFile: this.files.claudeCacheFile,
-      codexCacheFile: this.files.codexCacheFile,
+      cacheFiles: this.files.cacheFiles,
       mode: this.opts.mode,
     }
   }
@@ -728,7 +722,7 @@ export class QuotaManager {
    * reading from somebody else holds nothing back.
    */
   private logHeld(now: number): void {
-    for (const src of SOURCES) {
+    for (const src of QUOTA_SOURCES) {
       const next = this.nextPollAt[src]
       if (this.heldLogged[src] || !(next > 0 && next <= now)) continue
       if (this.answeredBy(src, this.lastStates[src], now) !== null) continue
@@ -754,7 +748,9 @@ export class QuotaManager {
   }
 
   private runPolls(now: number): void {
-    for (const src of SOURCES) {
+    for (const src of QUOTA_SOURCES) {
+      // 2.0 §3 A3 rule 2: a provider without a poller of its own is never polled.
+      if (adapterFor(src).poll === undefined) continue
       if (this.inFlight[src]) continue
       const forced = this.forced.delete(src)
       // 1.12 B2: a user's forced fetch is a user action once it starts; an answered or skipped one is not.
@@ -820,7 +816,9 @@ export class QuotaManager {
     // The attempt is no longer held: a later hold in the same absence is a new one (1.7 W2).
     this.heldLogged[src] = false
     try {
-      if (src === 'claude' && !this.versionAsked) {
+      // 2.0 §3 A3 rule 3: the poll preamble by capability — an endpoint fetch's user agent names the CLI's version.
+      const via = adapterFor(src).pollVia
+      if (via === 'endpoint' && !this.versionAsked) {
         this.versionAsked = true
         this.claudeVersion = await this.deps.detectClaudeVersion()
         // Disposed while the version was asked: the request is not sent any more.
@@ -832,9 +830,9 @@ export class QuotaManager {
         keychain: this.opts.keychain,
         userAgent: this.opts.userAgent,
         extVersion: this.deps.extVersion,
-        claudeVersion: src === 'claude' ? this.userAgentVersion() : this.claudeVersion,
+        claudeVersion: via === 'endpoint' ? this.userAgentVersion() : this.claudeVersion,
         // 1.12 A2 rule 3: Codex is read over the standing connection when there is one.
-        codexConnection: src === 'codex' ? this.codexConnection() : null,
+        codexConnection: via === 'appServer' ? this.codexConnection() : null,
         // 1.12 B2, B3: the Keychain step's occasion, gate and consent (§3.0 (a): never a Codex read's business).
         occasion,
         keychainGate: this.opts.keychainGate ?? null,
@@ -849,7 +847,8 @@ export class QuotaManager {
       // reported — the one request it cost was already made.
       if (this.disposed) return
       const now = this.deps.now()
-      if (src === 'claude' && r.credentialsFrom !== undefined) this.credentialsFrom = r.credentialsFrom
+      // Only an endpoint fetch looks up a token, so only its result names where the token came from.
+      if (via === 'endpoint' && r.credentialsFrom !== undefined) this.credentialsFrom = r.credentialsFrom
       if (r.state) {
         this.polled[src] = r.state
         delete this.problem[src]
@@ -916,14 +915,10 @@ export class QuotaManager {
     }
   }
 
+  /** 2.0 §3 A3 rule 3: the adapter names the account marker (`fingerprintHint`); the hash is the history's. */
   private fingerprintOf(src: Source): string {
-    if (src === 'claude') {
-      const hint = this.identityHint.claude ?? this.lastStates.claude?.planType ?? null
-      return fingerprintFor('claude', hint)
-    }
-    const st = this.lastStates.codex ?? this.polled.codex
-    const ids = [...new Set((st?.windows ?? []).map((w) => w.id.split(':')[0]))].sort()
-    return fingerprintFor('codex', `${st?.planType ?? 'unknown'}:${ids.join(',')}`)
+    const hint = adapterFor(src).fingerprintHint(this.lastStates[src], this.polled[src], this.identityHint[src] ?? null)
+    return fingerprintFor(src, hint)
   }
 
   /**
@@ -937,9 +932,9 @@ export class QuotaManager {
     if (!this.opts.writeQuotaCache || raw === undefined || raw === null) return
     const at = typeof state.fetchedAt === 'number' ? state.fetchedAt : null
     if (at === null) return
-    const file = src === 'claude'
-      ? this.files.claudeCacheFile ?? quotaFileFor('claude')
-      : this.files.codexCacheFile ?? quotaFileFor('codex')
+    // 2.0 §3 A3 rule 3: the provider's own cache file — a provider without one has nothing to write back.
+    const file = this.files.cacheFiles?.[src] ?? quotaFileFor(src)
+    if (file === null) return
     const wrote = this.deps.writeCache(file, src, raw, at, `token-pace/${this.deps.extVersion}`)
     if (!wrote) this.log(`${src}: cache file left alone — it is not older than our reading`)
   }
@@ -1104,7 +1099,7 @@ export class QuotaManager {
     // nothing else; only what `restore` would read back, and no key at all without one.
     const now = this.deps.now()
     const failed: Partial<Record<Source, { at: number; kind: ProblemKind; text: string }>> = {}
-    for (const src of SOURCES) {
+    for (const src of QUOTA_SOURCES) {
       const f = failureOf(this.problem[src], now)
       if (f) failed[src] = { at: f.at, kind: f.kind, text: f.text }
     }
@@ -1130,7 +1125,7 @@ export class QuotaManager {
     }
     // Version 0 is the old file: a bare map of source to state.
     const polled = d?.polled ?? d
-    for (const src of SOURCES) {
+    for (const src of QUOTA_SOURCES) {
       const st = polled?.[src]
       if (st?.ok) {
         this.polled[src] = st

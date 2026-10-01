@@ -37,8 +37,11 @@ import { Source } from './types'
 // The spec the user configures
 // ---------------------------------------------------------------------------
 
-/** Which providers the budget covers. `total` means every provider the user left switched on. */
-export type BudgetScope = 'total' | 'claude' | 'codex'
+/**
+ * Which providers the budget covers. `total` means every provider the user left switched on.
+ * 2.0 §3 A3 rule 10: else one provider — `BUDGET_SCOPES` (the manifest's enum) decides which a budget may name.
+ */
+export type BudgetScope = 'total' | Source
 export type BudgetPeriod = 'day' | 'week' | 'month'
 export type BudgetUnit = 'usd' | 'tokens'
 

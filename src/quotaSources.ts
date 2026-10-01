@@ -30,16 +30,18 @@ export interface Candidate {
 }
 
 export interface SourceInputs {
-  claudeOrder: ClaudeSourceId[]
-  codexOrder: CodexSourceId[]
+  /**
+   * 2.0 §3 A3 rule 1: the configured source order of each provider (`tokenPace.claudeQuotaSources`,
+   * `tokenPace.codexQuotaSources`) — a provider without an entry reads no source.
+   */
+  order: Partial<Record<Source, SourceId[]>>
   /** States this process fetched itself (origin poll or push). */
   polled: Partial<Record<Source, QuotaState>>
   transcript: () => CodexRateLimitsSnapshot[]
   mirrorFile: string
   claudeJsonFile: string
-  /** Cache file overrides; default to the configured module-level paths. */
-  claudeCacheFile?: string
-  codexCacheFile?: string
+  /** Cache file overrides per provider; absent = the configured path (`quotaFileFor`). */
+  cacheFiles?: Partial<Record<Source, string>>
   mode: QuotaMode
 }
 
@@ -147,7 +149,8 @@ function enabled(id: SourceId, mode: QuotaMode, polled: QuotaState | undefined):
  */
 export function bestState(source: Source, inputs: SourceInputs, now: number): BestState {
   const adapter = adapterFor(source)
-  const order: SourceId[] = source === 'claude' ? inputs.claudeOrder : inputs.codexOrder
+  // 2.0 §3 A3 rule 1: the provider's own order — never the other provider's by elimination.
+  const order: readonly SourceId[] = inputs.order[source] ?? []
   const readings: Reading[] = []
   const candidates: Candidate[] = []
   for (const id of order) {

@@ -3,7 +3,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import { ADAPTERS, adapterFor } from './adapters'
+import { ADAPTERS, adapterFor, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS } from './agentTree'
 import { Aggregator, IngestContext, cleanRunId, isWorkflowJournal, parseAgentMeta } from './agg'
 import { agentTranscriptsOf, findTranscripts, rootOf, rootsFor } from './discover'
@@ -51,9 +51,10 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
     for (const file of opts.files) {
       const r = rootOf(file)
       if (!r) continue
-      // A run record is read whole by its own reader, never tailed as a transcript.
-      if (r.source === 'claude' && isRunRecordName(file)) records.push(file)
-      else all.push({ file, source: r.source })
+      // A run record is read whole by its own reader, never tailed as a transcript (the agent tables').
+      if (adapterFor(r.source).hasAgentTree && isRunRecordName(file)) records.push(file)
+      // 2.0 §3 A3 rule 7: a file the walk would refuse is refused here too — the adapter's predicate on the path.
+      else if (adapterFor(r.source).matches(path.basename(file), file)) all.push({ file, source: r.source })
     }
   } else {
     for (const a of ADAPTERS) {
@@ -77,7 +78,7 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
     // rebuilt from the file up to the cursor before the file is read on, or a step started
     // again would read as a new one. Only when there is something to read on: a sweep meets
     // every journal of every run, and one that did not change needs no keys yet.
-    const journal = source === 'claude' && isWorkflowJournal(file)
+    const journal = adapter.hasAgentTree && isWorkflowJournal(file)
     if (journal && cur.offset > 0 && !agg.journalInMemory(file)
       && (await changedSinceCursor([file], agg.cursors)).length > 0) {
       await rebuildJournal(agg, file, cur, scanCtx)
@@ -209,24 +210,25 @@ async function readSidecar(agg: Aggregator, file: string, ctx: IngestContext): P
 export async function replayAgents(
   agg: Aggregator, files: readonly string[], ctx: ScanContext = NO_ATTRIBUTION,
 ): Promise<number> {
-  const adapter = adapterFor('claude')
   // In path order, as a cold scan meets them: a session's main transcript before its agents,
-  // a workflow's agent transcripts before its journal.
-  const limits = new Map<string, number>()
+  // a workflow's agent transcripts before its journal — of the providers with the agent tables.
+  const limits = new Map<string, { limit: number; source: Source }>()
   for (const file of [...new Set(files)].sort()) {
-    if (rootOf(file)?.source !== 'claude') continue
+    const source = rootOf(file)?.source
+    if (source === undefined || !adapterFor(source).hasAgentTree) continue
     const cur = agg.cursors.get(file)
     if (!cur || !(cur.offset > 0)) continue
     let st: fs.Stats
     try { st = await fs.promises.stat(file) } catch { continue }
     // The tail's identity rule, so the replay reads exactly the files the scan would continue.
     if (!sameFile(st, cur)) continue
-    limits.set(file, cur.offset)
+    limits.set(file, { limit: cur.offset, source })
   }
   agg.beginAgentReplay(limits.keys())
   let changed = 0
   try {
-    for (const [file, limit] of limits) {
+    for (const [file, { limit, source }] of limits) {
+      const adapter = adapterFor(source)
       const cur = newCursor()
       const replayCtx: IngestContext = { ...ctx, file, isSub: adapter.isSub(file), agentsOnly: true }
       await readNewLines(file, cur, (line) => { if (adapter.ingest(line, cur, replayCtx, agg)) changed++ }, limit)
@@ -252,7 +254,7 @@ export function agentReplayFiles(agg: Aggregator, now: number): string[] {
   const horizon = now - AGENT_RETENTION_DAYS * 86_400_000
   const out: string[] = []
   for (const [file, cur] of agg.cursors) {
-    if (rootOf(file)?.source !== 'claude') continue
+    if (!sourceHasAgentTree(rootOf(file)?.source)) continue
     if (Math.max(cur.lastTs ?? 0, cur.mtime ?? 0) >= horizon) out.push(file)
   }
   return out.sort()
@@ -278,7 +280,7 @@ export function activeAgentSessions(agg: Aggregator, now: number): string[] {
     const rejected = rec.rejected !== null && Number.isFinite(rec.rejected.at) ? rec.rejected.at : 0
     if (now - Math.max(rec.lastTs, rejected) <= SESSION_ACTIVE_MS) out.add(rec.sessionFile)
   }
-  return [...out].filter((file) => rootOf(file)?.source === 'claude').sort()
+  return [...out].filter((file) => sourceHasAgentTree(rootOf(file)?.source)).sort()
 }
 
 /**
@@ -370,7 +372,7 @@ export function runRecordFile(run: RunRec): string | null {
   if (path.basename(journal) !== 'journal.jsonl' || path.basename(runDir) !== wf
     || path.basename(workflows) !== 'workflows' || path.basename(subagents) !== 'subagents') return null
   const file = path.join(path.dirname(subagents), 'workflows', `${wf}.json`)
-  return rootOf(file)?.source === 'claude' && rootOf(journal)?.source === 'claude' ? file : null
+  return sourceHasAgentTree(rootOf(file)?.source) && sourceHasAgentTree(rootOf(journal)?.source) ? file : null
 }
 
 /** The runs whose record the sweep reads: every run the tables keep whose record has not stated an end. */

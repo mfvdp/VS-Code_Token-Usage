@@ -6,6 +6,7 @@ import * as fs from 'node:fs'
 import { createRequire } from 'node:module'
 import * as path from 'node:path'
 import { test } from 'node:test'
+import { adapterFor } from '../src/adapters'
 import { sanitize } from '../src/config'
 import { Aggregator } from '../src/agg'
 import { KeychainGate } from '../src/credentials'
@@ -35,8 +36,7 @@ function flush(): Promise<void> {
 const OPTIONS: QuotaOptions = {
   mode: 'poll',
   intervalMinutes: 30,
-  claudeOrder: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
-  codexOrder: ['cacheFile', 'transcript', 'poll'],
+  order: { claude: ['cacheFile', 'statusline', 'claudeJson', 'poll'], codex: ['cacheFile', 'transcript', 'poll'] },
   keychain: false,
   userAgent: 'honest',
   writeQuotaCache: false,
@@ -88,8 +88,7 @@ function harness(
     historyFile: path.join(dir, 'quotaHistory.json'),
     mirrorFile: path.join(dir, 'mirror.json'),
     claudeJsonFile: path.join(dir, 'claude.json'),
-    claudeCacheFile: path.join(dir, 'claude-cache.json'),
-    codexCacheFile: path.join(dir, 'codex-cache.json'),
+    cacheFiles: { claude: path.join(dir, 'claude-cache.json'), codex: path.join(dir, 'codex-cache.json') },
   }
   const history: HistorySink = {
     add(state, fingerprint) {
@@ -122,7 +121,7 @@ function harness(
     setNow: (v) => { current = v },
     now: () => current,
     writeClaudeCache(fetchedAtSec, percent, resetsAt, extra) {
-      fs.writeFileSync(files.claudeCacheFile!, JSON.stringify({
+      fs.writeFileSync(files.cacheFiles!.claude!, JSON.stringify({
         schema_version: 1, fetched_at: fetchedAtSec, fail_count: 0, blocked_until: 0,
         body: {
           limits: [{
@@ -229,7 +228,7 @@ test('an unnamed problem is blamed on the cache mode only when that mode is set'
     }))
   }
 
-  const auto = harness({ mode: 'auto', claudeOrder: ['claudeJson'] })
+  const auto = harness({ mode: 'auto', order: { ...OPTIONS.order, claude: ['claudeJson'] } })
   stale(auto)
   const a = auto.mgr.current(BASE)[0]
   assert.equal(a.ok, false)
@@ -237,11 +236,11 @@ test('an unnamed problem is blamed on the cache mode only when that mode is set'
   assert.ok(a.problem?.includes('older than 24 h'), `unexpected problem text: ${a.problem}`)
 
   // With `cache` the label is accurate, and the source's own reason still wins.
-  const cache = harness({ mode: 'cache', claudeOrder: ['claudeJson'] })
+  const cache = harness({ mode: 'cache', order: { ...OPTIONS.order, claude: ['claudeJson'] } })
   stale(cache)
   assert.equal(cache.mgr.current(BASE)[0].problemKind, 'modeCache')
 
-  const noFile = harness({ mode: 'cache', claudeOrder: ['cacheFile'] })
+  const noFile = harness({ mode: 'cache', order: { ...OPTIONS.order, claude: ['cacheFile'] } })
   assert.equal(noFile.mgr.current(BASE)[0].problemKind, 'noFile')
 })
 
@@ -303,23 +302,23 @@ test('writeQuotaCache is off by default and never overwrites a newer file', asyn
   const off = harness()
   off.mgr.forcePoll(() => { /* nothing */ })
   await flush()
-  assert.equal(fs.existsSync(off.files.claudeCacheFile!), false)
+  assert.equal(fs.existsSync(off.files.cacheFiles!.claude!), false)
 
   const on = harness({ writeQuotaCache: true })
   // A foreign writer was here first, and its reading is newer than ours.
-  fs.writeFileSync(on.files.claudeCacheFile!, JSON.stringify({
+  fs.writeFileSync(on.files.cacheFiles!.claude!, JSON.stringify({
     schema_version: 1, fetched_at: BASE / 1000 + 600, fail_count: 0, body: { limits: [] },
   }))
   on.mgr.forcePoll(() => { /* nothing */ })
   await flush()
-  const kept = JSON.parse(fs.readFileSync(on.files.claudeCacheFile!, 'utf8'))
+  const kept = JSON.parse(fs.readFileSync(on.files.cacheFiles!.claude!, 'utf8'))
   assert.equal(kept.fetched_at, BASE / 1000 + 600)
   assert.ok(on.logs.some((l) => l.includes('cache file left alone')))
 
   const fresh = harness({ writeQuotaCache: true })
   fresh.mgr.forcePoll(() => { /* nothing */ })
   await flush()
-  const written = JSON.parse(fs.readFileSync(fresh.files.claudeCacheFile!, 'utf8'))
+  const written = JSON.parse(fs.readFileSync(fresh.files.cacheFiles!.claude!, 'utf8'))
   assert.equal(written.schema_version, 1)
   assert.equal(written.source, 'claude')
   assert.equal(written.writer, 'token-pace/1.0.0')
@@ -525,7 +524,7 @@ test('with writeQuotaCache on, a push from the standing connection is written to
   h.mgr.tick(() => { /* nothing */ })
   await flush()
   assert.ok(sink.cb)
-  const cacheOf = (): Record<string, unknown> => JSON.parse(fs.readFileSync(h.files.codexCacheFile!, 'utf8')) as Record<string, unknown>
+  const cacheOf = (): Record<string, unknown> => JSON.parse(fs.readFileSync(h.files.cacheFiles!.codex!, 'utf8')) as Record<string, unknown>
 
   // The push: its params verbatim in the envelope a fetch writes.
   h.setNow(BASE + MIN)
@@ -550,7 +549,7 @@ test('with writeQuotaCache on, a push from the standing connection is written to
   off.mgr.tick(() => { /* nothing */ })
   await flush()
   sink.cb!('account/rateLimits/updated', push)
-  assert.equal(fs.existsSync(off.files.codexCacheFile!), false)
+  assert.equal(fs.existsSync(off.files.cacheFiles!.codex!), false)
   h.mgr.dispose()
   off.mgr.dispose()
 })
@@ -691,7 +690,7 @@ test('a changed setting or role is never answered from the memo', () => {
   assert.equal(h.mgr.current(BASE)[0].ok, true)
 
   // Same second, different configuration: the cache file is no longer consulted.
-  h.mgr.setOptions({ ...OPTIONS, claudeOrder: ['claudeJson'] })
+  h.mgr.setOptions({ ...OPTIONS, order: { ...OPTIONS.order, claude: ['claudeJson'] } })
   assert.equal(h.mgr.current(BASE + 500)[0].ok, false)
 
   h.mgr.setLeader(false)
@@ -899,7 +898,7 @@ test('a poll that answers after dispose writes no quota.json and no cache file, 
   for (const r of live.pending) r()
   await flush()
   assert.equal(fs.existsSync(kept.files.stateFile), true)
-  assert.equal(fs.existsSync(kept.files.claudeCacheFile!), true)
+  assert.equal(fs.existsSync(kept.files.cacheFiles!.claude!), true)
   assert.ok(kept.added.length > 0)
   assert.equal(liveUpdates, 2)
 
@@ -914,7 +913,7 @@ test('a poll that answers after dispose writes no quota.json and no cache file, 
   for (const r of late.pending) r()
   await flush()
   assert.equal(fs.existsSync(h.files.stateFile), false, 'quota.json was written after dispose')
-  assert.equal(fs.existsSync(h.files.claudeCacheFile!), false, 'the shared cache file was written after dispose')
+  assert.equal(fs.existsSync(h.files.cacheFiles!.claude!), false, 'the shared cache file was written after dispose')
   assert.deepEqual(h.added, [], 'a history sample was taken after dispose')
   assert.equal(updates, 0, 'the window that went was told of the answer')
   assert.equal(h.logs.some((l) => l.includes('quota fetched')), false)
@@ -1614,7 +1613,7 @@ test('a fetch by hand is a user action, every other poll a background one: the t
   const resetMs = h.now() + 5 * MIN
   // A cache reading newer than the poll's, with a reset ahead of it: the reading the display picks.
   h.writeClaudeCache(h.now() / 1000 + 1, 80, new Date(resetMs).toISOString())
-  h.mgr.setOptions({ ...OPTIONS, claudeOrder: ['cacheFile', 'poll'], platform: 'darwin', keychainGate: gate, keychainConsent: () => 'unasked', keychain: true })
+  h.mgr.setOptions({ ...OPTIONS, order: { ...OPTIONS.order, claude: ['cacheFile', 'poll'] }, platform: 'darwin', keychainGate: gate, keychainConsent: () => 'unasked', keychain: true })
   h.mgr.current(h.now())
   assert.ok(h.scheduled.length >= 1)
   h.setNow(resetMs + 6_000)
@@ -1715,14 +1714,14 @@ test('1.15 A6: a forced poll whose window moved has its sample in quotaHistory.j
   const historyFile = path.join(dir, 'quotaHistory.json')
   const files: QuotaFiles = {
     stateFile: path.join(dir, 'quota.json'), historyFile, mirrorFile: path.join(dir, 'mirror.json'),
-    claudeJsonFile: path.join(dir, 'claude.json'), claudeCacheFile: path.join(dir, 'claude-cache.json'), codexCacheFile: path.join(dir, 'codex-cache.json'),
+    claudeJsonFile: path.join(dir, 'claude.json'), cacheFiles: { claude: path.join(dir, 'claude-cache.json'), codex: path.join(dir, 'codex-cache.json') },
   }
   // The host's own history (extension.ts builds it so): the real file, a thirty-day retention.
   const history = new QuotaHistory(historyFile, 30)
   let now = BASE
   let percent = 40
   // Claude alone: Codex is never polled here, so the one onUpdate awaited is the Claude fetch's.
-  const mgr = new QuotaManager({ ...OPTIONS, codexOrder: ['cacheFile', 'transcript'] }, files, () => undefined, () => true, () => [], history, {
+  const mgr = new QuotaManager({ ...OPTIONS, order: { ...OPTIONS.order, codex: ['cacheFile', 'transcript'] } }, files, () => undefined, () => true, () => [], history, {
     now: () => now,
     random: () => 0.5,
     detectClaudeVersion: async () => '9.9.9',
@@ -1756,4 +1755,27 @@ test('1.15 A6: a forced poll whose window moved has its sample in quotaHistory.j
   assert.equal(fs.readFileSync(historyFile, 'utf8'), bytes)
   assert.equal(onDisk().length, 2)
   mgr.dispose()
+})
+
+test('a provider without a poller of its own is never polled, and the poll\'s preamble follows how the fetch reaches the quota (2.0 §3 A3 rules 2 and 3)', async () => {
+  // Both providers poll: Claude's request asks the CLI's version first (an endpoint fetch), Codex's does not.
+  const h = harness()
+  h.mgr.forcePoll(() => undefined)
+  await flush()
+  assert.deepEqual(h.polls.map((p) => p.source).sort(), ['claude', 'codex'])
+  assert.equal(h.polls.find((p) => p.source === 'claude')?.opts.claudeVersion, '9.9.9')
+  // Codex's adapter, for one test, without a poller: forced or due, it is never asked — whatever its id.
+  const codex = adapterFor('codex')
+  const saved = codex.poll
+  try {
+    codex.poll = undefined
+    const g = harness()
+    g.mgr.forcePoll(() => undefined)
+    await flush()
+    g.mgr.tick(() => undefined)
+    await flush()
+    assert.deepEqual(g.polls.map((p) => p.source), ['claude'])
+  } finally {
+    codex.poll = saved
+  }
 })

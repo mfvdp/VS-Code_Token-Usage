@@ -6,7 +6,7 @@ import { Aggregator } from './agg'
 import { configureRoots } from './discover'
 import { ScanContext, scan } from './scan'
 import { TimeConfig } from './time'
-import { Snapshot } from './types'
+import { Snapshot, Source } from './types'
 
 /** What the extension hands over: `new Worker(file, { workerData })`. */
 export interface ScanWorkerData {
@@ -15,12 +15,12 @@ export interface ScanWorkerData {
   /** Zone for addressing late lines into rolled-up buckets; system zone when absent. */
   timeConfig?: TimeConfig
   /**
-   * `tokenPace.claudeDir` / `tokenPace.codexDir`. A worker thread inherits the environment
-   * but not the settings, so without these it would silently scan the default home while the
-   * main thread watches a relocated one.
+   * Each provider's directory setting (`tokenPace.claudeDir`, `tokenPace.codexDir`, …) — 2.0 §3 A3
+   * rule 6: one field for every provider. A worker thread inherits the environment but not the
+   * settings, so without these it would silently scan the default home while the main thread
+   * watches a relocated one.
    */
-  claudeDirs?: string[]
-  codexDirs?: string[]
+  dirs?: Partial<Record<Source, string[]>>
 }
 
 /**
@@ -29,7 +29,7 @@ export interface ScanWorkerData {
  */
 async function main(): Promise<void> {
   const data: ScanWorkerData = workerData ?? {}
-  if (data.claudeDirs || data.codexDirs) configureRoots(data.claudeDirs ?? [], data.codexDirs ?? [])
+  if (data.dirs) configureRoots(data.dirs)
   // 1.14 §3 A7: a folder's name kept only while names are on — the same rule the host restores by.
   const agg = Aggregator.fromSnapshot(data.snapshot, data.ctx?.attribution ?? 'none', data.ctx ? !data.ctx.hashProjects : false)
   if (data.timeConfig) agg.timeConfig = data.timeConfig

@@ -2668,7 +2668,7 @@ function kpiCard(over: Record<string, unknown> = {}): Record<string, unknown> {
       how: 'fresh input + cache write + output',
       period: 'last 30 days · 2026-08-05 → 2026-09-03',
       compare: { against: 'previous 30 days · 2026-07-06 → 2026-08-04', previous: '900K' },
-      split: { claude: '1M', codex: '200K' },
+      split: [{ source: 'claude', text: '1M' }, { source: 'codex', text: '200K' }],
       provenance: 'measured',
       sparkNote: 'last 14 days · one point per day',
     },
@@ -2695,8 +2695,16 @@ test('a key figure explains itself in a popover instead of a native tooltip', ()
   ]) {
     assert.ok(h.indexOf(line) >= 0, line + ' missing from ' + h)
   }
-  // The providers are named by the registry, the same way every other heading names them.
-  assert.ok(h.indexOf('<b>Split</b> Claude Code 1M · Codex 200K') >= 0, h)
+  // The providers are named by the registry, the same way every other heading names them — 2.0 P3 (pinned and
+  // changed: the split is a list, §3 A3 rule 9 — one entry per provider, joined by the language's list separator).
+  assert.ok(h.indexOf('<b>Split</b> Claude Code 1M, Codex 200K') >= 0, h)
+  // A third entry is a third item of the same list — no line of the page names two providers.
+  const three = render('sKpis()', {
+    kpis: [kpiCard({ explain: { ...(kpiCard().explain as Record<string, unknown>), split: [
+      { source: 'claude', text: '1M' }, { source: 'codex', text: '200K' }, { source: 'third', text: '5K' },
+    ] } })],
+  })
+  assert.ok(three.indexOf('<b>Split</b> Claude Code 1M, Codex 200K, third 5K') >= 0, three)
   // The popover is inside the card it explains: the card is its containing block, and a
   // pointer moving onto it never leaves the card.
   assert.ok(h.indexOf('class="pop"') > h.indexOf('class="kpi"'), h)

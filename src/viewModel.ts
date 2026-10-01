@@ -13,7 +13,7 @@
  * so the whole model is reproducible in a test.
  */
 
-import { SOURCES, USAGE_PAGE } from './adapters'
+import { SOURCES, USAGE_PAGE, adapterFor } from './adapters'
 import { AGENT_RETENTION_DAYS, AgentTreeVm, HookEntry, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import { buildAgentTree, sessionShortName, spanText } from './agentTreeBuild'
 import { Aggregator, HourQuery, Metric, billable } from './agg'
@@ -1812,7 +1812,8 @@ function quotaCard(
     // N7 (1.6): Claude Code's subagents are Claude's alone — Codex records no agent the section
     // could name, and its forks are not what the Agents section counts. P10c: a model window counts
     // its own models only, and a reader with no agent at all gets no line.
-    const share = q.source === 'claude' ? agentShareOf(input.agg, w, now, agentsSeen, ctx.hours) : null
+    // 2.0 §3 A3 rule 11: the provider with the agent tables.
+    const share = adapterFor(q.source).hasAgentTree ? agentShareOf(input.agg, w, now, agentsSeen, ctx.hours) : null
     return {
       id: w.id,
       label: w.label,
@@ -1916,7 +1917,8 @@ function cacheParts(
   if (q.source === 'codex') {
     return { promptCache: null, cacheWatch: null, codexCache: codexCacheText(input.agg.codexLastTurn(), now, tcfg) }
   }
-  if (q.source !== 'claude') return { promptCache: null, cacheWatch: null, codexCache: null }
+  // 2.0 §3 A3 rule 11: the block is the status-line bridge's prompt cache — its provider's alone.
+  if (!adapterFor(q.source).hasPromptCache) return { promptCache: null, cacheWatch: null, codexCache: null }
   const lineOf = (e: CacheWatchEntry): CacheLineVm => ({
     shortId: e.sessionId.slice(0, 8),
     phase: e.phase,
@@ -2268,7 +2270,8 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
   // per-provider parts too (the rules are at each of them below).
   const view = providerViewOf(ui.providers)
   const sources: Source[] = viewSources(view)
-  const claudeShown = sources.includes('claude')
+  // 2.0 §3 A3 rule 11: whether the view shows the provider with the agent tables (Claude Code).
+  const claudeShown = sources.some((s) => adapterFor(s).hasAgentTree)
   const shownQuotas = quotas.filter((q) => sources.includes(q.source))
   // 1.7 P-A: the buckets copied once for the whole build — every table walks this one array
   // (`StatsCtx.buckets`; the Tokens and budget contexts are spreads of `ctx` and carry it, the drill
@@ -2332,7 +2335,7 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
   hourSums.prefetch([
     ...whole.sources.flatMap((source) => totalsWindowSpans(now, windowsOf(source))
       .map((span): HourQuery => ({ fromMs: span.fromMs, toMs: span.toMs, filter: filterFor(whole, source) }))),
-    ...shownQuotas.filter((q) => q.source === 'claude').flatMap((q) => q.windows.flatMap((w) => agentShareQueries(hourSums, w, now))),
+    ...shownQuotas.filter((q) => adapterFor(q.source).hasAgentTree).flatMap((q) => q.windows.flatMap((w) => agentShareQueries(hourSums, w, now))),
     ...(claudeShown ? [agentTokensQuery(now)] : []),
   ])
 
@@ -2342,7 +2345,7 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
   const agentTokens = claudeShown ? agentTokensOf(agg, now, hourSums) : null
   // 1.8 A1, A2: every session whose 1 h prompt cache is watched, once for the build and uncapped — the
   // Claude card cuts it to its caps and counts the rest. Only while the view shows the Claude card.
-  const watched = shownQuotas.some((q) => q.source === 'claude')
+  const watched = shownQuotas.some((q) => adapterFor(q.source).hasPromptCache)
     ? watchCaches({ readings: input.promptCaches ?? [], mains: agg.mainEntries(), tcfg }, now, Infinity)
     : []
   // 1.7 F1: the cards of the providers the view shows; a Claude card keeps its prompt-cache line

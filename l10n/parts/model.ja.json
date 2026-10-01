@@ -299,7 +299,6 @@
   "based on {0} week — a single observation, not a habit": "{0} 週間分に基づく — 習慣ではなく 1 回の観察",
   "based on {0} weeks": "{0} 週間分に基づく",
   "based on {0} weeks — observations, not yet a habit": "{0} 週間分に基づく — まだ習慣ではなく観察",
-  "both providers": "両方のプロバイダー",
   "cache likely cold": "キャッシュはコールドの可能性が高い",
   "cache likely cold in {0} min": "{0} min 後にキャッシュがコールドになる可能性が高い",
   "cache read {0}": "キャッシュ読み取り {0}",

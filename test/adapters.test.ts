@@ -16,13 +16,15 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import {
-  ADAPTERS, CacheRule, LABEL, PROVIDER_NAME, SOURCES, SOURCE_TITLE, USAGE_PAGE, adapterFor, cacheHitParts, cacheRuleOf,
-  freshInput as registryFreshInput, isKnownSource, maybeAdapterFor, tableOf,
+  ADAPTERS, CacheRule, LABEL, PROVIDER_NAME, QUOTA_SOURCES, SOURCES, SOURCE_TITLE, USAGE_PAGE, adapterFor, cacheHitParts,
+  cacheRuleOf, freshInput as registryFreshInput, isKnownSource, maybeAdapterFor, pollQuota, sourceHasAgentTree,
+  sourceHasPromptCache, tableOf,
 } from '../src/adapters'
 import { billable } from '../src/agg'
 import { costOfBucket } from '../src/prices'
 import { cacheHitParts as statsCacheHitParts, freshInput, SOURCE_TITLE as STATS_TITLE } from '../src/stats'
-import { compositionLine, USAGE_PAGE as STATUS_USAGE_PAGE } from '../src/statusText'
+import { compositionLine, problemView, USAGE_PAGE as STATUS_USAGE_PAGE } from '../src/statusText'
+import { makeConfig } from './fixtures/viewFixtures'
 import { emptyBucket } from '../src/types'
 import type { Source } from '../src/types'
 
@@ -36,22 +38,25 @@ test('SOURCES is the registry, in registry order', () => {
   assert.equal(new Set(SOURCES).size, SOURCES.length)
 })
 
+// 2.0 P3 (pinned and changed: the usage page may be null — §3 B8's type; a quota source list only where the provider has a quota).
 test('every adapter names itself completely', () => {
   for (const a of ADAPTERS) {
     for (const [field, value] of [
-      ['title', a.title], ['name', a.name], ['shortLabel', a.shortLabel], ['usagePageUrl', a.usagePageUrl],
+      ['title', a.title], ['name', a.name], ['shortLabel', a.shortLabel],
     ] as Array<[string, string]>) {
       assert.equal(typeof value, 'string', `${a.id}.${field}`)
       assert.ok(value.trim().length > 0, `${a.id}.${field} is empty`)
     }
-    assert.ok(a.usagePageUrl.startsWith('https://'), a.usagePageUrl)
-    assert.ok(a.quotaSourceIds.length > 0, `${a.id} has no quota source`)
+    // A usage page is a https URL, or null where there is none this extension may open (§0: no new host).
+    assert.ok(a.usagePageUrl === null || a.usagePageUrl.startsWith('https://'), `${a.id}: ${a.usagePageUrl}`)
+    assert.equal(a.quotaSourceIds.length > 0, a.quota, `${a.id}: quota sources exactly when it has a quota`)
     assert.equal(new Set(a.quotaSourceIds).size, a.quotaSourceIds.length, `${a.id} repeats a quota source`)
   }
   // Two providers must not share a title or a prefix — the status bar would be unreadable.
   assert.equal(new Set(ADAPTERS.map((a) => a.title)).size, ADAPTERS.length)
   assert.equal(new Set(ADAPTERS.map((a) => a.shortLabel)).size, ADAPTERS.length)
-  assert.equal(new Set(ADAPTERS.map((a) => a.usagePageUrl)).size, ADAPTERS.length)
+  const pages = ADAPTERS.map((a) => a.usagePageUrl).filter((u) => u !== null)
+  assert.equal(new Set(pages).size, pages.length)
 })
 
 test('the derived tables are the registry and cover every source', () => {
@@ -73,13 +78,15 @@ test('the titles and labels the views print are the ones users know', () => {
   assert.deepEqual(LABEL, { claude: 'CC', codex: 'CDX' })
 })
 
+// 2.0 P3 (pinned and changed: matches takes the path beside the name — §3 A3 rule 7; Claude and Codex read the name alone).
 test('the file predicates belong to the adapter that reads them', () => {
   const claude = adapterFor('claude')
   const codex = adapterFor('codex')
-  assert.equal(claude.matches('sess-0001.jsonl'), true)
-  assert.equal(claude.matches('sess-0001.json'), false)
-  assert.equal(codex.matches('rollout-2026-03-10T09-00-00-abc.jsonl'), true)
-  assert.equal(codex.matches('notes.jsonl'), false)
+  const at = (name: string): string => join('/virtual', 'root', 'x', name)
+  assert.equal(claude.matches('sess-0001.jsonl', at('sess-0001.jsonl')), true)
+  assert.equal(claude.matches('sess-0001.json', at('sess-0001.json')), false)
+  assert.equal(codex.matches('rollout-2026-03-10T09-00-00-abc.jsonl', at('rollout-2026-03-10T09-00-00-abc.jsonl')), true)
+  assert.equal(codex.matches('notes.jsonl', at('notes.jsonl')), false)
   assert.equal(claude.isSub(join('r', 'sess', 'subagents', 'a.jsonl')), true)
   assert.equal(claude.isSub(join('r', 'sess.jsonl')), false)
   // Codex has no subagent transcripts at all — the answer is "no", never "unknown".
@@ -196,11 +203,10 @@ test('a source that is only claimed to be one is answered, not dereferenced', ()
 
 test('readQuota reaches the real reader and states an absence rather than inventing one', () => {
   const inputs = {
-    claudeOrder: [], codexOrder: [], polled: {}, transcript: () => [],
+    order: { claude: [], codex: [] }, polled: {}, transcript: () => [],
     mirrorFile: join('/virtual', 'missing-mirror.json'),
     claudeJsonFile: join('/virtual', 'missing.json'),
-    claudeCacheFile: join('/virtual', 'missing-claude.json'),
-    codexCacheFile: join('/virtual', 'missing-codex.json'),
+    cacheFiles: { claude: join('/virtual', 'missing-claude.json'), codex: join('/virtual', 'missing-codex.json') },
     mode: 'cache' as const,
   }
   for (const a of ADAPTERS) {
@@ -329,24 +335,17 @@ const NOT_A_SOURCE: ReadonlyMap<string, string> = new Map([
 
 /**
  * 2.0 §3 A2: every comparison of a provider id outside the registry, by file — the count exact, and
- * the reason naming the feature the comparison answers for. **This list is P3's work list** (§3 A3):
- * each site becomes the adapter's capability (`hasPromptCache`, `hasAgentTree`, `quota`, a table of
- * the registry) and leaves the list; the target is an empty list, and what P3 cannot move stays here
- * with its reason. The lines are those at 2.0 P2's commit.
+ * the reason naming the feature the comparison answers for. **This list was P3's work list** (§3 A3):
+ * 2.0 P2 left 37 comparisons on 35 lines in 12 files; P3 moved 35 of them into the registry — a record
+ * of the registry (the quota orders, the cache files, the per-provider tables of the quota manager), the
+ * adapter's poller and its facts (`poll`, `pollVia`, `fingerprintHint`, `requestsAreEvents`), the scope as
+ * `'both' | Source`, and the Claude-only features asked by capability (`hasPromptCache`, `hasAgentTree`).
+ * What is left is a reader's own function, not a choice among providers — each with its reason. At
+ * 2.0 P3's commit (2.0 P3 (pinned and changed: the list and its sum, 37 → 2)).
  */
 const SINGLE_ID_ALLOWED: ReadonlyArray<readonly [file: string, count: number, reason: string]> = [
-  ['src/agentTreeBuild.ts', 1, 'the agent tree\'s project of a main session (:1824, the session records of the provider with agent tables — hasAgentTree)'],
-  ['src/agg.ts', 4, 'the project slug of a transcript path below a project root (:490 claudePlacement — the provider whose root is per project) and the agent tables\' restore from a snapshot (:1227 an agent record, :1341 a main session record, :1421 a workflow run record — hasAgentTree)'],
-  ['src/keepWarmHost.ts', 1, 'keep warm\'s quota guard (:246 claudeQuotaMax — the provider with the prompt cache keep warm keeps — hasPromptCache)'],
-  ['src/poller.ts', 1, 'the poll\'s reader per provider (:447 poll — the poller on the adapter, A3 rule 2)'],
-  ['src/quota.ts', 1, 'the quota cache file per provider (:66 quotaFileFor — a table of the registry, A3 rule 2)'],
-  ['src/quotaHistory.ts', 2, 'the quota history\'s known-source guard (:105 — isKnownSource, A3 rule 4)'],
-  ['src/quotaManager.ts', 7, 'the quota manager\'s per-provider steps: the status-line bridge\'s prompt-cache reading (:412 — hasPromptCache), the poll\'s version probe and the app-server connection (:823, :835, :837 — the poll preamble, A3 rule 3), the poll\'s credentials origin (:852), the account fingerprint (:920 fingerprintOf) and the cache file\'s write-back (:940 writeBack)'],
-  ['src/quotaSources.ts', 1, 'the quota source order per provider (:150 bestState — a record of the orders, A3 rule 1)'],
-  ['src/scan.ts', 7, 'the agent tree\'s files: run records read whole (:55), workflow journals (:80), the agent replay (:217, :255), the active sessions\' transcripts (:281) and a workflow\'s run record beside its journal (:373, two) — hasAgentTree'],
-  ['src/stats.ts', 1, 'the project of a session through its main record (:2501 — the session records of the provider with agent tables — hasAgentTree)'],
-  ['src/statusText.ts', 6, 'the problem view\'s and the tooltip\'s explanations per provider (:546 problemView, :1089 explanations — the provider\'s facts, A3 rule 8), the bar\'s summary scope (:838, :839 scopeSources — A3 rule 8) and the prompt cache\'s rows in the quota tooltip (:1010, :1030 — hasPromptCache)'],
-  ['src/viewModel.ts', 5, 'the agent share of a quota window (:1815, :2335 — hasAgentTree), the quota card\'s cache parts (:1916 the app server\'s last turn, :1919 the prompt cache — hasPromptCache) and the cache watch (:2345 — hasPromptCache)'],
+  ['src/agg.ts', 1, 'Claude\'s own reader\'s placement of a transcript (:490 claudePlacement, called by the Claude reader alone — its lines, its agents\' sidecars, its workflow journals): the project directory is the segment below a Claude Code root — Claude\'s layout, not a choice among providers'],
+  ['src/viewModel.ts', 1, 'the Codex card\'s last-turn cache line (:1917 cacheParts — codexCacheText of the Codex reader\'s own codexLastTurn record; the prompt-cache block beside it asks hasPromptCache)'],
 ]
 
 function isCommentLine(line: string): boolean {
@@ -402,9 +401,9 @@ test('every single-id provider comparison outside the registry is on the allow-l
     assert.ok(Number.isInteger(count) && count > 0, file)
     assert.ok(reason.trim().length > 20, `${file}: the reason is the feature`)
   }
-  // 2.0 P2's measure: 37 comparisons on 35 lines — the 42 lines of the spec's count less the seven
-  // copies of the cache rule A1 moved into the registry (agg.ts, statusText.ts ×2, stats.ts ×2, prices.ts ×2).
-  assert.equal(SINGLE_ID_ALLOWED.reduce((n, [, c]) => n + c, 0), 37)
+  // 2.0 P2's measure was 37 comparisons on 35 lines (the spec's 42 less the seven copies of the cache rule A1
+  // moved); 2.0 P3 moved 35 more into the registry — 2 are left, each a reader's own (2.0 P3 (pinned and changed: 37 → 2)).
+  assert.equal(SINGLE_ID_ALLOWED.reduce((n, [, c]) => n + c, 0), 2)
   // Every operand the rule lets pass is still met, so no exception outlives its reason.
   assert.deepEqual([...notSource].sort(), [...NOT_A_SOURCE.keys()].sort())
 })
@@ -436,7 +435,111 @@ test('the usage page URLs live only in the registry', () => {
   const offenders: string[] = []
   for (const file of srcFiles(join(ROOT, 'src'))) {
     const code = readFileSync(file, 'utf8')
-    for (const a of ADAPTERS) if (code.includes(a.usagePageUrl)) offenders.push(`${file.slice(ROOT.length + 1)}: ${a.id}`)
+    for (const a of ADAPTERS) if (a.usagePageUrl !== null && code.includes(a.usagePageUrl)) offenders.push(`${file.slice(ROOT.length + 1)}: ${a.id}`)
   }
   assert.deepEqual(offenders, [])
+})
+
+// ---------------------------------------------------------------------------
+// 2.0 §3 A3: the pairs de-paired — capabilities, the quota providers, the derived roots
+// ---------------------------------------------------------------------------
+
+test('every adapter states its capabilities, and the Claude-only features are Claude\'s by capability (2.0 §3 A3 rules 2, 3, 8, 11)', () => {
+  for (const a of ADAPTERS) {
+    for (const field of ['quota', 'requestsAreEvents', 'hasPromptCache', 'hasAgentTree'] as const) {
+      assert.equal(typeof a[field], 'boolean', `${a.id}.${field}`)
+    }
+    assert.ok(a.pollVia === null || a.pollVia === 'endpoint' || a.pollVia === 'appServer', `${a.id}.pollVia`)
+    // A poller exactly where our own fetch has a way to the quota, and only for a provider with a quota.
+    assert.equal(typeof a.poll === 'function', a.pollVia !== null, `${a.id}: a poller exactly with a pollVia`)
+    if (!a.quota) assert.equal(a.poll, undefined, `${a.id}: no quota, no poll`)
+    assert.equal(typeof a.fingerprintHint, 'function', `${a.id}.fingerprintHint`)
+  }
+  assert.deepEqual(
+    ADAPTERS.map((a) => [a.id, a.quota, a.pollVia, a.requestsAreEvents, a.hasPromptCache, a.hasAgentTree]),
+    [['claude', true, 'endpoint', false, true, true], ['codex', true, 'appServer', true, false, false]],
+  )
+  // The guards for an id read off disk: a known id answers by its adapter, anything else has neither feature.
+  for (const s of SOURCES) {
+    assert.equal(sourceHasAgentTree(s), adapterFor(s).hasAgentTree, s)
+    assert.equal(sourceHasPromptCache(s), adapterFor(s).hasPromptCache, s)
+  }
+  for (const v of ['toString', 'gemini', '', 1, null, undefined]) {
+    assert.equal(sourceHasAgentTree(v), false, String(v))
+    assert.equal(sourceHasPromptCache(v), false, String(v))
+  }
+})
+
+test('the quota providers are the registry\'s providers with a quota, in its order — the loops that poll, read, persist or alert iterate them, never SOURCES (2.0 §3 A3 rules 3 and 12)', () => {
+  assert.deepEqual(QUOTA_SOURCES, SOURCES.filter((s) => adapterFor(s).quota))
+  assert.deepEqual(QUOTA_SOURCES, ['claude', 'codex'])
+  // The source scan that holds the rule until a provider without a quota exists (P7 holds it with Gemini):
+  // no plain SOURCES in the quota modules, and the quota manager's loops are exactly these functions'.
+  for (const file of ['src/quotaManager.ts', 'src/quotaSources.ts', 'src/alerts.ts']) {
+    const code = withoutCommentLines(readFileSync(join(ROOT, file), 'utf8'))
+    assert.deepEqual(code.match(/(?<![\w$])SOURCES(?![\w$])/g) ?? [], [], `${file} names SOURCES — a quota loop iterates QUOTA_SOURCES`)
+  }
+  const manager = readFileSync(join(ROOT, 'src', 'quotaManager.ts'), 'utf8').split('\n')
+  const loops: string[] = []
+  manager.forEach((line, i) => {
+    if (!/for \(const src of QUOTA_SOURCES\)/.test(line)) return
+    // The enclosing method: the nearest line above at two spaces of indentation that opens one.
+    for (let j = i; j >= 0; j--) {
+      const m = /^ {2}(?:private |async |static )*(\w+)\(.*\{\s*$/.exec(manager[j])
+      if (m) { loops.push(m[1]); break }
+    }
+  })
+  assert.deepEqual(loops, ['current', 'forcePoll', 'logHeld', 'runPolls', 'persist', 'restore'])
+  // The poll dispatch asks the adapter: no poller, no fetch.
+  assert.equal(typeof pollQuota, 'function')
+})
+
+test('a provider without a poller of its own is never polled, whatever its id (2.0 §3 A3 rule 2)', async () => {
+  const codex = adapterFor('codex')
+  const saved = codex.poll
+  try {
+    codex.poll = undefined
+    await assert.rejects(pollQuota('codex', 0, {} as never), /no poller/)
+  } finally {
+    codex.poll = saved
+  }
+  assert.equal(adapterFor('codex').poll, saved)
+})
+
+test('the problem view\'s advice follows how the fetch reaches the quota, not the provider\'s id (2.0 §3 A3 rule 8)', () => {
+  const state = (source: Source, kind: 'noToken' | 'noBinary') => ({
+    source, ok: false, fetchedAt: null, planType: null, windows: [], problem: 'x', problemKind: kind,
+  })
+  const cfg = makeConfig({})
+  const before = SOURCES.map((s) => [problemView(state(s, 'noToken'), cfg, 0).check, problemView(state(s, 'noBinary'), cfg, 0).message])
+  assert.match(String(before[0][0]), /sign in to Claude Code/)
+  assert.match(String(before[1][0]), /codex login/)
+  assert.deepEqual(before.map((b) => b[1]), ['no binary', 'no codex'])
+  // Claude's adapter, for one call, reached its quota through a CLI's app-server: the advice is the CLI's.
+  const claude = adapterFor('claude')
+  const saved = claude.pollVia
+  try {
+    claude.pollVia = 'appServer'
+    assert.equal(problemView(state('claude', 'noToken'), cfg, 0).check, before[1][0])
+    assert.equal(problemView(state('claude', 'noBinary'), cfg, 0).message, 'no codex')
+  } finally {
+    claude.pollVia = saved
+  }
+})
+
+test('the per-provider roots and quota files are derived for their named callers alone — every other caller iterates the registry (2.0 §3 A3 rules 5 and 7)', () => {
+  // CLAUDE_ROOTS and its three siblings: discover.ts defines them, extension.ts's claudeDir reads Claude's
+  // (credentials and settings.json follow the root). A watcher, a view or a log over the pair is the old
+  // two-way list — the registry's allRoots() and rootsFor() are the doors.
+  const DERIVED = /(?<![\w$])(?:CLAUDE_ROOTS|CODEX_ROOTS|CLAUDE_ROOT|CODEX_ROOT|CLAUDE_QUOTA_FILE|CODEX_QUOTA_FILE)(?![\w$])/g
+  const found: string[] = []
+  for (const file of srcFiles(join(ROOT, 'src'))) {
+    const rel = file.slice(ROOT.length + 1).split(sep).join('/')
+    if (rel === 'src/discover.ts') continue
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (isCommentLine(line)) continue
+      for (const m of line.matchAll(DERIVED)) found.push(`${rel}:${m[0]}`)
+    }
+  }
+  assert.deepEqual(found.sort(), ['src/extension.ts:CLAUDE_ROOTS', 'src/extension.ts:CLAUDE_ROOTS', 'src/extension.ts:CLAUDE_ROOTS'])
 })

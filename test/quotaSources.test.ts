@@ -57,14 +57,12 @@ function writeClaudeJson(dir: string, fetchedAtMs: number, percent: number): str
 
 function inputs(dir: string, over: Partial<SourceInputs> = {}): SourceInputs {
   return {
-    claudeOrder: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
-    codexOrder: ['cacheFile', 'transcript', 'poll'],
+    order: { claude: ['cacheFile', 'statusline', 'claudeJson', 'poll'], codex: ['cacheFile', 'transcript', 'poll'] },
     polled: {},
     transcript: () => [],
     mirrorFile: path.join(dir, 'mirror.json'),
     claudeJsonFile: path.join(dir, 'claude.json'),
-    claudeCacheFile: path.join(dir, 'claude-cache.json'),
-    codexCacheFile: path.join(dir, 'codex-cache.json'),
+    cacheFiles: { claude: path.join(dir, 'claude-cache.json'), codex: path.join(dir, 'codex-cache.json') },
     mode: 'auto',
     ...over,
   }
@@ -87,9 +85,9 @@ test('equally fresh readings are decided by the configured order', () => {
   const dir = scratchDir('qsrc')
   writeCache(dir, 'claude-cache.json', (BASE - 5 * MIN) / 1000, 20)
   writeMirror(dir, BASE - 5 * MIN, 55)
-  const cacheFirst = bestState('claude', inputs(dir, { claudeOrder: ['cacheFile', 'statusline'] }), BASE)
+  const cacheFirst = bestState('claude', inputs(dir, { order: { claude: ['cacheFile', 'statusline'] } }), BASE)
   assert.equal(cacheFirst.state.origin, 'cache')
-  const mirrorFirst = bestState('claude', inputs(dir, { claudeOrder: ['statusline', 'cacheFile'] }), BASE)
+  const mirrorFirst = bestState('claude', inputs(dir, { order: { claude: ['statusline', 'cacheFile'] } }), BASE)
   assert.equal(mirrorFirst.state.origin, 'statusline')
 })
 
@@ -97,7 +95,7 @@ test('a source that is not in the order is not consulted at all', () => {
   const dir = scratchDir('qsrc')
   writeCache(dir, 'claude-cache.json', (BASE - 5 * MIN) / 1000, 20)
   writeMirror(dir, BASE - MIN, 55)
-  const r = bestState('claude', inputs(dir, { claudeOrder: ['cacheFile'] }), BASE)
+  const r = bestState('claude', inputs(dir, { order: { claude: ['cacheFile'] } }), BASE)
   assert.equal(r.state.origin, 'cache')
   assert.deepEqual(r.candidates.map((c) => c.id), ['cacheFile'])
 })
@@ -162,9 +160,25 @@ test('with nothing readable the highest-ranked source explains why', () => {
 
 test('an empty order is reported as "no source enabled", not as a missing file', () => {
   const dir = scratchDir('qsrc')
-  const r = bestState('claude', inputs(dir, { claudeOrder: [] }), BASE)
+  const r = bestState('claude', inputs(dir, { order: { claude: [] } }), BASE)
   assert.equal(r.state.problemKind, 'quotaOff')
   assert.deepEqual(r.candidates, [])
+})
+
+test('each provider reads its own order and no other: a provider the record has no entry for reads no source (2.0 §3 A3 rule 1)', () => {
+  const dir = scratchDir('qsrc')
+  // The record holds Codex's order alone: Claude reads none of it — never "the other one" by elimination.
+  const claude = bestState('claude', inputs(dir, { order: { codex: ['cacheFile'] } }), BASE)
+  assert.equal(claude.state.problemKind, 'quotaOff')
+  assert.deepEqual(claude.candidates, [])
+  // And the other way round: Claude's order alone, Codex reads none.
+  const codex = bestState('codex', inputs(dir, { order: { claude: ['cacheFile', 'statusline'] } }), BASE)
+  assert.equal(codex.state.problemKind, 'quotaOff')
+  assert.deepEqual(codex.candidates, [])
+  // Each with its own entry reads exactly that list, in that order.
+  const both = inputs(dir, { order: { claude: ['statusline', 'claudeJson'], codex: ['transcript'] } })
+  assert.deepEqual(bestState('claude', both, BASE).candidates.map((c) => c.id), ['statusline', 'claudeJson'])
+  assert.deepEqual(bestState('codex', both, BASE).candidates.map((c) => c.id), ['transcript'])
 })
 
 test('codex: the transcript snapshot competes with the cache file on age', () => {
@@ -224,7 +238,7 @@ test('no status line means no context reading — never one derived from another
   const dir = scratchDir('qsrc')
   writeCache(dir, 'claude-cache.json', (BASE - MIN) / 1000, 20)
   // Mirror not in the order at all.
-  assert.equal(bestState('claude', inputs(dir, { claudeOrder: ['cacheFile'] }), BASE).extras, null)
+  assert.equal(bestState('claude', inputs(dir, { order: { claude: ['cacheFile'] } }), BASE).extras, null)
   // Mirror in the order but absent from disk: read, and empty.
   const missing = bestState('claude', inputs(dir), BASE)
   assert.deepEqual(missing.extras, { context: null, cost: null, promptCache: null, model: null })

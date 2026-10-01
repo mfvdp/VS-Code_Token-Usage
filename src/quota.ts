@@ -28,11 +28,19 @@ import {
  * without such a poller — Windows, say — these files do not exist and the
  * extension shows `CC –`. The paths are therefore configurable.
  */
-const DEFAULT_CLAUDE_QUOTA = path.join(os.homedir(), '.cache', 'claude-usage', 'state.json')
-const DEFAULT_CODEX_QUOTA = path.join(os.homedir(), '.cache', 'codex-usage', 'state.json')
+/**
+ * 2.0 §3 A3 rule 2: the default cache file of every provider that has one, as a table by provider —
+ * a provider without an entry has no cache file (and `quotaFileFor` answers null for it). A table
+ * here, not the registry's `tableOf`: the registry imports this module's readers, so asking it back
+ * at load time would be a cycle.
+ */
+const DEFAULT_QUOTA_FILES: Readonly<Partial<Record<Source, string>>> = Object.freeze({
+  claude: path.join(os.homedir(), '.cache', 'claude-usage', 'state.json'),
+  codex: path.join(os.homedir(), '.cache', 'codex-usage', 'state.json'),
+})
 
-export let CLAUDE_QUOTA_FILE = DEFAULT_CLAUDE_QUOTA
-export let CODEX_QUOTA_FILE = DEFAULT_CODEX_QUOTA
+/** The configured cache files — `configureQuotaFiles` sets them, `quotaFileFor` reads them. */
+let QUOTA_FILES: Partial<Record<Source, string>> = { ...DEFAULT_QUOTA_FILES }
 
 const DAY_MS = 86_400_000
 /** A reset further away than this is not a window, it is a parsing accident. */
@@ -57,13 +65,22 @@ function untilde(p: string): string {
     : p
 }
 
-export function configureQuotaFiles(claudeFile?: string, codexFile?: string): void {
-  CLAUDE_QUOTA_FILE = claudeFile?.trim() ? path.resolve(untilde(claudeFile)) : DEFAULT_CLAUDE_QUOTA
-  CODEX_QUOTA_FILE = codexFile?.trim() ? path.resolve(untilde(codexFile)) : DEFAULT_CODEX_QUOTA
+/**
+ * The cache file of each provider that has one: the setting when it names a path (trimmed, `~`
+ * expanded), else the default. A provider the table has no default for gets no file.
+ */
+export function configureQuotaFiles(files: Partial<Record<Source, string | undefined>> = {}): void {
+  const next: Partial<Record<Source, string>> = {}
+  for (const [source, fallback] of Object.entries(DEFAULT_QUOTA_FILES) as Array<[Source, string]>) {
+    const set = files[source]
+    next[source] = set?.trim() ? path.resolve(untilde(set)) : fallback
+  }
+  QUOTA_FILES = next
 }
 
-export function quotaFileFor(source: Source): string {
-  return source === 'claude' ? CLAUDE_QUOTA_FILE : CODEX_QUOTA_FILE
+/** The configured cache file of a provider; null for one without a cache file. */
+export function quotaFileFor(source: Source): string | null {
+  return Object.prototype.hasOwnProperty.call(QUOTA_FILES, source) ? QUOTA_FILES[source] ?? null : null
 }
 
 // ------------------------------------------------------------------ helpers
@@ -665,7 +682,7 @@ function isState(v: QuotaState | CacheFile): v is QuotaState {
   return (v as QuotaState).source !== undefined
 }
 
-export function readClaudeQuota(file: string = CLAUDE_QUOTA_FILE, now = Date.now()): QuotaState {
+export function readClaudeQuota(file: string = quotaFileFor('claude') ?? '', now = Date.now()): QuotaState {
   const r = cacheEnvelope('claude', file, now)
   if (isState(r)) return r
   const state = claudeStateFromBody(r.body, num(r.outer?.fetched_at), 'cache')
@@ -675,7 +692,7 @@ export function readClaudeQuota(file: string = CLAUDE_QUOTA_FILE, now = Date.now
   return state
 }
 
-export function readCodexQuota(file: string = CODEX_QUOTA_FILE, now = Date.now()): QuotaState {
+export function readCodexQuota(file: string = quotaFileFor('codex') ?? '', now = Date.now()): QuotaState {
   const r = cacheEnvelope('codex', file, now)
   if (isState(r)) return r
   const state = codexStateFromBody(r.body, num(r.outer?.fetched_at), 'cache')

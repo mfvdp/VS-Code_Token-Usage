@@ -22,7 +22,8 @@ import {
 import { buildDiagnostics, credentialsDiag, DiagnosticsInput } from '../src/diagnostics'
 import { toCsv, toJson } from '../src/exporter'
 import { setBundle, setLocale } from '../src/i18n'
-import { poll as realPoll, PollOptions } from '../src/poller'
+import { pollQuota as realPoll } from '../src/adapters'
+import { PollOptions } from '../src/poller'
 import { QuotaManager, QuotaOptions } from '../src/quotaManager'
 import { admit, emptyNotifyState, payloadOf, quotaEvents, testPayload } from '../src/notify'
 import { readNotifyConfig } from '../src/config'
@@ -522,8 +523,7 @@ async function withFetch(fn: (calls: FetchCall[]) => Promise<void>): Promise<voi
 const OPTIONS: QuotaOptions = {
   mode: 'poll',
   intervalMinutes: 30,
-  claudeOrder: ['poll'],
-  codexOrder: ['poll'],
+  order: { claude: ['poll'], codex: ['poll'] },
   keychain: true,
   userAgent: 'claudeCode',
   writeQuotaCache: false,

@@ -443,7 +443,5 @@ function codexResult(body: unknown, failCount: number, via: 'connection' | 'oneS
     }
 }
 
-export const poll: PollFn = (source, failCount, opts) =>
-  source === 'claude'
-    ? pollClaude(failCount, opts)
-    : pollCodex(failCount, { binary: opts.codexBinary, connection: opts.codexConnection ?? null })
+// 2.0 §3 A3 rule 2: no dispatch here — each adapter carries its poller (`ProviderAdapter.poll`:
+// `pollClaude`, `pollCodex`), and `pollQuota` in the registry asks the adapter.

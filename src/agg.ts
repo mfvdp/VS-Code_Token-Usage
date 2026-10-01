@@ -3,7 +3,7 @@
 
 import * as path from 'path'
 // Value import, and safe: `adapters` imports this module for types only, so the cycle is erased.
-import { freshInput, isKnownSource } from './adapters'
+import { freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf } from './discover'
@@ -1224,7 +1224,8 @@ function restoreAgent(v: unknown): AgentRec | null {
   const agentId = cleanAgentId(r.agentId)
   const firstTs = finiteOrNull(r.firstTs)
   const lastTs = finiteOrNull(r.lastTs)
-  if (r.source !== 'claude' || agentId === null || firstTs === null || lastTs === null) return null
+  // 2.0 §3 A3 rule 11: a record of the agent tables — of the provider that has them.
+  if (!sourceHasAgentTree(r.source) || agentId === null || firstTs === null || lastTs === null) return null
   if (typeof r.sessionFile !== 'string' || !r.sessionFile) return null
   // 1.6 (D7): a stop is recorded with the parent's word — the sentence quotes it — so a stop
   // without one is no outcome a snapshot can be trusted with; a completion or a failure written
@@ -1338,7 +1339,7 @@ function restoreMain(v: unknown): MainRec | null {
   const r = v as Record<string, unknown>
   const firstTs = finiteOrNull(r.firstTs)
   const lastTs = finiteOrNull(r.lastTs)
-  if (r.source !== 'claude' || typeof r.sessionId !== 'string' || firstTs === null || lastTs === null) return null
+  if (!sourceHasAgentTree(r.source) || typeof r.sessionId !== 'string' || firstTs === null || lastTs === null) return null
   return {
     source: 'claude',
     sessionId: clipId(r.sessionId),
@@ -1418,7 +1419,7 @@ function restoreRun(v: unknown): RunRec | null {
   const r = v as Record<string, unknown>
   const workflowId = cleanAgentId(r.workflowId)
   const sessionId = typeof r.sessionId === 'string' ? clipId(r.sessionId) : ''
-  if (r.source !== 'claude' || workflowId === null || sessionId === '') return null
+  if (!sourceHasAgentTree(r.source) || workflowId === null || sessionId === '') return null
   const agents: JournalAgent[] = []
   const seen = new Set<string>()
   for (const x of Array.isArray(r.agents) ? r.agents : []) {

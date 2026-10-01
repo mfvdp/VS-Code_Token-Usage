@@ -24,6 +24,13 @@
  * compiler does on it are exactly what makes a registry safe to refactor into.
  * Adding a provider is a deliberate act — a new union member, a new adapter,
  * and the compiler then names every place that still has to decide something.
+ *
+ * 2.0 §3 A3: no place outside this module asks which provider it holds. A pair
+ * of the two ids is a record of the registry (`tableOf`, `Partial<Record<Source, …>>`),
+ * and a feature only one provider has is asked by capability — `quota`, `poll`,
+ * `pollVia`, `requestsAreEvents`, `hasPromptCache`, `hasAgentTree` — so a third
+ * adapter drops in without a two-way branch anywhere (test/adapters.test.ts holds
+ * what is left on its allow-list, each site with its reason).
  */
 
 import * as fs from 'fs'
@@ -32,9 +39,13 @@ import * as path from 'path'
 
 import type { Aggregator, IngestContext } from '../agg'
 import { t } from '../i18n'
+import { pollClaude, pollCodex } from '../poller'
+// Type only: the poller's types; its two functions above are the adapters' pollers (2.0 §3 A3 rule 2).
+// The poller imports nothing of this module, so the value import above is no cycle.
+import type { PollFn, PollOptions, PollResult } from '../poller'
 import {
-  CLAUDE_QUOTA_FILE, CODEX_QUOTA_FILE, codexStateFromTranscript, readClaudeJsonUtilization,
-  readClaudeQuota, readCodexQuota, readStatuslineMirror,
+  codexStateFromTranscript, quotaFileFor, readClaudeJsonUtilization, readClaudeQuota, readCodexQuota,
+  readStatuslineMirror,
 } from '../quota'
 // Type only, and deliberately so: `quotaSources` imports this module for real, so a value
 // import back would be a runtime cycle. The types are erased, the cycle never exists.
@@ -55,16 +66,23 @@ export interface ProviderAdapter {
   name: string
   /** Terse status-bar prefix; `tokenPace.labels` overrides it. */
   shortLabel: string
-  /** The provider's own usage page — the only URLs this extension ever opens. */
-  usagePageUrl: string
+  /**
+   * The provider's own usage page — the only URLs this extension ever opens. 2.0 §3 B8: null when
+   * there is none this extension may open (§0: no new host) — every view and the command skip it.
+   */
+  usagePageUrl: string | null
   /**
    * Directories to walk for transcripts, derived from the user's configured directories for
    * this provider (empty means: use the environment variable, else the default home).
    * Returned unnormalised — `discover.configureRoots` dedupes across the result.
    */
   roots(dirs: string[]): string[]
-  /** Whether a file name below a root is one of this provider's transcripts. */
-  matches(name: string): boolean
+  /**
+   * Whether a file below a root is one of this provider's transcripts — by its name, and (2.0 §3 A3
+   * rule 7) by its path where the name alone does not say it. Asked by the walk, by the watchers'
+   * events and by the scan of a file list alike, so no door lets in a file the walk would refuse.
+   */
+  matches(name: string, file: string): boolean
   /** Whether a transcript path belongs to a subagent rather than the main session. */
   isSub(file: string): boolean
   /** Feeds one transcript line to the aggregator; true when it changed anything — tokens or an agent's record. */
@@ -88,10 +106,48 @@ export interface ProviderAdapter {
   billsServerTools: boolean
   /** 2.0 §3 A1: the cache-economy card's counterfactual note — a sentence of the provider's own, in the reader's language. */
   cacheNote(): string
+  /**
+   * 2.0 §3 A3: whether the provider has a quota at all — sources to read, a card's windows, a bar
+   * item, alerts, a history. Every loop that polls, reads, persists or alerts iterates `QUOTA_SOURCES`
+   * (the providers with `quota`), never `SOURCES`.
+   */
+  quota: boolean
   /** The quota sources this provider can be read from, in the manifest's default order. */
   quotaSourceIds: readonly SourceId[]
   /** One reading of one source. Never merges sources — that rule lives in `quotaSources`. */
   readQuota(id: SourceId, inputs: SourceInputs, now: number): Reading
+  /** 2.0 §3 A3 rule 2: our own fetch of the quota (`quotaSource: poll`, a forced fetch); absent = never polled. */
+  poll?: (failCount: number, opts: PollOptions) => Promise<PollResult>
+  /**
+   * 2.0 §3 A3 rules 3 and 8: how our own fetch reaches the quota — what it needs first, and what the
+   * problem view tells a reader to check. `endpoint`: the provider's usage endpoint with the CLI's stored
+   * token (Claude: the request's user agent carries the CLI's version, asked once before the first
+   * fetch; the reader signs in to the CLI). `appServer`: the provider's CLI asked through its app-server
+   * (Codex: over the standing connection when there is one; `codex login` signs in; the binary must be
+   * found). null: no fetch of our own.
+   */
+  pollVia: 'endpoint' | 'appServer' | null
+  /**
+   * 2.0 §3 A3 rule 3: the account marker the quota history is keyed by (`fingerprintFor`'s hint) —
+   * never derived from a token. `last`: the reading `current()` picked last; `polled`: our own fetch's;
+   * `identityHint`: the non-secret marker a source carried.
+   */
+  fingerprintHint(last: QuotaState | undefined, polled: QuotaState | undefined, identityHint: string | null): string | null
+  /**
+   * 2.0 §3 A3 rule 8: whether a request of this provider is one token event of its transcript rather than
+   * one message (Codex: a turn can write several `token_count` events) — the tooltip's explanation says so.
+   */
+  requestsAreEvents: boolean
+  /**
+   * 2.0 §3 A3 rule 11: whether the provider has the status-line bridge's prompt cache — the quota card's
+   * prompt-cache block, the cache watch, keep warm's quota guard (Claude).
+   */
+  hasPromptCache: boolean
+  /**
+   * 2.0 §3 A3 rule 11: whether the provider has the agent tables — subagents, workflow journals, run
+   * records, the main sessions' records, the agent share of a window (Claude; §0: Claude Code only).
+   */
+  hasAgentTree: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -138,10 +194,15 @@ function missing(source: Source): QuotaState {
   }
 }
 
+/** A provider's quota cache file: the caller's override (tests), else the configured path. */
+function cacheFileOf(source: Source, inputs: SourceInputs): string {
+  return inputs.cacheFiles?.[source] ?? quotaFileFor(source) ?? ''
+}
+
 function readClaude(id: ClaudeSourceId, inputs: SourceInputs, now: number): Reading {
   switch (id) {
     case 'cacheFile':
-      return { id, state: readClaudeQuota(inputs.claudeCacheFile ?? CLAUDE_QUOTA_FILE, now), identityHint: null }
+      return { id, state: readClaudeQuota(cacheFileOf('claude', inputs), now), identityHint: null }
     case 'statusline': {
       const r = readStatuslineMirror(inputs.mirrorFile)
       // The extras ride along even when the payload carried no rate limits at
@@ -170,7 +231,7 @@ function readClaude(id: ClaudeSourceId, inputs: SourceInputs, now: number): Read
 function readCodex(id: CodexSourceId, inputs: SourceInputs, now: number): Reading {
   switch (id) {
     case 'cacheFile':
-      return { id, state: readCodexQuota(inputs.codexCacheFile ?? CODEX_QUOTA_FILE, now), identityHint: null }
+      return { id, state: readCodexQuota(cacheFileOf('codex', inputs), now), identityHint: null }
     case 'transcript':
       return { id, state: codexStateFromTranscript(inputs.transcript()), identityHint: null }
     case 'poll':
@@ -214,8 +275,16 @@ const CLAUDE: ProviderAdapter = {
   billsCacheWrite: true,
   billsServerTools: true,
   cacheNote: () => t('counterfactual: cache reads at the input rate, minus what the writes cost'),
+  quota: true,
   quotaSourceIds: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
   readQuota: (id, inputs, now) => readClaude(id as ClaudeSourceId, inputs, now),
+  poll: (failCount, opts) => pollClaude(failCount, opts),
+  pollVia: 'endpoint',
+  // The hashed account uuid of `~/.claude.json` when a source carried it, else the plan type.
+  fingerprintHint: (last, _polled, identityHint) => identityHint ?? last?.planType ?? null,
+  requestsAreEvents: false,
+  hasPromptCache: true,
+  hasAgentTree: true,
 }
 
 const CODEX: ProviderAdapter = {
@@ -253,14 +322,27 @@ const CODEX: ProviderAdapter = {
   billsCacheWrite: false,
   billsServerTools: false,
   cacheNote: () => t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
+  quota: true,
   quotaSourceIds: ['cacheFile', 'transcript', 'poll'],
   readQuota: (id, inputs, now) => readCodex(id as CodexSourceId, inputs, now),
+  poll: (failCount, opts) => pollCodex(failCount, { binary: opts.codexBinary, connection: opts.codexConnection ?? null }),
+  pollVia: 'appServer',
+  // The plan type plus the set of limit ids — Codex carries no account marker.
+  fingerprintHint: (last, polled) => {
+    const st = last ?? polled
+    const ids = [...new Set((st?.windows ?? []).map((w) => w.id.split(':')[0]))].sort()
+    return `${st?.planType ?? 'unknown'}:${ids.join(',')}`
+  },
+  requestsAreEvents: true,
+  hasPromptCache: false,
+  hasAgentTree: false,
 }
 
 /** Every provider, in the order the views list them. */
 export const ADAPTERS: readonly ProviderAdapter[] = [CLAUDE, CODEX]
 
-const BY_ID: Record<Source, ProviderAdapter> = { claude: CLAUDE, codex: CODEX }
+// 2.0 §3 A3: built from the list, so no object literal here names the ids either.
+const BY_ID: Record<Source, ProviderAdapter> = tableOf((a) => a)
 
 export function adapterFor(source: Source): ProviderAdapter {
   return BY_ID[source]
@@ -273,7 +355,7 @@ export function adapterFor(source: Source): ProviderAdapter {
  * `undefined` instead of handing out a dereference of nothing.
  */
 export function maybeAdapterFor(source: string): ProviderAdapter | undefined {
-  // Via the id list, not a plain lookup: `BY_ID` is an object literal, so `'toString'` would
+  // Via the id list, not a plain lookup: `BY_ID` is a plain object, so `'toString'` would
   // otherwise come back as a function that is not an adapter at all.
   return isKnownSource(source) ? BY_ID[source] : undefined
 }
@@ -331,6 +413,35 @@ export function isKnownSource(v: unknown): v is Source {
   return typeof v === 'string' && SOURCES.includes(v as Source)
 }
 
+/**
+ * 2.0 §3 A3: the providers with a quota, in registry order — what the quota manager polls, reads and
+ * persists, what the alerts and the quota history know. `['claude', 'codex']` until a provider without
+ * a quota joins the registry.
+ */
+export const QUOTA_SOURCES: readonly Source[] = SOURCES.filter((s) => adapterFor(s).quota)
+
+/**
+ * 2.0 §3 A3 rule 11: whether a source — a known id, or one read back off disk — has the agent tables.
+ * A source this build does not know has none.
+ */
+export function sourceHasAgentTree(source: unknown): boolean {
+  return typeof source === 'string' && maybeAdapterFor(source)?.hasAgentTree === true
+}
+
+/** 2.0 §3 A3 rule 11: whether a source — a known id, or one read back off disk — has the status-line bridge's prompt cache. */
+export function sourceHasPromptCache(source: unknown): boolean {
+  return typeof source === 'string' && maybeAdapterFor(source)?.hasPromptCache === true
+}
+
+/**
+ * 2.0 §3 A3 rule 2: our own fetch of one provider's quota — its adapter's poller. The quota manager
+ * asks only the providers that have one; a provider without one is refused here as well.
+ */
+export const pollQuota: PollFn = (source, failCount, opts) => {
+  const poll = adapterFor(source).poll
+  return poll ? poll(failCount, opts) : Promise.reject(new Error('no poller'))
+}
+
 /** One field of every adapter as the `Record<Source, …>` table the views expect. */
 export function tableOf<T>(pick: (a: ProviderAdapter) => T): Record<Source, T> {
   const out = {} as Record<Source, T>
@@ -341,4 +452,5 @@ export function tableOf<T>(pick: (a: ProviderAdapter) => T): Record<Source, T> {
 export const SOURCE_TITLE: Record<Source, string> = tableOf((a) => a.title)
 export const PROVIDER_NAME: Record<Source, string> = tableOf((a) => a.name)
 export const LABEL: Record<Source, string> = tableOf((a) => a.shortLabel)
-export const USAGE_PAGE: Record<Source, string> = tableOf((a) => a.usagePageUrl)
+/** 2.0 §3 B8: null for a provider without a usage page this extension may open. */
+export const USAGE_PAGE: Record<Source, string | null> = tableOf((a) => a.usagePageUrl)

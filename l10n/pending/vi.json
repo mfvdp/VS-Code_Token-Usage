@@ -1,6 +1,14 @@
 {
   "v": 1,
-  "applied": 0,
-  "bundle": {},
+  "applied": 1,
+  "bundle": {
+    "all providers": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "2.0 P3 (§3 A3 rule 9): reword — translate anew. The Today tile’s explanation on the dashboard says which accounts its figure covers, “Tokens processed since the day boundary, {0}”, and {0} is this phrase whenever more than one provider is in the filter. With Gemini CLI as a third provider it covers every provider in the filter, so “both” becomes “all” — your plural word for all of them, lower case, as it follows a comma inside the sentence. Keep your word for provider of 1.15. German „alle Anbieter“ (was „beide Anbieter“)."
+    }
+  },
   "nls": {}
 }

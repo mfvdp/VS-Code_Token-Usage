@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import {
   HISTORY_VERSION, QuotaHistory, THIN_OLD_SLOT_MS, THIN_RECENT_DAYS, THIN_RECENT_SLOT_MS, fingerprintFor,
 } from '../src/quotaHistory'
+import { SOURCES } from '../src/adapters'
 import { QuotaOrigin, QuotaState, QuotaWindow } from '../src/types'
 import { scratchFile } from './fixtures/helpers'
 
@@ -246,6 +247,18 @@ test('single unusable entries are skipped without declaring the file corrupt', (
   h.load()
   assert.equal(h.size().samples, 1)
   assert.equal(fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.corrupt-')).length, 0)
+})
+
+test('a stored sample of every provider the registry knows is read back, of any other id none (2.0 §3 A3 rule 4 — a third provider\'s own sample is P5\'s case)', () => {
+  const file = tmpFile('h.json')
+  const ids = [...SOURCES, 'martian', 'toString', '']
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1,
+    samples: ids.map((s, i) => ({ s, w: 'w', t: BASE + i * H, p: 5, r: null, o: 'poll', f: FP })),
+  }))
+  const h = new QuotaHistory(file, 30)
+  h.load()
+  assert.equal(h.size().samples, SOURCES.length)
 })
 
 test('size and clear report and drop the stored series', () => {

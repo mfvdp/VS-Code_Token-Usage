@@ -59,8 +59,11 @@ export interface KpiExplain {
   period: string
   /** The comparison the delta badge states, or nothing when there is no period before it. */
   compare: { against: string; previous: string } | null
-  /** The same figure per provider, or nothing when the filter holds only one of them. */
-  split: { claude: string; codex: string } | null
+  /**
+   * The same figure per provider, in registry order, or nothing when the filter holds only one of them —
+   * 2.0 §3 A3 rule 9: a list, one entry per provider in the filter.
+   */
+  split: Array<{ source: Source; text: string }> | null
   /** Measured, derived or estimated, spelled out rather than as a one-word badge. */
   provenance: string
   /** What the sparkline beside the figure plots. */
@@ -1150,29 +1153,31 @@ function periodOf(r: DayRange): string {
 /**
  * The same facts per provider, or nothing.
  *
- * Only when both providers are actually in the filter: with one of them switched off a
- * "split" would print a figure for a provider whose rows the rest of the card excludes.
+ * Only while two or more providers are in the filter (2.0 §3 A3 rule 9), each provider of the filter
+ * once, in registry order: a "split" of one provider is the figure itself, and a provider switched off
+ * would print a figure whose rows the rest of the card excludes.
  */
 function splitFactsFor(
   ctx: StatsCtx, from: string, to: string,
-): { claude: RangeFacts; codex: RangeFacts } | null {
-  if (!ctx.sources.includes('claude') || !ctx.sources.includes('codex')) return null
-  return { claude: factsFor(ctx, from, to, 'claude'), codex: factsFor(ctx, from, to, 'codex') }
+): Array<{ source: Source; facts: RangeFacts }> | null {
+  const shown = SOURCES.filter((s) => ctx.sources.includes(s))
+  if (shown.length < 2) return null
+  return shown.map((source) => ({ source, facts: factsFor(ctx, from, to, source) }))
 }
 
 /** Which accounts a figure covers, named the way the cards name them. */
 function sourcesText(ctx: StatsCtx): string {
   const titles = ctx.sources.map((s) => SOURCE_TITLE[s] ?? s)
   if (titles.length === 0) return t('no provider selected')
-  return titles.length > 1 ? t('both providers') : titles[0]
+  return titles.length > 1 ? t('all providers') : titles[0]
 }
 
 /** The split formatted by the very function that formatted the card's own value. */
 function splitWith(
-  per: { claude: RangeFacts; codex: RangeFacts } | null,
+  per: ReadonlyArray<{ source: Source; facts: RangeFacts }> | null,
   format: (f: RangeFacts) => string,
-): { claude: string; codex: string } | null {
-  return per ? { claude: format(per.claude), codex: format(per.codex) } : null
+): Array<{ source: Source; text: string }> | null {
+  return per ? per.map(({ source, facts }) => ({ source, text: format(facts) })) : null
 }
 
 /**
@@ -1365,7 +1370,7 @@ function todayKpi(
     spark: seriesOf(ctx, lastDaysEndingAt(today, SPARK_POINTS), 'usage'),
     note: t('since the day boundary · against yesterday'),
     explain: {
-      // "both providers" only while both are in the filter: with one switched off the tile
+      // "all providers" only while more than one is in the filter: with one alone the tile
       // counts one account, and saying otherwise would be the invention this file forbids.
       what: t('Tokens processed since the day boundary, {0}', sourcesText(ctx)),
       how: howUsage(),
@@ -2498,7 +2503,8 @@ function endedSessions(ctx: StatsCtx, range: DayRange): { ended: EndedSession[];
   const projectOf = new Map<string, string>()
   if (inFilter !== null) {
     for (const s of ctx.agg.sessions()) {
-      if (s.source === 'claude' && !s.isSub && !projectOf.has(s.sessionId)) projectOf.set(s.sessionId, s.project)
+      // 2.0 §3 A3 rule 11: the main session records of the provider with the agent tables.
+      if (adapterFor(s.source).hasAgentTree && !s.isSub && !projectOf.has(s.sessionId)) projectOf.set(s.sessionId, s.project)
     }
   }
   const ended: EndedSession[] = []
@@ -2553,8 +2559,9 @@ function newRecords(
 
   // B2: Claude Code's sessions, while the view shows Claude Code — each table by its own figure, a
   // session without one (no span, no usage) left out of that table; equal ones by the session id.
-  const claude = ctx.sources.includes('claude')
-  const { ended, active } = claude && words ? endedSessions(ctx, range) : { ended: [], active: 0 }
+  // 2.0 §3 A3 rule 11: the provider with the agent tables keeps the session records these tables rank.
+  const agentTree = ctx.sources.some((s) => adapterFor(s).hasAgentTree)
+  const { ended, active } = agentTree && words ? endedSessions(ctx, range) : { ended: [], active: 0 }
   const ranked = (by: (s: EndedSession) => number): SessionRecord[] => {
     if (words === undefined) return []
     const list = ended.filter((s) => by(s) > 0)
@@ -2613,7 +2620,7 @@ function newRecords(
     notes.push(t('Hour buckets are kept for {0} day(s) (tokenPace.hourRetentionDays); earlier hours are not ranked.', full(kept)))
   }
   if (!ctx.showCost) notes.push(t('The most expensive days need tokenPace.showCost.'))
-  if (!claude && ctx.sources.length > 0) {
+  if (!agentTree && ctx.sources.length > 0) {
     notes.push(t('Claude Code only — not shown while {0} is selected.', listOf(ctx.sources.map((s) => SOURCE_TITLE[s] ?? s))))
   }
   return { costDays, longestSessions, largestSessions, cacheHours, reading: null, recordNotes: notes }

@@ -38,6 +38,7 @@ import {
   NodeDetails, NodeState, PER_MINUTE_FROM_MS, RESUMED_AFTER_MS, ROOT_WINDOW_MS, RUNNING_WINDOW_MS, RunningItem, SESSION_ACTIVE_MS,
   SPAN_IN_DAYS_FROM_MS, TOP_AGENTS, TallyPart, TreeNode, WEEK_ROWS, WEEKDAY_NAMES_WITHIN_MS, hookKey,
 } from './agentTree'
+import { sourceHasAgentTree } from './adapters'
 import { billable, outcomeOfStatus } from './agg'
 import { listOf, t } from './i18n'
 import { PricingOptions, costOfBucket, normalizeModel } from './prices'
@@ -1821,7 +1822,8 @@ function buildForest(input: AgentTreeInput, now: number): Forest {
     const labels = input.projectLabels ?? {}
     const names = input.projectNames === true
     for (const s of input.sessions ?? []) {
-      if (!s || s.source !== 'claude' || s.isSub) continue
+      // 2.0 §3 A3 rule 11: the main session records of the provider with the agent tables.
+      if (!s || !sourceHasAgentTree(s.source) || s.isSub) continue
       const id = text(s.sessionId)
       // A record's key is '' (unattributed), twelve hex digits or other projects' '*' — never a name (1.14 §0a.6).
       const project = isProjectKey(s.project) ? projectLabel(s.project, labels, names) : null

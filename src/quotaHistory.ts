@@ -4,6 +4,7 @@
 import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
+import { isKnownSource } from './adapters'
 import { resetMoved, turnedOver } from './resetRule'
 import { QuotaOrigin, QuotaSample, QuotaState, Source } from './types'
 
@@ -102,7 +103,8 @@ function sampleOf(v: unknown): QuotaSample | null {
   const r = o.r
   const origin = o.o
   const f = o.f
-  if (s !== 'claude' && s !== 'codex') return null
+  // 2.0 §3 A3 rule 4: any provider this build knows — never a two-way test that drops a third's sample.
+  if (!isKnownSource(s)) return null
   if (typeof w !== 'string' || w === '') return null
   if (typeof t !== 'number' || !Number.isFinite(t)) return null
   if (typeof p !== 'number' || !Number.isFinite(p) || p < 0) return null

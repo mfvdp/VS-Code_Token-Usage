@@ -2250,7 +2250,7 @@ function writeAgentWorld(fx: Fixture): AgentWorld {
  */
 async function seedSnapshot(fx: Fixture, version: 6 | 8): Promise<Snapshot> {
   const { agg, scan, discover } = lazy()
-  discover.configureRoots([fx.claudeDir], [fx.codexDir])
+  discover.configureRoots({ claude: [fx.claudeDir], codex: [fx.codexDir] })
   const a = new agg.Aggregator()
   await scan.scan(a)
   const snap = JSON.parse(JSON.stringify(a.toSnapshot())) as Snapshot
@@ -2361,7 +2361,7 @@ test('a poll pass lists the agent files of active sessions only and hands on the
   writeLines(x1, [line('x1', now - MINUTE, 'e1')])
   writeLines(y1, [line('y1', now - HOUR, 'f1')])
   writeLines(z1, [line('z1', now - MINUTE, 'd1')])
-  discover.configureRoots([home], [path.join(home, 'codex')])
+  discover.configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const a = new agg.Aggregator()
   await scan.scan(a)
 
@@ -2409,7 +2409,7 @@ test('an agent that writes nothing but rejected requests keeps its session in th
   const agent = at('s-rejected', 'subagents', 'agent-ab12.jsonl')
   writeLines(main, [claudeLine({ id: 'm1', ts: now - HOUR, usage: { input: 1 } })])
   writeLines(agent, [apiErrorLine({ id: 'r1', ts: now - HOUR, agentId: 'ab12' })])
-  discover.configureRoots([home], [path.join(home, 'codex')])
+  discover.configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const a = new agg.Aggregator()
   await scan.scan(a)
   assert.deepEqual(scan.activeAgentSessions(a, now), [], 'one rejection an hour ago is no activity now')

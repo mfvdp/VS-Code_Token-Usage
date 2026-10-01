@@ -745,6 +745,12 @@ around them. The items below are filled as the English changes; each names its k
 German.
 
 1. **The provider word** — "both providers" becomes "all providers" (German „beide Anbieter" → „alle Anbieter").
+   The ledger's n=1, `reword` without carry — **translate anew** — in the `model` part: the key `all providers` (no
+   slot; it was `both providers`), the phrase the dashboard's Today tile puts into the `{0}` of
+   `Tokens processed since the day boundary, {0}` whenever more than one provider is in the filter — with Gemini CLI,
+   every provider in it. Write your plural word for all of them as it follows the comma inside that sentence (lower case
+   where your language writes one), with your word for provider of 1.11–1.15. Your old value said "both" and is gone from
+   your part; the key is listed `translate` until you write it. German „alle Anbieter".
 2. **The Gemini directory** — the setting `tokenPace.geminiDir` (`config.geminiDir.description`), Gemini's sentence on
    what a cache read costs, and the two sentences that name the providers' directories.
 3. **The long-context price** — the sentence for tokens of a long prompt without a published long-context rate.

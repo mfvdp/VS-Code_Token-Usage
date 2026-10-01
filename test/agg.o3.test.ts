@@ -452,7 +452,7 @@ function o3World(secret: string): O3World {
       requestShape: `${secret}-shape`, stoppedByUser: false },
   }))
   // An empty Codex home of its own, so a scan never wanders into the machine's real one.
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   return { home, main, agent, nested }
 }
 

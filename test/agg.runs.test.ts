@@ -612,7 +612,7 @@ test('the roll-up keeps a run launch for seven days after its launch or its end'
 function runHome(prefix: string, secret: string): { main: string; journal: string; agent: string } {
   const home = tmpDir(prefix)
   const dir = path.join(home, 'projects', CLAUDE_SLUG, SESSION, 'subagents', 'workflows', RUN)
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const main = path.join(home, 'projects', CLAUDE_SLUG, `${SESSION}.jsonl`)
   const agent = path.join(dir, `agent-${A1.slice(1)}.jsonl`)
   const journalFile = path.join(dir, 'journal.jsonl')

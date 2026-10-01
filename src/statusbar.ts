@@ -11,7 +11,7 @@
  */
 
 import * as vscode from 'vscode'
-import { SOURCES, SOURCE_TITLE } from './adapters'
+import { SOURCES, SOURCE_TITLE, USAGE_PAGE } from './adapters'
 import { Aggregator } from './agg'
 import { Config } from './config'
 import { showPick } from './hostUi'
@@ -184,9 +184,10 @@ export async function showMenu(
         ? t('disabled: another VS Code window holds the lease and polls')
         : undefined
 
-  const sources = input.quotas.length > 0
+  // 2.0 §3 B8: a provider without a usage page this extension may open gets no menu entry for one.
+  const sources = (input.quotas.length > 0
     ? [...new Set(input.quotas.map((q) => q.source))]
-    : [...SOURCES]
+    : [...SOURCES]).filter((s) => USAGE_PAGE[s] !== null)
 
   // The icon stays outside the translated words: a `$(…)` id is not prose.
   const items: MenuItem[] = [

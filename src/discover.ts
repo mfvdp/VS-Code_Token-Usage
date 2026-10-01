@@ -3,7 +3,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import { ADAPTERS, adapterFor, tableOf } from './adapters'
+import { ADAPTERS, SOURCES, adapterFor, tableOf } from './adapters'
 import { Source } from './types'
 
 /**
@@ -30,6 +30,12 @@ function dedupe(roots: string[]): string[] {
  * the adapter's answer (`src/adapters`); this module only resolves, dedupes and remembers it.
  */
 const ROOTS: Record<Source, string[]> = tableOf(() => [] as string[])
+/**
+ * Derived exports for the callers that need one provider's directory by name — extension.ts's
+ * `claudeDir` (credentials and settings.json follow Claude's root). 2.0 §3 A3 rule 5: no new caller
+ * may use them; every other caller iterates the registry (`rootsFor`, `allRoots`) — test/adapters.test.ts
+ * lists who may.
+ */
 export let CLAUDE_ROOTS: string[] = []
 export let CODEX_ROOTS: string[] = []
 /** First root of each tool — for callers that still expect a single directory. */
@@ -41,14 +47,22 @@ export function rootsFor(source: Source): string[] {
   return ROOTS[source]
 }
 
-export function configureRoots(claudeDirs: string[] = [], codexDirs: string[] = []): { claude: string[]; codex: string[] } {
-  const dirs: Record<Source, string[]> = { claude: claudeDirs, codex: codexDirs }
-  for (const a of ADAPTERS) ROOTS[a.id] = dedupe(a.roots(dirs[a.id]))
+/** 2.0 §3 A3 rule 7: every provider's roots, in registry order — the watchers', the view's and the diagnostics' list. */
+export function allRoots(): string[] {
+  return SOURCES.flatMap(rootsFor)
+}
+
+/**
+ * 2.0 §3 A3 rule 5: each provider's configured directories (`tokenPace.claudeDir`, `tokenPace.codexDir`, …;
+ * absent or empty = the environment variable, else the default home) → its roots, deduped. Returns a copy.
+ */
+export function configureRoots(dirs: Partial<Record<Source, readonly string[]>> = {}): Record<Source, string[]> {
+  for (const a of ADAPTERS) ROOTS[a.id] = dedupe(a.roots([...(dirs[a.id] ?? [])]))
   CLAUDE_ROOTS = ROOTS.claude
   CODEX_ROOTS = ROOTS.codex
   CLAUDE_ROOT = CLAUDE_ROOTS[0] ?? ''
   CODEX_ROOT = CODEX_ROOTS[0] ?? ''
-  return { claude: [...CLAUDE_ROOTS], codex: [...CODEX_ROOTS] }
+  return tableOf((a) => [...ROOTS[a.id]])
 }
 
 configureRoots()
@@ -67,6 +81,16 @@ export function rootOf(file: string): { source: Source; root: string } | null {
 }
 
 /**
+ * 2.0 §3 A3 rule 7: the provider whose transcript a path is — below one of its roots AND accepted by its
+ * adapter's `matches(name, file)`; null otherwise. The one predicate of the watchers' events and the scan
+ * of a file list, so neither lets in a file the walk would refuse.
+ */
+export function transcriptSourceOf(file: string): Source | null {
+  const r = rootOf(file)
+  return r !== null && adapterFor(r.source).matches(path.basename(file), file) ? r.source : null
+}
+
+/**
  * Collects transcript files below a root directory.
  *
  * Deliberately narrow: only `projects/` and `sessions/` are walked. That means
@@ -74,7 +98,7 @@ export function rootOf(file: string): { source: Source; root: string } | null {
  * `~/.claude/sessions/*.key` (session keys) are never touched — not even
  * accidentally through a symlink.
  */
-export async function findTranscripts(root: string, match: (name: string) => boolean): Promise<string[]> {
+export async function findTranscripts(root: string, match: (name: string, file: string) => boolean): Promise<string[]> {
   const out: string[] = []
   const stack = [root]
   while (stack.length) {
@@ -90,7 +114,7 @@ export async function findTranscripts(root: string, match: (name: string) => boo
       // Do not follow symlinks: one could point out of projects/.
       if (e.isSymbolicLink()) continue
       if (e.isDirectory()) stack.push(p)
-      else if (e.isFile() && match(e.name)) out.push(p)
+      else if (e.isFile() && match(e.name, p)) out.push(p)
     }
   }
   return out.sort()
@@ -118,20 +142,21 @@ export async function agentTranscriptsOf(sessionFile: string): Promise<string[]>
   }
   const workflows: string[] = []
   await list(path.join(sessionFile.slice(0, -'.jsonl'.length), 'subagents'), (e, p) => {
-    if (e.isFile() && isTranscript(e.name)) out.push(p)
+    if (e.isFile() && isTranscript(e.name, p)) out.push(p)
     else if (e.isDirectory() && e.name === 'workflows') workflows.push(p)
   })
   for (const dir of workflows) {
     const runs: string[] = []
     await list(dir, (e, p) => { if (e.isDirectory()) runs.push(p) })
-    for (const run of runs) await list(run, (e, p) => { if (e.isFile() && isTranscript(e.name)) out.push(p) })
+    for (const run of runs) await list(run, (e, p) => { if (e.isFile() && isTranscript(e.name, p)) out.push(p) })
   }
   return out.sort()
 }
 
 // The three predicates the registry answers, named per provider for the callers that ask
 // about exactly one of them (diagnostics, tests). New code should ask the adapter.
-export const isClaudeTranscript = (n: string) => adapterFor('claude').matches(n)
-export const isCodexRollout = (n: string) => adapterFor('codex').matches(n)
+// Claude's and Codex's predicates read the name alone, so the name stands for the path here.
+export const isClaudeTranscript = (n: string) => adapterFor('claude').matches(n, n)
+export const isCodexRollout = (n: string) => adapterFor('codex').matches(n, n)
 /** Subagent transcripts live under .../<sessionId>/subagents/... */
 export const isClaudeSubagent = (p: string) => adapterFor('claude').isSub(p)

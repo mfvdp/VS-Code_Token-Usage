@@ -7,7 +7,10 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { Aggregator } from '../src/agg'
 import * as discover from '../src/discover'
-import { configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf } from '../src/discover'
+import {
+  allRoots, configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf, rootsFor, transcriptSourceOf,
+} from '../src/discover'
+import { SOURCES } from '../src/adapters'
 import { projectKeyOf } from '../src/project'
 import { scan } from '../src/scan'
 import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, tmpDir } from './fixtures/helpers'
@@ -35,7 +38,7 @@ test('explicit directories: multiple roots, deduped by spelling and trailing sep
   const dir = tmpDir('disc')
   const a = path.join(dir, 'a')
   const b = path.join(dir, 'b')
-  const r = configureRoots([a, `${a}${path.sep}`, ` ${a} `, b, ''], [b])
+  const r = configureRoots({ claude: [a, `${a}${path.sep}`, ` ${a} `, b, ''], codex: [b] })
   assert.deepEqual(r.claude, [path.join(a, 'projects'), path.join(b, 'projects')])
   assert.deepEqual(r.codex, [path.join(b, 'sessions')])
   assert.deepEqual(discover.CLAUDE_ROOTS, r.claude)
@@ -53,17 +56,17 @@ test('a symlinked duplicate of a root counts once (realpath identity)', (t) => {
     t.skip('this file system does not do symlinks')
     return
   }
-  const r = configureRoots([real, link], [])
+  const r = configureRoots({ claude: [real, link], codex: [] })
   assert.equal(r.claude.length, 1)
 })
 
 test('archived Codex sessions join the roots when the directory exists', () => {
   const home = tmpDir('disc')
   fs.mkdirSync(path.join(home, 'sessions'))
-  let r = configureRoots([], [home])
+  let r = configureRoots({ claude: [], codex: [home] })
   assert.deepEqual(r.codex, [path.join(home, 'sessions')])
   fs.mkdirSync(path.join(home, 'archived_sessions'))
-  r = configureRoots([], [home])
+  r = configureRoots({ claude: [], codex: [home] })
   assert.deepEqual(r.codex, [path.join(home, 'sessions'), path.join(home, 'archived_sessions')])
 })
 
@@ -77,8 +80,8 @@ test('environment overrides and tilde expansion drive the default roots', () => 
     assert.equal(r.claude[0], path.join(dir, 'cc', 'projects'))
     assert.equal(r.codex[0], path.join(dir, 'cx', 'sessions'))
     // An explicit setting wins over the environment.
-    assert.equal(configureRoots([path.join(dir, 'set')]).claude[0], path.join(dir, 'set', 'projects'))
-    assert.equal(configureRoots(['~/x']).claude[0], path.join(require('os').homedir(), 'x', 'projects'))
+    assert.equal(configureRoots({ claude: [path.join(dir, 'set')] }).claude[0], path.join(dir, 'set', 'projects'))
+    assert.equal(configureRoots({ claude: ['~/x'] }).claude[0], path.join(require('os').homedir(), 'x', 'projects'))
   } finally {
     if (saved.claude === undefined) delete process.env.CLAUDE_CONFIG_DIR
     else process.env.CLAUDE_CONFIG_DIR = saved.claude
@@ -143,7 +146,7 @@ test('scan walks every root, passes the context through, and is incremental', as
   fs.writeFileSync(path.join(dir, 'stray.jsonl'), `${claudeLine({ id: 'x', ts: T0, usage: { input: 999 } })}\n`)
   fs.writeFileSync(path.join(slugDir, 'notes.txt'), 'not a transcript')
 
-  configureRoots([claudeHome], [codexHome])
+  configureRoots({ claude: [claudeHome], codex: [codexHome] })
   const agg = new Aggregator()
   const progress: number[] = []
   const counted = await scan(agg, {
@@ -211,9 +214,59 @@ test('rootOf classifies a path by the configured roots', () => {
   const dir = tmpDir('disc')
   const c = path.join(dir, 'c')
   const x = path.join(dir, 'x')
-  configureRoots([c], [x])
+  configureRoots({ claude: [c], codex: [x] })
   assert.deepEqual(rootOf(path.join(c, 'projects', 'p', 'a.jsonl')), { source: 'claude', root: path.join(c, 'projects') })
   assert.deepEqual(rootOf(path.join(x, 'sessions', '2026', 'r.jsonl')), { source: 'codex', root: path.join(x, 'sessions') })
   assert.equal(rootOf(path.join(c, 'projectsX', 'a.jsonl')), null)
   assert.equal(rootOf(path.join(dir, 'elsewhere.jsonl')), null)
+})
+
+test('the roots and the transcript predicate are the registry\'s: every provider\'s roots in its order, and a file below a root counts only when its adapter takes it (2.0 §3 A3 rules 5 and 7)', () => {
+  const dir = tmpDir('disc')
+  const c = path.join(dir, 'c')
+  const x = path.join(dir, 'x')
+  const r = configureRoots({ claude: [c], codex: [x] })
+  // The record has an entry for every provider; allRoots() is their concatenation in registry order —
+  // the watchers', the dashboard's and the diagnostics' list.
+  assert.deepEqual(Object.keys(r).sort(), [...SOURCES].sort())
+  assert.deepEqual(allRoots(), SOURCES.flatMap(rootsFor))
+  assert.deepEqual(allRoots(), [path.join(c, 'projects'), path.join(x, 'sessions')])
+  // A provider the record leaves out gets its default (the environment, else the home) — never another's.
+  const partial = configureRoots({ codex: [x] })
+  assert.deepEqual(partial.codex, [path.join(x, 'sessions')])
+  assert.notDeepEqual(partial.claude, partial.codex)
+  configureRoots({ claude: [c], codex: [x] })
+  // The predicate: the root's provider, and its adapter's matches(name, file).
+  assert.equal(transcriptSourceOf(path.join(c, 'projects', 'p', 'a.jsonl')), 'claude')
+  assert.equal(transcriptSourceOf(path.join(x, 'sessions', '2026', 'rollout-2026-03-10T09-00-00-a.jsonl')), 'codex')
+  assert.equal(transcriptSourceOf(path.join(x, 'sessions', '2026', 'notes.jsonl')), null, 'Codex takes rollouts only')
+  assert.equal(transcriptSourceOf(path.join(c, 'projects', 'p', 'a.json')), null)
+  assert.equal(transcriptSourceOf(path.join(dir, 'elsewhere.jsonl')), null)
+})
+
+test('the scan of a file list applies the adapter\'s predicate as the walk does: a .jsonl its provider refuses is not read (2.0 §3 A3 rule 7)', async () => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '03', '10')
+  fs.mkdirSync(day, { recursive: true })
+  const T0 = Date.UTC(2026, 2, 10, 9, 0)
+  const lines = [
+    codexMeta({ ts: T0, id: 'thread-0007', cwd: '/home/tester/proj' }),
+    codexTurnContext(T0, 'gpt-5.4'),
+    codexTokenCount({ ts: T0 + 5000, total: { input: 80, output: 20, total: 100 } }),
+  ].map((l) => `${l}\n`).join('')
+  const rollout = path.join(day, 'rollout-2026-03-10T09-00-00-thread-0007.jsonl')
+  const notes = path.join(day, 'notes.jsonl')
+  fs.writeFileSync(rollout, lines)
+  fs.writeFileSync(notes, lines)
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome] })
+  // The walk finds the rollout alone …
+  const walked = new Aggregator()
+  assert.equal(await scan(walked), 1)
+  assert.deepEqual([...walked.cursors.keys()], [rollout])
+  // … and a list naming both (a watcher's events) reads the same file and nothing else.
+  const listed = new Aggregator()
+  assert.equal(await scan(listed, { files: [notes, rollout] }), 1)
+  assert.deepEqual([...listed.cursors.keys()], [rollout])
+  assert.equal(listed.all().reduce((n, b) => n + b.input, 0), walked.all().reduce((n, b) => n + b.input, 0))
 })

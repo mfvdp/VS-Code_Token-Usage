@@ -195,7 +195,7 @@ test('§0a.4: a session id outside [A-Za-z0-9_-] or longer than 64 characters fa
 // 1.14 fix pass after Review 2 (F2): the key segment is the first below the transcripts root, at any depth — the real-window
 // fixture lay three levels down in this repository's own directory and was keyed, and under basename named, by its own.
 test('§0a.1 (Review 2 F2): a .jsonl three levels down in a project directory keys to the segment directly below the root — never its own directory, and it names the project only by a cwd that slugs to that segment', () => {
-  const { claude } = configureRoots([path.join(path.sep, 'virtual', 'f2-home')])
+  const { claude } = configureRoots({ claude: [path.join(path.sep, 'virtual', 'f2-home')] })
   try {
     const root = claude[0]
     const top = '-home-u-proj'

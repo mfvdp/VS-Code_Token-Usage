@@ -1110,7 +1110,7 @@ test('a mirror with text under every neighbouring key reaches neither the view m
   writeLeakyMirror(mirrorFile, NOW - 60_000, NOW)
   // The reading as the manager gets it: the adapter over the real reader, the mirror its only source.
   const extras = bestState('claude', {
-    claudeOrder: ['statusline'], codexOrder: [], polled: {}, transcript: () => [], mirrorFile,
+    order: { claude: ['statusline'], codex: [] }, polled: {}, transcript: () => [], mirrorFile,
     claudeJsonFile: path.join(dir, 'none.json'), mode: 'cache',
   }, NOW).extras
   const promptCache = extras?.promptCache ?? null

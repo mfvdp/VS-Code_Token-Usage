@@ -1453,9 +1453,9 @@ function kpiPop(k: Payload, id: string): string {
     + popLine(tr('How'), e.how)
     + popLine(tr('Period'), e.period)
     + (e.compare ? popLine(tr('Compared with'), e.compare.against + ' · ' + e.compare.previous) : '')
-    + (e.split
-       ? popLine(tr('Split'), srcName('claude') + ' ' + e.split.claude + ' · '
-         + srcName('codex') + ' ' + e.split.codex)
+    // 2.0 §3 A3 rule 9: one entry per provider of the filter, joined by the language's own list separator.
+    + (Array.isArray(e.split) && e.split.length > 0
+       ? popLine(tr('Split'), listOf(e.split.map((x: Payload) => srcName(x.source) + ' ' + String(x.text))))
        : '')
     + popLine(tr('Basis'), e.provenance)
     + popLine(tr('Spark'), e.sparkNote)

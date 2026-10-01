@@ -89,7 +89,7 @@ interface Home {
  */
 function recordHome(prefix: string, record: string | null = runRecordJson({ runId: RUN })): Home {
   const home = tmpDir(prefix)
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const slug = path.join(home, 'projects', CLAUDE_SLUG)
   const runDir = path.join(slug, SESSION, 'subagents', 'workflows', RUN)
   fs.mkdirSync(runDir, { recursive: true })

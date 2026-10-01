@@ -11,7 +11,7 @@ import { setBundle, setLocale } from '../src/i18n'
 import { intlTag, LANGUAGES } from '../src/languages'
 import { usd } from '../src/render'
 import {
-  CHART_MODEL_SERIES_PER_PROVIDER, HourSums, MIN_P90_SAMPLES, StatsCtx, bucketsIn, cacheEconomy, cacheHitParts,
+  CHART_MODEL_SERIES_PER_PROVIDER, HourSums, KpiExplain, MIN_P90_SAMPLES, StatsCtx, bucketsIn, cacheEconomy, cacheHitParts,
   cacheStateOf, calendar, chart, costOfBucketOn, costText, dayOfBucket, drill, filterFor, heatmap, hours, kpis, localBlock, modelTable,
   niceCeil, planFactors, projectPeriod, projectRows, projectUsage, sessionRows, totalRow, totalsFor,
   durationText,
@@ -1201,15 +1201,17 @@ test('the explanation splits per provider only while both providers are in the f
   const both = kpis(ctxOf(buildAgg()), r, previousRange(r))
   for (const k of both) {
     assert.ok(k.explain.split, `${k.key} has no split`)
-    assert.notEqual(k.explain.split?.claude, '')
-    assert.notEqual(k.explain.split?.codex, '')
+    // 2.0 §3 A3 rule 9: a list, one entry per provider of the filter, in registry order.
+    assert.deepEqual(k.explain.split?.map((x) => x.source), ['claude', 'codex'], k.key)
+    for (const x of k.explain.split ?? []) assert.notEqual(x.text, '', k.key)
   }
   const by = Object.fromEntries(both.map((k) => [k.key, k.explain]))
+  const of = (e: KpiExplain, s: Source): string | undefined => e.split?.find((x) => x.source === s)?.text
   // Formatted like the card's value, per provider — a raw count beside a compacted one
   // would read as a different quantity.
-  assert.match(String(by.usage.split?.claude), /^[\d.]+[KMG]?$/)
-  assert.match(String(by.cost.split?.codex), /^~\$/)
-  assert.match(String(by.activeDays.split?.claude), /^\d+ of 30$/)
+  assert.match(String(of(by.usage, 'claude')), /^[\d.]+[KMG]?$/)
+  assert.match(String(of(by.cost, 'codex')), /^~\$/)
+  assert.match(String(of(by.activeDays, 'claude')), /^\d+ of 30$/)
   // One provider selected: a split would print a figure the rest of the card excludes.
   const alone = kpis(ctxOf(buildAgg(), { sources: ['claude'] }), r, previousRange(r))
   for (const k of alone) assert.equal(k.explain.split, null, k.key)

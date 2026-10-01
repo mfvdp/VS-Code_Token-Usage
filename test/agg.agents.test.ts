@@ -936,7 +936,7 @@ function writeWorld(secret: string): World {
     journalLine({ type: 'result', agentId: 'def456', result: { summary: text('journal-summary'), commit: text('journal-commit') } }),
   ])
   // An empty Codex home of its own, so a scan never wanders into the machine's real one.
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   return w
 }
 
@@ -1037,7 +1037,7 @@ test('scan reads an agent\'s sidecar after its lines: at most 64 KB, never throu
     linked = false
     t.diagnostic('no symlinks here: the link case was not laid out')
   }
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
 
   const agg = new Aggregator()
   // Five counted lines and one sidecar that gave its record an identity.
@@ -1112,7 +1112,7 @@ test('replayAgents rebuilds the agent tables from what was counted, and nothing 
 
 test('agentReplayFiles picks the Claude files that changed within the retention', () => {
   const home = tmpDir('pick')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const root = path.join(home, 'projects', CLAUDE_SLUG)
   const now = T0
   const agg = new Aggregator()
@@ -1400,7 +1400,7 @@ test('the replay the revision asks for reads the rejections again', async () => 
   // read. (1.6 P5b pinned 3 here; 4 — the records of rejection-only transcripts — is pinned below.)
   assert.ok(AGENT_TABLES_REVISION >= 3)
   const home = tmpDir('rejected-replay')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const file = path.join(home, 'projects', CLAUDE_SLUG, SESSION, 'subagents', 'agent-abc123.jsonl')
   writeLines(path.join(home, 'projects', CLAUDE_SLUG, `${SESSION}.jsonl`), [claudeLine({ id: 'm1', ts: T0, usage: { input: 3 }, final: true })])
   writeLines(file, [
@@ -1466,7 +1466,7 @@ test('a rejection-only record survives a snapshot round trip, and the replay the
   // transcripts already read. (1.6 P6 raised it to 5 for the last tool call; its own test pins 5.)
   assert.ok(AGENT_TABLES_REVISION >= 4)
   const home = tmpDir('rejected-only')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const file = path.join(dir, SESSION, 'subagents', 'workflows', WF, 'agent-abc123.jsonl')
   writeLines(path.join(dir, `${SESSION}.jsonl`), [claudeLine({ id: 'm1', ts: T0, usage: { input: 3 }, final: true })])
@@ -1510,7 +1510,7 @@ test('an API error line\'s text, its details and its quota block never leave the
   // block's upgrade offers and overage state.
   const secret = 'API-ERROR-CONTENT-5c1e'
   const home = tmpDir('rejected-leak')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const main = path.join(dir, `${SESSION}.jsonl`)
   const file = path.join(dir, SESSION, 'subagents', 'agent-abc123.jsonl')
@@ -1649,7 +1649,7 @@ test('the last tool call survives a snapshot round trip, checked again; a snapsh
   // The replay: a snapshot of the revision before has no last call, and the replay reads it back
   // from the lines — counting nothing twice.
   const home = tmpDir('last-tool')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const file = path.join(dir, SESSION, 'subagents', 'agent-abc123.jsonl')
   writeLines(path.join(dir, `${SESSION}.jsonl`), [claudeLine({ id: 'x1', ts: T0, usage: { input: 3 }, final: true })])
@@ -1679,7 +1679,7 @@ test('a tool call\'s input never leaves the reader: only its name reaches the re
   // description — and the result that answers it.
   const secret = 'TOOL-INPUT-CONTENT-7a2f'
   const home = tmpDir('last-tool-leak')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const main = path.join(dir, `${SESSION}.jsonl`)
   const file = path.join(dir, SESSION, 'subagents', 'agent-abc123.jsonl')
@@ -1830,7 +1830,7 @@ test('the efforts and the context survive a snapshot round trip, checked again; 
   // The replay: a snapshot of the revision before has neither, and the replay reads them back from
   // the lines — counting nothing twice.
   const home = tmpDir('effort')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const file = path.join(dir, SESSION, 'subagents', 'agent-abc123.jsonl')
   writeLines(path.join(dir, `${SESSION}.jsonl`), [claudeLine({ id: 'x1', ts: T0, usage: { input: 3 }, final: true })])
@@ -1862,7 +1862,7 @@ test('a nested effort, a proposal\'s text and an error line\'s effort never leav
   // `effort` of its own beside synthetic content — and a rejected request with its `perTurnEffort`.
   const secret = 'EFFORT-PROPOSAL-CONTENT-3c9e'
   const home = tmpDir('effort-leak')
-  configureRoots([home], [path.join(home, 'codex')])
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
   const dir = path.join(home, 'projects', CLAUDE_SLUG)
   const main = path.join(dir, `${SESSION}.jsonl`)
   const file = path.join(dir, SESSION, 'subagents', 'agent-abc123.jsonl')

@@ -44,6 +44,7 @@ import { SOURCES } from './adapters'
 import { BudgetSpec, sanitizeBudgets } from './budget'
 import { t } from './i18n'
 import { isLanguageId, LanguageSetting } from './languages'
+import type { Source } from './types'
 
 export type { BudgetSpec }
 
@@ -182,7 +183,11 @@ export type ResetFormat = 'none' | 'relative' | 'absolute' | 'both'
 export type HourCycle = 'auto' | 'h12' | 'h23'
 export type ShowAgeInItem = 'never' | 'whenStale' | 'always'
 export type SummaryPeriod = 'today' | '7d' | '30d'
-export type SummaryScope = 'both' | 'claude' | 'codex'
+/**
+ * 2.0 §3 A3 rule 10: `both` — the stored value, kept — means every provider; else one provider. The
+ * value domain (`SUMMARY_SCOPES`, the manifest's enum) decides what a setting may hold.
+ */
+export type SummaryScope = 'both' | Source
 export type TooltipMode = 'full' | 'compact' | 'off'
 
 export type DashboardSection =
@@ -331,7 +336,7 @@ export interface Config {
   /** Whether the manifest's one keybinding is active; read by VS Code, not by us. */
   keybindings: boolean
   /** Display-only plan names, per provider. Never a limit and never a denominator. */
-  planName: { claude?: string; codex?: string }
+  planName: Partial<Record<Source, string>>
   /**
    * 1.8 B2 (§0b.3, §0c): the opt-in keep-warm line — Token Pace types one fixed line into the VS Code
    * terminal that runs a Claude Code session, after a countdown, when every guard of keepWarm.ts holds.
@@ -377,7 +382,7 @@ export interface Config {
   timezone: string
   dayBoundaryHour: number
   startOfWeek: StartOfWeek
-  planPriceUsd: { claude?: number; codex?: number }
+  planPriceUsd: Partial<Record<Source, number>>
   calibration: { show: boolean }
 
   showCost: boolean
@@ -604,8 +609,8 @@ export function oneLine(v: string): string {
  * provider title. The cap is applied to the cleaned text, so stripped characters do not eat
  * into the 40 a user has to spend; a cut that lands on a space is trimmed again.
  */
-function planNames(raw: unknown): { claude?: string; codex?: string } {
-  const out: { claude?: string; codex?: string } = {}
+function planNames(raw: unknown): Partial<Record<Source, string>> {
+  const out: Partial<Record<Source, string>> = {}
   if (!isRecord(raw)) return out
   for (const key of SOURCES) {
     const v = raw[key]
@@ -616,8 +621,8 @@ function planNames(raw: unknown): { claude?: string; codex?: string } {
   return out
 }
 
-function planPrices(raw: unknown): { claude?: number; codex?: number } {
-  const out: { claude?: number; codex?: number } = {}
+function planPrices(raw: unknown): Partial<Record<Source, number>> {
+  const out: Partial<Record<Source, number>> = {}
   if (!isRecord(raw)) return out
   for (const key of SOURCES) {
     const n = raw[key]
@@ -954,7 +959,7 @@ export type PlanSource = 'provider' | 'configured'
  */
 export function planNameOf(
   cfg: Config,
-  source: 'claude' | 'codex',
+  source: Source,
   provided: string | null,
 ): { name: string; from: PlanSource } | null {
   if (typeof provided === 'string' && provided.trim() !== '') {
@@ -962,6 +967,27 @@ export function planNameOf(
   }
   const configured = cfg.planName[source]
   return configured ? { name: configured, from: 'configured' } : null
+}
+
+/**
+ * 2.0 §3 A3 rules 1, 5 and 6: the per-provider settings as the registry's records — the one place a pair
+ * of settings becomes a table by provider (the settings stay spelled out in the manifest, where a reader
+ * finds them). A provider without such a setting has no entry, and the registry's default applies.
+ */
+export function transcriptDirsOf(cfg: Pick<Config, 'claudeDir' | 'codexDir'>): Partial<Record<Source, string[]>> {
+  return { claude: cfg.claudeDir, codex: cfg.codexDir }
+}
+
+/** The quota cache file settings by provider (`tokenPace.claudeQuotaFile`, `tokenPace.codexQuotaFile`). */
+export function quotaFilesOf(cfg: Pick<Config, 'claudeQuotaFile' | 'codexQuotaFile'>): Partial<Record<Source, string>> {
+  return { claude: cfg.claudeQuotaFile, codex: cfg.codexQuotaFile }
+}
+
+/** The quota source orders by provider (`tokenPace.claudeQuotaSources`, `tokenPace.codexQuotaSources`). */
+export function quotaOrdersOf(
+  cfg: Pick<Config, 'claudeQuotaSources' | 'codexQuotaSources'>,
+): Partial<Record<Source, Array<ClaudeSourceId | CodexSourceId>>> {
+  return { claude: cfg.claudeQuotaSources, codex: cfg.codexQuotaSources }
 }
 
 /**

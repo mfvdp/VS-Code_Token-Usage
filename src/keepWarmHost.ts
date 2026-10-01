@@ -51,6 +51,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import type * as vscode from 'vscode'
+import { sourceHasPromptCache } from './adapters'
 import { hookKey } from './agentTree'
 import { isolate, itemAriaLabel } from './bidi'
 import type { AgentTreeVm, HookEntry } from './agentTree'
@@ -243,7 +244,8 @@ export function sessionRunning(tree: AgentTreeVm | null, sessionId: string): boo
  * or null without a reading (not blocked).
  */
 export function claudeQuotaMax(quotas: readonly QuotaState[]): { percent: number; reached: boolean } | null {
-  const q = quotas.find((x) => x && x.source === 'claude' && x.ok && Array.isArray(x.windows) && x.windows.length > 0)
+  // 2.0 §3 A3 rule 11: the reading of the provider whose prompt cache keep warm keeps.
+  const q = quotas.find((x) => x && sourceHasPromptCache(x.source) && x.ok && Array.isArray(x.windows) && x.windows.length > 0)
   if (!q) return null
   let percent = -Infinity
   let reached = false

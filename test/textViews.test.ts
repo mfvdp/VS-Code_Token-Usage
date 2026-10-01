@@ -20,6 +20,7 @@ import { setBundle, setLocale } from '../src/i18n'
 import { PICK_RUNNING_ITEMS, PickItem, markdownDocument, noIcons, quickPickItems } from '../src/textViews'
 import { AgentLaunch, AgentRec, MainRec } from '../src/types'
 import { SOURCE_TITLE, ViewModel, agentTreeFor, buildViewModel } from '../src/viewModel'
+import { QUOTA_SOURCES } from '../src/adapters'
 import {
   CLAUDE_FILE, FINGERPRINT, NOW, addCacheSession, agentShareAgg, buildAgg, fillHistory, makeConfig, makeHistory, makeInput, state, timeConfig, win,
 } from './fixtures/viewFixtures'
@@ -314,7 +315,8 @@ test('every totals row appears once in both renderings', () => {
 test('the running windows lead the fixed rows, and the mark is explained once per table', () => {
   const vm = fullVm()
   const md = markdownDocument(vm)
-  for (const t of vm.totals) {
+  // 2.0 P5 (pinned and changed: the providers with a quota card — Gemini CLI has no window to lead its table, §3 B6).
+  for (const t of vm.totals.filter((x) => QUOTA_SOURCES.includes(x.source))) {
     // The two windows a reader checks against the quota cards lead, then the fixed periods.
     assert.deepEqual(t.rows.slice(0, 3).map((r) => r.label),
       ['Current 5 h window', 'Current 7 d window', 'Today'])
@@ -836,13 +838,14 @@ test('every provider column in the flat views carries the name, not the internal
     assert.ok(rows.length > 0, heading)
     for (const r of rows) {
       const provider = r.split('|')[1].trim()
-      assert.ok(provider === SOURCE_TITLE.claude || provider === SOURCE_TITLE.codex, `${heading}: ${r}`)
+      // 2.0 P5 (pinned and changed: any provider's title — Gemini CLI's row among them).
+      assert.ok(Object.values(SOURCE_TITLE).includes(provider), `${heading}: ${r}`)
     }
   }
   // The models table heads the same column, and the plan comparison names the account too.
   for (const r of rowsOf(md, '## Models')) {
     const provider = r.split('|')[2].trim()
-    assert.ok(provider === SOURCE_TITLE.claude || provider === SOURCE_TITLE.codex, r)
+    assert.ok(Object.values(SOURCE_TITLE).includes(provider), r)
   }
   for (const line of md.split('\n').filter((l) => l.startsWith('Plan comparison'))) {
     assert.equal(ids.test(line.split(':')[0]), false, line)

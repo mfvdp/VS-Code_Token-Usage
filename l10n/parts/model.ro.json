@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Niciun terminal din această fereastră nu rulează Claude Code sau Codex (integrarea shell a VS Code nu raportează niciunul).",
   "No terminal of this window runs Claude Code or Codex.": "Niciun terminal din această fereastră nu rulează Claude Code sau Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Încă nu a fost numărat niciun apel de instrument — numărarea începe la următoarea citire a transcrierilor.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Încă nu s-au găsit transcrieri. Verificați dacă Claude Code sau Codex a rulat pe această mașină și dacă tokenPace.claudeDir / tokenPace.codexDir indică directoarele lor.",
   "No {0}": "Lipsește {0}",
   "Norwegian": "Norvegiană",
   "Not saved: {0}": "Nesalvat: {0}",

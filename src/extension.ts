@@ -38,12 +38,15 @@ import * as os from 'os'
 import * as path from 'path'
 import { Worker } from 'worker_threads'
 import * as vscode from 'vscode'
-import { ADAPTERS, QUOTA_SOURCES, SOURCES } from './adapters'
+import { ADAPTERS, QUOTA_SOURCES, SOURCES, SOURCE_TITLE } from './adapters'
 import {
   HOOK_MIRROR_NAME, HOOK_SCRIPT_NAME, HookMirror, hookSetupDocument, installHookScript, refreshHookScript,
 } from './agentHook'
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
-import { AGENT_TABLES_REVISION, Aggregator, cleanAgentId, IngestChanges, needsNamesReread, needsProjectReread } from './agg'
+import {
+  AGENT_TABLES_REVISION, Aggregator, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges, needsNamesReread, needsProjectReread,
+  sourcesToReread,
+} from './agg'
 import { Alerts } from './alerts'
 import { isolate, itemAriaLabel } from './bidi'
 import {
@@ -343,8 +346,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * A stored snapshot into an aggregator under the settings of now — the names kept only under
    * `showProjectNames: basename` (§3 A7: a snapshot written under basename and read under hash drops them at once).
    */
-  function restoreAgg(snapshot: Snapshot | undefined, names = cfg.showProjectNames === 'basename'): Aggregator {
-    const restored = Aggregator.fromSnapshot(snapshot, cfg.attribution, names)
+  function restoreAgg(snapshot: Snapshot | undefined, names = cfg.showProjectNames === 'basename', dropUnread = true): Aggregator {
+    const restored = Aggregator.fromSnapshot(snapshot, cfg.attribution, names, { dropUnread })
     restored.timeConfig = readTimeConfig(cfg)
     return restored
   }
@@ -359,10 +362,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * state again under the leader's own rule (the re-read P4 built) — exactly what the follower's restore gave before.
    */
   let followerKeptHash = false
+  /**
+   * 2.0 §0a.5 (§0b.14: a follower is a world of its own): a follower drops nothing of a snapshot written by a build that
+   * did not read a provider (a 1.15 leader's, say) — it shows the leader's snapshot as written, and the leader does the
+   * work. `followerKeptUnread` remembers it, so a takeover of the lease reads the stored state again under the leader's
+   * rule: that provider's cursors, buckets, tool rows and session records dropped together, and its files read again.
+   */
+  let followerKeptUnread = false
   function restoreFollowerAgg(snapshot: Snapshot | undefined): Aggregator {
     const verdict = needsNamesReread(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')
     followerKeptHash = verdict
-    return restoreAgg(snapshot, cfg.showProjectNames === 'basename' && !verdict)
+    followerKeptUnread = sourcesToReread(snapshot).length > 0
+    return restoreAgg(snapshot, cfg.showProjectNames === 'basename' && !verdict, false)
   }
 
   // --------------------------------------------------------------- core objects
@@ -374,6 +385,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   // as it stands and re-reads nothing.
   const namesRereadAtLoad = !needsProjectReread(stored, cfg.attribution)
     && needsNamesReread(stored, cfg.attribution, cfg.showProjectNames === 'basename')
+  // 2.0 §0a.5: a provider the stored state's build did not read (a 1.15 build's file, which kept its cursors and dropped
+  // its buckets) is read again from its files — said once by `bootstrap` (a leader) or at a takeover, English data; a
+  // follower reads the leader's snapshot as written and says nothing.
+  const unreadAtLoad = sourcesToReread(stored)
+  const unreadLine = (sources: readonly Source[]): string =>
+    `Stored state written by a build without ${sources.map((s) => SOURCE_TITLE[s]).join(' · ')}: its files are read again.`
   if (cfg.attribution !== 'none') projectSalt()
   let agg = restoreAgg(stored)
   let snapshotBytes = fileSize(paths.state)
@@ -972,9 +989,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       // Kept until it is done, whichever way that happens: `dispose` terminates what is still here.
       scanWorker = worker
       const release = (): void => { if (scanWorker === worker) scanWorker = null }
-      worker.on('message', (msg: { type?: string; done?: number; total?: number; snapshot?: Snapshot; message?: string }) => {
+      worker.on('message', (msg: {
+        type?: string; done?: number; total?: number; snapshot?: Snapshot; message?: string; gemini?: GeminiQuality
+      }) => {
         if (msg?.type === 'progress') onProgress(msg.done ?? 0, msg.total ?? 0)
-        else if (msg?.type === 'done') { release(); resolve(msg.snapshot as Snapshot); void worker.terminate() }
+        else if (msg?.type === 'done') {
+          release()
+          // 2.0 §3 B1/B5: what the worker's Gemini reader set aside — counts, said once.
+          if (msg.gemini) logGeminiQuality({ totalsShort: 0, toolsDropped: 0, idsForgotten: 0, filesAtCap: 0 }, msg.gemini)
+          resolve(msg.snapshot as Snapshot)
+          void worker.terminate()
+        }
         else if (msg?.type === 'error') { release(); reject(new Error(msg.message ?? 'worker error')); void worker.terminate() }
       })
       worker.on('error', (err) => { release(); reject(err) })
@@ -1000,6 +1025,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       agg = restoreAgg(snapshot)
       if (fromNothing) agg.agentsRevision = AGENT_TABLES_REVISION
       log.info(`Cold start done: ${snapshot.buckets.length} bucket(s), ${Object.keys(snapshot.cursors).length} file(s)`)
+      // 2.0 §0a.6: a Gemini file at the cap of its counted ids is said.
+      const atCap = agg.geminiQuality().filesAtCap
+      if (atCap > 0) log.info(`Gemini CLI recordings: ${atCap} file(s) at ${GEMINI_SEEN_CAP} counted ids — older ids are forgotten, a rewrite of such a file may count them again.`)
     } catch (err) {
       // 1.6 R3: disposed while the worker read — `dispose` terminated it. The exit save has
       // stored what there was, and a scan of every transcript on this thread now would read them
@@ -1039,6 +1067,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       ingesting = true
       const target = agg
       const skippedBefore = target.journalSkipped
+      const geminiBefore = target.geminiQuality()
       void scan(target, { files, ctx: scanContext() })
         .then((n) => {
           // Counts only — a line is never logged, in no mode and to no sink. A journal line too
@@ -1046,6 +1075,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           const skipped = target.journalSkipped - skippedBefore
           log.debug(`Ingest: ${files ? `${files.length} changed file(s)` : 'every known file'}`
             + ` → ${n} counted line(s)${skipped > 0 ? `, ${skipped} journal line(s) skipped` : ''}`)
+          logGeminiQuality(geminiBefore, target.geminiQuality())
           // A counted Codex line can carry a fresh rate-limit block — same memo rule as the cold scan.
           // What the lines changed decides how much of the page is rebuilt (1.6 L5).
           if (n > 0) { dirty = true; quotaMgr.invalidate(); renderIngest(target.takeChanges()) }
@@ -1233,6 +1263,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     list.length = 0
   }
 
+  /**
+   * 2.0 §3 B1/B5, §0a.6: what the Gemini reader set aside during a read — counts, never a line or an id: responses whose
+   * recorded total is short of input + output (counted as recorded), tool calls without a usable name or id, and counted
+   * ids forgotten past GEMINI_SEEN_CAP (a rewrite of that file may count them again). Never silent, never a dialog.
+   */
+  function logGeminiQuality(before: GeminiQuality, now: GeminiQuality): void {
+    const parts: string[] = []
+    if (now.totalsShort > before.totalsShort) parts.push(`${now.totalsShort - before.totalsShort} response(s) whose total is short of input + output (counted as recorded)`)
+    if (now.toolsDropped > before.toolsDropped) parts.push(`${now.toolsDropped - before.toolsDropped} tool call(s) without a usable name or id not counted`)
+    if (now.idsForgotten > before.idsForgotten) {
+      parts.push(`${now.idsForgotten - before.idsForgotten} counted id(s) beyond ${GEMINI_SEEN_CAP} per file forgotten — a rewrite of such a file may count them again`)
+    }
+    if (parts.length > 0) log.info(`Gemini CLI recordings: ${parts.join('; ')}.`)
+  }
+
   function watchTranscripts(): void {
     if (transcriptWatchers.length > 0) return
     // 2.0 §3 A3 rule 7: every provider's roots, and an event counts only for a file its provider's
@@ -1391,9 +1436,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     stopSharedFileWatchers()
     // 1.15 fix pass after Review 2 (F4): the follower read a hash table under basename as it stood — the leader's rule
     // (§3 A4) reads the stored state again now: an empty aggregator, so the ingest below reads every transcript with names.
-    if (followerKeptHash) {
+    if (followerKeptHash || followerKeptUnread) {
       followerKeptHash = false
-      agg = restoreAgg(loadSnapshot(paths.state))
+      followerKeptUnread = false
+      const snapshot = loadSnapshot(paths.state)
+      const unread = sourcesToReread(snapshot)
+      if (unread.length > 0) log.info(unreadLine(unread))
+      agg = restoreAgg(snapshot)
     }
     watchTranscripts()
     ensureCredentialsWatcher()
@@ -1692,7 +1741,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     const openSettings = t('Open Settings')
     const pick = await showMessage('info',
       t(
-        'Token Pace found no Claude Code or Codex transcripts on this host (remote "{0}"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes "remote.extensionKind" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir at them.',
+        'Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote "{0}"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes "remote.extensionKind" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.',
         remote,
       ),
       {},
@@ -2355,6 +2404,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   async function bootstrap(): Promise<void> {
     if (role !== 'follower') {
       if (namesRereadAtLoad) log.info('Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.')
+      if (unreadAtLoad.length > 0) log.info(unreadLine(unreadAtLoad))
       const progress = vscode.window.createStatusBarItem(
         'tokenPace.scan', vscode.StatusBarAlignment.Left, 999,
       )

@@ -1,0 +1,1 @@
+{"id":"g-never","timestamp":"2026-09-30T16:00:00.000Z","type":"gemini","content":[{"text":"TP-LEAK-content-answer g-never"}],"thoughts":[{"subject":"TP-LEAK-thought-subject","description":"TP-LEAK-thought-text","timestamp":"2026-09-30T16:00:00.000Z"}],"tokens":{"input":9999,"output":9999,"cached":0,"thoughts":0,"tool":0,"total":19998},"model":"gemini-2.5-pro"}

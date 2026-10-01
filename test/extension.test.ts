@@ -66,6 +66,8 @@ interface Fixture {
   data: string
   claudeDir: string
   codexDir: string
+  /** 2.0 P5: a `.gemini` directory of the fixture's own — absent unless a test writes recordings into it. */
+  geminiDir: string
   storage: string
   claudeCache: string
   missingCodexCache: string
@@ -163,6 +165,7 @@ function makeFixture(): Fixture {
     data,
     claudeDir,
     codexDir,
+    geminiDir: path.join(data, 'gemini', '.gemini'),
     storage,
     claudeCache,
     // Deliberately absent: the Codex reading then has to come from the transcript.
@@ -178,6 +181,8 @@ function settingsOf(fx: Fixture): Record<string, unknown> {
   return {
     'tokenPace.claudeDir': [fx.claudeDir],
     'tokenPace.codexDir': [fx.codexDir],
+    // 2.0 P5: the fixture's own `.gemini` directory (none is written unless a test does) — never the machine's ~/.gemini.
+    'tokenPace.geminiDir': [fx.geminiDir],
     'tokenPace.claudeQuotaFile': fx.claudeCache,
     'tokenPace.codexQuotaFile': fx.missingCodexCache,
     // A window wider than one day, so a run just after midnight still sees the fixtures.
@@ -922,7 +927,8 @@ test('the bundle Token Pace reads for VS Code\'s language reaches the dialogs un
   // loaded is set to a different synthetic one, so a build that still read it would show that.
   const fx = makeEmptyFixture()
   const de = JSON.parse(fs.readFileSync(path.join(REPO, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
-  const key = Object.keys(de).find((k) => k.startsWith('Token Pace found no Claude Code or Codex transcripts'))
+  // 2.0 P5 (pinned and changed: the hint names the third provider — §3 B1 rule 10).
+  const key = Object.keys(de).find((k) => k.startsWith('Token Pace found no Claude Code, Codex or Gemini CLI transcripts'))
   assert.ok(key, 'the remote hint has no German entry')
   const buttons = ['Run Token Pace locally', 'Open Settings', 'Not now'].map((k) => de[k])
   assert.ok(buttons.every((b) => typeof b === 'string' && b.length > 0), 'a button of the remote hint has no German entry')
@@ -1623,19 +1629,101 @@ test('a stored chart stack from an older build is ignored, and the rest of the s
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
 
+test('Gemini CLI\'s recordings: none of their content, thoughts, tool arguments or results, the project marker\'s path or the header\'s other fields reach any output — the page, the markdown, the Quick Pick, the bar, Copy Summary, Copy Diagnostics, both exports, the log or the state (2.0 §0a.1–§0a.4 leak test, the host)', async () => {
+  // The cold start reads the fixture's recordings in the worker; a response appended after it is read on the main
+  // thread, which reads the project marker itself. Attribution on and names on: the folder's base name may be shown,
+  // nothing above it — the marker's TP-LEAK-path segment —, and no other field of a recording anywhere.
+  const fx = makeFixture()
+  fs.cpSync(path.join(REPO, 'test', 'fixtures', 'gemini', 'gemini-dir'), fx.geminiDir, { recursive: true })
+  await activateHost(fx, REPO, {
+    settings: { 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename', 'tokenPace.summary.scope': 'both' },
+  })
+  await waitOwnColdStart(state, 'the cold scan')
+  const main = path.join(fx.geminiDir, 'tmp', 'app', 'chats', 'session-2026-09-30T12-00-00000000.jsonl')
+  fs.appendFileSync(main, JSON.stringify({
+    id: 'g-host-1', timestamp: new Date().toISOString(), type: 'gemini', content: [{ text: 'TP-LEAK-content-host' }],
+    thoughts: [{ subject: 'TP-LEAK-thought-host', description: 'TP-LEAK-thought-host', timestamp: new Date().toISOString() }],
+    tokens: { input: 50, output: 5, cached: 10, thoughts: 1, tool: 0, total: 56 }, model: 'gemini-2.5-pro',
+    toolCalls: [{ id: 'grep__grep_1_0', name: 'grep', args: { pattern: 'TP-LEAK-args-host' }, status: 'success', result: 'TP-LEAK-result-host' }],
+  }) + '\n')
+  const ingests = state.logText().split('Ingest:').length
+  await state.execute('tokenPace.rescan')
+  await waitFor('the appended response to be read', () => state.logText().split('Ingest:').length > ingests || /Cold start done/.test(state.logText()))
+  const page = openDashboard()
+  await waitFor('the first payload', () => page.sent.some((m) => (m as { type?: unknown }).type === 'data'))
+  await state.execute('tokenPace.showUsageMarkdown')
+  const markdown = lastMarkdown()
+  await state.execute('tokenPace.showUsageQuickPick')
+  await state.execute('tokenPace.copySummary')
+  await state.execute('tokenPace.copyDiagnostics')
+  const uri = (HOST.api as { Uri: { file(p: string): unknown } }).Uri.file
+  state.answers.push(uri(path.join(fx.data, 'out', 'usage.csv')), undefined)
+  await state.execute('tokenPace.exportCsv')
+  state.answers.push(uri(path.join(fx.data, 'out', 'usage.json')), undefined)
+  await state.execute('tokenPace.exportJson')
+  const outputs: Array<[string, string]> = [
+    ['page', JSON.stringify(page.sent)],
+    ['markdown', markdown],
+    ['quick pick', JSON.stringify(state.quickPickControls.map((c) => c.items))],
+    ['status bar', JSON.stringify(state.items.map((i) => [i.text, i.tooltip]))],
+    ['clipboard', state.clipboard.join('\n')],
+    ['exports', JSON.stringify(state.writes)],
+    ['log', state.logText()],
+  ]
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const saved = fs.readFileSync(fx.stateFile, 'utf8')
+  outputs.push(['state', saved])
+  // It went through: the Gemini figures are in the state — the six of the fixture and the one appended — keyed by the
+  // marker's folder, and the counted ids as hashes.
+  const snap = JSON.parse(saved) as Snapshot
+  assert.deepEqual(snap.sources, ['claude', 'codex', 'gemini'])
+  const gem = snap.buckets.filter((b) => b.source === 'gemini')
+  assert.equal(gem.reduce((n, b) => n + b.requests, 0), 7, outputs.find(([w]) => w === 'log')![1].slice(0, 3000))
+  assert.equal(new Set(gem.map((b) => b.project)).size, 1)
+  // The main recording: three messages and a tool call of the fixture, the appended message and its tool call.
+  assert.ok(Object.values(snap.cursors).some((c) => (c.geminiSeen ?? []).length === 6))
+  assert.ok(fs.readFileSync(main, 'utf8').includes('TP-LEAK-content-host'), 'the fixture lost its content')
+  for (const [what, text] of outputs) {
+    const at = text.indexOf('TP-LEAK')
+    assert.equal(at, -1, `the ${what} holds a marker: …${text.slice(Math.max(0, at - 60), at + 60)}…`)
+    assert.equal(text.includes('/home/alice'), false, `the ${what} holds the marker's path`)
+    assert.equal(text.includes('grep__grep_1_0'), false, `the ${what} holds a tool call id`)
+  }
+})
+
+test('Open Official Usage Page offers and opens only a provider with a page — Gemini CLI has none, and an argument naming it asks instead (2.0 §3 B8)', async () => {
+  await activateHost(makeFixture(), REPO)
+  const before = state.quickPicks.length
+  await state.execute('tokenPace.openUsagePage')
+  await state.execute('tokenPace.openUsagePage', 'gemini')
+  const asked = state.quickPicks.slice(before)
+  assert.equal(asked.length, 2, 'both calls ask: no argument, and a provider without a page')
+  for (const pick of asked) {
+    assert.deepEqual(pick.items.map((i) => i.label), ['Claude Code', 'Codex'])
+    assert.equal(pick.items.some((i) => /google|gemini/i.test(String(i.description))), false)
+  }
+  // A provider with a page opens without a question.
+  await state.execute('tokenPace.openUsagePage', 'codex')
+  assert.equal(state.quickPicks.length, before + 2)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
 test('a stored provider list restores as a state of the provider switch: one known source, or every one (1.7 F1)', async () => {
   // The switch's state is the list 1.6 stored for its chips. Read as the switch reads it and
   // written back as it writes it: exactly one known source is that provider; both in either
   // order, none, an unknown one — beside a known one too — or no list at all is All, every
   // source in registry order. `setRange` writes the whole restored state back.
+  // 2.0 P5 (pinned and changed: three providers — All is every one of them, and 1.15's stored pair, its All, stays All).
+  const all = ['claude', 'codex', 'gemini']
   const cases: Array<[unknown, string[]]> = [
     [['claude'], ['claude']],
     [['codex'], ['codex']],
-    [['codex', 'claude'], ['claude', 'codex']],
-    [[], ['claude', 'codex']],
-    [['x'], ['claude', 'codex']],
-    ['claude', ['claude', 'codex']],
-    [['claude', 'x'], ['claude', 'codex']],
+    [['gemini'], ['gemini']],
+    [['codex', 'claude'], all],
+    [[], all],
+    [['x'], all],
+    ['claude', all],
+    [['claude', 'x'], all],
   ]
   for (const [stored, want] of cases) {
     const kept = new Map<string, unknown>([['tokenPace.ui', { range: '30d', providers: stored, models: ['claude-opus-4-6'] }]])
@@ -5834,6 +5922,63 @@ test('1.15 fix pass after Review 2 (F4): a follower under basename restores its 
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
     assert.equal(stored().projectNames, 'basename')
     assert.ok(storedName(stored()), 'the takeover brought no name')
+  } finally {
+    intervals.restore()
+  }
+})
+
+// 2.0 §0a.5 (§0b.14: a follower is a world of its own): the downgrade guard in the follower's restore path.
+test('2.0 §0a.5: a follower restores a snapshot a 1.15 build saved over a 2.0 one — Gemini cursors kept, no Gemini bucket — as written, says and writes nothing; taking the lease over, it reads the recordings again by the leader\'s rule and every Gemini figure comes back once', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  fs.cpSync(path.join(REPO, 'test', 'fixtures', 'gemini', 'gemini-dir'), fx.geminiDir, { recursive: true })
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const geminiRequests = (snap: Snapshot): number => snap.buckets.filter((b) => b.source === 'gemini').reduce((n, b) => n + b.requests, 0)
+  const LINE = 'Stored state written by a build without Gemini CLI: its files are read again.'
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  const leaderTokens = state.textOf(TOKENS_ITEM)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = stored()
+  assert.equal(geminiRequests(full), 6)
+  assert.deepEqual(full.sources, ['claude', 'codex', 'gemini'])
+  // A list a hand edit narrowed to Claude: a follower still shows every bucket as written — Codex's and Gemini's too.
+  fs.writeFileSync(fx.stateFile, JSON.stringify({ ...full, sources: ['claude'] }))
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  await activateHost(fx, REPO)
+  await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+  await sleep(300)
+  assert.equal(state.textOf(TOKENS_ITEM), leaderTokens)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  // What a 1.15 build saves after reading it: no provider list, the Gemini buckets and tool rows gone, the cursors kept.
+  const old: Snapshot = { ...full, buckets: full.buckets.filter((b) => b.source !== 'gemini'), tools: (full.tools ?? []).filter((t) => t.source !== 'gemini') }
+  delete old.sources
+  assert.ok(Object.keys(old.cursors).some((k) => k.startsWith(fx.geminiDir)))
+  const written = JSON.stringify(old)
+  fs.writeFileSync(fx.stateFile, written)
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO)
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(300)
+    // The follower drops nothing, reads nothing, writes nothing and says nothing of a re-read.
+    assert.equal(state.logText().includes(LINE), false, state.logText())
+    assert.doesNotMatch(state.logText(), /Cold start done/)
+    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), written, 'a follower wrote the shared state')
+    // The leader's window goes: this one takes the lease over and reads the stored state by the leader's rule.
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    const ingests = state.logText().split('Ingest:').length
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    await waitFor('the re-read line', () => state.logText().includes(LINE))
+    await waitFor('the takeover\'s ingest', () => state.logText().split('Ingest:').length > ingests)
+    assert.equal(state.logText().split(LINE).length - 1, 1, 'the line is said once')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Every Gemini response once — read again, never twice — and the list written back.
+    const back = stored()
+    assert.equal(geminiRequests(back), 6)
+    assert.deepEqual(back.sources, ['claude', 'codex', 'gemini'])
   } finally {
     intervals.restore()
   }

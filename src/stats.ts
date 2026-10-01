@@ -1606,7 +1606,7 @@ function factorText(f: number): string {
  */
 export function planFactors(
   ctx: StatsCtx,
-  planPriceUsd: { claude?: number; codex?: number },
+  planPriceUsd: Partial<Record<Source, number>>,
 ): PlanFactorRow[] {
   if (!ctx.showCost) return []
   const today = dayOf(ctx.now, ctx.tcfg)

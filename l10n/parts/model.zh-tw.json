@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "此視窗中沒有執行 Claude Code 或 Codex 的終端機（VS Code 的殼層整合未回報任何一個）。",
   "No terminal of this window runs Claude Code or Codex.": "此視窗中沒有執行 Claude Code 或 Codex 的終端機。",
   "No tool call has been counted yet — counting starts with the next transcript read.": "尚未計入任何工具呼叫 — 計數將從下次讀取對話記錄時開始。",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "尚未找到對話記錄。請確認 Claude Code 或 Codex 曾在這台電腦上執行，且 tokenPace.claudeDir / tokenPace.codexDir 指向其目錄。",
   "No {0}": "沒有 {0}",
   "Norwegian": "挪威文",
   "Not saved: {0}": "未儲存：{0}",

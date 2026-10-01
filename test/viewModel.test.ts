@@ -10,7 +10,7 @@ import { dayOf, rangeFor } from '../src/time'
 import { SOURCES } from '../src/adapters'
 import { budgetRows } from '../src/budget'
 import { StatsCtx, cacheEconomy, calendar, composition, planFactors, totalsFor } from '../src/stats'
-import { AgentLaunch, AgentRec, MainRec, ProblemKind, QuotaSample, QuotaState, QuotaWindow, TOOL_NAME_CAP, emptyBucket } from '../src/types'
+import { AgentLaunch, AgentRec, MainRec, ProblemKind, QuotaSample, QuotaState, QuotaWindow, Source, TOOL_NAME_CAP, emptyBucket } from '../src/types'
 import { paceVerdict, windowElapsed } from '../src/pace'
 import { QuotaHistory, THIN_RECENT_DAYS, THIN_RECENT_SLOT_MS } from '../src/quotaHistory'
 import { RESET_JITTER_MS } from '../src/resetRule'
@@ -423,7 +423,7 @@ test('forecastsFor keys every window of every source', () => {
   const history = makeHistory()
   fillHistory(history)
   const map = forecastsFor(
-    [state('claude'), state('codex')], history, { claude: FINGERPRINT, codex: FINGERPRINT },
+    [state('claude'), state('codex')], history, { claude: FINGERPRINT, codex: FINGERPRINT, gemini: '' },
     DEFAULT_FORECAST_CONFIG, NOW, cfg.pace, tcfg,
   )
   assert.deepEqual([...map.keys()].sort(), [
@@ -440,7 +440,7 @@ test('a broken quota state contributes no forecast at all', () => {
   fillHistory(history)
   const map = forecastsFor(
     [state('claude', { ok: false, problem: 'offline', windows: [] })], history,
-    { claude: FINGERPRINT, codex: FINGERPRINT }, DEFAULT_FORECAST_CONFIG, NOW, cfg.pace,
+    { claude: FINGERPRINT, codex: FINGERPRINT, gemini: '' }, DEFAULT_FORECAST_CONFIG, NOW, cfg.pace,
   )
   assert.equal(map.size, 0)
 })
@@ -833,7 +833,8 @@ test('applyMessage folds a message into the UI state and nothing more', () => {
   assert.deepEqual(ui, {
     range: '30d',
     sort: { key: 'usage', dir: 'desc' },
-    providers: ['claude', 'codex'],
+    // 2.0 P5 (pinned and changed: every provider of the registry — Gemini CLI the third).
+    providers: ['claude', 'codex', 'gemini'],
     models: [],
     // 1.14 P5 (pinned and changed: the view state gains the project filter, empty by default — §0a.8).
     projects: [],
@@ -869,7 +870,7 @@ test('applyMessage folds a message into the UI state and nothing more', () => {
   assert.deepEqual(applyMessage(ui, { type: 'setFilter', providers: ['codex'], models: ['m'], projects: [] }).providers, ['codex'])
   // Switching every provider off would leave a dashboard of dashes: the last one stays.
   assert.deepEqual(applyMessage(ui, { type: 'setFilter', providers: [], models: [], projects: [] }).providers,
-    ['claude', 'codex'])
+    ['claude', 'codex', 'gemini'])
   // A refresh and a command change nothing, and say so by identity.
   assert.equal(applyMessage(ui, { type: 'refresh' }), ui)
   assert.equal(applyMessage(ui, { type: 'command', id: 'tokenPace.rescan' }), ui)
@@ -2647,7 +2648,7 @@ test('under All the switch changes nothing 1.6 built from every provider: each f
     const month = rangeFor('30d', NOW, tcfgX)
     const st = input.agg.stats()
     const firstDay = input.agg.firstIngest !== null ? dayOf(input.agg.firstIngest, tcfgX) : st.oldestDay
-    const windowsOf = (source: 'claude' | 'codex') => input.quotas.find((q) => q.source === source)?.windows ?? []
+    const windowsOf = (source: Source) => input.quotas.find((q) => q.source === source)?.windows ?? []
     assert.deepEqual(vm.totals, SOURCES.map((source) => ({
       source, title: SOURCE_TITLE[source],
       rows: totalsFor(ctx, source, null, null, firstDay, cfgX.pricing.showListPrice, windowsOf(source)),
@@ -2662,7 +2663,8 @@ test('under All the switch changes nothing 1.6 built from every provider: each f
     })), `${order.join()}: data quality`)
     // Every provider still in every one of them, and the rest as the default list builds it.
     assert.deepEqual(vm.quotas.map((q) => q.source), ['claude', 'codex'])
-    assert.deepEqual(vm.totals.map((x) => x.source), ['claude', 'codex'])
+    // 2.0 P5 (pinned and changed: a Tokens table per provider of the registry — Gemini CLI's, all dashes in a world without it).
+    assert.deepEqual(vm.totals.map((x) => x.source), ['claude', 'codex', 'gemini'])
     assert.deepEqual(vm.planFactor.map((x) => x.source), ['claude', 'codex'])
     assert.deepEqual([...new Set(vm.retro.map((r) => r.source))], ['claude', 'codex'])
     assert.deepEqual(vm.budgets.map((b) => b.scope), ['total', 'claude', 'codex'])
@@ -2745,10 +2747,11 @@ test('under Claude Code the Claude card keeps its prompt-cache line and its suba
 })
 
 test('the switch message names one of its states; a new view shows its sources and clears the model chips, the same view is the same object (1.7 F1)', () => {
-  for (const provider of ['all', 'claude', 'codex'] as const) {
+  // 2.0 P5 (pinned and changed: Gemini CLI is a state of the switch — the stranger is another id; All is all three).
+  for (const provider of ['all', 'claude', 'codex', 'gemini'] as const) {
     assert.deepEqual(parseWebviewMessage({ type: 'setProvider', provider }), { type: 'setProvider', provider })
   }
-  for (const provider of ['gemini', null, ['claude'], 'CLAUDE', undefined, 1, '', 'All']) {
+  for (const provider of ['copilot', null, ['claude'], 'CLAUDE', undefined, 1, '', 'All']) {
     assert.equal(parseWebviewMessage({ type: 'setProvider', provider }), null, JSON.stringify(provider) ?? 'undefined')
   }
   assert.equal(parseWebviewMessage({ type: 'setProvider' }), null)
@@ -2761,22 +2764,24 @@ test('the switch message names one of its states; a new view shows its sources a
   assert.deepEqual(ui.models, ['claude-opus-4-6'], 'the input state was mutated')
   assert.equal(applyMessage(codex, { type: 'setProvider', provider: 'codex' }), codex)
   const back = applyMessage({ ...codex, models: ['gpt-5.3-codex'] }, { type: 'setProvider', provider: 'all' })
-  assert.deepEqual(back.providers, ['claude', 'codex'])
+  assert.deepEqual(back.providers, ['claude', 'codex', 'gemini'])
   assert.deepEqual(back.models, [], 'a change to All kept the model chips')
   assert.deepEqual(applyMessage(ui, { type: 'setProvider', provider: 'claude' }).providers, ['claude'])
   // A value that is no state of the switch changes nothing, even past the parser.
-  assert.equal(applyMessage(ui, { type: 'setProvider', provider: 'gemini' as never }), ui)
+  assert.equal(applyMessage(ui, { type: 'setProvider', provider: 'copilot' as never }), ui)
   // The stored list and the view: exactly one known source is that source, anything else All.
   assert.equal(providerViewOf(['claude']), 'claude')
   assert.equal(providerViewOf(['codex']), 'codex')
-  for (const list of [[], ['claude', 'codex'], ['codex', 'claude'], ['claude', 'claude'], ['x'], ['all'], ['claude', 'x']]) {
+  assert.equal(providerViewOf(['gemini']), 'gemini')
+  for (const list of [[], ['claude', 'codex'], ['codex', 'claude'], ['claude', 'claude'], ['x'], ['all'], ['claude', 'x'], ['claude', 'codex', 'gemini']]) {
     assert.equal(providerViewOf(list as never), 'all', JSON.stringify(list))
   }
-  assert.deepEqual(viewSources('all'), ['claude', 'codex'])
+  assert.deepEqual(viewSources('all'), ['claude', 'codex', 'gemini'])
+  assert.deepEqual(viewSources('gemini'), ['gemini'])
   assert.deepEqual(viewSources('codex'), ['codex'])
   // So the chips' message can store no other subset either: both, in any order, or none, is All.
   for (const providers of [['codex', 'claude'], [], ['claude', 'codex']] as const) {
-    assert.deepEqual(applyMessage(ui, { type: 'setFilter', providers: [...providers], models: [], projects: [] }).providers, ['claude', 'codex'])
+    assert.deepEqual(applyMessage(ui, { type: 'setFilter', providers: [...providers], models: [], projects: [] }).providers, ['claude', 'codex', 'gemini'])
   }
   assert.deepEqual(applyMessage(ui, { type: 'setFilter', providers: ['codex'], models: ['m'], projects: [] }).models, ['m'],
     'the model chips\' own message cleared the models')

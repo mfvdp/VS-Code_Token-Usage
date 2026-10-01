@@ -1,0 +1,3 @@
+{"sessionId":"00000000-0000-4000-8000-000000000002","projectHash":"TP-LEAK-hash-0123456789abcdef","startTime":"2026-09-30T12:00:00.000Z","lastUpdated":"2026-09-30T12:00:00.000Z","kind":"main","directories":["/home/alice/TP-LEAK-path-dir"]}
+{"id":"u-0101","timestamp":"2026-09-30T12:05:00.000Z","content":[{"text":"TP-LEAK-content-user u-0101"}],"displayContent":[{"text":"TP-LEAK-content-display"}],"type":"user"}
+{"id":"g-0101","timestamp":"2026-09-30T12:05:10.000Z","type":"gemini","content":[{"text":"TP-LEAK-content-answer g-0101"}],"thoughts":[{"subject":"TP-LEAK-thought-subject","description":"TP-LEAK-thought-text","timestamp":"2026-09-30T12:05:10.000Z"}],"tokens":{"input":400,"output":40,"cached":100,"thoughts":10,"tool":0,"total":450},"model":"gemini-3.8-flash"}

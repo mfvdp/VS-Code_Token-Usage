@@ -11,6 +11,7 @@ import { ROOT } from './helpers/nls'
 import { readStatuslineMirror } from '../src/quota'
 import { LEAK_SESSION_ID, LEAK_STATUS_SECRETS, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 import type { BudgetRow } from '../src/budget'
+import type { BucketFilter } from '../src/agg'
 import { Config, sanitize } from '../src/config'
 import { RUNNING_WINDOW_MS, RunningItem } from '../src/agentTree'
 import {
@@ -58,10 +59,12 @@ function fakeAgg(): UsageSource {
   b.reasoning = 45_000
   b.requests = 320
   b.outputFinal = 320
+  // 2.0 P5 (pinned and changed: a reader without Gemini CLI — its sums are empty, so `both` sums the same two as in 1.15).
+  const none = (filter?: BucketFilter): boolean => filter?.source === 'gemini'
   return {
-    sum: () => ({ ...b }),
-    cost: () => ({
-      usd: 1.23, listUsd: 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+    sum: (_from, _to, _tcfg, filter) => (none(filter) ? emptyBucket('gemini', 'unknown', false, 'standard', 'd', null, '2026-09-03') : { ...b }),
+    cost: (_from, _to, _tcfg, _pricing, filter) => ({
+      usd: none(filter) ? 0 : 1.23, listUsd: none(filter) ? 0 : 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
       familyPriced: [], custom: false,
     }),
   }
@@ -1057,6 +1060,24 @@ test('the menu offers the markdown view directly under the dashboard', async () 
   // Every entry that runs something runs one of this extension's own commands.
   for (const it of items) {
     if (it.command !== undefined) assert.ok(String(it.command).startsWith('tokenPace.'), it.command)
+  }
+})
+
+test('the menu offers an official usage page only for a provider that has one — Gemini CLI has none (2.0 §3 B8)', async () => {
+  const { showMenu } = loadStatusBar()
+  for (const quotas of [[], [state()]]) {
+    let captured: any[] = []
+    const previous = VSCODE_STUB.window.showQuickPick
+    VSCODE_STUB.window.showQuickPick = async (list: any[]) => { captured = list; return undefined }
+    try {
+      await showMenu({ role: 'single', consent: 'granted', cfg: cfg(), quotas }, async () => undefined)
+    } finally {
+      VSCODE_STUB.window.showQuickPick = previous
+    }
+    const pages = captured.filter((i) => i.command === 'tokenPace.openUsagePage')
+    // Without a quota state every provider with a page; with Claude's alone, Claude's.
+    assert.deepEqual(pages.map((i) => i.args), quotas.length === 0 ? [['claude'], ['codex']] : [['claude']])
+    assert.equal(captured.some((i) => String(i.label).includes('Gemini')), false, JSON.stringify(captured.map((i) => i.label)))
   }
 })
 

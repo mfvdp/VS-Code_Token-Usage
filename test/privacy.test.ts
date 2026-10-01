@@ -354,7 +354,7 @@ interface ContractRow {
   what: string
   file: string
   source?: string
-  kind: 'fields' | 'regex' | 'tags' | 'picks'
+  kind: 'fields' | 'regex' | 'tags' | 'picks' | 'whole'
   body?: string
   variable?: string
   regex?: string
@@ -456,8 +456,11 @@ test('the read contract holds for the shipped sources: every reader names exactl
   const credentialsRow = (what: string): boolean => what === 'the credentials document' || what === 'the credentials document\'s token'
   // 1.12 P6 (§0a.10, pinned and changed): the notification payload's row reads src/notify.ts, where `payloadOf` builds it.
   const payloadRow = (what: string): boolean => what === 'the notification payload'
-  // 1.14 P4 (§0a.1–§0a.4): the four attribution readers, the aggregator's.
+  // 1.14 P4 (§0a.1–§0a.4): the four attribution readers, the aggregator's. 2.0 P5 (§0a.4, pinned and changed): five — the
+  // Gemini project marker's among them.
   const attributionRow = (what: string): boolean => what.startsWith('attribution: ')
+  // 2.0 P5 (§0a.1–§0a.3): the readers of Gemini CLI's chat recordings, the aggregator's, held to the privacy and counting pages.
+  const geminiRow = (what: string): boolean => what.startsWith('gemini: ')
   const watchRow = (what: string): boolean => (keepWarmRow(what) && !hostRow(what)) || (promptsRow(what) && !listRow(what) && !typedRow(what))
   const fileOf = (what: string): string => what.startsWith('the run record') ? 'src/runRecord.ts'
     : what === 'the agent hook\'s input' ? 'src/agentHookScript.ts' : what === 'the agent hook\'s mirror' ? 'src/agentHook.ts'
@@ -501,7 +504,7 @@ test('the read contract holds for the shipped sources: every reader names exactl
     // 1.14 P4 (§0a.1–§0a.4, pinned and changed): the attribution readers' rows are held to the privacy page and the sessions page.
     assert.deepEqual(row.pages, promptCacheRow(row.what) ? ['privacy', 'promptCache'] : promptsRow(row.what) ? ['privacy', 'prompts']
       : credentialsRow(row.what) ? ['privacy', 'quotaSources'] : payloadRow(row.what) ? ['privacy', 'notifications']
-        : attributionRow(row.what) ? ['privacy', 'sessions'] : undefined, row.what)
+        : attributionRow(row.what) ? ['privacy', 'sessions'] : geminiRow(row.what) ? ['privacy', 'counting'] : undefined, row.what)
     if (mirrorRow(row.what)) assert.equal(row.source, 'statusline-mirror.json', row.what)
   }
   // 1.8 P10 (§0a.6–§0a.8): the keep-warm host, reader by reader — the two shell-execution events, an
@@ -553,7 +556,27 @@ test('the read contract holds for the shipped sources: every reader names exactl
     ['attribution: the Claude working directory', '~/.claude/projects/', 'fields', 'function claudeProjectName(', 'd', ['cwd']],
     ['attribution: the Claude session id', '~/.claude/projects/', 'fields', 'function claudeSessionOf(', 'd', ['sessionId']],
     ['attribution: the Codex session_meta', '~/.codex/sessions/', 'fields', 'function codexSessionMeta(', 'p', ['forked_from_id', 'thread_source', 'id', 'cwd']],
+    // 2.0 P5 (§0a.4, pinned and changed): the Gemini project marker — the file of one bounded line, the kind `whole`.
+    ['attribution: the Gemini project marker', '~/.gemini/tmp/<id>/.project_root', 'whole', 'export function readGeminiMarker(', undefined, ['.project_root']],
   ])
+  // 2.0 §0a.1–§0a.3 (P5): Gemini CLI's chat recordings, reader by reader — the line's kind (and the header's one kept field),
+  // a message record, its six token figures by their key list, a tool call's id and name.
+  const chats = '~/.gemini/tmp/<id>/chats/'
+  assert.deepEqual(contract.READ_CONTRACT.filter((row) => geminiRow(row.what)).map((row) => [row.what, row.source, row.kind, row.body ?? row.regex, row.variable, row.fields]), [
+    ['gemini: a recording line', chats, 'fields', 'addGeminiLine(raw: string', 'd', ['id', 'sessionId', 'projectHash']],
+    ['gemini: a message record', chats, 'fields', 'private geminiMessage(', 'd', ['type', 'id', 'timestamp', 'model', 'toolCalls', 'tokens']],
+    ['gemini: a response\'s tokens', chats, 'regex', 'GEMINI_TOKEN_FIELDS', undefined, ['input', 'output', 'cached', 'thoughts', 'tool', 'total']],
+    ['gemini: a tool call', chats, 'fields', 'private noteGeminiTools(', 'c', ['id', 'name']],
+  ])
+  // The kind `whole` holds its reader to its body and to its bound: without either the row breaks.
+  const marker = contract.READ_CONTRACT.find((row) => row.kind === 'whole')!
+  const agg = fromRepo('src/agg.ts')
+  assert.deepEqual(contract.checkReadContract(() => agg.replace('export function readGeminiMarker(', 'export function readMarker('), [marker])
+    .map((o) => o.error), ['src/agg.ts no longer contains export function readGeminiMarker('])
+  const unbounded = agg.replace('Math.min(st.size, GEMINI_MARKER_MAX_BYTES)', 'st.size')
+  assert.notEqual(unbounded, agg)
+  assert.deepEqual(contract.checkReadContract(() => unbounded, [marker]).map((o) => o.error),
+    ['export function readGeminiMarker( no longer reads under GEMINI_MARKER_MAX_BYTES'])
 })
 
 test('the bridge keeps in the mirror exactly the keys the read contract lists for it (1.8 §7a Q11)', () => {
@@ -1109,5 +1132,53 @@ test('1.15 leak test (§0a.1): the label mode is a setting\'s value — the snap
     assert.equal(w.snap.projectNames, 'hash', JSON.stringify(bad))
     assert.equal(JSON.stringify(w.snap).includes('Mein Projekt'), false)
     assert.equal(JSON.stringify(w.snap.projectNames).includes('synthetic'), false)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 2.0 P5 (§0a.1–§0a.4, §0a.8): Gemini CLI's chat recordings — the aggregator's half of the leak test (test/extension.test.ts
+// has the host's: the log, the diagnostics report, the bar, the page, the state file).
+// ---------------------------------------------------------------------------
+
+test('2.0 leak test (§0a.1–§0a.4): no store, view or export of the aggregator holds a recording\'s content, thoughts, tool arguments or results, a header field but the session id, or any segment of the marker\'s path above the folder\'s name', async () => {
+  const { cpSync } = require('node:fs') as typeof import('node:fs')
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const { configureRoots } = require('../src/discover') as typeof import('../src/discover')
+  const { scan } = require('../src/scan') as typeof import('../src/scan')
+  const { toCsv, toJson, toMarkdownSummary } = require('../src/exporter') as typeof import('../src/exporter')
+  const { buildViewModel } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { makeConfig, makeInput, timeConfig, NOW } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  const dir = mkdtempSync(join(tmpdir(), 'tp-gemini-leak-'))
+  try {
+    const gemini = join(dir, 'gemini-home')
+    cpSync(join(REPO, 'test', 'fixtures', 'gemini', 'gemini-dir'), gemini, { recursive: true })
+    configureRoots({ claude: [join(dir, 'claude')], codex: [join(dir, 'codex')], gemini: [gemini] })
+    for (const hashProjects of [false, true]) {
+      const agg = new Aggregator()
+      await scan(agg, { ctx: { attribution: 'project', projectSalt: '00112233445566778899aabbccddeeff', hashProjects } })
+      assert.equal(agg.all().filter((b) => b.source === 'gemini').reduce((n, b) => n + b.requests, 0), 6, 'the fixture was not read')
+      const cfg = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': hashProjects ? 'hash' : 'basename',
+        'tokenPace.dashboard.sections': ['summary', 'tokens', 'models', 'tools', 'projects', 'sessions', 'records', 'dataQuality'] })
+      const range = { from: '2026-09-01', to: '2026-10-31', label: 'September and October', preset: 'custom' as const }
+      const vm = buildViewModel(makeInput({ agg, cfg, range }))
+      const outputs: Array<[string, string]> = [
+        ['the snapshot', JSON.stringify(agg.toSnapshot())],
+        ['the view model', JSON.stringify(vm)],
+        ['the CSV', toCsv(agg, range, cfg, timeConfig(cfg))],
+        ['the JSON export', toJson(agg, range, cfg, timeConfig(cfg), NOW)],
+        ['the summary', toMarkdownSummary(vm)],
+      ]
+      for (const [what, text] of outputs) {
+        const at = text.indexOf('TP-LEAK')
+        assert.equal(at, -1, `${what} holds a marker: …${text.slice(Math.max(0, at - 80), at + 80)}…`)
+        assert.equal(text.includes('/home/alice'), false, `${what} holds the marker's path`)
+        assert.equal(text.includes('read_file__read_file'), false, `${what} holds a tool call id`)
+      }
+      // The folder's base name, and only under basename, in the label table — the one thing of the marker kept beside the key.
+      assert.deepEqual(Object.values(agg.projects()).map((l) => l.name ?? null), [hashProjects ? null : 'app'])
+    }
+  } finally {
+    configureRoots()
+    rmSync(dir, { recursive: true, force: true })
   }
 })

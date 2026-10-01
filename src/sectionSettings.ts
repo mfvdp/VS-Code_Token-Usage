@@ -69,9 +69,10 @@ export const SECTION_SETTINGS: Record<DashboardSectionKey, string[]> = {
   history: ['tokenPace.quotaHistoryDays', 'tokenPace.dashboard.sections'],
   projects: ['tokenPace.showProjectNames', 'tokenPace.attribution', 'tokenPace.dashboard.sections'],
   sessions: ['tokenPace.showProjectNames', 'tokenPace.attribution', 'tokenPace.dashboard.sections'],
+  // 2.0 P5: the section names every provider's roots — Gemini CLI's directory setting beside the other two.
   dataQuality: [
     'tokenPace.retentionDays', 'tokenPace.hourRetentionDays', 'tokenPace.claudeDir',
-    'tokenPace.codexDir', 'tokenPace.debug', 'tokenPace.dashboard.sections',
+    'tokenPace.codexDir', 'tokenPace.geminiDir', 'tokenPace.debug', 'tokenPace.dashboard.sections',
   ],
   // 1.10 A: no setting of its own (§0b.3) — the list is the reader's, kept in prompts.json; what a setting
   // decides is whether the section is there, and where.

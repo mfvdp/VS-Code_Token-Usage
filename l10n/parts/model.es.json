@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "En ningún terminal de esta ventana se ejecuta Claude Code ni Codex (la integración de shell de VS Code no indica ninguno).",
   "No terminal of this window runs Claude Code or Codex.": "En ningún terminal de esta ventana se ejecuta Claude Code ni Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Aún no se ha contabilizado ninguna llamada a herramientas — el recuento empieza con la próxima lectura de las transcripciones.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Aún no se han encontrado transcripciones. Compruebe que Claude Code o Codex se han ejecutado en este equipo y que tokenPace.claudeDir / tokenPace.codexDir apuntan a sus directorios.",
   "No {0}": "No existe {0}",
   "Norwegian": "Noruego",
   "Not saved: {0}": "No se guardó: {0}",

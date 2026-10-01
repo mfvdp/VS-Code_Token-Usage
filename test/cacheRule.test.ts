@@ -167,6 +167,16 @@ function oldCost(b: Bucket, opts?: PricingOptions): { usd: number; listUsd: numb
 
 const CONTRACT: PricingOptions = { overrides: {}, multiplier: 0.8, unknownModel: 'strict' }
 
+/**
+ * 2.0 P5 (pinned and changed: Gemini CLI is a provider now, and its cache rule is Codex's — cache reads inside the input,
+ * no cache write billed, no server tool priced. At 4e243b2 the id was unknown and every old copy gave it the plain
+ * reading; so a Gemini bucket is compared with the old formulas read as Codex's — the one rule it has).
+ */
+function asOld<T extends { source: Source }>(b: T): T {
+  return b.source === 'gemini' ? { ...b, source: 'codex' } : b
+}
+const oldIdOf = (source: Source): Source => (source === 'gemini' ? 'codex' : source)
+
 test('the cache rule moved into the registry and no figure moved: billable, fresh input, the hit parts, the composition line and the price equal the four old copies on every bucket of the view fixture worlds and 288 edge buckets (2.0 §3 A1 rule 3)', () => {
   const world = worldBuckets()
   const edges = edgeBuckets()
@@ -179,15 +189,15 @@ test('the cache rule moved into the registry and no figure moved: billable, fres
   let priced = 0
   for (const b of [...world, ...edges]) {
     const at = `${b.source}/${b.model}/${b.tier}/${b.day}/${b.hour}`
-    assert.equal(billable(b), oldBillable(b), `billable ${at}`)
-    assert.equal(freshInput(b), oldFreshInput(b), `freshInput ${at}`)
-    assert.deepEqual(cacheHitParts(b), oldCacheHitParts(b), `cacheHitParts ${at}`)
+    assert.equal(billable(b), oldBillable(asOld(b)), `billable ${at}`)
+    assert.equal(freshInput(b), oldFreshInput(asOld(b)), `freshInput ${at}`)
+    assert.deepEqual(cacheHitParts(b), oldCacheHitParts(asOld(b)), `cacheHitParts ${at}`)
     // The bar draws the line for the provider it sums, whatever the summed bucket's own source says.
     for (const source of ['claude', 'codex', 'gemini'] as Source[]) {
-      assert.equal(compositionLine(b, source), oldCompositionLine(b, source), `compositionLine ${source} ${at}`)
+      assert.equal(compositionLine(b, source), oldCompositionLine(b, oldIdOf(source)), `compositionLine ${source} ${at}`)
     }
     for (const opts of [undefined, CONTRACT]) {
-      const want = oldCost(b, opts)
+      const want = oldCost(asOld(b), opts)
       const got = costOfBucket(b, opts)
       if (want === null) {
         assert.equal(got, null, `cost ${at}`)

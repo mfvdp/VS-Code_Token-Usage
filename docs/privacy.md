@@ -8,7 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 Part of the [Token Pace documentation](../README.md#documentation).
 
 Only these are read: `~/.claude/projects/` (plus `~/.config/claude/projects/`, where some Claude
-Code builds keep it), `~/.codex/sessions/` and `~/.codex/archived_sessions/`, the two quota cache
+Code builds keep it), `~/.codex/sessions/` and `~/.codex/archived_sessions/`, since 2.0 Gemini CLI's chat recordings
+below `~/.gemini/tmp/` (below), the two quota cache
 files, the `cachedUsageUtilization` object in `~/.claude.json`, the extension's own status-line
 mirror `statusline-mirror.json` inside its `globalStorage` (below) and the agent hook's mirror
 `agent-hook.jsonl` beside it —
@@ -196,6 +197,36 @@ identifiers and counts, never content:
   bar. The pseudonym protects what Token Pace shows and exports, not its own storage: the snapshot has kept each
   transcript's path as the key of its read position since 1.0, and a path holds the project's directory. With `none`
   none of this is read, and the snapshot carries no key.
+
+**Gemini CLI's chat recordings, since 2.0** ([Counting](counting.md#gemini-cli)). Of `~/.gemini/tmp/<id>/chats/` —
+and the `tmp/` of every `.gemini` directory `tokenPace.geminiDir` names, or of the `.gemini` in `GEMINI_CLI_HOME`
+(a home, read when VS Code started), plus `.cache/.gemini/tmp/` in that home when it exists (Gemini CLI's macOS
+sandbox) — only the files `<id>/chats/*.jsonl` and `<id>/chats/<parent>/*.jsonl` are opened. The walk lists the
+directory names below `tmp/` to find `chats/` and opens nothing else: never `logs.json` (your prompts),
+`shell_history`, `checkpoints/`, `logs/`, `memory/`, a session's own directory, the writer's leftovers
+`*.jsonl.unreadable-*` and `*.jsonl.tmp-*`, a legacy `session-*.json` (Gemini CLI's format before April 2026 — not
+counted), and nothing of `~/.gemini` itself: not `oauth_creds.json`, `google_accounts.json`, `mcp-oauth-tokens.json`,
+`a2a-oauth-tokens.json`, `.env`, `installation_id`, `settings.json`, `projects.json`, `trustedFolders.json` or
+`history/`. A line is told apart as Gemini CLI's own loader does: a message record by its `id`, the header by a string
+`sessionId` and `projectHash`; a `$set` or `$rewindTo` line is recognised by its key and skipped, not a field of it
+read. Of the header only the `sessionId` is kept, with attribution on (letters, digits, `_` and `-`, at most 64
+characters, else the file's name); `projectHash`, a hash of the folder, is tested for its type and never kept, and
+`directories`, `startTime`, `lastUpdated`, `summary` and `memoryScratchpad` are never read. Of a message record its
+`type` first — only a model response, `gemini`, is read on, every other kind (your prompts among them) skipped before
+a further field —, then its `id` (only as the input of a hash, below), its `timestamp`, its `model` (letters, digits
+and `_.:@/-`, at most 64 characters, else `unknown`), of its `tokens` the six figures `input`, `output`, `cached`,
+`thoughts`, `tool` and `total`, and of each of its `toolCalls` the `id` (a hash input) and the `name` (the tool names'
+alphabet, else the call is not counted). Never `content`, `displayContent`, the reasoning summaries the record keeps
+under `thoughts`, or a tool call's `args`, `result`, `resultDisplay`, `description`, `displayName` or `status`. The
+token snapshot keeps, per recording, its read position and `geminiSeen` — the first twelve hex digits of a SHA-256 of
+each counted message and tool call id, never an id, at most 20 000 per file — so a response the CLI writes two to four
+times counts once, also after it rewrote the file. With attribution on, the **project marker** `.project_root`
+(`~/.gemini/tmp/<id>/.project_root`) — its first line, at most 4096 bytes, the folder's absolute path, read once per
+project directory and never through a link — gives the project key the folder's Claude Code and Codex sessions get
+too, and with `showProjectNames: basename` the folder's name; the path itself is never stored, logged, exported or
+shown ([Sessions and projects](sessions.md#how-a-project-is-found)). Since 2.0 the token snapshot also names the
+providers of the build that wrote it (`sources`); a provider it does not name is read again from its files, so a
+downgrade and back loses nothing still on disk. Gemini CLI writes no quota and Token Pace contacts no Google host.
 
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),
 [Prompt cache](prompt-cache.md#what-is-read)) is written only while you have the opt-in

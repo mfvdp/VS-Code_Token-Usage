@@ -97,6 +97,12 @@ export function transcriptSourceOf(file: string): Source | null {
  * `~/.claude/ide/*.lock` (which holds an authToken in clear text) and
  * `~/.claude/sessions/*.key` (session keys) are never touched — not even
  * accidentally through a symlink.
+ *
+ * 2.0 §0a.8: Gemini CLI's root is `~/.gemini/tmp/` — never `~/.gemini` itself, where its credentials
+ * (`oauth_creds.json`, `google_accounts.json`, the MCP and A2A tokens), `.env` and settings lie. Below
+ * `tmp/` the walk lists directory names (it must, to find each project's `chats/`) and opens only what
+ * the adapter's `matches(name, file)` takes — the chat recordings —, never `logs.json` (the prompts),
+ * `shell_history`, `checkpoints/`, `memory/` or a session's own directory.
  */
 export async function findTranscripts(root: string, match: (name: string, file: string) => boolean): Promise<string[]> {
   const out: string[] = []

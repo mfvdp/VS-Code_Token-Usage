@@ -124,6 +124,7 @@ export const CONFIG_KEYS: string[] = [
   // Paths
   'tokenPace.claudeDir',
   'tokenPace.codexDir',
+  'tokenPace.geminiDir',
   // Data & privacy
   'tokenPace.hourRetentionDays',
   'tokenPace.retentionDays',
@@ -409,6 +410,8 @@ export interface Config {
   /** Normalised to a list of trimmed, non-empty paths; empty means "use the defaults". */
   claudeDir: string[]
   codexDir: string[]
+  /** 2.0 §3 B7 rule 1 (§0a.7, §7a Q19): Gemini CLI's `.gemini` directories — the recordings below each one's `tmp/`. */
+  geminiDir: string[]
 
   hourRetentionDays: number
   retentionDays: number
@@ -848,6 +851,7 @@ export function sanitize(raw: Record<string, unknown>): Config {
 
     claudeDir: pathList(get('tokenPace.claudeDir')),
     codexDir: pathList(get('tokenPace.codexDir')),
+    geminiDir: pathList(get('tokenPace.geminiDir')),
 
     hourRetentionDays: num(get('tokenPace.hourRetentionDays'), 45, 1, 3650),
     retentionDays: num(get('tokenPace.retentionDays'), 400, 60, 36500),
@@ -974,8 +978,8 @@ export function planNameOf(
  * of settings becomes a table by provider (the settings stay spelled out in the manifest, where a reader
  * finds them). A provider without such a setting has no entry, and the registry's default applies.
  */
-export function transcriptDirsOf(cfg: Pick<Config, 'claudeDir' | 'codexDir'>): Partial<Record<Source, string[]>> {
-  return { claude: cfg.claudeDir, codex: cfg.codexDir }
+export function transcriptDirsOf(cfg: Pick<Config, 'claudeDir' | 'codexDir' | 'geminiDir'>): Partial<Record<Source, string[]>> {
+  return { claude: cfg.claudeDir, codex: cfg.codexDir, gemini: cfg.geminiDir }
 }
 
 /** The quota cache file settings by provider (`tokenPace.claudeQuotaFile`, `tokenPace.codexQuotaFile`). */

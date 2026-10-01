@@ -276,6 +276,7 @@
   "configuration.paths.title": "경로",
   "config.claudeDir.description": "Claude Code의 디렉터리(여러 개도 가능). 비워 두면 `~/.claude`(Windows에서는 `%USERPROFILE%\\\\.claude`), 또는 VS Code가 시작될 때 `CLAUDE_CONFIG_DIR`이 설정되어 있었다면 그 값.\n\n문자열 또는 문자열 배열을 받습니다:\n\n```json\n\"tokenPace.claudeDir\": [\"~/.claude\", \"~/work/.claude\"]\n```\n\n컴퓨터 범위이므로 동기화된 설정이 Linux 경로를 Windows 컴퓨터로 옮길 수 없습니다. **창 다시 로드** 후에 적용됩니다.",
   "config.codexDir.description": "Codex의 디렉터리(여러 개도 가능). 비워 두면 `~/.codex`, 또는 VS Code가 시작될 때 `CODEX_HOME`이 설정되어 있었다면 그 값. 문자열 또는 문자열 배열을 받습니다.\n\n**창 다시 로드** 후에 적용됩니다.",
+  "config.geminiDir.description": "Gemini CLI's directory (the `.gemini` folder), or several of them. Empty = `~/.gemini`, or `.gemini` in `GEMINI_CLI_HOME` if that was set when VS Code started — and `.cache/.gemini` in that home when it exists (Gemini CLI's macOS sandbox). Token Pace reads only the chat recordings below its `tmp/` folder. Accepts a string or an array of strings.\n\nTakes effect after **Reload Window**.",
   "configuration.data.title": "데이터 및 개인 정보",
   "config.hourRetentionDays.description": "시간 단위 버킷의 보존 기간. 더 오래된 시간은 토큰 하나 잃지 않고 일 버킷으로 병합됩니다 — 하지만 시간대 프로필, 소모율, 진행 중인 할당량 구간 안의 사용량에는 이 해상도가 필요합니다.\n\n압축은 되돌릴 수 없습니다.",
   "config.retentionDays.description": "일 버킷의 보존 기간. 더 오래된 날은 월 합계로 병합됩니다.\n\nClaude Code는 약 30일 후 자체 대화 기록을 삭제하므로, 그보다 오래된 데이터는 이 스냅숏에**만** 있으며 다시 스캔해도 복구할 수 없습니다.",

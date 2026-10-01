@@ -1402,6 +1402,19 @@
               "type": "string"
             },
             "markdownDescription": "%config.codexDir.description%"
+          },
+          "tokenPace.geminiDir": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "order": 3,
+            "default": "",
+            "scope": "machine",
+            "items": {
+              "type": "string"
+            },
+            "markdownDescription": "%config.geminiDir.description%"
           }
         }
       },

@@ -261,6 +261,26 @@ test('a stored sample of every provider the registry knows is read back, of any 
   assert.equal(h.size().samples, SOURCES.length)
 })
 
+test('a third provider\'s stored sample — Gemini CLI\'s — is read back with its own series, as the other two are (2.0 P5: §3 A3 rule 4\'s behavioural case, left to the package that adds the provider)', () => {
+  // Gemini CLI has no quota and writes no sample (§0a.9); a file another build or a hand edit wrote can hold one, and a
+  // two-way test of the id would drop exactly that sample without a word — the registry's isKnownSource keeps it.
+  assert.ok(SOURCES.includes('gemini'))
+  const file = tmpFile('h.json')
+  fs.writeFileSync(file, JSON.stringify({
+    version: 1,
+    samples: [
+      { s: 'claude', w: 'w', t: BASE, p: 5, r: null, o: 'poll', f: FP },
+      { s: 'gemini', w: 'w', t: BASE + H, p: 7, r: null, o: 'poll', f: FP },
+      { s: 'gemini', w: 'w', t: BASE + 2 * H, p: 9, r: null, o: 'poll', f: FP },
+    ],
+  }))
+  const h = new QuotaHistory(file, 30)
+  h.load()
+  assert.equal(h.size().samples, 3)
+  assert.deepEqual(h.samples('gemini', 'w', FP).map((x) => x.p), [7, 9])
+  assert.deepEqual(h.samples('claude', 'w', FP).map((x) => x.p), [5])
+})
+
 test('size and clear report and drop the stored series', () => {
   const file = tmpFile('h.json')
   const h = new QuotaHistory(file, 30)

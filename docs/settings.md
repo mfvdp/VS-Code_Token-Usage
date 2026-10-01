@@ -109,6 +109,7 @@ power-user settings sit at the end of their group.
 |---|---|---|
 | `claudeDir` | `""` | Claude Code's directory, or an array of several; empty = `~/.claude` or `CLAUDE_CONFIG_DIR`. Needs a **Reload Window** |
 | `codexDir` | `""` | The same for Codex; empty = `~/.codex` or `CODEX_HOME` |
+| `geminiDir` | `""` | Gemini CLI's `.gemini` directory, or an array of several; empty = `~/.gemini`, or `.gemini` in `GEMINI_CLI_HOME` — plus `.cache/.gemini` in that home when it exists (Gemini CLI's macOS sandbox). Only the chat recordings below its `tmp/` are read ([What Token Pace reads](privacy.md)). Needs a **Reload Window** |
 
 ## Data and privacy
 

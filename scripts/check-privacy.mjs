@@ -168,7 +168,12 @@ export function filesToScan() {
  * @typedef {{ what: string, source: string, file: string, kind: 'fields', body: string, variable: string, fields: string[], pages?: string[] }
  *   | { what: string, source: string, file: string, kind: 'regex', regex: string, fields: string[], pages?: string[] }
  *   | { what: string, source: string, file: string, kind: 'tags', pattern: RegExp, fields: string[], pages?: string[] }
- *   | { what: string, source: string, file: string, kind: 'picks', body: string, variable: string, fields: string[], pages?: string[] }} ReadContractRow
+ *   | { what: string, source: string, file: string, kind: 'picks', body: string, variable: string, fields: string[], pages?: string[] }
+ *   | { what: string, source: string, file: string, kind: 'whole', body: string, bound: string, fields: string[], pages?: string[] }} ReadContractRow
+ *
+ * 2.0 §0a.4 adds the kind `whole`: a file that has no fields, of which its reader takes one bounded line — the row names
+ * the file in `fields`, and holds the reader to its body (`body`) and to the bound it reads under (`bound`, a name the
+ * body must use); a reader that loses either is a broken row.
  */
 
 /** 1.8 §0a.1: the pages a row of the status-line mirror is held to. */
@@ -193,6 +198,10 @@ const PAYLOAD_SOURCE = 'the notification payload'
  * put under a row in 1.14 — are held to the privacy page and the sessions page.
  */
 const ATTRIBUTION_PAGES = ['privacy', 'sessions']
+/** 2.0 §0a.1–§0a.3: the rows of Gemini CLI's chat recordings are held to the privacy page and the counting page. */
+const GEMINI_PAGES = ['privacy', 'counting']
+/** 2.0 §0a.1–§0a.3: where Gemini CLI's chat recordings lie (code fact 10; `tokenPace.geminiDir`, `GEMINI_CLI_HOME`). */
+const GEMINI_CHATS = '~/.gemini/tmp/<id>/chats/'
 
 /** @type {ReadContractRow[]} */
 export const READ_CONTRACT = [
@@ -406,6 +415,24 @@ export const READ_CONTRACT = [
   // 1.2, and with attribution on its `id` and its `cwd` (the key, and under basename the folder's name).
   { what: 'attribution: the Codex session_meta', source: '~/.codex/sessions/', file: 'src/agg.ts', kind: 'fields', body: 'function codexSessionMeta(', variable: 'p',
     fields: ['forked_from_id', 'thread_source', 'id', 'cwd'], pages: ATTRIBUTION_PAGES },
+  // 2.0 §0a.1–§0a.3 (P5): a line of a Gemini CLI chat recording — told apart by `id` (a message record), and the header by
+  // a string `sessionId` and `projectHash` (the CLI's own tests); of the header only `sessionId` is kept (attribution on),
+  // `projectHash` is tested for its type and never kept. `$set` and `$rewindTo` are recognised by their key, never read.
+  { what: 'gemini: a recording line', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'fields', body: 'addGeminiLine(raw: string', variable: 'd',
+    fields: ['id', 'sessionId', 'projectHash'], pages: GEMINI_PAGES },
+  // 2.0 §0a.2 (P5): a message record — its `type` first (only `gemini` is read on), then its id, time, model, tool calls and tokens.
+  { what: 'gemini: a message record', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'fields', body: 'private geminiMessage(', variable: 'd',
+    fields: ['type', 'id', 'timestamp', 'model', 'toolCalls', 'tokens'], pages: GEMINI_PAGES },
+  // 2.0 §0a.2 (P5): of `tokens` the six figures the CLI's TokensSummary records — read by this key list, nothing else.
+  { what: 'gemini: a response\'s tokens', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'regex', regex: 'GEMINI_TOKEN_FIELDS',
+    fields: ['input', 'output', 'cached', 'thoughts', 'tool', 'total'], pages: GEMINI_PAGES },
+  // 2.0 §0a.2, §3 B5 (P5): of a tool call only its `id` (a hash input) and its `name`.
+  { what: 'gemini: a tool call', source: GEMINI_CHATS, file: 'src/agg.ts', kind: 'fields', body: 'private noteGeminiTools(', variable: 'c',
+    fields: ['id', 'name'], pages: GEMINI_PAGES },
+  // 2.0 §0a.4 (P5): the project marker — its first line, at most GEMINI_MARKER_MAX_BYTES, the folder's absolute path, turned
+  // into the project key (and a name under basename) at once; read only with attribution on, once per project directory.
+  { what: 'attribution: the Gemini project marker', source: '~/.gemini/tmp/<id>/.project_root', file: 'src/agg.ts', kind: 'whole',
+    body: 'export function readGeminiMarker(', bound: 'GEMINI_MARKER_MAX_BYTES', fields: ['.project_root'], pages: ATTRIBUTION_PAGES },
 ]
 
 /**
@@ -498,6 +525,14 @@ function readOf(row, src) {
   if (row.kind === 'picks') {
     const body = bodyOf(src, row.body)
     return body === null ? { error: `${row.file} no longer contains ${row.body}` } : { read: picksRead(body, row.variable) }
+  }
+  if (row.kind === 'whole') {
+    const body = bodyOf(src, row.body)
+    if (body === null) return { error: `${row.file} no longer contains ${row.body}` }
+    if (typeof row.bound !== 'string' || !new RegExp(`\\b${row.bound}\\b`).test(body)) {
+      return { error: `${row.body} no longer reads under ${String(row.bound)}` }
+    }
+    return { read: [...row.fields] }
   }
   return { error: `unknown kind ${String(row.kind)}` }
 }

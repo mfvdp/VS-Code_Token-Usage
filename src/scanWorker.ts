@@ -43,7 +43,8 @@ async function main(): Promise<void> {
       parentPort?.postMessage({ type: 'progress', done: p.done, total: p.total })
     },
   })
-  parentPort?.postMessage({ type: 'done', snapshot: agg.toSnapshot(), counted })
+  // 2.0 §3 B1/B5: the Gemini reader's counts of what it set aside — numbers only, for the host's log.
+  parentPort?.postMessage({ type: 'done', snapshot: agg.toSnapshot(), counted, gemini: agg.geminiQuality() })
 }
 
 main().catch((err) => {

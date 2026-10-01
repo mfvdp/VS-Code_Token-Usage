@@ -184,6 +184,8 @@ export function makeInput(o: FixtureOptions = {}): VmInput {
   const candidates: Record<Source, Candidate[]> = {
     claude: [{ id: 'cacheFile', ok: true, ageSec: 180 }, { id: 'poll', ok: false, ageSec: null, problem: 'no token' }],
     codex: [{ id: 'transcript', ok: true, ageSec: 7200 }],
+    // 2.0 P5: Gemini CLI has no quota source (§3 B6) — the quota manager's table holds an empty list for it.
+    gemini: [],
   }
   return {
     quotas: o.quotas ?? [state('claude'), state('codex')],
@@ -195,12 +197,12 @@ export function makeInput(o: FixtureOptions = {}): VmInput {
     ui,
     leader: true,
     candidates,
-    drift: { claude: ['spend.used.amount_minor'], codex: [] },
+    drift: { claude: ['spend.used.amount_minor'], codex: [], gemini: [] },
     dataFiles: { roots: ['~/.claude', '~/.codex'], files: 2 },
     snapshotBytes: 40960,
     consent: 'granted',
     bridge: null,
-    fingerprints: { claude: FINGERPRINT, codex: FINGERPRINT },
+    fingerprints: { claude: FINGERPRINT, codex: FINGERPRINT, gemini: '' },
     forecastCfg: DEFAULT_FORECAST_CONFIG,
   }
 }

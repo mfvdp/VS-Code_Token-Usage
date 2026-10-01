@@ -276,6 +276,7 @@
   "configuration.paths.title": "パス",
   "config.claudeDir.description": "Claude Code のディレクトリ（複数可）。空 = `~/.claude`（Windows では `%USERPROFILE%\\\\.claude`）、または VS Code の起動時に `CLAUDE_CONFIG_DIR` が設定されていた場合はその値。\n\n文字列または文字列の配列を指定できます:\n\n```json\n\"tokenPace.claudeDir\": [\"~/.claude\", \"~/work/.claude\"]\n```\n\nマシン単位のスコープのため、同期された設定が Linux のパスを Windows マシンに持ち込むことはありません。**ウィンドウの再読み込み** の後に有効になります。",
   "config.codexDir.description": "Codex のディレクトリ（複数可）。空 = `~/.codex`、または VS Code の起動時に `CODEX_HOME` が設定されていた場合はその値。文字列または文字列の配列を指定できます。\n\n**ウィンドウの再読み込み** の後に有効になります。",
+  "config.geminiDir.description": "Gemini CLI's directory (the `.gemini` folder), or several of them. Empty = `~/.gemini`, or `.gemini` in `GEMINI_CLI_HOME` if that was set when VS Code started — and `.cache/.gemini` in that home when it exists (Gemini CLI's macOS sandbox). Token Pace reads only the chat recordings below its `tmp/` folder. Accepts a string or an array of strings.\n\nTakes effect after **Reload Window**.",
   "configuration.data.title": "データとプライバシー",
   "config.hourRetentionDays.description": "時間単位のバケットを保持する期間。古い時間はトークンを失うことなく日単位のバケットにまとめられます — ただし、時間帯のプロファイル、消費レート、進行中のクォータ枠内の使用量には、この解像度が必要です。\n\nこの集約は元に戻せません。",
   "config.retentionDays.description": "日単位のバケットを保持する期間。古い日は月単位の合計にまとめられます。\n\nClaude Code は自身のトランスクリプトを約 30 日後に削除するため、それより古いデータはこのスナップショットに**のみ**存在し、再スキャンで再構築することはできません。",

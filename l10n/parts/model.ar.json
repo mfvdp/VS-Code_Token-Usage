@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "لا طرفية في هذه النافذة يعمل فيها Claude Code أو Codex (تكامل shell في VS Code لا يبلّغ عن أي منها).",
   "No terminal of this window runs Claude Code or Codex.": "لا طرفية في هذه النافذة يعمل فيها Claude Code أو Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "لم يُحسب أي استدعاء أداة بعد — يبدأ العد مع القراءة التالية لنصوص المحادثات.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "لم يُعثر على نصوص محادثات بعد. تحقق من أن Claude Code أو Codex قد عمل على هذا الجهاز، ومن أن tokenPace.claudeDir / tokenPace.codexDir يشيران إلى مجلديهما.",
   "No {0}": "{0} مفقود",
   "Norwegian": "النرويجية",
   "Not saved: {0}": "لم يُحفظ: {0}",

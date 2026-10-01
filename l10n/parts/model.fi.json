@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Mikään tämän ikkunan pääte ei aja Claude Codea tai Codexia (VS Coden komentotulkki-integraatio ei ilmoita yhtään).",
   "No terminal of this window runs Claude Code or Codex.": "Mikään tämän ikkunan pääte ei aja Claude Codea tai Codexia.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Työkalukutsuja ei ole vielä laskettu — laskenta alkaa seuraavasta transkriptien lukukerrasta.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Transkripteja ei ole vielä löytynyt. Kannattaa tarkistaa, että Claude Code tai Codex on ollut käynnissä tällä koneella ja että tokenPace.claudeDir / tokenPace.codexDir osoittavat niiden kansioihin.",
   "No {0}": "{0} puuttuu",
   "Norwegian": "Norja",
   "Not saved: {0}": "Ei tallennettu: {0}",

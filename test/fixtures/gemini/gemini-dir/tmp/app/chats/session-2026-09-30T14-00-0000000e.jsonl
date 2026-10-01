@@ -1,0 +1,5 @@
+{"sessionId":"00000000-0000-4000-8000-00000000000e","projectHash":"TP-LEAK-hash-0123456789abcdef","startTime":"2026-09-30T12:00:00.000Z","lastUpdated":"2026-09-30T12:00:00.000Z","kind":"main","directories":["/home/alice/TP-LEAK-path-dir"]}
+{"id":"x-0e00","timestamp":"2026-09-30T14:00:00.000Z","type":"user","content":"TP-LEAK-content-user","tokens":{"input":100,"output":20,"cached":0,"thoughts":0,"tool":0,"total":120},"model":"gemini-2.5-pro"}
+{"id":"x-0e01","timestamp":"2026-09-30T14:00:01.000Z","type":"info","content":"TP-LEAK-content-info","tokens":{"input":100,"output":20,"cached":0,"thoughts":0,"tool":0,"total":120},"model":"gemini-2.5-pro"}
+{"id":"x-0e02","timestamp":"2026-09-30T14:00:02.000Z","type":"error","content":"TP-LEAK-content-error","tokens":{"input":100,"output":20,"cached":0,"thoughts":0,"tool":0,"total":120},"model":"gemini-2.5-pro"}
+{"id":"x-0e03","timestamp":"2026-09-30T14:00:03.000Z","type":"warning","content":"TP-LEAK-content-warning","tokens":{"input":100,"output":20,"cached":0,"thoughts":0,"tool":0,"total":120},"model":"gemini-2.5-pro"}

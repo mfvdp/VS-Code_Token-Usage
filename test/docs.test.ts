@@ -2060,7 +2060,8 @@ const nlsDe = JSON.parse(readDoc('package.nls.de.json')) as Record<string, strin
 test('the provider switch is named where a reader looks: its three buttons, „Alle", and what it does not reach (1.7 F1)', () => {
   // The buttons are the registry's titles in its order, then All — the page's words, not the docs'.
   const titles = SOURCES.map((s) => SOURCE_TITLE[s])
-  assert.deepEqual(titles, ['Claude Code', 'Codex'], 'the registry changed: name the new buttons on the pages')
+  // 2.0 P5 (pinned and changed: Gemini CLI's button — dashboard.md, the README's line, the walkthrough and its manifest step name it).
+  assert.deepEqual(titles, ['Claude Code', 'Codex', 'Gemini CLI'], 'the registry changed: name the new buttons on the pages')
   assert.ok(readDoc('src/dashboard.ts').includes("'All': t('All'),"), 'the page no longer carries the All button\'s word')
   assert.equal(GERMAN['All'], 'Alle')
   assert.equal(GERMAN['Providers'], 'Anbieter')
@@ -5636,7 +5637,9 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
   assert.ok(main.includes('const FIGURE_NOUN_GLUE_RE = ') && main.includes('const FIGURE_LABEL_KEYS: ReadonlyArray<readonly [string, string]> = ['))
   assert.ok(main.includes("['Avg turn time {0} · P90 {1}', '{1}'],") && main.includes("['CV {0} · {1} spiky day(s)', '{0}'],"))
   assert.ok(host.includes(`log.info('${NAMES_CLOSED_LINE}')`), 'src/extension.ts no longer logs the closed switch')
-  assert.ok(host.includes('function restoreFollowerAgg(') && host.includes('if (followerKeptHash) {'), 'a follower no longer keeps its leader\'s table, or no longer re-reads at a takeover')
+  // 2.0 P5 (pinned and changed: the takeover re-reads for a second reason too — a provider the leader's build did not
+  // read, §0a.5 — so the condition names both; the 1.15.0 claim stands).
+  assert.ok(host.includes('function restoreFollowerAgg(') && host.includes('if (followerKeptHash || followerKeptUnread) {'), 'a follower no longer keeps its leader\'s table, or no longer re-reads at a takeover')
   assert.equal(needsNamesReread({ version: 9, projectNames: 'hash' } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), true)
   assert.equal(needsNamesReread({ version: 9 } as unknown as Parameters<typeof needsNamesReread>[0], 'project', true), false, 'a 1.14 snapshot is re-read now: say so in the notes')
   const fixed = section('### Fixed')

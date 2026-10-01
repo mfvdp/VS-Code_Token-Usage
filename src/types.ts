@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Frederik Marx
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export type Source = 'claude' | 'codex'
+/**
+ * The providers this build reads. 2.0 §3 B1: three — the adapters' registry (`src/adapters`) is the one place each is
+ * described, and the compiler names every record of the union that still has to decide something.
+ */
+export type Source = 'claude' | 'codex' | 'gemini'
 
 /** Pricing tier of a request: fast mode and/or US-only inference (both carry surcharges). */
 export type Tier = 'standard' | 'fast' | 'us' | 'fast-us'
@@ -232,6 +236,13 @@ export interface Cursor {
   project?: string
   /** Timestamp (ms) of the last counted line, for turn-duration and cache-TTL estimates. */
   lastTs?: number
+  /**
+   * 2.0 §0a.6: Gemini CLI — the 12-hex hashes of the message and tool-call ids of this file that were counted
+   * (`sha256('tp-gemini-1\0' + kind + '\0' + id)`, kind `m` or `t`), in first-counted order, at most
+   * `GEMINI_SEEN_CAP` (agg.ts) — never the ids themselves. Only on a Gemini file's cursor; kept across a re-read of
+   * a rewritten file, so an id counted once is never counted again.
+   */
+  geminiSeen?: string[]
 }
 
 /** Opt-in per-session record (tokenPace.attribution !== 'none'). Keyed by transcript path. */
@@ -702,6 +713,13 @@ export interface Snapshot {
    * Absent before 1.8 (and read as none); additive, so `STATE_VERSION` stays 8.
    */
   codexLast?: CodexTurn | null
+  /**
+   * 2.0 §0a.5: the providers of the build that wrote the snapshot (`SOURCES`, registry order) — written always.
+   * Absent (every 1.15 and older snapshot) = `['claude', 'codex']`. A known provider missing from it is read again from
+   * its files: its cursors, buckets, tool rows and session records are dropped together at load (`fromSnapshot`), so a
+   * build that kept a provider's cursors but dropped its buckets (a downgrade) loses nothing still on disk.
+   */
+  sources?: string[]
 }
 
 /**
@@ -710,6 +728,12 @@ export interface Snapshot {
  * 1.13 refuses a version 9 snapshot and re-reads instead. A none snapshot is version 9 too (§7a Q25).
  */
 export const STATE_VERSION = 9
+
+/**
+ * 2.0 §0a.5: the providers a snapshot without `sources` was written by — every 1.15 and older build read exactly these
+ * two. History, not the registry: it never grows with a provider (`SOURCES` does).
+ */
+export const SNAPSHOT_SOURCES_BEFORE_2_0: readonly Source[] = Object.freeze(['claude', 'codex'] as Source[])
 
 /**
  * Snapshot versions this build can load. Each older version lacks a table that simply starts

@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Κανένα τερματικό αυτού του παραθύρου δεν εκτελεί Claude Code ή Codex (η ενσωμάτωση κελύφους του VS Code δεν αναφέρει κανένα).",
   "No terminal of this window runs Claude Code or Codex.": "Κανένα τερματικό αυτού του παραθύρου δεν εκτελεί Claude Code ή Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Δεν έχει καταμετρηθεί ακόμη καμία κλήση εργαλείου — η καταμέτρηση ξεκινά με την επόμενη ανάγνωση των αρχείων συνομιλιών.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Δεν βρέθηκαν ακόμη αρχεία συνομιλιών. Ελέγξτε ότι το Claude Code ή το Codex έχει εκτελεστεί σε αυτόν τον υπολογιστή και ότι τα tokenPace.claudeDir / tokenPace.codexDir δείχνουν στους φακέλους τους.",
   "No {0}": "Δεν υπάρχει {0}",
   "Norwegian": "Νορβηγικά",
   "Not saved: {0}": "Δεν αποθηκεύτηκε: {0}",

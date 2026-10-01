@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Frederik Marx
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { createHash } from 'crypto'
+import * as fs from 'fs'
 import * as path from 'path'
 // Value import, and safe: `adapters` imports this module for types only, so the cycle is erased.
-import { freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
+import { SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf } from './discover'
@@ -17,7 +19,7 @@ import {
   AgentLaunch, AgentMeta, AgentRec, ApiErrorKind, Attribution, Bucket, CacheMissKind, MainRec, CodexRateLimitsSnapshot, CodexTurn, CompactionRec,
   Cursor, Effort, JournalAgent, LastRequest, LaunchStatus, PendingMessage, PermissionMode, ProjectLabel, RateLimitKind, RecordedOutcome, RejectedRequest,
   Resolution, RunLaunch, RunRec, RunRecordStat, SessionRec, Snapshot, Source, StopReason, Tier, ToolStat, bucketKey, emptyBucket, READABLE_STATE_VERSIONS,
-  STATE_VERSION, TOOL_IDS_PER_MESSAGE, TOOL_NAME_CAP, TOOL_NAME_MAX_CHARS, toolDayKey, toolKey,
+  SNAPSHOT_SOURCES_BEFORE_2_0, STATE_VERSION, TOOL_IDS_PER_MESSAGE, TOOL_NAME_CAP, TOOL_NAME_MAX_CHARS, toolDayKey, toolKey,
 } from './types'
 
 /** Per-file context the scanner hands to every ingest call. */
@@ -1469,6 +1471,126 @@ function restoreRun(v: unknown): RunRec | null {
  * hold identifiers, times and counts — never a description, a prompt, a script, a result, a
  * journal's key or an API error's text.
  */
+// ------------------------------------------------------------- Gemini CLI (2.0 §3 B1, §0a.1–§0a.6)
+
+/**
+ * 2.0 §0a.6 (§7a Q16): at most this many counted-id hashes per Gemini file, the oldest forgotten first. A recording of
+ * 20 000 counted responses is far beyond a session the CLI's 30-day retention keeps; past it an id forgotten could be
+ * counted again by a rewrite of that file, which the aggregator counts (`geminiQuality`) and the host logs.
+ */
+export const GEMINI_SEEN_CAP = 20_000
+/** A stored hash as `Cursor.geminiSeen` holds it — anything else is dropped at load. */
+const GEMINI_SEEN_RE = /^[0-9a-f]{12}$/
+/** §0a.2: a message id is a hash input of at most this many characters; a longer one is not counted. */
+export const GEMINI_ID_MAX_CHARS = 128
+/**
+ * A tool call id, a hash input of at most this many characters. Not `cleanAgentId`'s alphabet and 64: the CLI builds
+ * the id from the tool's name, `__`, and either the API's own id or a prompt id with `#` and a time (turn.ts) — the
+ * id is only hashed, never kept, so its characters do not matter, only that it names one call.
+ */
+export const GEMINI_TOOL_ID_MAX_CHARS = 256
+/** §0a.4: the project marker is read up to this many bytes; its first line is the folder's path. */
+export const GEMINI_MARKER_MAX_BYTES = 4096
+/** The markers' keys kept in memory, by project directory — far more than the folders one machine works in. */
+const GEMINI_MARKER_MEMO = 1024
+/** Opening without following a link, where the platform can refuse one (not on Windows) — the sidecar's rule. */
+const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0
+
+/** 2.0 §0a.6: the hash a counted id is remembered by — `m` a message, `t` a tool call; the id itself is never kept. */
+export function geminiIdHash(kind: 'm' | 't', id: string): string {
+  return createHash('sha256').update(`tp-gemini-1\0${kind}\0${id}`).digest('hex').slice(0, 12)
+}
+
+/** 2.0 §0a.2: a message's token figures as Gemini CLI's `TokensSummary` records them (code fact 12). */
+interface GeminiTokens { input: number; output: number; cached: number; thoughts: number; tool: number; total: number }
+const GEMINI_TOKEN_FIELDS = ['input', 'output', 'cached', 'thoughts', 'tool', 'total'] as const
+
+/**
+ * 2.0 §0a.2: the `tokens` object through its allow-list — each field a finite number of at least 0, an absent one 0;
+ * a non-number, a negative or a non-finite value makes the whole object absent (no count, never a repaired one), as
+ * does `null`, a missing object or anything but a plain object.
+ */
+function geminiTokens(v: unknown): GeminiTokens | null {
+  if (!plainObject(v)) return null
+  const out: GeminiTokens = { input: 0, output: 0, cached: 0, thoughts: 0, tool: 0, total: 0 }
+  for (const k of GEMINI_TOKEN_FIELDS) {
+    const x = v[k]
+    if (x === undefined) continue
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0) return null
+    out[k] = x
+  }
+  return out
+}
+
+/**
+ * 2.0 §0a.4: a recording's project directory `tmp/<id>/` — the parent of its `chats/` (a main session's file lies in
+ * `chats/`, a subagent's one directory below it); null for a path in neither place.
+ */
+function geminiProjectDir(file: string): string | null {
+  let dir = path.dirname(file)
+  if (path.basename(dir) !== 'chats') dir = path.dirname(dir)
+  return path.basename(dir) === 'chats' ? path.dirname(dir) : null
+}
+
+/**
+ * 2.0 §0a.4: the folder's absolute path from `<dir>/.project_root` — at most GEMINI_MARKER_MAX_BYTES, the first line,
+ * trimmed, never through a link; null when there is no such file or its line is not an absolute path. The caller turns
+ * it into a key (and a name under basename) at once: the path never outlives the call.
+ */
+export function readGeminiMarker(dir: string): string | null {
+  let fd: number
+  try {
+    fd = fs.openSync(path.join(dir, '.project_root'), fs.constants.O_RDONLY | NO_FOLLOW)
+  } catch {
+    return null
+  }
+  try {
+    const st = fs.fstatSync(fd)
+    if (!st.isFile() || st.size === 0) return null
+    const buf = Buffer.alloc(Math.min(st.size, GEMINI_MARKER_MAX_BYTES))
+    const n = fs.readSync(fd, buf, 0, buf.length, 0)
+    const line = buf.subarray(0, n).toString('utf8').split(/\r?\n/)[0].trim()
+    return line.length > 0 && path.isAbsolute(line) ? line : null
+  } catch {
+    return null
+  } finally {
+    try { fs.closeSync(fd) } catch { /* closed */ }
+  }
+}
+
+/**
+ * 2.0 §0a.5: the providers a snapshot says its build read — the stored list through its allow-list (strings this build
+ * knows), and `['claude', 'codex']` when it is absent or names no provider this build knows (every 1.15 and older
+ * snapshot; a hand-edited list can never make Claude's or Codex's history read again).
+ */
+export function storedSources(s: Pick<Snapshot, 'sources'> | undefined): Source[] {
+  const raw = s?.sources
+  const known = Array.isArray(raw) ? SOURCES.filter((src) => raw.includes(src)) : []
+  return known.length > 0 ? known : [...SNAPSHOT_SOURCES_BEFORE_2_0]
+}
+
+/**
+ * 2.0 §0a.5: the known providers a stored snapshot did not read — each is read again from its files, its cursors,
+ * buckets, tool rows and session records dropped together at load. Empty for a snapshot of this build.
+ */
+export function sourcesToReread(s: Snapshot | undefined): Source[] {
+  if (s === undefined || s === null || typeof s !== 'object') return []
+  const stored = storedSources(s)
+  return SOURCES.filter((src) => !stored.includes(src))
+}
+
+/** 2.0 §3 B1/B5: what the Gemini reader set aside since the aggregator was made — counts, never a line or an id. */
+export interface GeminiQuality {
+  /** Responses whose recorded `total` is smaller than `input + output` — counted as recorded (§3 B2 rule 3). */
+  totalsShort: number
+  /** Tool calls not counted: a name outside §0's alphabet, or no usable id (§3 B5 rule 1). */
+  toolsDropped: number
+  /** Hashes forgotten past GEMINI_SEEN_CAP (§0a.6). */
+  idsForgotten: number
+  /** Files whose counted-id set is at GEMINI_SEEN_CAP — a rewrite of one may count a forgotten id again. */
+  filesAtCap: number
+}
+
 export class Aggregator {
   private buckets = new Map<string, Bucket>()
   private pending = new Map<string, PendingMessage>()
@@ -1533,6 +1655,19 @@ export class Aggregator {
    * region from being read twice within a run, so this only has to survive one scan.
    */
   private seenToolCalls = new Set<string>()
+  /**
+   * 2.0 §0a.6: each Gemini cursor's `geminiSeen` as a set, for the lookup — built from the cursor's list the first time
+   * a file is read, and kept in step with it (the list is what the snapshot stores). Not persisted.
+   */
+  private geminiSeenSets = new WeakMap<Cursor, Set<string>>()
+  /**
+   * 2.0 §0a.4: the project markers' keys by project directory (and by salt and names mode) — a marker is read once per
+   * directory, never per line; a key and, under basename, a cleaned name, never the path. Not persisted.
+   */
+  private geminiMarkers = new Map<string, { key: string; name: string | null }>()
+  /** 2.0 §0a.4: how many markers were read — a count for the tests and the report, nothing else. */
+  geminiMarkerReads = 0
+  private geminiCounts = { totalsShort: 0, toolsDropped: 0, idsForgotten: 0 }
   cursors = new Map<string, Cursor>()
   attribution: Attribution = 'none'
   firstIngest: number | null = null
@@ -3142,6 +3277,189 @@ export class Aggregator {
     return [...best.values()].sort((a, b) => a.limitId.localeCompare(b.limitId))
   }
 
+  // ------------------------------------------------------------ Gemini CLI
+
+  /**
+   * 2.0 §3 B1: one line of a Gemini CLI chat recording (`tmp/<id>/chats/…jsonl`). The file is append-only JSONL with four
+   * kinds of line, told apart in the CLI's own order (its loader, chatRecordingService.ts): a `$rewindTo` line, a message
+   * record (a string `id`), a `$set` line, the header (string `sessionId` and `projectHash`). The two mutation lines are
+   * recognised by their key and skipped — not a field of either is read (§0a.3: `$set.messages` re-lists messages each of
+   * which reached the file as its own line first; a rewind takes nothing back, §7a Q8: spent is spent). Of the header only
+   * `sessionId` is kept, with attribution on (§0a.1); `projectHash`, `directories`, `summary` and the rest never. A `gemini`
+   * message is §0a.2's. A line that is not JSON is skipped, as the CLI skips it. True when tokens were counted.
+   *
+   * None of the Codex reader's derived state is copied (§3 B1 rule 9): a response's figures are its own, not a running
+   * total, and the model is on each record.
+   */
+  addGeminiLine(raw: string, cur: Cursor, ctx: IngestContext): boolean {
+    // §0: no agent tables for Gemini CLI — a replay of the agent tables reads nothing of a recording.
+    if (ctx.agentsOnly) return false
+    let d: unknown
+    try { d = JSON.parse(raw) } catch { return false }
+    if (!plainObject(d)) return false
+    if (typeof d.$rewindTo === 'string') return false
+    if (typeof d.id === 'string') return this.geminiMessage(d, cur, ctx)
+    if (d.$set !== null && typeof d.$set === 'object') return false
+    if (typeof d.sessionId === 'string' && typeof d.projectHash === 'string') {
+      // §0a.1: `projectHash` is tested for its type above and never kept. The session id goes onto the cursor, so the
+      // file's session record — made by its first counted response — carries it after a restart too.
+      if (ctx.attribution !== 'none') cur.sessionId = cleanAgentId(d.sessionId) ?? path.basename(ctx.file, '.jsonl')
+      return false
+    }
+    return false
+  }
+
+  /**
+   * 2.0 §0a.2, §3 B1 rules 2, 6, 7 and §3 B2: a message record. Only a `gemini` message is looked at — every other type is
+   * skipped before a further field is read. A response is one request, counted once per file: the first record of its id
+   * whose `tokens` pass the allow-list (§7a Q18); a later record of the same id — the token push, the tool-call update, a
+   * rewrite of the file (code fact 13) — counts nothing again. Its hour is its own `timestamp` (UTC ISO); a record without
+   * one that parses is not counted — no invented hour. Of `toolCalls[]` only `id` and `name` (§3 B5).
+   */
+  private geminiMessage(d: Record<string, any>, cur: Cursor, ctx: IngestContext): boolean {
+    if (d.type !== 'gemini') return false
+    const id: string = d.id
+    if (id.length === 0 || id.length > GEMINI_ID_MAX_CHARS) return false
+    const ts = typeof d.timestamp === 'string' ? Date.parse(d.timestamp) : NaN
+    if (!Number.isFinite(ts)) return false
+    const model = cleanAgentName(d.model, AGENT_MODEL_MAX_CHARS) ?? 'unknown'
+    const day = localDay(ts)
+    this.noteGeminiTools(cur, d.toolCalls, day, model)
+    const tok = geminiTokens(d.tokens)
+    if (tok === null) return false
+    const seen = this.geminiSeenOf(cur)
+    const h = geminiIdHash('m', id)
+    if (seen.has(h)) return false
+    this.noteGeminiSeen(cur, h)
+    // §3 B2 rule 3: a check, never a source of figures — the response is counted as recorded either way.
+    if (tok.total < tok.input + tok.output) this.geminiCounts.totalsShort++
+    // §3 B2 rule 1 (§7a Q6): the tool-use prompt is prompt the model read (`totalTokenCount` sums it beside
+    // `promptTokenCount`), the cached part lies inside the prompt, thinking is billed as output and is its subset.
+    const add = {
+      input: tok.input + tok.tool,
+      cacheRead: tok.cached,
+      output: tok.output + tok.thoughts,
+      reasoning: tok.thoughts,
+    }
+    const project = ctx.attribution !== 'none' ? this.geminiProjectOf(cur, ctx) : undefined
+    const b = this.bucketFor('gemini', hourIndex(ts), day, model, ctx.isSub, 'standard', project?.key)
+    b.input += add.input
+    b.cacheRead += add.cacheRead
+    b.output += add.output
+    b.reasoning += add.reasoning
+    b.requests += 1
+    // A recorded response is final: its usage is written once the attempt succeeded (code fact 14).
+    b.outputFinal += 1
+    cur.lastTs = ts
+    this.noteIngest(ts)
+    if (project !== undefined) {
+      this.noteProject(project.key, ts, project.name)
+      // §3 B4 rule 1: keyed by the file, as Codex's; a subagent's parent is its directory's name — not a tree's agent.
+      const s = this.sessionFor(ctx.file, ctx, () => this.newSession(
+        'gemini', cur.sessionId ?? path.basename(ctx.file, '.jsonl'), project.key, ctx.isSub,
+        ctx.isSub ? cleanAgentId(path.basename(path.dirname(ctx.file))) : null, ts,
+      ))
+      s.project = project.key
+      if (cur.sessionId === undefined) cur.sessionId = s.sessionId
+      this.noteTurn(s, ts, model)
+      s.input += add.input
+      s.cacheRead += add.cacheRead
+      s.output += add.output
+      s.reasoning += add.reasoning
+      s.requests += 1
+      s.outputFinal += 1
+    }
+    return true
+  }
+
+  /**
+   * 2.0 §3 B5: the tool calls of a `gemini` record — each counted once per file by its id (a `t` hash beside the
+   * messages' `m` hashes), so a message re-pushed with the same calls adds none; at most TOOL_IDS_PER_MESSAGE of one
+   * record. A name outside §0's alphabet is not counted under a made-up one: the call is dropped and the drop counted
+   * (once — its id is remembered). A call without a usable id cannot be counted once, so it is not counted. Of a call
+   * only `id` and `name` are read — never `args`, `result`, `resultDisplay`, `description`, `displayName` or `status`.
+   */
+  private noteGeminiTools(cur: Cursor, calls: unknown, day: string, model: string): void {
+    if (!Array.isArray(calls)) return
+    const seen = this.geminiSeenOf(cur)
+    for (const c of calls.slice(0, TOOL_IDS_PER_MESSAGE)) {
+      if (!plainObject(c)) continue
+      const id = typeof c.id === 'string' && c.id.length > 0 && c.id.length <= GEMINI_TOOL_ID_MAX_CHARS ? c.id : null
+      if (id === null) { this.geminiCounts.toolsDropped++; continue }
+      const h = geminiIdHash('t', id)
+      if (seen.has(h)) continue
+      this.noteGeminiSeen(cur, h)
+      const name = cleanAgentName(c.name, TOOL_NAME_MAX_CHARS)
+      if (name === null) { this.geminiCounts.toolsDropped++; continue }
+      this.addTool('gemini', day, model, name, 1)
+    }
+  }
+
+  /** 2.0 §0a.6: a cursor's counted-id set — the stored list as a set, built once per cursor. */
+  private geminiSeenOf(cur: Cursor): Set<string> {
+    let set = this.geminiSeenSets.get(cur)
+    if (!set) {
+      if (!Array.isArray(cur.geminiSeen)) cur.geminiSeen = []
+      set = new Set(cur.geminiSeen)
+      this.geminiSeenSets.set(cur, set)
+    }
+    return set
+  }
+
+  /** 2.0 §0a.6: one more counted id — the oldest hash forgotten past GEMINI_SEEN_CAP, and counted. */
+  private noteGeminiSeen(cur: Cursor, h: string): void {
+    const set = this.geminiSeenOf(cur)
+    const list = cur.geminiSeen ?? (cur.geminiSeen = [])
+    set.add(h)
+    list.push(h)
+    if (list.length > GEMINI_SEEN_CAP) {
+      const gone = list.splice(0, list.length - GEMINI_SEEN_CAP)
+      for (const g of gone) set.delete(g)
+      this.geminiCounts.idsForgotten += gone.length
+    }
+  }
+
+  /**
+   * 2.0 §0a.4, §3 B4 rules 2–3: a recording's project — the key `tmp/<id>/.project_root` gives (the same folder gives
+   * Claude Code's and Codex's key), and under `showProjectNames: basename` the folder's cleaned name. On the cursor once
+   * known (`cur.project`), so a tail that resumes after a restart files later lines under it without the marker; the
+   * marker read once per directory (memoised by directory, salt and names mode). Without a marker — an old hash
+   * directory, a deleted file — or with a line that is no absolute path, the recording is unattributed (''). The path
+   * itself does not outlive this call.
+   */
+  private geminiProjectOf(cur: Cursor, ctx: IngestContext): { key: string; name: string | null } {
+    if (cur.project !== undefined && isProjectKey(cur.project)) return { key: cur.project, name: null }
+    const dir = geminiProjectDir(ctx.file)
+    let found: { key: string; name: string | null } = { key: UNATTRIBUTED, name: null }
+    if (dir !== null) {
+      const memoKey = `${ctx.hashProjects ? 'h' : 'b'}\0${ctx.projectSalt}\0${dir}`
+      const memo = this.geminiMarkers.get(memoKey)
+      if (memo) {
+        found = memo
+      } else {
+        this.geminiMarkerReads++
+        const folder = readGeminiMarker(dir)
+        if (folder !== null) {
+          found = {
+            key: projectKeyOf(ctx.projectSalt, slugOf(folder)),
+            name: ctx.hashProjects ? null : cleanProjectName(path.basename(folder)),
+          }
+        }
+        if (this.geminiMarkers.size >= GEMINI_MARKER_MEMO) this.geminiMarkers.clear()
+        this.geminiMarkers.set(memoKey, found)
+      }
+    }
+    cur.project = found.key
+    return found
+  }
+
+  /** 2.0 §3 B1/B5, §0a.6: what the Gemini reader set aside — counts only. */
+  geminiQuality(): GeminiQuality {
+    let filesAtCap = 0
+    for (const c of this.cursors.values()) if (Array.isArray(c.geminiSeen) && c.geminiSeen.length >= GEMINI_SEEN_CAP) filesAtCap++
+    return { ...this.geminiCounts, filesAtCap }
+  }
+
   // ----------------------------------------------------------- Persistence
 
   toSnapshot(): Snapshot {
@@ -3163,6 +3481,8 @@ export class Aggregator {
       runLaunches: Object.fromEntries(this.runLaunchMap),
       agentsRevision: this.agentsRevisionValue,
       codexLast: this.codexLastValue,
+      // 2.0 §0a.5: written always, under none too — the providers this build reads.
+      sources: [...SOURCES],
     }
     // 1.14 §3 A2 rule 5: the label table only with attribution on — a none snapshot carries no key of it.
     if (this.attribution !== 'none') snap.projects = this.projects()
@@ -3185,7 +3505,9 @@ export class Aggregator {
    * agent record may carry a completion the workflow journal wrote onto it (1.5 did); that one is
    * taken back, as the run rebuilt by the replay holds the journal's view since 1.6.
    */
-  static fromSnapshot(s: Snapshot | undefined, attribution: Attribution = 'none', names = false): Aggregator {
+  static fromSnapshot(
+    s: Snapshot | undefined, attribution: Attribution = 'none', names = false, opts: { dropUnread?: boolean } = {},
+  ): Aggregator {
     const a = new Aggregator()
     a.attribution = attribution
     // 1.15 §0a.1: the table below is built under the names of now — an empty aggregator's re-read too.
@@ -3199,25 +3521,48 @@ export class Aggregator {
     // 1.15 §3 A4: a table built under hash, read under basename — no name in it was ever read; only a re-read reads them.
     if (needsNamesReread(s, attribution, names)) return a
     const on = attribution !== 'none'
+    // 2.0 §0a.5: a known provider the snapshot's build did not read is read again from its files — its cursors, buckets,
+    // tool rows and session records go together, never the cursors alone (that would count every file twice). A build
+    // that kept them and dropped the buckets (1.15 over a 2.0 file) loses nothing still on disk. The Claude reader's own
+    // open messages and agent tables go with its provider (a hand-edited list only). A follower drops nothing: it shows
+    // the leader's snapshot as written, and the leader does the work (`dropUnread: false`).
+    const unread = new Set<Source>(opts.dropUnread === false ? [] : sourcesToReread(s))
+    const dropsTree = [...unread].some((src) => adapterFor(src).hasAgentTree)
+    const unreadFile = (file: string): boolean => {
+      if (unread.size === 0) return false
+      const r = rootOf(file)
+      return r !== null && unread.has(r.source)
+    }
     for (const b of s.buckets ?? []) {
       // The source has to be a provider this build knows, not merely a non-empty string: the
       // snapshot is a file a user can edit and another build can have written, and everything
       // downstream looks the source up in the registry to decide how to read the bucket.
       if (!b || typeof b !== 'object' || !isKnownSource(b.source) || !b.res) continue
+      if (unread.has(b.source)) continue
       a.restoreBucket(b, on)
     }
     for (const [k, v] of Object.entries(s.cursors ?? {})) {
+      if (unreadFile(k)) continue
       // §0a.6's allow-list: a cursor's project key as stored, or none at all — a Codex rollout's later lines then
       // go to the unattributed key, a Claude transcript's key is hashed again from its path.
       if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) delete v.project
+      // 2.0 §0a.6's allow-list: the counted-id hashes as stored — twelve hex digits each, the newest GEMINI_SEEN_CAP —,
+      // anything else dropped; an absent list stays absent (empty).
+      if (v && typeof v === 'object' && v.geminiSeen !== undefined) {
+        const kept = Array.isArray(v.geminiSeen)
+          ? v.geminiSeen.filter((h: unknown): h is string => typeof h === 'string' && GEMINI_SEEN_RE.test(h))
+          : []
+        v.geminiSeen = kept.length > GEMINI_SEEN_CAP ? kept.slice(kept.length - GEMINI_SEEN_CAP) : kept
+      }
       a.cursors.set(k, v)
     }
-    for (const [k, v] of Object.entries(s.pending ?? {})) {
+    for (const [k, v] of Object.entries(dropsTree ? {} : s.pending ?? {})) {
       if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) v.project = UNATTRIBUTED
       a.pending.set(k, v)
     }
     for (const t of s.tools ?? []) {
       if (!t || typeof t !== 'object' || !isKnownSource(t.source)) continue
+      if (unread.has(t.source)) continue
       if (typeof t.day !== 'string' || typeof t.name !== 'string') continue
       const row: ToolStat = {
         source: t.source,
@@ -3236,11 +3581,13 @@ export class Aggregator {
       if (!names) { names = new Set<string>(); a.toolNames.set(dayKey, names) }
       names.add(row.name)
     }
-    for (const k of s.toolsTruncated ?? []) if (typeof k === 'string' && k) a.toolsTruncated.add(k)
+    for (const k of s.toolsTruncated ?? []) {
+      if (typeof k === 'string' && k && !unread.has(k.slice(0, k.indexOf('|')) as Source)) a.toolsTruncated.add(k)
+    }
     if (on) {
       for (const [k, v] of Object.entries(s.sessions ?? {})) {
         const rec = restoreSession(v)
-        if (k && rec) a.sessionMap.set(k, rec)
+        if (k && rec && !unread.has(rec.source)) a.sessionMap.set(k, rec)
       }
       for (const [k, v] of Object.entries(s.projects ?? {})) {
         const label = storedProjectKey(k) === null ? null : restoreProjectLabel(k, v, names)
@@ -3260,8 +3607,9 @@ export class Aggregator {
     // 1.8 §0a.3: absent before 1.8, and restored by shape.
     a.codexLastValue = restoreCodexTurn(s.codexLast)
     // The agent tables came with version 7, the runs with 8. They do not depend on
-    // `attribution`: the tree's roots are kept whatever the session table is set to.
-    if (s.version >= 7) {
+    // `attribution`: the tree's roots are kept whatever the session table is set to. 2.0 §0a.5: read again with
+    // their provider's transcripts when that provider is (`dropsTree`).
+    if (s.version >= 7 && !dropsTree) {
       for (const [file, v] of Object.entries(s.agents ?? {})) {
         const rec = restoreAgent(v)
         if (file && rec) a.agentMap.set(file, rec)

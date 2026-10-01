@@ -20,10 +20,11 @@
  * (its keys are storage, not identity) and the settings enums (per-provider
  * settings stay spelled out in the manifest, where a user reads them).
  *
- * `Source` stays a two-member union on purpose: the exhaustiveness checks the
- * compiler does on it are exactly what makes a registry safe to refactor into.
- * Adding a provider is a deliberate act — a new union member, a new adapter,
- * and the compiler then names every place that still has to decide something.
+ * `Source` is a closed union on purpose — three members since 2.0 (Claude Code, Codex,
+ * Gemini CLI): the exhaustiveness checks the compiler does on it are exactly what makes
+ * a registry safe to refactor into. Adding a provider is a deliberate act — a new union
+ * member, a new adapter, and the compiler then names every place that still has to
+ * decide something.
  *
  * 2.0 §3 A3: no place outside this module asks which provider it holds. A pair
  * of the two ids is a record of the registry (`tableOf`, `Partial<Record<Source, …>>`),
@@ -162,8 +163,9 @@ export interface ProviderAdapter {
  *
  * Caveat: the extension host only inherits variables that were set when VS Code
  * started — one set only in a shell profile does not reach here. Hence the
- * additional `tokenPace.claudeDir` / `tokenPace.codexDir` settings, which may
- * name several directories: people move between machines and keep old homes.
+ * additional `tokenPace.claudeDir` / `tokenPace.codexDir` settings (since 2.0 also
+ * `tokenPace.geminiDir`, below), which may name several directories: people move
+ * between machines and keep old homes.
  */
 function homesOf(envVar: string, fallback: string, overrides: string[]): string[] {
   const explicit = overrides.map((o) => o.trim()).filter((o) => o.length > 0)
@@ -181,6 +183,45 @@ function untilde(p: string): string {
 
 function isDir(p: string): boolean {
   try { return fs.statSync(p).isDirectory() } catch { return false }
+}
+
+/**
+ * 2.0 §3 B1 rule 1 (§0a.7, code fact 10): Gemini CLI's recording roots — `<D>/tmp` for each `.gemini` directory `D`.
+ * `tokenPace.geminiDir` names `.gemini` directories (as `tokenPace.claudeDir` names `.claude` ones); without it, the
+ * home Gemini CLI itself uses: `GEMINI_CLI_HOME` when set (a home — `.gemini` is appended, as the CLI's `homedir()`
+ * does), else the user's home. With no setting, also the macOS Seatbelt runtime directory of that home,
+ * `<home>/.cache/.gemini/tmp` (the CLI's `Storage.getGlobalRuntimeDir()` under `SANDBOX=sandbox-exec`), when it is
+ * a directory. Returned resolved, never deduped here — `discover.configureRoots` dedupes.
+ */
+function geminiRootsOf(dirs: string[]): string[] {
+  const explicit = dirs.map((d) => d.trim()).filter((d) => d.length > 0)
+  if (explicit.length) return explicit.map((d) => path.join(path.resolve(untilde(d)), 'tmp'))
+  const env = process.env.GEMINI_CLI_HOME?.trim()
+  const home = env ? path.resolve(untilde(env)) : os.homedir()
+  const out = [path.join(home, '.gemini', 'tmp')]
+  const seatbelt = path.join(home, '.cache', '.gemini', 'tmp')
+  if (isDir(seatbelt)) out.push(seatbelt)
+  return out
+}
+
+/**
+ * 2.0 §3 B1 rule 1 (code fact 11): whether a file is one of Gemini CLI's chat recordings — a name ending `.jsonl` whose
+ * path below a root is `<id>/chats/<name>` (a main session's) or `<id>/chats/<dir>/<name>` (a subagent's, below its
+ * parent session's id), and nothing else: not `logs.json`, `checkpoints/…`, `memory/…`, `<sessionId>/…`, not the
+ * writer's own leftovers `*.jsonl.unreadable-<ms>` and `*.jsonl.tmp-<pid>` (their names do not end `.jsonl`), not a
+ * legacy `session-*.json` (§3 B1 rule 5 — never read). Every Gemini root is a `tmp/` directory (`geminiRootsOf`), so
+ * the path's own segments say where it lies below one — `tmp` four segments above a main session's name, five above a
+ * subagent's; that it lies below a configured root is the walk's and `discover.transcriptSourceOf`'s part. The `<id>`
+ * is never computed (a slug or a hash — both exist, fact 16).
+ */
+export function isGeminiChat(name: string, file: string): boolean {
+  if (!name.endsWith('.jsonl') || path.basename(file) !== name) return false
+  const parts = file.split(path.sep)
+  const n = parts.length
+  const at = (i: number): string => parts[n - i] ?? ''
+  const main = at(2) === 'chats' && at(3) !== '' && at(4) === 'tmp'
+  const sub = at(3) === 'chats' && at(2) !== '' && at(4) !== '' && at(5) === 'tmp'
+  return main || sub
 }
 
 // ---------------------------------------------------------------------------
@@ -338,8 +379,42 @@ const CODEX: ProviderAdapter = {
   hasAgentTree: false,
 }
 
+const GEMINI: ProviderAdapter = {
+  id: 'gemini',
+  title: 'Gemini CLI',
+  name: 'Gemini',
+  shortLabel: 'GEM',
+  // 2.0 §3 B8: no usage page — §0 allows no new host.
+  usagePageUrl: null,
+  roots: (dirs) => geminiRootsOf(dirs),
+  matches: (name, file) => isGeminiChat(name, file),
+  /** A subagent's recording lies in `chats/<parentSessionId>/`, a main session's directly in `chats/` (code fact 10). */
+  isSub: (file) => path.basename(path.dirname(file)) !== 'chats',
+  ingest: (line, cur, ctx, agg) => agg.addGeminiLine(line, cur, ctx),
+  // 2.0 §0a.6: nothing derived to undo — and `geminiSeen` is kept: a file the CLI rewrote (a new inode, read again from
+  // its first byte) counts only the ids it never counted.
+  resetCursor: () => { /* geminiSeen stays */ },
+  // Gemini's `promptTokenCount` includes the cached content (Google's UsageMetadata reference), its implicit cache bills
+  // no write, and no server-tool counter is priced per call.
+  cacheReadsInInput: true,
+  billsCacheWrite: false,
+  billsServerTools: false,
+  cacheNote: () => t('counterfactual: cache reads at the input rate (Gemini bills no cache write)'),
+  // 2.0 §3 B6: Gemini CLI keeps no quota on disk and its plans count requests, not tokens — no source, no fetch.
+  quota: false,
+  quotaSourceIds: [],
+  readQuota: () => { throw new Error('Gemini CLI has no quota source') },
+  pollVia: null,
+  fingerprintHint: () => null,
+  // A request is one recorded response (a message record with tokens), never an event of its own.
+  requestsAreEvents: false,
+  hasPromptCache: false,
+  // §0: the Agents section is Claude Code's — a Gemini subagent's recording is a subagent's tokens, not a tree's agent.
+  hasAgentTree: false,
+}
+
 /** Every provider, in the order the views list them. */
-export const ADAPTERS: readonly ProviderAdapter[] = [CLAUDE, CODEX]
+export const ADAPTERS: readonly ProviderAdapter[] = [CLAUDE, CODEX, GEMINI]
 
 // 2.0 §3 A3: built from the list, so no object literal here names the ids either.
 const BY_ID: Record<Source, ProviderAdapter> = tableOf((a) => a)
@@ -415,8 +490,7 @@ export function isKnownSource(v: unknown): v is Source {
 
 /**
  * 2.0 §3 A3: the providers with a quota, in registry order — what the quota manager polls, reads and
- * persists, what the alerts and the quota history know. `['claude', 'codex']` until a provider without
- * a quota joins the registry.
+ * persists, what the alerts and the quota history know. `['claude', 'codex']`: Gemini CLI has none (§3 B6).
  */
 export const QUOTA_SOURCES: readonly Source[] = SOURCES.filter((s) => adapterFor(s).quota)
 

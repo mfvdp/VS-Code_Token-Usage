@@ -752,10 +752,35 @@ German.
    where your language writes one), with your word for provider of 1.11–1.15. Your old value said "both" and is gone from
    your part; the key is listed `translate` until you write it. German „alle Anbieter".
 2. **The Gemini directory** — the setting `tokenPace.geminiDir` (`config.geminiDir.description`), Gemini's sentence on
-   what a cache read costs, and the two sentences that name the providers' directories.
+   what a cache read costs, and the two sentences that name the providers' directories. The ledger's n=2–5:
+   * n=2, `nls-add` — **translate**: `config.geminiDir.description`, the new setting beside `config.claudeDir.description`
+     and `config.codexDir.description` in the Paths group. Write it in the form of your `config.codexDir.description`;
+     `tokenPace.geminiDir`, `GEMINI_CLI_HOME`, `~/.gemini`, `.gemini`, `.cache/.gemini`, `tmp/`, Gemini CLI, macOS and
+     VS Code stay as written, **Reload Window** as your `config.codexDir.description` writes it. German „Das Verzeichnis
+     von Gemini CLI (der Ordner `.gemini`), oder mehrere davon. Leer = `~/.gemini`, oder `.gemini` in `GEMINI_CLI_HOME`,
+     falls das beim Start von VS Code gesetzt war — und `.cache/.gemini` in diesem Home-Verzeichnis, sofern vorhanden (die
+     macOS-Sandbox von Gemini CLI). Token Pace liest nur die Chat-Aufzeichnungen unterhalb seines Ordners `tmp/`. …".
+   * n=3, `add` — **translate**, `model` part: `counterfactual: cache reads at the input rate (Gemini bills no cache write)`
+     (no slot), the cache-economy card's note for Gemini CLI — the sentence of your
+     `counterfactual: cache reads at the input rate (Codex bills no cache write)` with Gemini in place of Codex. German
+     „kontrafaktisch: Cache-Lesen zum Eingabesatz (Gemini berechnet kein Cache-Schreiben)".
+   * n=4, `reword` without carry — **translate anew**, `model` part: the dashboard's line before the first transcript is
+     read, now `No transcripts found yet. Check that Claude Code, Codex or Gemini CLI has run on this machine, and that
+     tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir point at their directories.` (no slot). German „Noch keine
+     Transkripte gefunden. Prüfen Sie, ob Claude Code, Codex oder Gemini CLI auf diesem Rechner gelaufen ist und ob
+     tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir auf deren Verzeichnisse verweisen."
+   * n=5, `reword` without carry — **translate anew**, `host` part: the message on a remote host without transcripts, now
+     `Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote "{0}"). …` — `{0}` the remote's
+     name as before; the rest of the sentence is 1.15's, but for `tokenPace.claudeDir / tokenPace.codexDir /
+     tokenPace.geminiDir` at its end. German „Token Pace hat auf diesem Host (Remote „{0}") keine Transkripte von Claude
+     Code, Codex oder Gemini CLI gefunden. …".
 3. **The long-context price** — the sentence for tokens of a long prompt without a published long-context rate.
 4. **The Gemini card and the manifest** — the quota card's sentence for a provider without a quota, the retention
-   sentence, the cache sentences for three providers, and the manifest values that named two providers or one.
+   sentence, the cache sentences for three providers, and the manifest values that named two providers or one. The first
+   of them, n=6, `nls-reword` — **translate anew**: `walkthrough.getStarted.openDashboard.description`, whose provider
+   switch now reads "Claude Code · Codex · Gemini CLI · All" and shows the panel "for one provider or for all of them"
+   (was "or for both"); your word for All as the page's button writes it. German „… ganz oben — Claude Code · Codex ·
+   Gemini CLI · Alle —, der das ganze Panel für einen Anbieter oder für alle zeigt …".
 5. **The records word** — `config.attribution.enum.project` says "per-session data" (translate anew; the German stays).
 6. The questions 1.10's to 1.15's readers left for native speakers stay open: where a key of your list is one of them,
    keep its meaning, change only what the item asks for, and name the question beside the change.

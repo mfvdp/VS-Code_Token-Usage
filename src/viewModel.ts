@@ -2445,7 +2445,7 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
         scanning: input.scanning === true,
         text: input.scanning === true
           ? t('Reading history…')
-          : t('No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.'),
+          : t('No transcripts found yet. Check that Claude Code, Codex or Gemini CLI has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir point at their directories.'),
       }
       : null,
     footnotes: [],

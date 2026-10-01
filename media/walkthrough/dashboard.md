@@ -18,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 | history · data quality | The reset retrospective; every source with its age or its failure, coverage, retention, consent, role |
 | prompts | Your own prompts for Claude Code and Codex — not in the default: a double-click on one types it into the terminal that runs Claude Code or Codex and presses Enter, always on your click; a click opens it to edit |
 
-The provider switch at the very top — `Claude Code`, `Codex`, `All` — governs every section
+The provider switch at the very top — `Claude Code`, `Codex`, `Gemini CLI`, `All` — governs every section
 below it: one provider's figures, or every provider's as before. The range and model chips sit
 below the quota cards, the Agents section and the Tokens section and filter everything beneath
 them; the agent tree is always the last seven days. The status bar, the alerts and the exports

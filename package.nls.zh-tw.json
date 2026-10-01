@@ -276,6 +276,7 @@
   "configuration.paths.title": "路徑",
   "config.claudeDir.description": "Claude Code 的目錄，或多個目錄。空白 = `~/.claude`（Windows 上為 `%USERPROFILE%\\\\.claude`），若 VS Code 啟動時已設定 `CLAUDE_CONFIG_DIR` 則使用該值。\n\n接受字串或字串陣列：\n\n```json\n\"tokenPace.claudeDir\": [\"~/.claude\", \"~/work/.claude\"]\n```\n\n屬於電腦範圍，因此同步的設定無法將 Linux 路徑帶到 Windows 電腦上。在**重新載入視窗**後生效。",
   "config.codexDir.description": "Codex 的目錄，或多個目錄。空白 = `~/.codex`，若 VS Code 啟動時已設定 `CODEX_HOME` 則使用該值。接受字串或字串陣列。\n\n在**重新載入視窗**後生效。",
+  "config.geminiDir.description": "Gemini CLI's directory (the `.gemini` folder), or several of them. Empty = `~/.gemini`, or `.gemini` in `GEMINI_CLI_HOME` if that was set when VS Code started — and `.cache/.gemini` in that home when it exists (Gemini CLI's macOS sandbox). Token Pace reads only the chat recordings below its `tmp/` folder. Accepts a string or an array of strings.\n\nTakes effect after **Reload Window**.",
   "configuration.data.title": "資料與隱私權",
   "config.hourRetentionDays.description": "小時解析度資料桶的保留時間。較舊的小時會合併為每日資料桶，不會遺失任何權杖 — 但小時分布、消耗速率及執行中配額時段內的用量需要此解析度。\n\n此壓縮無法復原。",
   "config.retentionDays.description": "每日資料桶的保留時間。較舊的日子會合併為每月總計。\n\n請注意，Claude Code 會在約 30 天後刪除自己的對話記錄，因此更早的資料**只**存在於此快照中，無法透過重新掃描重建。",

@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Không có terminal nào của cửa sổ này chạy Claude Code hoặc Codex (tích hợp shell của VS Code không báo cáo terminal nào).",
   "No terminal of this window runs Claude Code or Codex.": "Không có terminal nào của cửa sổ này chạy Claude Code hoặc Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Chưa có lượt gọi công cụ nào được đếm — việc đếm bắt đầu từ lần đọc bản ghi hội thoại tiếp theo.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Chưa tìm thấy bản ghi hội thoại nào. Hãy kiểm tra xem Claude Code hoặc Codex đã chạy trên máy này chưa, và tokenPace.claudeDir / tokenPace.codexDir có trỏ đến thư mục của chúng không.",
   "No {0}": "Không có {0}",
   "Norwegian": "Tiếng Na Uy",
   "Not saved: {0}": "Chưa lưu: {0}",

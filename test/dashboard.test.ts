@@ -595,7 +595,8 @@ test('the page ships the built webview module, not a template string', () => {
   // front of it: the registry is Node code, so its facts are written into the page rather
   // than bundled into a browser script.
   assert.match(SCRIPT, /^\n\/\*\* The provider titles[^\n]*\nconst SRC_TITLE = \{"claude":"Claude Code"/)
-  assert.match(SCRIPT, /\nconst SRC_IDS = \["claude","codex"\];\n/)
+  // 2.0 P5 (pinned and changed: the registry's three ids).
+  assert.match(SCRIPT, /\nconst SRC_IDS = \["claude","codex","gemini"\];\n/)
   assert.ok(SCRIPT.indexOf('const vscode = acquireVsCodeApi();') >= 0, 'the module is missing')
   assert.ok(SOURCE.indexOf('const vscode = acquireVsCodeApi();') >= 0, 'the source is missing')
   // A webview has no module loader: nothing may be left for one to resolve.
@@ -643,7 +644,7 @@ test('every string the webview translates is a key of the dictionary the page sh
 
 test('the dictionary stands in front of the module, is English without a bundle, and carries no markup', () => {
   // The third const of the page, after the provider registry's two.
-  assert.match(SCRIPT, /\nconst SRC_IDS = \["claude","codex"\];\n\/\*\*[^\n]*\nconst L10N = \{/)
+  assert.match(SCRIPT, /\nconst SRC_IDS = \["claude","codex","gemini"\];\n\/\*\*[^\n]*\nconst L10N = \{/)
   for (const [key, value] of Object.entries(DICT)) {
     // With no bundle every entry is its own key: the English page is exactly what it was.
     assert.equal(value, key, `the empty bundle changed ${JSON.stringify(key)}`)
@@ -7111,11 +7112,12 @@ const CLAUDE_ONLY = 'Claude Code only — not shown while Codex is selected.'
  * (pinned and changed: the group was the block's whole markup): the group stands in the page's top row,
  * and `picker` — the language picker's markup, none for a payload without `language` — at its end.
  */
+// 2.0 P5 (pinned and changed: the switch's third button, Gemini CLI — one button per registry entry, 1.7's rule; §3 B1).
 function switchHtml(shown: string, words: { label: string; all: string } = { label: 'Providers', all: 'All' }, picker = ''): string {
   const b = (src: string, name: string): string =>
     '<button data-act="providerView" data-src="' + src + '" aria-pressed="' + (src === shown) + '">' + name + '</button>'
   return '<div class="top"><div class="pv" role="group" aria-label="' + words.label + '">'
-    + b('claude', 'Claude Code') + b('codex', 'Codex') + b('all', words.all) + '</div>' + picker + '</div>'
+    + b('claude', 'Claude Code') + b('codex', 'Codex') + b('gemini', 'Gemini CLI') + b('all', words.all) + '</div>' + picker + '</div>'
 }
 
 /** 1.9 A3.2: the language picker as the page draws it for a whole view model (closed). */
@@ -7381,11 +7383,15 @@ test('a switch button asks for its view; the pressed one, an unknown one and one
   const drawn = a.root.innerHTML
   click('claude')
   click('codex')
-  click('all')
   click('gemini')
+  click('all')
+  // 2.0 P5 (pinned and changed: Gemini CLI's button asks for its view — the unknown one is another id).
+  click('copilot')
   click('')
   click()
-  assert.deepEqual(a.posted, [{ type: 'setProvider', provider: 'claude' }, { type: 'setProvider', provider: 'codex' }])
+  assert.deepEqual(a.posted, [
+    { type: 'setProvider', provider: 'claude' }, { type: 'setProvider', provider: 'codex' }, { type: 'setProvider', provider: 'gemini' },
+  ])
   // Nothing is drawn before the host answers: a click only asks.
   assert.equal(a.root.innerHTML, drawn)
   pageWith('codex')

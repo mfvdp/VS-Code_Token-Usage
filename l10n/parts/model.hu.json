@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Az ablak egyik termináljában sem fut Claude Code vagy Codex (a VS Code shellintegrációja egyet sem jelez).",
   "No terminal of this window runs Claude Code or Codex.": "Az ablak egyik termináljában sem fut Claude Code vagy Codex.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Még nem volt számolt eszközhívás — a számlálás az átiratok következő beolvasásával kezdődik.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Még nem található átirat. Ellenőrizze, hogy a Claude Code vagy a Codex futott-e ezen a gépen, és hogy a tokenPace.claudeDir / tokenPace.codexDir a könyvtáraikra mutat-e.",
   "No {0}": "{0} hiányzik",
   "Norwegian": "Norvég",
   "Not saved: {0}": "Nincs mentve: {0}",

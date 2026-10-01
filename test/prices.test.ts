@@ -816,7 +816,8 @@ test('1.11 C5: a source naming another host, a host inside a longer name or a UR
   // The pages: host names in the registry's order, frozen, each named by some rule — the footer never names a page no
   // rule was read from.
   assert.deepEqual(Object.keys(PRICE_SOURCE_PAGES), [...SOURCES])
-  assert.deepEqual(PRICE_SOURCE_PAGES, { claude: ['docs.claude.com', 'platform.claude.com'], codex: ['developers.openai.com'] })
+  // 2.0 P5 (pinned and changed: Gemini CLI is in the registry before its prices — no rule, so no page until 2.0 P6, §3 B3).
+  assert.deepEqual(PRICE_SOURCE_PAGES, { claude: ['docs.claude.com', 'platform.claude.com'], codex: ['developers.openai.com'], gemini: [] })
   assert.ok(Object.isFrozen(PRICE_SOURCE_PAGES) && Object.isFrozen(PRICE_SOURCE_PAGES.claude) && Object.isFrozen(PRICE_SOURCE_PAGES.codex))
   const rules = Object.entries(PRICES).flatMap(([model, rs]) => rs.map((r) => ({ model, r })))
   for (const [provider, hosts] of Object.entries(PRICE_SOURCE_PAGES)) {

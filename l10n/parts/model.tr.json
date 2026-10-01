@@ -138,7 +138,6 @@
   "No terminal of this window runs Claude Code or Codex (VS Code's shell integration reports none).": "Bu pencerenin hiçbir terminalinde Claude Code veya Codex çalışmıyor (VS Code'un kabuk tümleştirmesi hiçbirini bildirmiyor).",
   "No terminal of this window runs Claude Code or Codex.": "Bu pencerenin hiçbir terminalinde Claude Code veya Codex çalışmıyor.",
   "No tool call has been counted yet — counting starts with the next transcript read.": "Henüz araç çağrısı sayılmadı — sayım bir sonraki transkript okumasıyla başlar.",
-  "No transcripts found yet. Check that Claude Code or Codex has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir point at their directories.": "Henüz transkript bulunamadı. Claude Code veya Codex'in bu makinede çalışmış olduğunu ve tokenPace.claudeDir / tokenPace.codexDir ayarlarının onların dizinlerini gösterdiğini denetleyin.",
   "No {0}": "{0} yok",
   "Norwegian": "Norveççe",
   "Not saved: {0}": "Kaydedilmedi: {0}",

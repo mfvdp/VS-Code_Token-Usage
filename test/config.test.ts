@@ -6,7 +6,7 @@ import * as assert from 'node:assert/strict'
 
 import {
   CONFIG_KEYS, sanitize, affects, planNameOf, planText, readTimeConfig, readPaceConfig,
-  readAlertConfig, readNotifyConfig, httpsOnly, notifyOnly, NOTIFY_CONFIG_KEYS,
+  readAlertConfig, readNotifyConfig, httpsOnly, notifyOnly, NOTIFY_CONFIG_KEYS, transcriptDirsOf,
 } from '../src/config'
 import type { Config } from '../src/config'
 import { englishNls, germanNls, readJson, readManifest } from './helpers/nls'
@@ -89,7 +89,7 @@ test('every property carries an order and a description', () => {
 
 test('path and binary settings are machine-scoped', () => {
   const machine = [
-    'tokenPace.claudeDir', 'tokenPace.codexDir', 'tokenPace.claudeQuotaFile',
+    'tokenPace.claudeDir', 'tokenPace.codexDir', 'tokenPace.geminiDir', 'tokenPace.claudeQuotaFile',
     'tokenPace.codexQuotaFile', 'tokenPace.codexBinary', 'tokenPace.debugLogFile',
   ]
   for (const key of machine) assert.equal(properties[key].scope, 'machine', `${key} must be machine-scoped`)
@@ -121,8 +121,8 @@ test('an empty configuration produces exactly the manifest defaults', () => {
   const cfg = sanitize({})
   for (const [key, property] of Object.entries(properties)) {
     if (!('default' in property)) continue
-    // The two multi-root path settings accept a string and normalise to a list.
-    if (key === 'tokenPace.claudeDir' || key === 'tokenPace.codexDir') {
+    // The multi-root path settings accept a string and normalise to a list (2.0 P5 (pinned and changed: three — geminiDir)).
+    if (key === 'tokenPace.claudeDir' || key === 'tokenPace.codexDir' || key === 'tokenPace.geminiDir') {
       assert.deepEqual(byPath(cfg, key), [], `${key} should normalise its "" default to []`)
       continue
     }
@@ -201,6 +201,12 @@ test('path settings accept a string or a list and always yield a trimmed list', 
   assert.deepEqual(sanitize({ 'tokenPace.claudeDir': ['~/a', '', '  ', '~/b', '~/a'] }).claudeDir, ['~/a', '~/b'])
   assert.deepEqual(sanitize({ 'tokenPace.codexDir': 42 }).codexDir, [])
   assert.deepEqual(sanitize({ 'tokenPace.codexDir': ['~/x', 7, null] }).codexDir, ['~/x'])
+  // 2.0 §3 B7 rule 1: Gemini CLI's `.gemini` directories by the same rule, and the registry's record of the three.
+  assert.deepEqual(sanitize({}).geminiDir, [])
+  assert.deepEqual(sanitize({ 'tokenPace.geminiDir': '  ~/.gemini ' }).geminiDir, ['~/.gemini'])
+  assert.deepEqual(sanitize({ 'tokenPace.geminiDir': ['~/g', 7, '', '~/g', '~/h'] }).geminiDir, ['~/g', '~/h'])
+  assert.deepEqual(transcriptDirsOf(sanitize({ 'tokenPace.geminiDir': '~/g', 'tokenPace.codexDir': '~/x' })),
+    { claude: [], codex: ['~/x'], gemini: ['~/g'] })
   // Single-file path settings stay strings, trimmed.
   assert.equal(sanitize({ 'tokenPace.claudeQuotaFile': ' /tmp/q.json ' }).claudeQuotaFile, '/tmp/q.json')
   assert.equal(sanitize({ 'tokenPace.codexBinary': 17 }).codexBinary, '')
@@ -310,8 +316,11 @@ test('planName is trimmed, cut at 40 characters and otherwise dropped', () => {
   // A blank name is no name, and neither is a number or a nested object.
   assert.deepEqual(sanitize({ 'tokenPace.planName': { claude: '   ', codex: 5 } }).planName, {})
   assert.deepEqual(sanitize({ 'tokenPace.planName': 'Pro' }).planName, {})
-  // Keys we do not know are not carried along.
-  assert.deepEqual(sanitize({ 'tokenPace.planName': { gemini: 'Ultra' } }).planName, {})
+  // Keys we do not know are not carried along. 2.0 P5 (pinned and changed: `gemini` is a provider now — its name is read
+  // as the other two are; the manifest's `planName.gemini` property is 2.0 P7's, §3 B7 rule 4 — so the stranger is another id).
+  assert.deepEqual(sanitize({ 'tokenPace.planName': { copilot: 'Ultra' } }).planName, {})
+  assert.deepEqual(sanitize({ 'tokenPace.planName': { gemini: '  AI Pro ' } }).planName, { gemini: 'AI Pro' })
+  assert.deepEqual(sanitize({ 'tokenPace.planName': { gemini: 3 } }).planName, {})
 })
 
 test('planName is one line of plain text — no backtick, no control character', () => {

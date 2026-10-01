@@ -109,7 +109,6 @@
   "This week": "本周",
   "This year": "今年",
   "Today": "今天",
-  "Token Pace found no Claude Code or Codex transcripts on this host (remote \"{0}\"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes \"remote.extensionKind\" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir at them.": "Token Pace 在此主机（远程“{0}”）上未找到 Claude Code 或 Codex 的对话记录。扩展只在连接的一侧运行。如果对话记录位于本地计算机上，可将 Token Pace 移到本地运行（点击一次即可将“remote.extensionKind”写入用户设置，并提供重新加载）；如果对话记录位于此主机上，请将 tokenPace.claudeDir / tokenPace.codexDir 指向它们。",
   "Token Pace has not installed a status line.": "Token Pace 未安装状态行。",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.": "当 tokenPace.quotaSource 为“auto”时不自行获取：这些数值是 Claude Code 和 Codex 最后写入本机的内容。今后从提供商获取吗？这会使用 Claude Code 的访问令牌。",
   "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.": "当 tokenPace.quotaSource 为“cache”时不自行获取。将其设为“poll”即可从提供商获取。",

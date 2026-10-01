@@ -34,6 +34,16 @@ under its day directory, which names a day, not a project. Of the `session_meta`
 `forked_from_id` and `thread_source` (to skip a fork's copied history, since 1.2) and, with attribution on, the
 session's `id`; of a Claude line the `sessionId`. `gitBranch` is never read.
 
+For a Gemini CLI recording (2.0) the folder is the one line of the project marker `.project_root`
+(`~/.gemini/tmp/<id>/.project_root`), which Gemini CLI writes beside its `chats/`, holding the folder's absolute path —, turned into the same directory
+name by the same rule, so a Gemini CLI session started in a folder shares the key of a Claude Code and a Codex
+session started there. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)
+is never the key. The marker is read only with attribution on, once per project directory, at most 4096 bytes and
+never through a link; the path does not outlive the read. A recording without a marker is **(no project)**. Of the
+recording's header line the `sessionId` names the session, else the file's name; a subagent's recording, in a
+directory named after its parent session below `chats/`, is a subagent's session — never an agent of the Agents
+section, which is Claude Code's.
+
 ## Names or pseudonyms
 
 By default (`tokenPace.showProjectNames: hash`) a project is shown by its pseudonym, `p:` and the twelve

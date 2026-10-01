@@ -49,7 +49,7 @@ trademarks of their respective owners and are used here only to name the tools w
   at 14:20 failed: HTTP 429 … · next attempt in 1h12m* in the tooltip and on the card, and
   `· $(clock) retry 1h12m` after the age of a stale entry. → [Quota sources](docs/quota-sources.md)
 * **A dashboard in the secondary sidebar**, a provider switch at the very top — `Claude Code ·
-  Codex · All` — that shows the whole page for one provider or for both: quota cards that explain
+  Codex · Gemini CLI · All` — that shows the whole page for one provider or for all: quota cards that explain
   their own colour, a seven-day sparkline, the key figures, the daily chart by model with the cost line, the fixed-period
   token totals and, off by default, the Records — since 1.11 the most expensive days, the longest and largest Claude Code sessions and the hours with the most cache written. → [Dashboard](docs/dashboard.md)
 * **A prompt cache that says when it cools.** Five minutes before a Claude Code session's one-hour

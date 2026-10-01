@@ -225,23 +225,35 @@ test('the roots and the transcript predicate are the registry\'s: every provider
   const dir = tmpDir('disc')
   const c = path.join(dir, 'c')
   const x = path.join(dir, 'x')
-  const r = configureRoots({ claude: [c], codex: [x] })
+  // 2.0 P5 (pinned and changed: a third provider — Gemini CLI's `.gemini` directory, its root the `tmp/` below it).
+  const g = path.join(dir, 'g', '.gemini')
+  const r = configureRoots({ claude: [c], codex: [x], gemini: [g] })
   // The record has an entry for every provider; allRoots() is their concatenation in registry order —
   // the watchers', the dashboard's and the diagnostics' list.
   assert.deepEqual(Object.keys(r).sort(), [...SOURCES].sort())
   assert.deepEqual(allRoots(), SOURCES.flatMap(rootsFor))
-  assert.deepEqual(allRoots(), [path.join(c, 'projects'), path.join(x, 'sessions')])
+  assert.deepEqual(allRoots(), [path.join(c, 'projects'), path.join(x, 'sessions'), path.join(g, 'tmp')])
   // A provider the record leaves out gets its default (the environment, else the home) — never another's.
   const partial = configureRoots({ codex: [x] })
   assert.deepEqual(partial.codex, [path.join(x, 'sessions')])
   assert.notDeepEqual(partial.claude, partial.codex)
-  configureRoots({ claude: [c], codex: [x] })
+  assert.notDeepEqual(partial.gemini, partial.codex)
+  configureRoots({ claude: [c], codex: [x], gemini: [g] })
   // The predicate: the root's provider, and its adapter's matches(name, file).
   assert.equal(transcriptSourceOf(path.join(c, 'projects', 'p', 'a.jsonl')), 'claude')
   assert.equal(transcriptSourceOf(path.join(x, 'sessions', '2026', 'rollout-2026-03-10T09-00-00-a.jsonl')), 'codex')
   assert.equal(transcriptSourceOf(path.join(x, 'sessions', '2026', 'notes.jsonl')), null, 'Codex takes rollouts only')
   assert.equal(transcriptSourceOf(path.join(c, 'projects', 'p', 'a.json')), null)
   assert.equal(transcriptSourceOf(path.join(dir, 'elsewhere.jsonl')), null)
+  // Gemini CLI: a chat recording of a main session or of a subagent — and none of the other `.jsonl` below its tmp/
+  // (2.0 Review 1 F2: the watchers' events go through this predicate).
+  assert.equal(transcriptSourceOf(path.join(g, 'tmp', 'app', 'chats', 'session-2026-09-30T12-00-0a1b2c3d.jsonl')), 'gemini')
+  assert.equal(transcriptSourceOf(path.join(g, 'tmp', 'app', 'chats', 'parent', 'child.jsonl')), 'gemini')
+  assert.equal(transcriptSourceOf(path.join(g, 'tmp', 'app', 'checkpoints', 'x.jsonl')), null)
+  assert.equal(transcriptSourceOf(path.join(g, 'tmp', 'app', 'chats', 'session-x.jsonl.tmp-77')), null)
+  assert.equal(transcriptSourceOf(path.join(g, 'tmp', 'app', 'logs.json')), null)
+  // A recording-shaped path outside the configured root is no one's.
+  assert.equal(transcriptSourceOf(path.join(dir, 'other', '.gemini', 'tmp', 'app', 'chats', 'session-x.jsonl')), null)
 })
 
 test('the scan of a file list applies the adapter\'s predicate as the walk does: a .jsonl its provider refuses is not read (2.0 §3 A3 rule 7)', async () => {

@@ -1420,7 +1420,8 @@ test('Codex without its binary beside a transcript reading says nothing of it; a
 
 test('lastFailures hands Copy Diagnostics the kind and the time of each source\'s last failed attempt, never its words (1.7 P4b)', async () => {
   const h = failing()
-  assert.deepEqual(h.mgr.lastFailures(), { claude: null, codex: null })
+  // 2.0 P5 (pinned and changed: the table has Gemini CLI's entry too — null, as no fetch of its own is ever made).
+  assert.deepEqual(h.mgr.lastFailures(), { claude: null, codex: null, gemini: null })
   await okThen429(h)
   const f = h.mgr.lastFailures()
   assert.deepEqual(f.claude, { kind: 'retry', at: BASE + 30 * MIN })
@@ -1435,7 +1436,7 @@ test('lastFailures hands Copy Diagnostics the kind and the time of each source\'
   assert.equal(h.mgr.lastFailures().claude, null)
   assert.equal(h.mgr.lastFailures().codex?.kind, 'noBinary')
   h.mgr.clearPolled()
-  assert.deepEqual(h.mgr.lastFailures(), { claude: null, codex: null })
+  assert.deepEqual(h.mgr.lastFailures(), { claude: null, codex: null, gemini: null })
 })
 
 // ---------------------------------------------------------------------------

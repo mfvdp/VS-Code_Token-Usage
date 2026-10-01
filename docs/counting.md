@@ -96,6 +96,32 @@ counted here: the input, cache write and cache read of its newest request — th
 over that reply's lines, as every figure of a reply is —, without the reply's output, so it
 stays below Claude Code's figure by about that output.
 
+## Gemini CLI
+
+Since 2.0 Token Pace counts Gemini CLI's tokens from the chat recordings Gemini CLI writes itself,
+`~/.gemini/tmp/<id>/chats/*.jsonl` — a subagent's in `chats/<parent>/` — ([Privacy](privacy.md) lists every field and
+every file it never opens). A recording is append-only, one JSON document per line: a header, message records, and
+`$set` and `$rewindTo` lines, which are recognised by their key and skipped. A line is a message record when it has an
+`id`, the header when it has a string `sessionId` and `projectHash`. Of a message record only a model response — `type`
+`gemini` — is read on: its `timestamp` is its hour (an ISO time; a record without one that parses is not counted, no
+hour is invented), its `model` names its model (else `unknown`), and its `tokens` are its figures: `input` (the prompt,
+the cached part included) and `tool` (the tool-use prompt, which Google's `totalTokenCount` adds beside the prompt) make
+the input, `cached` the cache read — inside the input, as Codex counts it, so fresh input is input less cache read and
+the hit rate is cache read over input —, `output` and `thoughts` (thinking, which Google bills as output) the output,
+`thoughts` alone the reasoning. No cache write is billed. `total` is a check, never a figure: a response whose `total`
+is smaller than its `input` and `output` is counted as recorded and named in the log. A figure that is not a number of
+at least zero makes the whole response uncounted; a record without `tokens` is no request of zero tokens. **One
+response is one request, counted once per file**: Gemini CLI writes the same message again and again — when its tokens
+arrive, when a tool call is added, when the file is rewritten whole —, so each counted message's and tool call's `id`
+is remembered as a hash (`geminiSeen` in the token snapshot, at most 20 000 per file) and the first record of an id
+with its figures is the one counted. Of `toolCalls` the `name` counts once per call `id` for the `tools` section.
+**Rewinding a Gemini CLI conversation removes messages from the conversation, not from what was used — Token Pace
+keeps them.** What it cannot see: a request that failed or was retried (Gemini CLI records only the attempt that
+succeeded), a second response whose tokens queued behind another's (the CLI keeps the later), sessions Gemini CLI
+deleted after its 30-day retention before Token Pace read them, and recordings of the format before April 2026
+(`session-*.json`, rewritten whole — not read; a resumed one is copied into a `.jsonl` file, which is). A recording in
+`chats/` is a main session's, one in `chats/<parent>/` a subagent's.
+
 **Lower bounds.** A response with no terminal line has an output figure that is a floor, not a
 total. Such rows carry `⚠`, the tooltip states what share of today's responses are affected, and
 the dashboard's data-quality section carries the lower-bound share for the whole range. In the

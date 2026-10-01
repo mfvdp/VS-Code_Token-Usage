@@ -19,7 +19,7 @@ default, follows VS Code's display language.
 
 ## The picker and the setting
 
-**The flag.** The dashboard's top row holds the provider switch — *Claude Code · Codex · All* — and,
+**The flag.** The dashboard's top row holds the provider switch — *Claude Code · Codex · Gemini CLI · All* — and,
 at its end, a button with the flag of the language the texts are in now: the US flag for English.
 Its tooltip says what the picker can switch and what it cannot (below). Where the row is too narrow
 for both, the flag moves onto a line of its own under the switch, at its end (the right end left to

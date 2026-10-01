@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 1,
+  "applied": 6,
   "bundle": {
     "all providers": {
       "parts": [
@@ -8,7 +8,37 @@
       ],
       "state": "translate",
       "why": "2.0 P3 (§3 A3 rule 9): reword — translate anew. The Today tile’s explanation on the dashboard says which accounts its figure covers, “Tokens processed since the day boundary, {0}”, and {0} is this phrase whenever more than one provider is in the filter. With Gemini CLI as a third provider it covers every provider in the filter, so “both” becomes “all” — your plural word for all of them, lower case, as it follows a comma inside the sentence. Keep your word for provider of 1.15. German „alle Anbieter“ (was „beide Anbieter“)."
+    },
+    "counterfactual: cache reads at the input rate (Gemini bills no cache write)": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "2.0 P5 (§2.2): a new key, the cache-economy card’s note for Gemini CLI, the third provider — the sentence of your “counterfactual: cache reads at the input rate (Codex bills no cache write)” with Gemini in place of Codex. Gemini stays as written. German „kontrafaktisch: Cache-Lesen zum Eingabesatz (Gemini berechnet kein Cache-Schreiben)“."
+    },
+    "No transcripts found yet. Check that Claude Code, Codex or Gemini CLI has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir point at their directories.": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "2.0 P5 (§3 B1 rule 10): reword — translate anew. The dashboard’s line before the first transcript is read names the third provider and its directory setting: “Claude Code, Codex or Gemini CLI” and “tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir”. Keep the product names and the three setting names as written. German „Noch keine Transkripte gefunden. Prüfen Sie, ob Claude Code, Codex oder Gemini CLI auf diesem Rechner gelaufen ist und ob tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir auf deren Verzeichnisse verweisen.“"
+    },
+    "Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote \"{0}\"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes \"remote.extensionKind\" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "2.0 P5 (§3 B1 rule 10): reword — translate anew. The message on a remote host (WSL, SSH, a container) without transcripts names the third provider and its directory setting: “no Claude Code, Codex or Gemini CLI transcripts” and “tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir”. Everything else is as before. Keep the product names, remote.extensionKind and the three setting names as written. German „Token Pace hat auf diesem Host (Remote „{0}“) keine Transkripte von Claude Code, Codex oder Gemini CLI gefunden. …“."
     }
   },
-  "nls": {}
+  "nls": {
+    "config.geminiDir.description": {
+      "state": "translate",
+      "why": "2.0 P5 (§3 B7 rule 1, §0b.3): a new setting, tokenPace.geminiDir, beside tokenPace.claudeDir and tokenPace.codexDir in the Paths group of the settings — the directory of Gemini CLI, the third provider (its `.gemini` folder, or several). Write it in the form of your config.codexDir.description. Keep tokenPace.geminiDir, GEMINI_CLI_HOME, `~/.gemini`, `.gemini`, `.cache/.gemini`, `tmp/`, Gemini CLI, macOS and VS Code as written, and **Reload Window** as your config.codexDir.description writes it. German „Das Verzeichnis von Gemini CLI (der Ordner `.gemini`), oder mehrere davon. Leer = `~/.gemini` …“."
+    },
+    "walkthrough.getStarted.openDashboard.description": {
+      "state": "review",
+      "why": "2.0 P5 (§3 B1, the switch’s third button): reword — translate anew. The walkthrough step that opens the dashboard names the provider switch’s buttons, and the switch draws one per provider: “Claude Code · Codex · Gemini CLI · All”, and the panel is shown for one provider “or for all of them” (was “or for both”). Keep the three product names as written and your word for All as the page’s button writes it. German „… ganz oben — Claude Code · Codex · Gemini CLI · Alle —, der das ganze Panel für einen Anbieter oder für alle zeigt …“."
+    }
+  }
 }

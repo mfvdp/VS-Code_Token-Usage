@@ -48,6 +48,8 @@ export const OPUS_5_5_CHECKED = '2026-09-24'
 export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = Object.freeze({
   claude: Object.freeze(['docs.claude.com', 'platform.claude.com']),
   codex: Object.freeze(['developers.openai.com']),
+  // 2.0 P5: Gemini CLI joins the registry before its prices do — no rule, so no page yet (2.0 §3 B3 adds Google's).
+  gemini: Object.freeze([]),
 })
 
 /** Human-readable provenance of the table (`priceTableSummary`). */

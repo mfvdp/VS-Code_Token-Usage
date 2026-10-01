@@ -30,9 +30,10 @@ import type { Source } from '../src/types'
 
 const ROOT = join(__dirname, '..')
 
+// 2.0 P5 (pinned and changed: Gemini CLI is the third provider — §3 B1).
 test('SOURCES is the registry, in registry order', () => {
   assert.deepEqual(SOURCES, ADAPTERS.map((a) => a.id))
-  assert.deepEqual(SOURCES, ['claude', 'codex'])
+  assert.deepEqual(SOURCES, ['claude', 'codex', 'gemini'])
   for (const s of SOURCES) assert.equal(adapterFor(s).id, s)
   // No duplicate ids: two adapters answering to one source would make `adapterFor` a coin toss.
   assert.equal(new Set(SOURCES).size, SOURCES.length)
@@ -72,10 +73,13 @@ test('the derived tables are the registry and cover every source', () => {
   assert.equal(STATUS_USAGE_PAGE, USAGE_PAGE)
 })
 
+// 2.0 P5 (pinned and changed: Gemini CLI's title, its name in prose and its bar prefix — §2.2).
 test('the titles and labels the views print are the ones users know', () => {
-  assert.deepEqual(SOURCE_TITLE, { claude: 'Claude Code', codex: 'Codex' })
-  assert.deepEqual(PROVIDER_NAME, { claude: 'Claude', codex: 'Codex' })
-  assert.deepEqual(LABEL, { claude: 'CC', codex: 'CDX' })
+  assert.deepEqual(SOURCE_TITLE, { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' })
+  assert.deepEqual(PROVIDER_NAME, { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' })
+  assert.deepEqual(LABEL, { claude: 'CC', codex: 'CDX', gemini: 'GEM' })
+  // 2.0 §3 B8: no usage page for Gemini CLI — §0 allows no new host.
+  assert.equal(USAGE_PAGE.gemini, null)
 })
 
 // 2.0 P3 (pinned and changed: matches takes the path beside the name — §3 A3 rule 7; Claude and Codex read the name alone).
@@ -93,6 +97,30 @@ test('the file predicates belong to the adapter that reads them', () => {
   assert.equal(codex.isSub(join('r', 'sess', 'subagents', 'a.jsonl')), false)
 })
 
+test('Gemini CLI\'s predicate takes its chat recordings and nothing else below tmp/ (2.0 §3 B1 rules 1, 4 and 5, code fact 11)', () => {
+  const gemini = adapterFor('gemini')
+  const root = join('/virtual', 'home', '.gemini', 'tmp')
+  const take = (...rel: string[]): boolean => { const f = join(root, ...rel); return gemini.matches(rel[rel.length - 1], f) }
+  // A main session's recording, a collision-indexed one (the writer at main), a subagent's below its parent's id.
+  assert.equal(take('my-app', 'chats', 'session-2026-09-30T12-00-0a1b2c3d.jsonl'), true)
+  assert.equal(take('my-app', 'chats', 'session-2026-09-30T12-00-1-0a1b2c3d.jsonl'), true)
+  assert.equal(take('9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08', 'chats', 'session-x.jsonl'), true)
+  assert.equal(take('my-app', 'chats', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002.jsonl'), true)
+  // Everything else that lies below tmp/<id>/ — and the writer's own leftovers, the legacy format, a deeper file.
+  for (const rel of [
+    ['my-app', 'logs.json'], ['my-app', 'shell_history'], ['my-app', '.project_root'],
+    ['my-app', 'checkpoints', 'x.jsonl'], ['my-app', 'logs', 'x.jsonl'], ['my-app', 'memory', 'x.jsonl'],
+    ['my-app', '00000000-0000-4000-8000-000000000001', 'plans', 'x.jsonl'],
+    ['my-app', 'chats', 'session-x.jsonl.unreadable-1759312345678'], ['my-app', 'chats', 'session-x.jsonl.tmp-4242'],
+    ['my-app', 'chats', 'session-2026-01-30T12-00-0a1b2c3d.json'],
+    ['my-app', 'chats', 'a', 'b', 'x.jsonl'], ['chats', 'x.jsonl'], ['x.jsonl'],
+  ]) assert.equal(take(...rel), false, rel.join('/'))
+  // Main or subagent by the path (§3 B1 rule 4) — the header's `kind` is not asked.
+  assert.equal(gemini.isSub(join(root, 'my-app', 'chats', 'session-x.jsonl')), false)
+  assert.equal(gemini.isSub(join(root, 'my-app', 'chats', 'parent-id', 'child.jsonl')), true)
+})
+
+// 2.0 P5 (pinned and changed: Gemini's root is the `tmp/` below the named `.gemini` directory — §0a.7, §7a Q19).
 test('roots come from the adapter and honour an explicit directory', () => {
   const dirs = [join('/virtual', 'home')]
   // The adapter resolves the directory, and `resolve` is what puts the drive letter in front
@@ -100,6 +128,7 @@ test('roots come from the adapter and honour an explicit directory', () => {
   // why this expectation is resolved the same way rather than joined.
   assert.deepEqual(adapterFor('claude').roots(dirs), [resolve(join('/virtual', 'home', 'projects'))])
   assert.deepEqual(adapterFor('codex').roots(dirs), [resolve(join('/virtual', 'home', 'sessions'))])
+  assert.deepEqual(adapterFor('gemini').roots(dirs), [join(resolve(join('/virtual', 'home')), 'tmp')])
 })
 
 /**
@@ -185,7 +214,7 @@ test('a source that is only claimed to be one is answered, not dereferenced', ()
   // Snapshots are files: `source` arrives as plain text and may name a provider this build
   // has never heard of. The lookup says so; it does not hand out `undefined.freshInput`.
   for (const s of SOURCES) assert.equal(maybeAdapterFor(s), adapterFor(s))
-  for (const s of ['gemini', '', 'Claude', 'claude ']) {
+  for (const s of ['copilot', '', 'Claude', 'claude ', 'Gemini']) {
     assert.equal(maybeAdapterFor(s), undefined, s)
     assert.equal(isKnownSource(s), false, s)
   }
@@ -197,7 +226,8 @@ test('a source that is only claimed to be one is answered, not dereferenced', ()
   assert.equal(isKnownSource('constructor'), false)
 
   // `freshInput` therefore stays total: an unknown provider gets the plain reading.
-  const alien = { ...emptyBucket('gemini' as Source, 'gemini-9', false, 'standard', 'h', 0, '2026-03-10'), input: 100, cacheRead: 40 }
+  // 2.0 P5 (pinned and changed: Gemini is known now — the stranger is another id).
+  const alien = { ...emptyBucket('copilot' as Source, 'copilot-9', false, 'standard', 'h', 0, '2026-03-10'), input: 100, cacheRead: 40 }
   assert.equal(freshInput(alien), 100)
 })
 
@@ -228,13 +258,21 @@ test('the quota source ids match the manifest enums', () => {
   const props: Record<string, { items?: { enum?: string[] } }> = {}
   for (const s of sections) Object.assign(props, s.properties)
   const enumOf = (key: string): string[] => props[key]?.items?.enum ?? []
-  const keys: Record<Source, string> = {
+  // 2.0 P5 (pinned and changed: a provider without a quota has no setting here — Gemini's row is absent, its list empty).
+  const keys: Partial<Record<Source, string>> = {
     claude: 'tokenPace.claudeQuotaSources',
     codex: 'tokenPace.codexQuotaSources',
   }
   for (const a of ADAPTERS) {
-    assert.deepEqual([...a.quotaSourceIds], enumOf(keys[a.id]), a.id)
+    const key = keys[a.id]
+    if (key === undefined) {
+      assert.deepEqual([...a.quotaSourceIds], [], `${a.id}: no quota source setting, no quota source`)
+      assert.equal(a.quota, false, a.id)
+      continue
+    }
+    assert.deepEqual([...a.quotaSourceIds], enumOf(key), a.id)
   }
+  assert.equal(Object.keys(props).some((k) => /gemini.*QuotaSources/i.test(k)), false)
 })
 
 /** Every `.ts` file the extension ships, so the scan below cannot miss a new module. */
@@ -314,9 +352,18 @@ const COMPARED_IDS: readonly string[] = [...new Set<string>([...ADAPTERS.map((a)
 
 /** An operand as code writes one: a name, a property path, a call, an optional chain, an index. */
 const OPERAND = String.raw`[\w$.?()[\]]+`
+const QUOTE = String.raw`['"` + '`' + String.raw`]`
+const IDS = `(?:${COMPARED_IDS.join('|')})`
+/**
+ * 2.0 §3 A2's comparison, either side — and since 2.0 P5 (Review 1 F3) the three other forms that ask for one provider by
+ * its id: a `case '<id>':` label (a switch over the id), `.includes('<id>')` (a provider list asked for one member) and
+ * `adapterFor('<id>')` (one provider's adapter by name). Groups 1 and 4 are the comparison's operand; the other forms
+ * stand for themselves (group 5).
+ */
 const SINGLE_ID_RE = new RegExp(
-  String.raw`(${OPERAND})\s*[=!]==\s*(['"` + '`' + String.raw`])(?:${COMPARED_IDS.join('|')})\2`
-  + String.raw`|(['"` + '`' + String.raw`])(?:${COMPARED_IDS.join('|')})\3\s*[=!]==\s*(${OPERAND})`,
+  String.raw`(${OPERAND})\s*[=!]==\s*(${QUOTE})${IDS}\2`
+  + String.raw`|(${QUOTE})${IDS}\3\s*[=!]==\s*(${OPERAND})`
+  + String.raw`|(\bcase(?=\s*${QUOTE}${IDS}${QUOTE}\s*:)|\.includes(?=\(\s*${QUOTE}${IDS}${QUOTE}\s*\))|(?<![\w$])adapterFor(?=\(\s*${QUOTE}${IDS}${QUOTE}\s*\)))`,
   'g',
 )
 
@@ -331,6 +378,8 @@ const NOT_A_SOURCE: ReadonlyMap<string, string> = new Map([
   ['limitId', 'the app server\'s rate-limit id (quota.ts): the account-wide window is named after the product, a model window after its model'],
   ['parts[0]', 'a model name\'s first part (prices.ts familyOf, viewModel.ts): the model family, not the provider'],
   ['p', 'a model name\'s parts (viewModel.ts): the word after the family'],
+  // 2.0 P5: Gemini CLI writes `type: 'gemini'` on a model response — a record's kind, not a provider.
+  ['type', 'Gemini CLI\'s message record kind (agg.ts geminiMessage): the CLI writes `gemini` for a model response, beside `user`, `info`, `error`, `warning`'],
 ])
 
 /**
@@ -344,6 +393,9 @@ const NOT_A_SOURCE: ReadonlyMap<string, string> = new Map([
  * 2.0 P3's commit (2.0 P3 (pinned and changed: the list and its sum, 37 → 2)).
  */
 const SINGLE_ID_ALLOWED: ReadonlyArray<readonly [file: string, count: number, reason: string]> = [
+  // 2.0 P5 (Review 1 F3): the forms the rule sees since — `case '<id>':`, `.includes('<id>')`, `adapterFor('<id>')`.
+  ['src/discover.ts', 4, 'the named predicates of one provider\'s files (:132 agentTranscriptsOf — the agent transcripts of a Claude session, called only through activeAgentSessions, which asks hasAgentTree; :159–162 isClaudeTranscript, isCodexRollout, isClaudeSubagent — the diagnostics\' and the tests\' names for one adapter\'s matches and isSub): each asks the adapter of the provider it is named after, never chooses among providers'],
+  ['src/promptSend.ts', 1, 'the Prompts library\'s refusal reason (:177 promptBlockText — a switch over PromptSendBlock, whose `codex` member is the terminal\'s kind, a terminal running Codex, not a provider whose usage is counted)'],
   ['src/agg.ts', 1, 'Claude\'s own reader\'s placement of a transcript (:490 claudePlacement, called by the Claude reader alone — its lines, its agents\' sidecars, its workflow journals): the project directory is the segment below a Claude Code root — Claude\'s layout, not a choice among providers'],
   ['src/viewModel.ts', 1, 'the Codex card\'s last-turn cache line (:1917 cacheParts — codexCacheText of the Codex reader\'s own codexLastTurn record; the prompt-cache block beside it asks hasPromptCache)'],
 ]
@@ -357,7 +409,7 @@ function isCommentLine(line: string): boolean {
 function comparedOperands(line: string): string[] {
   if (isCommentLine(line)) return []
   const out: string[] = []
-  for (const m of line.matchAll(SINGLE_ID_RE)) out.push((m[1] ?? m[4]).replace(/^[(!]+/, ''))
+  for (const m of line.matchAll(SINGLE_ID_RE)) out.push((m[1] ?? m[4] ?? m[5]).replace(/^[(!.]+/, ''))
   return out
 }
 
@@ -403,7 +455,9 @@ test('every single-id provider comparison outside the registry is on the allow-l
   }
   // 2.0 P2's measure was 37 comparisons on 35 lines (the spec's 42 less the seven copies of the cache rule A1
   // moved); 2.0 P3 moved 35 more into the registry — 2 are left, each a reader's own (2.0 P3 (pinned and changed: 37 → 2)).
-  assert.equal(SINGLE_ID_ALLOWED.reduce((n, [, c]) => n + c, 0), 2)
+  // 2.0 P5 (pinned and changed: 2 → 7 — Review 1 F3's three forms find discover.ts's four named predicates and
+  // promptSend.ts's refusal reason, each listed with its reason; no Source comparison is new).
+  assert.equal(SINGLE_ID_ALLOWED.reduce((n, [, c]) => n + c, 0), 7)
   // Every operand the rule lets pass is still met, so no exception outlives its reason.
   assert.deepEqual([...notSource].sort(), [...NOT_A_SOURCE.keys()].sort())
 })
@@ -417,7 +471,8 @@ test('the single-id rule would still catch a relapse, and only a provider compar
   assert.equal(sourceComparisons("  return rootOf(file)?.source === 'claude' && rootOf(journal)?.source === 'claude' ? file : null"), 2)
   assert.equal(sourceComparisons("  .filter((q) => q.source === 'claude')"), 1)
   assert.equal(sourceComparisons("  if (q.source === 'codex') {"), 1)
-  // Not caught: the terminal kind, a shell, a rate-limit id, a model name's parts — and a comment line.
+  // Not caught: the terminal kind, a shell, a rate-limit id, a model name's parts, a Gemini record's kind — and a comment line.
+  assert.equal(sourceComparisons("    if (d.type !== 'gemini') return false"), 0)
   assert.equal(sourceComparisons("  if (target.kind === 'codex') return refuse('codex')"), 0)
   assert.equal(sourceComparisons("  } else if (shell === 'claude' || shell === 'codex') {"), 0)
   assert.equal(sourceComparisons("    label: s.limitId === 'codex' ? label : `${display} ${label}`,"), 0)
@@ -425,9 +480,17 @@ test('the single-id rule would still catch a relapse, and only a provider compar
   assert.equal(sourceComparisons("  .find((p) => p !== '' && p !== 'claude' && !/^\\d/.test(p))"), 0)
   assert.equal(sourceComparisons("  // if (src === 'codex') was the old way"), 0)
   assert.equal(sourceComparisons("   * `source === 'claude'` branches in a doc comment"), 0)
-  // Not a comparison at all: a value, a case label, an array of ids (the pair test's business).
+  // 2.0 P5 (pinned and changed: a case label of an id is caught — Review 1 F3 — and so are `.includes('<id>')` and
+  // `adapterFor('<id>')`; a value, another case label and an array of ids (the pair test's business) are not).
+  assert.equal(sourceComparisons("    case 'codex': return t('x')"), 1)
+  assert.equal(sourceComparisons("    case \"gemini\" : {"), 1)
+  assert.equal(sourceComparisons("  if (shown.includes('claude')) return"), 1)
+  assert.equal(sourceComparisons("  const ok = SOURCES.includes(`gemini`)"), 1)
+  assert.equal(sourceComparisons("  const a = adapterFor('claude').matches"), 1)
   assert.equal(sourceComparisons("  const s: Source = 'claude'"), 0)
-  assert.equal(sourceComparisons("    case 'codex': return t('x')"), 0)
+  assert.equal(sourceComparisons("    case 'restricted': return t('x')"), 0)
+  assert.equal(sourceComparisons("  if (name.includes('claude-')) return"), 0)
+  assert.equal(sourceComparisons("  const a = maybeAdapterFor(source)"), 0)
   assert.equal(sourceComparisons("  providers: ['claude', 'codex'],"), 0)
 })
 
@@ -455,16 +518,20 @@ test('every adapter states its capabilities, and the Claude-only features are Cl
     if (!a.quota) assert.equal(a.poll, undefined, `${a.id}: no quota, no poll`)
     assert.equal(typeof a.fingerprintHint, 'function', `${a.id}.fingerprintHint`)
   }
+  // 2.0 P5 (pinned and changed: Gemini CLI — no quota, no fetch, a request per response, neither Claude-only feature).
   assert.deepEqual(
     ADAPTERS.map((a) => [a.id, a.quota, a.pollVia, a.requestsAreEvents, a.hasPromptCache, a.hasAgentTree]),
-    [['claude', true, 'endpoint', false, true, true], ['codex', true, 'appServer', true, false, false]],
+    [
+      ['claude', true, 'endpoint', false, true, true], ['codex', true, 'appServer', true, false, false],
+      ['gemini', false, null, false, false, false],
+    ],
   )
   // The guards for an id read off disk: a known id answers by its adapter, anything else has neither feature.
   for (const s of SOURCES) {
     assert.equal(sourceHasAgentTree(s), adapterFor(s).hasAgentTree, s)
     assert.equal(sourceHasPromptCache(s), adapterFor(s).hasPromptCache, s)
   }
-  for (const v of ['toString', 'gemini', '', 1, null, undefined]) {
+  for (const v of ['toString', 'copilot', '', 1, null, undefined]) {
     assert.equal(sourceHasAgentTree(v), false, String(v))
     assert.equal(sourceHasPromptCache(v), false, String(v))
   }
@@ -511,7 +578,8 @@ test('the problem view\'s advice follows how the fetch reaches the quota, not th
     source, ok: false, fetchedAt: null, planType: null, windows: [], problem: 'x', problemKind: kind,
   })
   const cfg = makeConfig({})
-  const before = SOURCES.map((s) => [problemView(state(s, 'noToken'), cfg, 0).check, problemView(state(s, 'noBinary'), cfg, 0).message])
+  // 2.0 P5 (pinned and changed: the providers with a quota — Gemini CLI has no fetch and no problem view of its own).
+  const before = QUOTA_SOURCES.map((s) => [problemView(state(s, 'noToken'), cfg, 0).check, problemView(state(s, 'noBinary'), cfg, 0).message])
   assert.match(String(before[0][0]), /sign in to Claude Code/)
   assert.match(String(before[1][0]), /codex login/)
   assert.deepEqual(before.map((b) => b[1]), ['no binary', 'no codex'])
@@ -542,4 +610,21 @@ test('the per-provider roots and quota files are derived for their named callers
     }
   }
   assert.deepEqual(found.sort(), ['src/extension.ts:CLAUDE_ROOTS', 'src/extension.ts:CLAUDE_ROOTS', 'src/extension.ts:CLAUDE_ROOTS'])
+})
+
+test('the transcript watchers watch every provider\'s roots and let an event through only for a file its adapter takes (2.0 P5, Review 1 F2 — §3 A3 rule 7)', () => {
+  // Pinned on the source, as the watcher is a closure of the activation: its root list is allRoots() — every provider's
+  // in registry order, Gemini's `tmp/` among them — and each event asks discover's transcriptSourceOf (below a root AND
+  // the adapter's matches(name, file)) before it is scheduled; a suffix test of its own would let in every `.jsonl`
+  // below `~/.gemini/tmp` (checkpoints, memory, a subagent's plans) that the walk refuses.
+  const code = readFileSync(join(ROOT, 'src', 'extension.ts'), 'utf8')
+  const start = code.indexOf('function watchTranscripts(): void {')
+  assert.ok(start > 0, 'watchTranscripts is where the watchers are made')
+  const body = code.slice(start, code.indexOf('\n  }\n', start))
+  assert.match(body, /for \(const root of allRoots\(\)\) \{/)
+  const filter = body.indexOf('if (transcriptSourceOf(file) === null) return')
+  const schedule = body.indexOf('scheduleIngest(file)')
+  assert.ok(filter > 0 && schedule > filter, 'the event is filtered by transcriptSourceOf before it is scheduled')
+  assert.equal(/endsWith\(\s*['"`]\.jsonl/.test(body), false, 'no suffix test of its own')
+  assert.equal((body.match(/fs\.watch\(/g) ?? []).length, 1)
 })

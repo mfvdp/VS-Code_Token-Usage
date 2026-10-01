@@ -354,11 +354,12 @@ test('a restored bucket from a provider this build does not know is dropped', ()
     CTX,
   )
   const snap = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
-  // A snapshot is a file: another build, or a hand edit, can put any string in `source`.
-  const alien: Bucket = { ...snap.buckets[0], source: 'gemini' as Source, model: 'gemini-9' }
+  // A snapshot is a file: another build, or a hand edit, can put any string in `source`. 2.0 P5 (pinned and changed:
+  // Gemini is a provider now — the stranger is another id).
+  const alien: Bucket = { ...snap.buckets[0], source: 'copilot' as Source, model: 'copilot-9' }
   snap.buckets.push(alien)
   snap.buckets.push({ ...alien, source: '' as Source })
-  const alienTool: ToolStat = { source: 'gemini' as Source, day: '2026-03-10', model: 'gemini-9', name: 'Grep', calls: 3 }
+  const alienTool: ToolStat = { source: 'copilot' as Source, day: '2026-03-10', model: 'copilot-9', name: 'Grep', calls: 3 }
   snap.tools = [...(snap.tools ?? []), alienTool]
 
   const back = Aggregator.fromSnapshot(snap)

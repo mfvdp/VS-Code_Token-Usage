@@ -276,6 +276,7 @@
   "configuration.paths.title": "9c7995b5bc817bc8",
   "config.claudeDir.description": "e913c5880d2bc549",
   "config.codexDir.description": "923faaba1f7feffb",
+  "config.geminiDir.description": "5446da4343213b85",
   "configuration.data.title": "5f22c60b3d40c9b9",
   "config.hourRetentionDays.description": "bcd1488f3b5da487",
   "config.retentionDays.description": "8a1ea86b3a1f6012",
@@ -332,5 +333,5 @@
   "walkthrough.getStarted.quotaSources.title": "b0dd534e1bbe30d9",
   "walkthrough.getStarted.quotaSources.description": "bf3e3fcf93741e11",
   "walkthrough.getStarted.openDashboard.title": "870807eb6cebad3b",
-  "walkthrough.getStarted.openDashboard.description": "4cf712636c716eea"
+  "walkthrough.getStarted.openDashboard.description": "57cf8df54202d2eb"
 }

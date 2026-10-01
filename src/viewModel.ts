@@ -13,7 +13,7 @@
  * so the whole model is reproducible in a test.
  */
 
-import { SOURCES, USAGE_PAGE, adapterFor } from './adapters'
+import { QUOTA_SOURCES, SOURCES, USAGE_PAGE, adapterFor } from './adapters'
 import { AGENT_RETENTION_DAYS, AgentTreeVm, HookEntry, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import { buildAgentTree, sessionShortName, spanText } from './agentTreeBuild'
 import { Aggregator, GEMINI_SEEN_CAP, GeminiQuality, HourQuery, Metric, billable } from './agg'
@@ -2677,7 +2677,9 @@ function dataQuality(
     familyPriced: cost.familyPriced,
     // 1.7 F1: the per-provider parts follow the view — the sources that could answer and the
     // drift of the providers it shows (§7a Q6); every line about the machine stays whole.
-    quota: SOURCES.filter((source) => sources.includes(source)).map((source) => ({
+    // 2.0 fix pass (Review L): only the providers with a quota (the registry's capability, §3 B6) — Gemini CLI has no
+    // source to answer, and "no source answered" is a failure's words; its card says it keeps no quota.
+    quota: QUOTA_SOURCES.filter((source) => sources.includes(source)).map((source) => ({
       source,
       candidates: input.candidates[source] ?? [],
       drift: input.drift[source] ?? [],

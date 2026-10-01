@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { SOURCES } from '../src/adapters'
+import { SOURCES, adapterFor } from '../src/adapters'
 import { Aggregator, GEMINI_SEEN_CAP } from '../src/agg'
 import { CSV_COLUMNS, EXPORT_SCHEMA_VERSION, toCsv, toJson, toMarkdownSummary } from '../src/exporter'
 import { listOf, setBundle, setLocale } from '../src/i18n'
@@ -202,6 +202,44 @@ test('2.0 P7 (§3 B10): a scan worker\'s Gemini counts reach the aggregator its 
   agg.addGeminiQuality({ totalsShort: '4' as unknown as number })
   // filesAtCap is the cursors' — never taken from a worker's count.
   assert.deepEqual(agg.geminiQuality(), { totalsShort: 3, toolsDropped: 2, idsForgotten: 1, filesAtCap: 0 })
+})
+
+// 2.0 fix pass (Review L, the reader's repository fact): a provider without a quota (§3 B6 — the registry's `quota` false)
+// has no quota sources to list, so Data quality draws no "Quota sources" line for it — before, the rows looped over every
+// shown provider and Gemini CLI's empty list printed "Quota sources gemini: no source answered", a failure's words for a
+// capability. The page, the Quick Pick and the markdown document draw `dataQuality.quota`, the view model's rows.
+test('2.0 fix pass (Review L): Data quality lists the quota sources of the providers with a quota only — no "Quota sources gemini" line in a Gemini CLI world, under All or Gemini CLI alone; Claude Code\'s and Codex\'s lines unchanged', () => {
+  assert.equal(adapterFor('gemini').quota, false)
+  const withQuota = SOURCES.filter((s) => adapterFor(s).quota)
+  assert.deepEqual(withQuota, ['claude', 'codex'])
+  const solo = new Aggregator()
+  addGeminiResponse(solo, NOW - HOUR, 'g-solo-dq')
+  for (const agg of [solo, geminiWorld(HOUR)]) {
+    for (const quotas of [undefined, []]) {
+      const input = makeInput({ agg, ...(quotas ? { quotas } : {}) })
+      const vm = buildViewModel(input)
+      // Claude Code's and Codex's rows as the quota manager's table gives them; none for Gemini CLI.
+      assert.deepEqual(vm.dataQuality.quota, withQuota.map((source) => ({
+        source, candidates: input.candidates[source], drift: input.drift[source],
+      })))
+      const md = markdownDocument(vm)
+      assert.equal(md.includes('Quota sources gemini'), false, md)
+      assert.equal(md.includes('no source answered'), false, md)
+      assert.ok(md.includes('\n- Quota sources claude: cacheFile 3 min · poll no token\n'), md)
+      assert.ok(md.includes('\n- Quota sources codex: transcript 120 min\n'), md)
+      assert.ok(md.includes('\n- Unrendered fields claude: spend.used.amount_minor\n'), md)
+      assert.deepEqual(quickPickItems(vm).filter((i) => i.label.startsWith('Quota sources ')).map((i) => i.label), [
+        'Quota sources claude: cacheFile 3 min · poll no token',
+        'Quota sources codex: transcript 120 min',
+      ])
+      // The view of Gemini CLI alone lists no quota source at all — its card already says it keeps no quota.
+      const only = buildViewModel(makeInput({ agg, ...(quotas ? { quotas } : {}), ui: { providers: ['gemini'] } }))
+      assert.deepEqual(only.dataQuality.quota, [])
+      const mdOnly = markdownDocument(only)
+      assert.equal(mdOnly.includes('Quota sources '), false, mdOnly)
+      assert.equal(quickPickItems(only).some((i) => i.label.startsWith('Quota sources ')), false)
+    }
+  }
 })
 
 // ---------------------------------------------------------------------------

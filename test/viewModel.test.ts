@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { Aggregator } from '../src/agg'
 import { DEFAULT_FORECAST_CONFIG } from '../src/forecast'
 import { dayOf, rangeFor } from '../src/time'
-import { SOURCES } from '../src/adapters'
+import { QUOTA_SOURCES, SOURCES } from '../src/adapters'
 import { budgetRows } from '../src/budget'
 import { StatsCtx, cacheEconomy, calendar, composition, planFactors, totalsFor } from '../src/stats'
 import { AgentLaunch, AgentRec, MainRec, ProblemKind, QuotaSample, QuotaState, QuotaWindow, Source, TOOL_NAME_CAP, emptyBucket } from '../src/types'
@@ -2671,7 +2671,9 @@ test('under All the switch changes nothing 1.6 built from every provider: each f
     assert.deepEqual(vm.calendar, calendar(ctx), `${order.join()}: calendar`)
     assert.deepEqual(vm.planFactor, planFactors(ctx, cfgX.planPriceUsd), `${order.join()}: plan factor`)
     assert.deepEqual(vm.budgets, budgetRows(ctx, cfgX.budgets, NOW), `${order.join()}: budgets`)
-    assert.deepEqual(vm.dataQuality.quota, SOURCES.map((source) => ({
+    // 2.0 fix pass (pinned and changed: Review L — the quota sources of the providers with a quota only, QUOTA_SOURCES;
+    // Gemini CLI has none to list).
+    assert.deepEqual(vm.dataQuality.quota, QUOTA_SOURCES.map((source) => ({
       source, candidates: input.candidates[source], drift: input.drift[source],
     })), `${order.join()}: data quality`)
     // Every provider still in every one of them, and the rest as the default list builds it.

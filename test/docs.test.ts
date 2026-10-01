@@ -2143,12 +2143,14 @@ test('the state colours are named where a reader looks, as the stylesheet\'s fou
     done: 'var(--ok)',
     unknown: 'var(--vscode-list-warningForeground, var(--warn))',
     failed: 'var(--vscode-list-errorForeground, var(--error))',
-    running: 'var(--claude)',
+    // 2.0 P4 (pinned and changed: var(--claude) → var(--accent) — §3 A4: the running state wears the page's accent, the
+    // same blue, so the pages' "blue running" stays true).
+    running: 'var(--accent)',
   }
   for (const [state, from] of Object.entries(sources)) {
     assert.ok(css.includes(`--ag-c-${state}: color-mix(in srgb, ${from} 60%, var(--vscode-foreground));`), `--ag-c-${state} is no longer mixed from ${from}`)
   }
-  for (const [token, hue] of [['--ok', 'green'], ['--warn', 'yellow'], ['--error', 'red'], ['--claude', 'blue']]) {
+  for (const [token, hue] of [['--ok', 'green'], ['--warn', 'yellow'], ['--error', 'red'], ['--claude', 'blue'], ['--accent', 'blue']]) {
     assert.ok(css.includes(`${token}: var(--vscode-charts-${hue});`), `${token} is no longer the theme's ${hue}`)
   }
   const words = 'green done, yellow unknown, red failed, blue running'

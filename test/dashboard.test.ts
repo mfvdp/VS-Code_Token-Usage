@@ -547,7 +547,8 @@ test('the cost line wears no colour a stacked band wears', () => {
   assert.ok(stroke, 'no stroke')
   const colour = (stroke as RegExpExecArray)[1].trim()
   assert.equal(colour, 'var(--vscode-charts-foreground, var(--vscode-foreground))')
-  for (const v of ['--ok', '--warn', '--warn2', '--error', '--claude', '--codex', 'charts-yellow']) {
+  // 2.0 P4 (pinned and changed: + '--accent', the page's accent of §3 A4 — the line wears no hue of the page).
+  for (const v of ['--ok', '--warn', '--warn2', '--error', '--claude', '--codex', '--accent', 'charts-yellow']) {
     assert.equal(colour.indexOf(v), -1, 'the cost line uses ' + v)
   }
   // And no band rule wears the line's colour: the hues are the two provider colours, and every
@@ -577,7 +578,8 @@ test('an empty hour is the shortest mark in the strip, never taller than a used 
   // One pixel of a 14 % tint on top of the baseline is not there in either theme; the marker
   // is mixed from the foreground, and never in the colour that means usage.
   assert.match((none as RegExpExecArray)[1], /color-mix\(in srgb, var\(--vscode-foreground\)/)
-  assert.equal(/var\(--claude\)/.test((none as RegExpExecArray)[1]), false, none![1])
+  // 2.0 P4 (pinned and changed: the colour that means usage is the page's accent now — §3 A4; --claude asked as before).
+  assert.equal(/var\(--(claude|accent)\)/.test((none as RegExpExecArray)[1]), false, none![1])
 })
 
 test('the page stays self-contained: one nonce, no external resource', () => {
@@ -2238,8 +2240,9 @@ test('the stroke into the first reading after a reset is a vertical drop without
   // A lone reading is a point, not a stroke: it keeps its own level whatever it reports.
   const lone = sparkOf(slotted([{ i: 2, p: 5, level: 'ok', reset: true }]))
   assert.match(lone, /<path class="pt ok" d="M2 95.0h.01"\/>/)
-  // The class-less polyline is the provider stroke the CSS defines.
-  assert.match(STYLE, /\.spark polyline \{ fill: none; stroke: var\(--claude\);/)
+  // The class-less polyline is the page's accent stroke the CSS defines.
+  // 2.0 P4 (pinned and changed: var(--claude) → var(--accent) — §3 A4, the accent is the page's token, the same blue).
+  assert.match(STYLE, /\.spark polyline \{ fill: none; stroke: var\(--accent\);/)
 })
 
 test('a hole in the spark is drawn straight across, in the colour of the reading after it', () => {
@@ -8178,7 +8181,8 @@ test('1.7 F4: the stylesheet colours the name\'s own parts and the tally\'s by s
   // The four tokens: the semantic token mixed 60 : 40 with the foreground, the list's text colours first.
   const tokens: Record<string, string> = {
     done: 'var(--ok)', unknown: 'var(--vscode-list-warningForeground, var(--warn))',
-    failed: 'var(--vscode-list-errorForeground, var(--error))', running: 'var(--claude)',
+    // 2.0 P4 (pinned and changed: running var(--claude) → var(--accent) — §3 A4, the running state wears the page's accent).
+    failed: 'var(--vscode-list-errorForeground, var(--error))', running: 'var(--accent)',
   }
   for (const [state, token] of Object.entries(tokens)) {
     assert.ok(root.includes(`\n  --ag-c-${state}: color-mix(in srgb, ${token} 60%, var(--vscode-foreground));`), state)
@@ -8188,6 +8192,7 @@ test('1.7 F4: the stylesheet colours the name\'s own parts and the tally\'s by s
   }
   assert.match(root, /--ok: var\(--vscode-charts-green\);/)
   assert.match(root, /--claude: var\(--vscode-charts-blue\);/)
+  assert.match(root, /--accent: var\(--vscode-charts-blue\);/)
   // No colour for a stop, and none for the tally's started, retried and stopped parts.
   assert.equal(/ag-c-stopped|ag-c-(active|idle)|ag-tt-(started|retried|stopped)/.test(STYLE), false)
   // Only the name's parts: the short id and the project keep the dim tone.
@@ -8196,7 +8201,8 @@ test('1.7 F4: the stylesheet colours the name\'s own parts and the tally\'s by s
   assert.equal(/ag-c-[a-z]+[^{]*\.ag-(sid|proj|fig|st)/.test(STYLE), false, 'a state colour reaches beyond the name')
   // The ? takes the yellow its name wears (§7a Q12); every other glyph keeps its 1.6 colour.
   assert.match(STYLE, /\n\.ag-unknown::before \{ content: "\?"; color: var\(--ag-c-unknown\); \}/)
-  for (const [s, c] of [['running', 'claude'], ['done', 'ok'], ['failed', 'error'], ['stopped', 'dim'], ['idle', 'dim']]) {
+  // 2.0 P4 (pinned and changed: the running glyph 'claude' → 'accent' — §3 A4, the page's accent, the same blue).
+  for (const [s, c] of [['running', 'accent'], ['done', 'ok'], ['failed', 'error'], ['stopped', 'dim'], ['idle', 'dim']]) {
     assert.match(STYLE, new RegExp('\\n\\.ag-' + s + '::before \\{ content: "[^"]+"; color: var\\(--' + c + '\\); \\}'), s)
   }
   // Forced colours: the theme gives every word its own colour — no rule of the mode names a state
@@ -12700,4 +12706,111 @@ test('1.15 A5: the quota card draws the view model\'s note beside a stale readin
   ] })) as unknown as Record<string, unknown>)
   assert.equal(vmHtml.split('class="meta srcnote"').length - 1, 1, vmHtml)
   assert.ok(vmHtml.includes('<div class="meta srcnote">' + note + ' <button data-act="cmd" data-id="tokenPace.refreshQuota">Fetch quota now</button></div>'), vmHtml)
+})
+
+// ---------------------------------------------------------------------------
+// 2.0 A4, C3, C4 (P4): the page's accent apart from Claude's colour; the Data quality section's source age glued; the noun
+// rule's window before a text.
+// ---------------------------------------------------------------------------
+
+/** 2.0 A4 rule 1: the 22 declarations where the page's accent is meant — each selector with the property that reads it. */
+const ACCENT_DECLARATIONS: ReadonlyArray<readonly [string, string]> = [
+  [':root', '--ag-c-running'],
+  ['.fill.extra', 'background'],
+  ['.spark polyline', 'stroke'],
+  ['.spark path.pt', 'stroke'],
+  ['.heat i.l1', 'background'], ['.heat i.l2', 'background'], ['.heat i.l3', 'background'], ['.heat i.l4', 'background'],
+  ['.dot.l1', 'background'], ['.dot.l2', 'background'], ['.dot.l3', 'background'], ['.dot.l4', 'background'],
+  ['.cs.c1, .dot.c1', 'background'], ['.cs.c2, .dot.c2', 'background'], ['.cs.c3, .dot.c3', 'background'],
+  ['.hours .hb', 'background'],
+  ['.hgrid i.l1', 'background'], ['.hgrid i.l2', 'background'], ['.hgrid i.l3', 'background'], ['.hgrid i.l4', 'background'],
+  ['.box.info', 'border-color'],
+  ['.ag-running::before', 'color'],
+]
+
+/** The stylesheet's declarations without its comments: [selector, property, value] — a rule's every declaration. */
+function declarationsOf(css: string): Array<[string, string, string]> {
+  const out: Array<[string, string, string]> = []
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1].trim().replace(/\s+/g, ' ')
+    for (const d of m[2].split(';')) {
+      const i = d.indexOf(':')
+      if (i > 0) out.push([sel, d.slice(0, i).trim(), d.slice(i + 1).trim().replace(/\s+/g, ' ')])
+    }
+  }
+  return out
+}
+
+test('2.0 A4 (§3 A4 rules 1–3): the page\'s accent is its own token — --accent resolves to the blue --claude resolves to, the 22 declarations that mean the page\'s accent read var(--accent), and no declaration but .hue-claude\'s reads var(--claude)', () => {
+  const decls = declarationsOf(STYLE)
+  const root = decls.filter(([sel]) => sel === ':root')
+  const valueOf = (prop: string): string | undefined => root.find(([, p]) => p === prop)?.[2]
+  // Nothing a reader sees changes: the two tokens are the same theme colour today (P8 lets the accent follow the provider).
+  assert.equal(valueOf('--claude'), 'var(--vscode-charts-blue)')
+  assert.equal(valueOf('--accent'), 'var(--vscode-charts-blue)')
+  assert.equal(valueOf('--accent'), valueOf('--claude'))
+  assert.equal(root.filter(([, p]) => p === '--accent').length, 1, 'one --accent in :root')
+  // The rule pinned: every declaration that reads var(--claude), by selector — .hue-claude's alone.
+  const claude = decls.filter(([, , v]) => v.includes('var(--claude)')).map(([sel, p]) => `${sel} { ${p} }`)
+  assert.deepEqual(claude, ['.hue-claude { --hue }'], 'a declaration outside .hue-claude reads var(--claude): ' + claude.join(', '))
+  // The 22, each read where it is declared; and no other declaration reads the accent.
+  const accent = decls.filter(([, , v]) => v.includes('var(--accent)')).map(([sel, p]) => `${sel} { ${p} }`)
+  assert.deepEqual(accent, ACCENT_DECLARATIONS.map(([sel, p]) => `${sel} { ${p} }`))
+  assert.equal(accent.length, 22)
+  // The shipped page's stylesheet is the module's (the mutation's door: a level back on var(--claude) names its selector).
+  const src = readFileSync(join(__dirname, '..', 'src', 'dashboard.ts'), 'utf8')
+  assert.equal(src.split('var(--claude)').length - 1, 1, 'src/dashboard.ts names var(--claude) once — in .hue-claude')
+})
+
+test('2.0 C3 (§3 A4 rule 5, R-P3-115-source-age-glue): a quota source\'s age in the Data quality section is one run — a no-break space between the source\'s name and its figure and between the figure and its unit, in English, German and Persian; an age-less source, a problem and the separator between two sources keep their plain spaces', () => {
+  const nb = ' '
+  const dq = { dataQuality: dataQualityOf({ quota: [
+    { source: 'Claude Code', drift: [], candidates: [
+      { id: 'poll', ok: true, ageSec: 120 }, { id: 'cache', ok: true, ageSec: 24 * 60 + 10 },
+      { id: 'statusline', ok: true, ageSec: null }, { id: 'claudeJson', ok: false, problem: 'HTTP 429' },
+    ] },
+  ] }) }
+  const shipped = (id: string): Record<string, string> =>
+    JSON.parse(readFileSync(join(__dirname, '..', 'l10n', `bundle.l10n.${id}.json`), 'utf8')) as Record<string, string>
+  for (const [lang, h, sources, ok] of [
+    ['en', render('sDataQuality()', dq), 'Sources {0}: {1}', 'ok'],
+    ['de', renderIn(wordsPage(shipped('de')), 'sDataQuality()', dq), shipped('de')['Sources {0}: {1}'], shipped('de')['ok']],
+    ['fa', renderIn(wordsPage(shipped('fa')), 'sDataQuality()', dq), shipped('fa')['Sources {0}: {1}'], shipped('fa')['ok']],
+  ] as const) {
+    const line = sources.replace('{0}', 'Claude Code').replace('{1}', '')
+    const want = `poll${nb}2${nb}min · cache${nb}24${nb}min · statusline ${ok} · claudeJson HTTP 429`
+    assert.ok(typeof sources === 'string' && h.includes('<li>' + glueText(line) + want + '</li>'), lang + ': ' + h)
+  }
+  // The builder: its one place, the age after the source's name.
+  assert.ok(SOURCE.includes("? (c.ageSec === null ? ' ' + tr('ok') : sourceAge(Math.round(c.ageSec / 60)))"), 'the age left sourceAge()')
+  assert.ok(SOURCE.includes("return '\\u00a0' + glue(minutes + ' min');"), 'sourceAge() changed')
+})
+
+/** The page's glue() over a text, as sDataQuality's list applies it to a line. */
+function glueText(s: string): string {
+  return String(nodeVm.runInContext('glue(' + JSON.stringify(s) + ')', ctx))
+}
+
+test('2.0 C4 (§3 A4 rule 5, R-R1-115-glue-window): the noun rule reads the previous element\'s whole last run, not its last three characters — an identifier in its own element that ends in a digit stays apart from the next word, a figure in its own element still keeps its word; the label and bracket rules keep their three-character window', () => {
+  const nb = ' '
+  // The case of 1.15 Review 1 F3: the last three characters hold no letter, the run does.
+  for (const id of ['3f9a2c1d-7b4e-4c8a-9e21-5d6f7a8be123', 'claude-haiku-3-5', 'p:8f31c0a4e2b1', 'abc-12']) {
+    const h = glueDom(`<span class="sid">${id}</span> sub`)
+    assert.equal(h, `<span class="sid">${id}</span> sub`, id)
+  }
+  const model = glueDom('<span class="ag-model">claude-haiku-3-5</span> Claude Code')
+  assert.equal(model.includes(nb), false, model)
+  // A figure in its own element, a run without a letter however long, still glued to its word (1.15's case unchanged).
+  assert.ok(glueDom('<b><span class="fig">7</span></b> days').includes(`<b><span class="fig">7</span></b>${nb}days`))
+  assert.ok(glueDom('<b>1,234</b> requests').includes(`<b>1,234</b>${nb}requests`))
+  assert.ok(glueDom('<i>at 2026-09-26</i> 14 days').includes(`<i>at 2026-09-26</i> 14${nb}days`))
+  // A white space in the previous element ends its run: only the figure after it counts.
+  assert.ok(glueDom('<span>model e 123</span> requests').includes(`<span>model e 123</span>${nb}requests`))
+  // The label and bracket rules: their window unchanged (a label in its own element, a word before a bracketed figure).
+  assert.ok(glueDom('<b>Roots:</b> 2').includes(`<b>Roots:</b>${nb}2`))
+  assert.ok(glueDom('<b>share</b> (83 %)').includes(`<b>share</b>${nb}(83 %)`))
+  // The text's own identifiers keep their 1.15 rule.
+  assert.equal(glueDom('<div>3f9a2c1d-e123 sub</div>'), '<div>3f9a2c1d-e123 sub</div>')
+  assert.ok(SOURCE.includes('const before = prev.slice(-3), run = lastRun(prev);'), 'the two windows changed')
 })

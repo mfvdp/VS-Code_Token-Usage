@@ -643,6 +643,10 @@ const CSS = `
   --error: var(--vscode-charts-red);
   --claude: var(--vscode-charts-blue);
   --codex: var(--vscode-charts-purple);
+  /* 2.0 A4: the page's accent — the heatmap, the hour strip and grid, the sparkline, the cost composition's first parts,
+     the extra-usage fill, the info box, the running agent — is the page's own colour, not a provider's: today it is the
+     blue Claude's bands wear, so every picture stays as it was; only .hue-claude reads the provider token --claude. */
+  --accent: var(--vscode-charts-blue);
   /* Mixed from the foreground, not taken from a theme colour: editorWidget.background is the
      sidebar background itself in the light themes, and a track that equals the page is no
      track at all. A share of the foreground contrasts by construction in either theme. */
@@ -659,7 +663,7 @@ const CSS = `
   --ag-c-done: color-mix(in srgb, var(--ok) 60%, var(--vscode-foreground));
   --ag-c-unknown: color-mix(in srgb, var(--vscode-list-warningForeground, var(--warn)) 60%, var(--vscode-foreground));
   --ag-c-failed: color-mix(in srgb, var(--vscode-list-errorForeground, var(--error)) 60%, var(--vscode-foreground));
-  --ag-c-running: color-mix(in srgb, var(--claude) 60%, var(--vscode-foreground));
+  --ag-c-running: color-mix(in srgb, var(--accent) 60%, var(--vscode-foreground));
 }
 body {
   font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
@@ -845,7 +849,7 @@ input[type=date] { cursor: text; }
 .fill.warn { background: var(--warn); }
 .fill.warn2 { background: var(--warn2); }
 .fill.error { background: var(--error); }
-.fill.extra { background: var(--claude); }
+.fill.extra { background: var(--accent); }
 .fill.neutral { background: var(--dim); }
 /* The pace gap, drawn into the bar itself. The elapsed marker stays where it is; what changes
    is the paint on either side of it. Fill beyond the marker is consumption ahead of the clock
@@ -959,7 +963,7 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
 /* The quota sparkline is seven days in 15-minute slots and a little taller than the KPI ones,
    so the pace colours along it can be told apart. */
 .spark.q { height: 22px; }
-.spark polyline { fill: none; stroke: var(--claude); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
 /* Each segment wears the pace level the bar showed at its later point; a point with no clock
    keeps the provider colour, and so does the vertical drop into a reading the window turned
    over before — that drop is the window turning over, and colouring it would judge a pace
@@ -972,7 +976,7 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
 /* A single reading is drawn as a hair-length stroke with a round cap: the
    viewBox is stretched to the card width, and any shape with a geometric size would be
    stretched with it — a 5 px dash that reads as a line where there is a single point. */
-.spark path.pt { fill: none; stroke: var(--claude); stroke-width: 3; stroke-linecap: round;
+.spark path.pt { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round;
                  vector-effect: non-scaling-stroke; }
 /* The reading under the pointer, or the one stepped to with the arrow keys: the same
    round-capped hairline as a lone reading, only heavier and in the hover widget's text colour
@@ -1119,23 +1123,24 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
 .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 9px);
         gap: 2px; overflow-x: auto; padding-bottom: 2px; }
 .heat i { width: 9px; height: 9px; border-radius: 2px; background: var(--track); display: block; }
-.heat i.l1 { background: color-mix(in srgb, var(--claude) 30%, var(--track)); }
-.heat i.l2 { background: color-mix(in srgb, var(--claude) 55%, var(--track)); }
-.heat i.l3 { background: color-mix(in srgb, var(--claude) 78%, var(--track)); }
-.heat i.l4 { background: var(--claude); }
+.heat i.l1 { background: color-mix(in srgb, var(--accent) 30%, var(--track)); }
+.heat i.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--track)); }
+.heat i.l3 { background: color-mix(in srgb, var(--accent) 78%, var(--track)); }
+.heat i.l4 { background: var(--accent); }
 .heat i.out { background: transparent; border: 1px dotted var(--line); }
-.dot.l1 { background: color-mix(in srgb, var(--claude) 30%, var(--track)); }
-.dot.l2 { background: color-mix(in srgb, var(--claude) 55%, var(--track)); }
-.dot.l3 { background: color-mix(in srgb, var(--claude) 78%, var(--track)); }
-.dot.l4 { background: var(--claude); }
+.dot.l1 { background: color-mix(in srgb, var(--accent) 30%, var(--track)); }
+.dot.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--track)); }
+.dot.l3 { background: color-mix(in srgb, var(--accent) 78%, var(--track)); }
+.dot.l4 { background: var(--accent); }
 .compbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--track); }
 .compbar i { display: block; height: 100%; }
-.cs.c1, .dot.c1 { background: var(--claude); }
-.cs.c2, .dot.c2 { background: color-mix(in srgb, var(--claude) 60%, var(--track)); }
-.cs.c3, .dot.c3 { background: color-mix(in srgb, var(--claude) 35%, var(--track)); }
+.cs.c1, .dot.c1 { background: var(--accent); }
+.cs.c2, .dot.c2 { background: color-mix(in srgb, var(--accent) 60%, var(--track)); }
+.cs.c3, .dot.c3 { background: color-mix(in srgb, var(--accent) 35%, var(--track)); }
 /* Neutral by construction, because every hue on this page is already spoken for: blue is
    Claude, purple is Codex, and green/orange are the pace verdicts one card above. The
-   remaining parts are told apart by weight and by texture instead of by borrowing one. */
+   remaining parts are told apart by weight and by texture instead of by borrowing one.
+   The first three parts wear the page's accent (--accent), not a provider's colour. */
 .cs.c4, .dot.c4 { background: color-mix(in srgb, var(--vscode-foreground) 65%, transparent); }
 .cs.c5, .dot.c5 { background: color-mix(in srgb, var(--vscode-foreground) 38%, transparent); }
 .cs.c6, .dot.c6 { background: repeating-linear-gradient(45deg,
@@ -1146,7 +1151,7 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
    reads as one. */
 .hours { display: flex; align-items: flex-end; gap: 2px; height: 60px;
          border-bottom: 1px solid var(--rule); }
-.hours .hb { flex: 1; background: var(--claude); min-height: 3px; border-radius: 2px 2px 0 0; }
+.hours .hb { flex: 1; background: var(--accent); min-height: 3px; border-radius: 2px 2px 0 0; }
 /* The marker for an hour with nothing in it has to be the shortest thing in the strip, or
    the emptiest hours read as the busiest ones: it is 1 px against a used hour's floor of
    3 px. Mixed from the foreground rather than taken from --track, because at one pixel a
@@ -1155,16 +1160,16 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
                   min-height: 1px; border-radius: 0; }
 .hgrid { display: grid; grid-template-columns: 28px repeat(6, 1fr); gap: 2px; font-size: 10px; }
 .hgrid i { height: 14px; border-radius: 2px; background: var(--track); display: block; }
-.hgrid i.l1 { background: color-mix(in srgb, var(--claude) 30%, var(--track)); }
-.hgrid i.l2 { background: color-mix(in srgb, var(--claude) 55%, var(--track)); }
-.hgrid i.l3 { background: color-mix(in srgb, var(--claude) 78%, var(--track)); }
-.hgrid i.l4 { background: var(--claude); }
+.hgrid i.l1 { background: color-mix(in srgb, var(--accent) 30%, var(--track)); }
+.hgrid i.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--track)); }
+.hgrid i.l3 { background: color-mix(in srgb, var(--accent) 78%, var(--track)); }
+.hgrid i.l4 { background: var(--accent); }
 .hgrid i.none { background: repeating-linear-gradient(45deg, var(--track), var(--track) 2px,
                 transparent 2px, transparent 4px); }
 .box { border-inline-start: 2px solid var(--warn); background: var(--vscode-inputValidation-warningBackground,
        rgba(255,200,0,.10)); padding: 6px 8px; font-size: 11px; margin: 8px 0;
        border-radius: 0; border-start-end-radius: 3px; border-end-end-radius: 3px; }
-.box.info { border-color: var(--claude);
+.box.info { border-color: var(--accent);
             background: var(--vscode-textBlockQuote-background, rgba(127,127,127,.12)); }
 .box button { margin-top: 6px; }
 .foot { margin-top: 18px; font-size: 10px; color: var(--dim); line-height: 1.6; }
@@ -1333,7 +1338,7 @@ ul { margin: 6px 0; padding-inline-start: 18px; }
    for a stop the parent recorded, which is an end but neither a success nor a failure. 1.7 F4
    (§7a Q12): an unknown outcome's ? in the yellow its name wears, so glyph and name agree. */
 .ag-st { flex: none; display: inline-block; width: 12px; text-align: center; font-size: 10px; }
-.ag-running::before { content: "●"; color: var(--claude); }
+.ag-running::before { content: "●"; color: var(--accent); }
 .ag-done::before { content: "✓"; color: var(--ok); }
 .ag-failed::before { content: "✕"; color: var(--error); }
 .ag-stopped::before { content: "■"; color: var(--dim); }

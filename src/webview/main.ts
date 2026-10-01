@@ -124,6 +124,22 @@ const FIGURE_NOUN_GLUE_RE = /(?<=(?:^|\s)[^\s\p{L}]*)(\d) (?=\p{L})/gu;
 function glueLabelText(s: string): string {
   return s.replace(LABEL_GLUE_RE, '$1\u00a0').replace(BRACKET_GLUE_RE, '$1\u00a0').replace(FIGURE_NOUN_GLUE_RE, '$1\u00a0');
 }
+/** 1.14 B5: the label and the bracket joins alone — glueLabels gives them a narrower window before a text than the noun rule. */
+function labelBracketText(s: string): string {
+  return s.replace(LABEL_GLUE_RE, '$1\u00a0').replace(BRACKET_GLUE_RE, '$1\u00a0');
+}
+/**
+ * 2.0 C4 (R-R1-115-glue-window, 1.15 Review 1 F3): the run a text ends with — everything after its last white space (all
+ * of it when it has none; \s as FIGURE_NOUN_GLUE_RE's lookbehind reads it). glueLabels sets the previous element's run
+ * before a text node for the noun rule, whose lookbehind needs the whole run to tell a figure (no letter) from an
+ * identifier that ends in a digit; its last three characters did not ("…e123" read as "123"). Read back from the end, one
+ * character at a time: linear in the run.
+ */
+function lastRun(s: string): string {
+  let i = s.length;
+  while (i > 0 && !/\s/.test(s[i - 1])) i--;
+  return s.slice(i);
+}
 /**
  * 1.15 B1 rules 3–4 (R-P3-114-figure-after-word, §7a Q7): the page's words whose placeholder is a figure the word before it
  * names without a colon — `[key, placeholder]`. tr() makes the space before the listed placeholder in the template, in
@@ -205,8 +221,14 @@ function glueLabels(scope: Payload): void {
     const s = typeof t.data === 'string' ? t.data : '';
     if (s.indexOf(' ') < 0) continue;
     const near = (e: Payload): string => (e && e.nodeType === 1 ? String(e.textContent || '') : '');
-    const before = near(t.previousSibling).slice(-3), after = near(t.nextSibling).slice(0, 4);
-    const g = glueLabelText(before + s + after).slice(before.length, before.length + s.length);
+    const prev = near(t.previousSibling), after = near(t.nextSibling).slice(0, 4);
+    // 2.0 C4: the label and bracket rules read the previous element's last three characters (a label in its own element:
+    // "<b>Files:</b> 4"); the noun rule reads its whole last run (lastRun), since its lookbehind asks whether the figure's
+    // run holds a letter — an identifier in its own element whose last three characters hold none ("<span>…e123</span>
+    // sub") is no figure, and a figure in its own element ("<b>7</b> days") still is.
+    const before = prev.slice(-3), run = lastRun(prev);
+    const lb = labelBracketText(before + s + after).slice(before.length, before.length + s.length);
+    const g = (run + lb + after).replace(FIGURE_NOUN_GLUE_RE, '$1\u00a0').slice(run.length, run.length + s.length);
     if (g !== s) t.data = g;
   }
 }
@@ -2264,6 +2286,16 @@ function sSessions(): string {
     + '</tbody></table></div>';
 }
 
+/**
+ * 2.0 C3 (R-P3-115-source-age-glue): a quota source's age in the Data quality section — "poll 2 min", "cache 24 min" — is
+ * built here, not a key, so neither FIGURE_LABEL_KEYS nor a translation can keep it whole: the source's name and its figure
+ * by a no-break space, the figure and its unit by glue() (1.10's unit rule). The line breaks between two sources (" · "),
+ * never inside one (at 260 px "poll" ended a line and "2 min" began the next).
+ */
+function sourceAge(minutes: number): string {
+  return '\u00a0' + glue(minutes + ' min');
+}
+
 function sDataQuality(): string {
   const d = vm.dataQuality;
   const li = [];
@@ -2289,9 +2321,9 @@ function sDataQuality(): string {
     d.history.samples, Math.round(d.history.bytes / 1024), days(esc(d.history.oldest || '–'))));
   for (const q of d.quota) {
     li.push(tr('Sources {0}: {1}', esc(q.source), q.candidates.length
-      ? q.candidates.map((c: Payload) => esc(c.id) + ' ' + (c.ok
-          ? (c.ageSec === null ? tr('ok') : Math.round(c.ageSec / 60) + ' min')
-          : esc(c.problem || tr('unavailable')))).join(' · ')
+      ? q.candidates.map((c: Payload) => esc(c.id) + (c.ok
+          ? (c.ageSec === null ? ' ' + tr('ok') : sourceAge(Math.round(c.ageSec / 60)))
+          : ' ' + esc(c.problem || tr('unavailable')))).join(' · ')
       : tr('no source answered')));
     if (q.drift.length) {
       li.push(tr('Fields reported but not rendered ({0}): {1}',

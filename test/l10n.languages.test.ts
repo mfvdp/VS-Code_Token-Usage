@@ -334,8 +334,12 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 0 for each of the twenty-seven languages beyond English and German; 1.15's 25 entries stay in the history at 45475e5
  * (base 1339323). 2.0's join (P10 (a)) sets it false. test/languages.test.ts's join test reads this line, and so does
  * `l10n-rekey.mjs --check`: while it is false, a list on disk is a problem (exit 1).
+ * 2.0 P10 (a): false — O1 worked the twenty-seven lists to the ledger's end (43 entries, base 45475e5) and deleted them;
+ * no list is left, and every rule holds every key of all twenty-seven languages and German again — the 2.0 product names
+ * (PRODUCT_NAMES_2_0) among them. `l10n-rekey.mjs --check` now exits 1 for a list left on disk, and
+ * `nls-sources.mjs --check --strict` is the gate again.
  */
-export const PENDING_ALLOWED: boolean = true
+export const PENDING_ALLOWED: boolean = false
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -4138,13 +4142,8 @@ test('the brief\'s 1.15 section: your pending list — the ledger\'s start at th
     assert.ok(isLanguageId(id), `${id} is no language of the registry`)
     assert.ok(a.includes(`(\`${id}\`)`), `the brief's 1.15 list does not name ${id}`)
   }
-  // The ledger's own entries n=1–6 (while its base is the 1.14.0 release): review, by P1, the six keys in their parts.
-  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
-  if (ledger.base === '1339323') {
-    assert.deepEqual(ledger.entries.slice(0, 6).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
-      six.map((key, i) => [i + 1, 'P1', 'review', i < 3 ? 'text' : 'host', key]))
-    for (const e of ledger.entries.slice(0, 6)) assert.ok(String(e.why).startsWith('fr pt-br it pl nl vi: one form before a reset clock'), `entry ${e.n}: its why`)
-  }
+  // 2.0 Review 1 (dropped: 1.15's ledger is history at 45475e5:l10n/rekey.json) — the check of its n=1–6, guarded by
+  // its base 1339323, ran no code since `l10n-rekey.mjs --start 45475e5`.
 })
 
 test('the brief\'s 1.15 section, item 2: the clocks that name their day — the measuring line\'s two keys (RESET_CLOCK_KEYS_1_15) and the prompt cache\'s and the local estimate\'s three (CLOCK_STAMP_KEYS_1_15), each whole with its slot, the two forms and the German, the three in "1.14: clock stamps" too, and the ledger\'s n=7–11 (1.15 A1 rules 2, 4; A2 rules 3, 5)', () => {
@@ -4164,14 +4163,8 @@ test('the brief\'s 1.15 section, item 2: the clocks that name their day — the 
   for (const key of CLOCK_STAMP_KEYS_1_15) assert.ok(a.includes(`\`${key}\` (${slot(key, CLOCK_STAMP_KEYS)})`), `item 2 does not name ${J(key)} with its slot`)
   const stamps = flat.slice(flat.indexOf('## 1.14: clock stamps'), flat.indexOf('## 1.14: hard wraps are a rule now'))
   for (const key of CLOCK_STAMP_KEYS_1_15) assert.ok(stamps.includes(`\`${key}\` (${slot(key, CLOCK_STAMP_KEYS)})`), `"1.14: clock stamps" does not name ${J(key)}`)
-  // The ledger's entries n=7–11 (while its base is the 1.14.0 release): review, by P2, the model part, each with its why.
-  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
-  if (ledger.base === '1339323') {
-    assert.deepEqual(ledger.entries.slice(6, 11).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
-      [...RESET_CLOCK_KEYS_1_15, ...CLOCK_STAMP_KEYS_1_15].map((key, i) => [i + 7, 'P2', 'review', 'model', key]))
-    for (const e of ledger.entries.slice(6, 8)) assert.ok(String(e.why).startsWith('the slot may now hold a weekday (Tu 14:00)'), `entry ${e.n}: its why`)
-    for (const e of ledger.entries.slice(8, 11)) assert.ok(String(e.why).startsWith('the slot may now hold a date (2026-09-28 22:10)'), `entry ${e.n}: its why`)
-  }
+  // 2.0 Review 1 (dropped: 1.15's ledger is history at 45475e5:l10n/rekey.json) — the check of its n=7–11, guarded by
+  // its base 1339323, ran no code since `l10n-rekey.mjs --start 45475e5`.
 })
 
 test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project rows, each whole with its slot, the words of (no project) and other projects as a label of their own, the German; the three attribution sentences; the ledger\'s n=12–18 (1.15 A3 rules 4, 5; A8 rules 2, 3)', () => {
@@ -4198,16 +4191,8 @@ test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project r
   // 1.15 fix pass (pinned and changed: F3 — the German quotes the value in German marks, „project“, as the manifest's
   // other quotations and n=19–22 do; Review 2 F3).
   assert.ok(five.includes('the ledger\'s n=16–18') && five.includes('„Dasselbe wie „project“ — bleibt, damit ein früher geschriebener Wert gültig bleibt"'), 'item 5 lacks the ledger\'s n=16–18 or the German')
-  // The ledger's entries n=12–18 (while its base is the 1.14.0 release): four add in the text part, three nls-reword.
-  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
-  if (ledger.base === '1339323') {
-    assert.deepEqual(ledger.entries.slice(11, 15).map((e) => [e.n, e.by, e.kind, e.part, e.key]), FOUR.map((key, i) => [i + 12, 'P4', 'add', 'text', key]))
-    assert.deepEqual(ledger.entries.slice(15, 18).map((e) => [e.n, e.by, e.kind, e.key]),
-      ['config.attribution.enum.project', 'config.attribution.enum.session', 'config.dashboard.sections.enum.sessions'].map((key, i) => [i + 16, 'P4', 'nls-reword', key]))
-    for (const e of ledger.entries.slice(15, 18)) assert.ok(String(e.why).includes('reword — translate anew'), `entry ${e.n}: its why`)
-    // 1.15 fix pass (pinned and changed: F3 — n=17's why asks for the value in the language's quotation marks, n=19–22's words).
-    assert.ok(String(ledger.entries[16].why).endsWith('Keep project as written, the value in your quotation marks'), 'entry 17: its why')
-  }
+  // 2.0 Review 1 (dropped: 1.15's ledger is history at 45475e5:l10n/rekey.json) — the check of its n=12–18, guarded by
+  // its base 1339323, ran no code since `l10n-rekey.mjs --start 45475e5`.
 })
 
 test('the brief\'s 1.15 section, item 4: the quota source — the five keys of the ledger\'s n=19–23, the two card lines reworded by n=24–25 into the label form, each whole with its slot or its place, in their parts, the setting\'s name and values kept, the German (1.15 A5 rules 2–4, 7, 8; 1.15 fix pass after Review 2 F1)', () => {
@@ -4237,17 +4222,8 @@ test('the brief\'s 1.15 section, item 4: the quota source — the five keys of t
   // The German as the brief quotes it (the cache card line is the auto line's twin, not quoted).
   const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
   for (const key of [MODEL[0], ...HOST]) assert.ok(a.includes(`„${german[key]}"`), `item 4 does not quote the German of ${J(key)}`)
-  // The ledger's entries n=19–23 (while its base is the 1.14.0 release): add, by P5, two in the model part, three in the host part.
-  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
-  if (ledger.base === '1339323') {
-    assert.deepEqual(ledger.entries.slice(18, 23).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
-      [...OLD_MODEL.map((k) => ['model', k]), ...HOST.map((k) => ['host', k])].map(([part, key], i) => [i + 19, 'P5', 'add', part, key]))
-    for (const e of ledger.entries.slice(18, 23)) assert.ok(String(e.why).startsWith('1.15 A5 (R-QUOTA-114-auto-mirror): a new key.'), `entry ${e.n}: its why`)
-    // n=24/25: the two card lines reworded without carry (translate anew), by the fix pass after Review 2.
-    assert.deepEqual(ledger.entries.slice(23, 25).map((e) => [e.n, e.by, e.kind, e.part, e.old, e.key, e.carry]),
-      MODEL.map((key, i) => [i + 24, 'fix pass after Review 2', 'reword', 'model', OLD_MODEL[i], key, false]))
-    for (const e of ledger.entries.slice(23, 25)) assert.ok(String(e.why).startsWith('1.15 fix pass after Review 2 (F1): reword — translate anew.'), `entry ${e.n}: its why`)
-  }
+  // 2.0 Review 1 (dropped: 1.15's ledger is history at 45475e5:l10n/rekey.json) — the check of its n=19–23, guarded by
+  // its base 1339323, ran no code since `l10n-rekey.mjs --start 45475e5`.
 })
 
 test('the brief\'s 2.0 section: your pending list — the ledger\'s start at the 1.15.0 release, Gemini CLI and Gemini never translated (the brief\'s list and T9\'s), the five items the later packages fill in order, the open questions, the report (2.0 §3 C0 rule 3)', () => {
@@ -4418,11 +4394,8 @@ test('the quota source\'s literals: every language\'s values of the ledger\'s n=
   const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { contributes: { configuration: Array<{ properties: Record<string, { enum?: string[] }> }> } }
   const quotaSource = manifest.contributes.configuration.map((c) => c.properties['tokenPace.quotaSource']).find(Boolean)
   assert.deepEqual([...(quotaSource?.enum ?? [])].sort(), ['auto', 'cache', 'poll'])
-  // The ledger's n=21–25 (while its base is the 1.14.0 release): the five keys, the host's three and the card's two.
-  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
-  if (ledger.base === '1339323') {
-    assert.deepEqual(ledger.entries.slice(20, 25).map((e) => e.key).sort(), QUOTA_SOURCE_LITERALS_1_15.map(([k]) => k).sort())
-  }
+  // 2.0 Review 1 (dropped: 1.15's ledger is history at 45475e5:l10n/rekey.json) — the check of its n=21–25, guarded by
+  // its base 1339323, ran no code since `l10n-rekey.mjs --start 45475e5`.
   // Every language on disk — German and the twenty-seven. (Korean turns the colon after “auto” in the question into a
   // sentence break — the words unchanged, which is all this rule holds; Arabic keeps the colon — Review L reader R1 of 1.15.)
   assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
@@ -4443,4 +4416,129 @@ test('the quota source\'s literals: every language\'s values of the ledger\'s n=
   const noQuestion = { ...german }
   delete noQuestion[question]
   assert.deepEqual(quotaLiteralProblems('de', noQuestion), [`de: ${J(question)} has no value`])
+})
+
+// ---------------------------------------------------------------------------
+// 2.0 P10 (a): the join — the product names of 2.0 (§3 E2 (a), the quota source's literals of 1.15 as the pattern)
+// ---------------------------------------------------------------------------
+
+/**
+ * 2.0 P10 (a) (§3 E2 (a)): every key whose English names the third provider — `[where, key, names]`, `where` the bundle
+ * (a t() key) or the manifest (a package.nls.json key), `names` what its English writes: "Gemini CLI" or, in prose,
+ * "Gemini". Both are product names, never translated, inflected or declined (l10n/TRANSLATING.md, "Never translated";
+ * T9's SAME_IN_EVERY_LANGUAGE): every language's value of such a key writes each name whole, at least as often as the
+ * English — a language may name the product where the English says "it" (ja and ko in the Gemini card's sentence, "… for
+ * Gemini CLI" for "… for it"), never less. The store name (`displayName`) is the English in every language besides
+ * (PRODUCT_NAME_NLS_KEYS, T10 — P7's exemption of T9 stays). A literal of 2.0 — the keys as the ledger closed at n=43;
+ * the test holds it to the English, so a later key that names Gemini joins it by name.
+ */
+export const PRODUCT_NAMES_2_0: ReadonlyArray<readonly ['bundle' | 'nls', string, ReadonlyArray<string>]> = [
+  // src/adapters/index.ts — the Gemini card's sentence, the retention sentence and the cache-economy note.
+  ['bundle', 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.', ['Gemini CLI']],
+  ['bundle', 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.', ['Gemini CLI']],
+  ['bundle', 'counterfactual: cache reads at the input rate (Gemini bills no cache write)', ['Gemini']],
+  // src/viewModel.ts — the empty state and the Data quality lines.
+  ['bundle', 'No transcripts found yet. Check that Claude Code, Codex or Gemini CLI has run on this machine, and that tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir point at their directories.', ['Gemini CLI']],
+  ['bundle', 'Since this VS Code window opened: 1 Gemini CLI response with a recorded total below input + output, counted as recorded.', ['Gemini CLI']],
+  ['bundle', 'Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', ['Gemini CLI']],
+  ['bundle', 'Since this VS Code window opened: 1 Gemini CLI tool call without a usable name or id, not counted.', ['Gemini CLI']],
+  ['bundle', 'Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.', ['Gemini CLI']],
+  ['bundle', '1 Gemini CLI recording holds {0} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.', ['Gemini CLI']],
+  ['bundle', '{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.', ['Gemini CLI']],
+  // src/extension.ts — the remote hint.
+  ['bundle', 'Token Pace found no Claude Code, Codex or Gemini CLI transcripts on this host (remote "{0}"). The extension runs on one side of the connection only. If your transcripts are on the local machine, Token Pace can be moved there (one click writes "remote.extensionKind" into your user settings and offers a reload); if they are on this host, point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.', ['Gemini CLI']],
+  // package.nls.json — the store's name and description, the workspace trust line, the settings.
+  ['nls', 'displayName', ['Gemini CLI']],
+  ['nls', 'description', ['Gemini CLI']],
+  ['nls', 'capabilities.untrustedWorkspaces', ['Gemini CLI']],
+  ['nls', 'config.planName.gemini.description', ['Gemini CLI']],
+  ['nls', 'config.summary.scope.enum.gemini', ['Gemini CLI']],
+  ['nls', 'config.dashboard.sections.enum.agents', ['Gemini CLI']],
+  ['nls', 'config.dashboard.sections.enum.context', ['Gemini CLI']],
+  ['nls', 'config.chart.modelStyle.description', ['Gemini CLI']],
+  ['nls', 'config.geminiDir.description', ['Gemini CLI']],
+  ['nls', 'config.retentionDays.description', ['Gemini CLI']],
+  ['nls', 'config.attribution.description', ['Gemini CLI']],
+  ['nls', 'walkthrough.getStarted.openDashboard.description', ['Gemini CLI']],
+]
+const PRODUCT_NAME_WORDS_2_0 = ['Gemini CLI', 'Gemini'] as const
+
+/**
+ * How often a value writes a product name whole: no ASCII letter, digit or `_` on either side — a compound's hyphen
+ * (Hungarian „Gemini CLI-felvétel", Finnish „Gemini CLI -sovellus"), a particle of another script (Korean „Gemini CLI는"),
+ * a quotation mark or a bracket may stand beside it. "Gemini" counts inside "Gemini CLI" too.
+ */
+function productNameCount(value: string, name: string): number {
+  return [...value.matchAll(new RegExp(`(?<![A-Za-z0-9_])${reEsc(name)}(?![A-Za-z0-9_])`, 'g'))].length
+}
+
+/** The PRODUCT_NAMES_2_0 keys whose value writes a product name fewer times than the English, or has no value. */
+function productNameProblems(id: string, bundle: Record<string, string>, nls: Record<string, string>, english: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const [where, key] of PRODUCT_NAMES_2_0) {
+    const en = where === 'bundle' ? key : english[key]
+    const value = where === 'bundle' ? bundle[key] : nls[key]
+    if (typeof value !== 'string') { out.push(`${id}: ${where} ${J(key)} has no value`); continue }
+    for (const name of PRODUCT_NAME_WORDS_2_0) {
+      const want = productNameCount(en, name)
+      const got = productNameCount(value, name)
+      if (got < want) out.push(`${id}: ${where} ${J(key)} writes ${name} ${got} time(s), the English ${want}: ${J(value)}`)
+    }
+  }
+  return out
+}
+
+test('the product names of 2.0: every key whose English names Gemini CLI or Gemini — eleven t() keys, twelve manifest keys, PRODUCT_NAMES_2_0 — keeps each name whole in every language, German and the twenty-seven, at least as often as the English; the store name is the English in all twenty-eight; a name translated, declined or dropped is caught (2.0 §3 E2 (a), T10)', () => {
+  const s = src()
+  // The list is the English: every t() key and every manifest value that writes "Gemini", each with the names it writes.
+  const namesOf = (en: string): string[] => [
+    ...(productNameCount(en, 'Gemini CLI') > 0 ? ['Gemini CLI'] : []),
+    ...(productNameCount(en, 'Gemini') > productNameCount(en, 'Gemini CLI') ? ['Gemini'] : []),
+  ]
+  const scan = [
+    ...s.keys.filter((k) => k.includes('Gemini')).map((k) => ['bundle', k, namesOf(k)]),
+    ...Object.entries(s.english).filter(([, en]) => en.includes('Gemini')).map(([k, en]) => ['nls', k, namesOf(en)]),
+  ]
+  const listed = PRODUCT_NAMES_2_0.map(([where, key, names]) => [where, key, [...names]])
+  const byKey = (a: unknown[], b: unknown[]): number => (J(a) < J(b) ? -1 : 1)
+  assert.deepEqual([...listed].sort(byKey), [...scan].sort(byKey))
+  assert.deepEqual([PRODUCT_NAMES_2_0.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_0.filter(([w]) => w === 'nls').length], [11, 12])
+  // The names are T9's and the brief's, "Gemini CLI" before "Gemini"; the store name keys stay P7's two.
+  for (const name of PRODUCT_NAME_WORDS_2_0) assert.ok(SAME_IN_EVERY_LANGUAGE.some(([w]) => w === name), `SAME_IN_EVERY_LANGUAGE lacks ${name}`)
+  assert.deepEqual([...PRODUCT_NAME_NLS_KEYS], ['displayName', 'command.category'])
+  assert.equal(s.english.displayName, 'Token Pace — Claude Code, Codex & Gemini CLI')
+  // Every language on disk — German and the twenty-seven, no list left (the join).
+  assert.equal(PENDING_ALLOWED, false)
+  assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
+  const files = (id: string): [Record<string, string>, Record<string, string>] =>
+    [readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`)), readTable(join(ROOT, `package.nls.${id}.json`))]
+  for (const id of ON_DISK) {
+    const [bundle, nls] = files(id)
+    assert.deepEqual(productNameProblems(id, bundle, nls, s.english), [], id)
+    assert.equal(nls.displayName, s.english.displayName, `${id}: the store name is not the English`)
+  }
+  // A compound's hyphen and a particle of another script beside the name count; a name joined into a word does not.
+  assert.equal(productNameCount('1 Gemini CLI-felvétel {0}', 'Gemini CLI'), 1)
+  assert.equal(productNameCount('Gemini CLI는', 'Gemini CLI'), 1)
+  assert.equal(productNameCount('GeminiCLI, Gemini-CLI', 'Gemini CLI'), 0)
+  assert.equal(productNameCount('Geminis', 'Gemini'), 0)
+  // The mutations: the name transliterated, the prose name translated, the name declined into a word, a manifest value
+  // missing — each caught, by key and name.
+  const card = PRODUCT_NAMES_2_0[0][1]
+  const [ruBundle, ruNls] = files('ru')
+  const ruCard = ruBundle[card].split('Gemini CLI').join('Джемини CLI')
+  assert.deepEqual(productNameProblems('ru', { ...ruBundle, [card]: ruCard }, ruNls, s.english),
+    ['Gemini CLI', 'Gemini'].map((name) => `ru: bundle ${J(card)} writes ${name} 0 time(s), the English 1: ${J(ruCard)}`))
+  const cacheNote = 'counterfactual: cache reads at the input rate (Gemini bills no cache write)'
+  const [jaBundle, jaNls] = files('ja')
+  assert.ok(jaBundle[cacheNote].includes('Gemini'), 'ja writes the cache note without Gemini')
+  const jaNote = jaBundle[cacheNote].split('Gemini').join('ジェミニ')
+  assert.deepEqual(productNameProblems('ja', { ...jaBundle, [cacheNote]: jaNote }, jaNls, s.english),
+    [`ja: bundle ${J(cacheNote)} writes Gemini 0 time(s), the English 1: ${J(jaNote)}`])
+  const [deBundle, deNls] = files('de')
+  const declined = deNls['config.geminiDir.description'].replace('Gemini CLI', 'Geminis')
+  assert.equal(productNameProblems('de', deBundle, { ...deNls, 'config.geminiDir.description': declined }, s.english).length, 2)
+  const noDir = { ...deNls }
+  delete noDir['config.geminiDir.description']
+  assert.deepEqual(productNameProblems('de', deBundle, noDir, s.english), ['de: nls "config.geminiDir.description" has no value'])
 })

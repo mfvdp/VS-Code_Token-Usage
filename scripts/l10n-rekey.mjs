@@ -704,9 +704,14 @@ async function main(argv) {
     const problems = checkAll(root, { strict: argv.includes('--strict') })
     if (problems.length > 0) {
       const left = problems.some((l) => l.includes('a pending list is left after the join'))
-      fail([...problems, '', left
-        ? 'a language whose list is left has not done what the ledger asks: work it through (node scripts/l10n-rekey.mjs --print <id>) and delete the list.'
-        : 'append the missing fields, or run `node scripts/l10n-rekey.mjs` to apply the entries.'])
+      // 2.0 P10 (a) (Review 1 F7): a frame that declares PENDING_ALLOWED on no line of its own is told so in its own
+      // sentence — no field of the ledger is missing then, and no entry is left to apply.
+      const frame = problems.some((l) => l.includes('declares PENDING_ALLOWED on no line of its own'))
+      const others = problems.some((l) => !l.includes('a pending list is left after the join') && !l.includes('declares PENDING_ALLOWED on no line of its own'))
+      fail([...problems, '',
+        ...(frame ? [`write the frame's switch on a line of its own in ${FRAME_FILE}: export const PENDING_ALLOWED: boolean = true (the build branch) or false (from the join on).`] : []),
+        ...(left ? ['a language whose list is left has not done what the ledger asks: work it through (node scripts/l10n-rekey.mjs --print <id>) and delete the list.'] : []),
+        ...(others || (!frame && !left) ? ['append the missing fields, or run `node scripts/l10n-rekey.mjs` to apply the entries.'] : [])])
     }
     const { ledger } = readLedger(root)
     const pending = languages(root).filter((id) => existsSync(join(root, pendingFile(id)))).length

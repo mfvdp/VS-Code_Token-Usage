@@ -331,7 +331,18 @@ test('--check after the join: once the frame\'s PENDING_ALLOWED line says false,
   assert.match(joined.stdout, /0 language\(s\) with a pending list/)
   // A frame that declares the switch on no line of its own is a problem: the rule cannot be read.
   write(dir, 'test/l10n.languages.test.ts', 'export const PENDING_ALLOWED = false as boolean\n')
-  assert.match(rekey(dir, '--check').stderr, /test\/l10n\.languages\.test\.ts declares PENDING_ALLOWED on no line of its own/)
+  const unread = rekey(dir, '--check')
+  assert.equal(unread.status, 1)
+  assert.match(unread.stderr, /test\/l10n\.languages\.test\.ts declares PENDING_ALLOWED on no line of its own/)
+  // 2.0 P10 (a) (Review 1 F7): its advice is a sentence of its own — no ledger field is missing, no entry left to apply.
+  assert.match(unread.stderr, /write the frame's switch on a line of its own in test\/l10n\.languages\.test\.ts: export const PENDING_ALLOWED: boolean = true \(the build branch\) or false \(from the join on\)\./)
+  assert.doesNotMatch(unread.stderr, /append the missing fields/)
+  // A ledger problem beside it keeps the ledger's advice too.
+  write(dir, 'l10n/pending/fr.json', '[]')
+  const both = rekey(dir, '--check')
+  assert.match(both.stderr, /write the frame's switch on a line of its own/)
+  assert.match(both.stderr, /append the missing fields, or run `node scripts\/l10n-rekey\.mjs` to apply the entries\./)
+  rmSync(join(dir, 'l10n', 'pending', 'fr.json'))
   // The repository's own frame line is the one the script reads (the join test's pattern).
   const script = text(ROOT, 'scripts/l10n-rekey.mjs')
   assert.ok(script.includes("export const FRAME_FILE = 'test/l10n.languages.test.ts'"))

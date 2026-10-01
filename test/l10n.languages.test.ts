@@ -194,6 +194,9 @@ export const SAME_IN_EVERY_LANGUAGE: ReadonlyArray<readonly [string, string]> = 
   ['Claude Code', 'a product\'s name'],
   ['Claude', 'a product\'s name'],
   ['Codex', 'a product\'s name'],
+  // 2.0 P1 (§0c, §3 3.0 (e)): the third provider's names — "Gemini CLI" before "Gemini", as "Claude Code" before "Claude".
+  ['Gemini CLI', 'a product\'s name (2.0: the third provider)'],
+  ['Gemini', 'a product\'s name (2.0: the third provider in prose)'],
   ['Anthropic', 'a company\'s name'],
   ['OpenAI', 'a company\'s name'],
   ['ChatGPT', 'a product\'s name'],
@@ -324,8 +327,12 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 1.15 P6 (a): false — O1 worked the twenty-seven lists to the ledger's end (25 entries) and deleted them; no list is
  * left, and every rule holds every key of all twenty-seven languages and German again — the six languages' one reset form
  * (RESET_FORM_PREPOSITIONS_1_15) and the quota source's literals (QUOTA_SOURCE_LITERALS_1_15) among them.
+ * 2.0 P1: true again — `l10n-rekey.mjs --start 45475e5` (the 1.15.0 release) started 2.0's ledger with a list at cursor
+ * 0 for each of the twenty-seven languages beyond English and German; 1.15's 25 entries stay in the history at 45475e5
+ * (base 1339323). 2.0's join (P10 (a)) sets it false. test/languages.test.ts's join test reads this line, and so does
+ * `l10n-rekey.mjs --check`: while it is false, a list on disk is a problem (exit 1).
  */
-export const PENDING_ALLOWED: boolean = false
+export const PENDING_ALLOWED: boolean = true
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -4236,6 +4243,35 @@ test('the brief\'s 1.15 section, item 4: the quota source — the five keys of t
   }
 })
 
+test('the brief\'s 2.0 section: your pending list — the ledger\'s start at the 1.15.0 release, Gemini CLI and Gemini never translated (the brief\'s list and T9\'s), the five items the later packages fill in order, the open questions, the report (2.0 §3 C0 rule 3)', () => {
+  const brief = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8')
+  const flat = brief.replace(/\s+/g, ' ')
+  const before = flat.indexOf('## 1.15: your pending list')
+  const list = flat.indexOf('## 2.0: your pending list')
+  const gates = flat.indexOf('## The gates')
+  assert.ok(before >= 0 && before < list && list < gates, 'the brief lacks "2.0: your pending list" after 1.15\'s section, before the gates')
+  const a = flat.slice(list, gates)
+  for (const needed of [
+    'For the twenty-seven languages beyond English and German.', 'node scripts/l10n-rekey.mjs --start 45475e5', 'node scripts/l10n-rekey.mjs --print <id>',
+    'node scripts/merge-l10n.mjs', 'node scripts/nls-sources.mjs <id>', 'test ! -e l10n/pending/<id>.json',
+    'After 2.0\'s join a list left on disk fails `node scripts/l10n-rekey.mjs --check`.',
+    '**Gemini CLI** and **Gemini** are product names: never translated, inflected or declined', '`SAME_IN_EVERY_LANGUAGE`',
+    'stay open', 'name the question beside the change', 'Not a native speaker: the translations are an AI agent\'s.',
+  ]) assert.ok(a.includes(needed), `the brief's "2.0: your pending list" does not say: ${needed}`)
+  // The items, in order — each a heading its package fills with the keys, their slots and the German.
+  const items = ['1. **The provider word**', '2. **The Gemini directory**', '3. **The long-context price**', '4. **The Gemini card and the manifest**', '5. **The records word**']
+  const at = items.map((h) => a.indexOf(h))
+  assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `the brief's 2.0 items are not ${items.join(', ')} in order`)
+  assert.ok(a.includes('„beide Anbieter" → „alle Anbieter"') && a.includes('`tokenPace.geminiDir`') && a.includes('`config.attribution.enum.project`'))
+  // The names: in the brief's "Never translated" list and in T9's, each kept whole.
+  const never = flat.slice(flat.indexOf('## Never translated'), flat.indexOf('## Kept exactly'))
+  for (const name of ['Gemini CLI', 'Gemini']) {
+    assert.ok(never.includes(`${name},`), `"Never translated" does not list ${name}`)
+    assert.ok(SAME_IN_EVERY_LANGUAGE.some(([w]) => w === name), `SAME_IN_EVERY_LANGUAGE lacks ${name}`)
+  }
+  assert.ok(SAME_IN_EVERY_LANGUAGE.findIndex(([w]) => w === 'Gemini CLI') < SAME_IN_EVERY_LANGUAGE.findIndex(([w]) => w === 'Gemini'), 'Gemini CLI must come before Gemini')
+})
+
 // ---------------------------------------------------------------------------
 // 1.15 P6 (a): the join — the six languages' one reset form (A7 rule 4) and the quota source's literals (Review 2 F6)
 // ---------------------------------------------------------------------------
@@ -4380,8 +4416,8 @@ test('the quota source\'s literals: every language\'s values of the ledger\'s n=
   if (ledger.base === '1339323') {
     assert.deepEqual(ledger.entries.slice(20, 25).map((e) => e.key).sort(), QUOTA_SOURCE_LITERALS_1_15.map(([k]) => k).sort())
   }
-  // Every language on disk — German and the twenty-seven. (Korean and Arabic turn the colon after “auto” in the question
-  // into a sentence break — the words unchanged, which is all this rule holds.)
+  // Every language on disk — German and the twenty-seven. (Korean turns the colon after “auto” in the question into a
+  // sentence break — the words unchanged, which is all this rule holds; Arabic keeps the colon — Review L reader R1 of 1.15.)
   assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
   for (const id of ON_DISK) assert.deepEqual(quotaLiteralProblems(id, readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`))), [], id)
   // The mutations: a value translated, the setting's name translated, a literal dropped — each caught, by key.

@@ -5533,9 +5533,9 @@ test('the German pass: every interface text the 1.14 pages and notes quote has t
 /**
  * 1.15 P7 (the lead's note for P7): what the 1.15.0 notes state of the versions and the ledger are literals of 1.15.0 —
  * the snapshot version, the export's schema and the agent tables' revision it ships, and the 25 entries of
- * l10n/rekey.json on base 1339323 (the 1.14.0 release) —, so that 1.16's `--start` and a later version bump leave this
- * test as it is; the notes test reads no live constant and no live ledger. The pages test below compares the counts the
- * pages state with the repository only while the ledger is 1.15's (its base 1339323): 1.16 P1 pins or drops those reads.
+ * l10n/rekey.json on base 1339323 (the 1.14.0 release) —, so that 2.0's `--start` and a later version bump leave this
+ * test as it is; the notes test reads no live constant and no live ledger. The pages test below compared the counts the
+ * pages state with the repository while the ledger was 1.15's (its base 1339323); 2.0 P1 pinned those reads as literals.
  */
 const RELEASED_1_15 = { STATE_VERSION: 9, EXPORT_SCHEMA_VERSION: 5, AGENT_TABLES_REVISION: 10, LEDGER: 25 } as const
 const UTC_1_15: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
@@ -5786,8 +5786,7 @@ test('the pages carry the sentences of the 1.15 documentation package, held to t
   // 23 texts a language, 27 languages: the 621 values the page counts.
   assert.equal(23 * 27, 621)
 
-  // development.md: the ledger in the past, the frame's lists, the glue; the counts compared with the repository while the
-  // ledger is 1.15's (base 1339323) — 1.16 P1 pins or drops these reads.
+  // development.md: the ledger in the past, the frame's lists, the glue; the counts as literals of 1.15.0 (2.0 P1, below).
   const dev = flatText(doc.development)
   for (const claim of ['and `PENDING_ALLOWED` was true again until 1.15\'s join.', 'Two tests had read the live ledger\'s figures and the live version constants until that `--start 1339323`',
     `The ledger closed at ${RELEASED_1_15.LEDGER} entries when the English was frozen`, `at the join \`PENDING_ALLOWED\` went back to false, ${RELEASED_1_15.LEDGER} entries since \`1339323\` and no list left`,
@@ -5796,17 +5795,21 @@ test('the pages carry the sentences of the 1.15 documentation package, held to t
     '`FIGURE_NOUN_GLUE_RE`', '`FIGURE_LABEL_KEYS` lists the page\'s texts whose figure follows its name without a colon — 18 `[key, placeholder]` rows over 14 texts', 'on 677 probe files since 1.15\'s join']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   }
-  const ledger = JSON.parse(readDoc('l10n/rekey.json')) as { base: string, entries: unknown[] }
-  if (ledger.base === '1339323') {
-    assert.equal(ledger.entries.length, RELEASED_1_15.LEDGER, '1.15\'s ledger holds another count: say so on the pages and in the notes')
-    assert.equal(existsSync(join(ROOT, 'l10n/pending')) && readdirSync(join(ROOT, 'l10n/pending')).length > 0, false, 'a pending list is on disk: the join is not done')
-    assert.ok(frame.includes('export const PENDING_ALLOWED: boolean = false'))
-    assert.ok(frame.includes('RESET_CLOCK_EXCEPTED.length], [13, 12, 1])') && frame.includes('CLOCK_STAMP_EXCEPTED.length], [41, 39, 0])'))
-    const block = main.slice(main.indexOf('const FIGURE_LABEL_KEYS'), main.indexOf('];', main.indexOf('const FIGURE_LABEL_KEYS')))
-    const rows = [...block.matchAll(/^\s*\['((?:[^'\\]|\\.)*)', '\{\d\}'\],$/gm)].map((m) => m[1])
-    assert.deepEqual([rows.length, new Set(rows).size], [18, 14], 'FIGURE_LABEL_KEYS holds another count: say so on the pages and in the notes')
-    assert.equal(EXPORT_SCHEMA_VERSION, RELEASED_1_15.EXPORT_SCHEMA_VERSION)
-  }
+  // 2.0 P1 (pinned and changed: the block `if (ledger.base === '1339323') { … }`, which compared the pages' 1.15 figures
+  // with the repository while the ledger was 1.15's — l10n/rekey.json's 25 entries, no list under l10n/pending/, the
+  // frame's `PENDING_ALLOWED = false` line, the clock lists' `[13, 12, 1]` and `[41, 39, 0]` read from the frame,
+  // FIGURE_LABEL_KEYS' `[18, 14]` read from src/webview/main.ts and the live EXPORT_SCHEMA_VERSION): `l10n-rekey.mjs
+  // --start 45475e5` (the 1.15.0 release) began 2.0's ledger, with a list for each of the twenty-seven and
+  // PENDING_ALLOWED true again, and 2.0 moves the export's schema to 6 — so the block went silent and its figures are
+  // history. They are literals of 1.15.0 as it shipped (45475e5) from here on, and the page's sentences are held to them;
+  // the guard is gone.
+  const FRAME_1_15 = { RESET_CLOCK: [13, 12, 1], CLOCK_STAMP: [41, 39, 0], FIGURE_LABEL_KEYS: [18, 14] } as const
+  assert.deepEqual([RELEASED_1_15.LEDGER, RELEASED_1_15.EXPORT_SCHEMA_VERSION], [25, 5])
+  assert.ok(dev.includes(`at the join \`PENDING_ALLOWED\` went back to false, ${RELEASED_1_15.LEDGER} entries since \`1339323\` and no list left`), 'development.md: 1.15\'s join')
+  assert.ok(dev.includes(`\`RESET_CLOCK_KEYS\` holds ${FRAME_1_15.RESET_CLOCK[0]} slots in ${FRAME_1_15.RESET_CLOCK[1]} keys, one excepted`) && FRAME_1_15.RESET_CLOCK[2] === 1, 'development.md: 1.15\'s RESET_CLOCK_KEYS')
+  assert.ok(dev.includes(`\`CLOCK_STAMP_KEYS\` ${FRAME_1_15.CLOCK_STAMP[0]} slots in ${FRAME_1_15.CLOCK_STAMP[1]} keys`) && FRAME_1_15.CLOCK_STAMP[2] === 0, 'development.md: 1.15\'s CLOCK_STAMP_KEYS')
+  assert.ok(dev.includes(`${FRAME_1_15.FIGURE_LABEL_KEYS[0]} \`[key, placeholder]\` rows over ${FRAME_1_15.FIGURE_LABEL_KEYS[1]} texts`), 'development.md: 1.15\'s FIGURE_LABEL_KEYS')
+  assert.ok(dev.includes(`\`EXPORT_SCHEMA_VERSION\` ${RELEASED_1_15.EXPORT_SCHEMA_VERSION}, \`AGENT_TABLES_REVISION\` ${RELEASED_1_15.AGENT_TABLES_REVISION})`), 'development.md: the versions 1.15.0 shipped')
 
   // README: the quota bullet, the index row, the cap.
   const readme = flatText(README)

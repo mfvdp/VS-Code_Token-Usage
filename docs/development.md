@@ -199,7 +199,8 @@ languages' files can follow it at once:
 * `l10n/rekey-base.json` — the tree the ledger starts from (1.10's was `e72057a`, the 1.9.0 release: 1123
   `t()` keys, 295 manifest keys; 1.11's was `b89ff43`, the 1.10.0 release: 1197 and 297; 1.12's was `d39c2df`, the
   1.11.0 release: 1240 and 309; 1.13's was `a09a405`, the 1.12.0 release: 1303 and 331; 1.14's was `c036c7c`, the 1.13.0
-  release: 1306 and 334; 1.15's is `1339323`, the 1.14.0 release: 1316 and 334): every `t()` key
+  release: 1306 and 334; 1.15's was `1339323`, the 1.14.0 release: 1316 and 334; 2.0's is `45475e5`, the 1.15.0
+  release: 1325 and 334): every `t()` key
   with the German parts it stands in, and the first 16 hex digits of the SHA-256 of every `package.nls.json`
   value.
 * `l10n/pending/<id>.json` — per language beyond English and German: how many entries are applied to its
@@ -227,7 +228,8 @@ manifest change `node scripts/nls-sources.mjs de`, appends its entries and runs
 
 ```bash
 node scripts/l10n-rekey.mjs                 # applies every entry after each language's cursor, then merges the bundles
-node scripts/l10n-rekey.mjs --check         # every entry well-formed and applied; no list for German, none for English
+node scripts/l10n-rekey.mjs --check         # every entry well-formed and applied; no list for German, none for English;
+                                            # after the join (PENDING_ALLOWED false) no list at all — --strict asks that earlier
 node scripts/l10n-rekey.mjs --print <id>    # a language's work list: key, part, state, English, German, the value it holds, why
 node scripts/l10n-rekey.mjs --start <sha>   # a new ledger at the tree as it is — refused while a language has work pending
 ```
@@ -239,7 +241,8 @@ value: nothing is invented. A language without a pending list has done everythin
 records its manifest and deletes the list. The next version's first change of the English starts a new
 ledger. `--start` writes the new base and an empty ledger: the entries of the version before are not
 carried over — each is applied, no list of theirs is left, and they stay in the history (1.10's 115 at
-`b89ff43`, 1.11's 67 at `d39c2df`, 1.12's 121 at `a09a405`, 1.13's 11 at `c036c7c`, 1.14's 67 at `1339323`). 1.11's ledger started at `b89ff43`, before its first English change; 1.12's
+`b89ff43`, 1.11's 67 at `d39c2df`, 1.12's 121 at `a09a405`, 1.13's 11 at `c036c7c`, 1.14's 67 at `1339323`, 1.15's 25
+at `45475e5`). 1.11's ledger started at `b89ff43`, before its first English change; 1.12's
 at `d39c2df` (`node scripts/l10n-rekey.mjs --start d39c2df`), with a list at cursor 0 for each of the twenty-four
 languages beyond English and German — every one has its files since 1.11. It holds 121 entries: the code packages'
 English changes, each with its German, until the English was frozen; the twenty-four languages then worked through
@@ -288,6 +291,18 @@ figure: {0}.* —, which the twenty-seven worked through in one package; at the 
 false, 25 entries since `1339323` and no list left, and `node scripts/nls-sources.mjs --check --strict` is the gate
 again. The 1.15.0 notes' test holds the literals of 1.15 (`RELEASED_1_15`: 25 entries, `STATE_VERSION` 9,
 `EXPORT_SCHEMA_VERSION` 5, `AGENT_TABLES_REVISION` 10) and reads no live figure. 1.14's 67 entries stay in the history at `1339323`.
+
+2.0's ledger started at the 1.15.0 release (`node scripts/l10n-rekey.mjs --start 45475e5`: 1325 `t()` keys — 285 in the
+dashboard part, 221 in host, 497 in model, 411 in text, a key in several parts counted in each —, 334 manifest keys)
+with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` is true
+again until 2.0's join. The 1.15 pages' test had compared their 1.15 figures with the repository while the ledger was
+1.15's — its count, no list on disk, the frame's switch, the clock lists, `FIGURE_LABEL_KEYS` and the export's schema —;
+since that `--start 45475e5` it holds them as literals of 1.15.0. The ledger's own test pins `45475e5`'s counts. From
+2.0 on `node scripts/l10n-rekey.mjs --check` reads the frame's `PENDING_ALLOWED` line as the join test does: while it is
+true a list on disk is the build branch's normal state, and once the join has set it false a list left on disk is a
+problem — the check exits 1 and names each one (`--strict` asks the same while it is still true); the release build
+keeps its own check that `l10n/pending` is gone. The packages that change the English or the German append the entries,
+numbered from 1. 1.15's 25 entries stay in the history at `45475e5`.
 
 While lists exist (`PENDING_ALLOWED` in `test/l10n.languages.test.ts` is true), the frame reads them: T1
 and T2 let a key listed `translate` be absent, a manifest key on a list stays out of the rules that

@@ -57,7 +57,9 @@
  *       node scripts/l10n-rekey.mjs --check       writes nothing; exit 1 when an entry is malformed or
  *                                                 names a part that does not exist, a cursor is behind, a
  *                                                 pending file is malformed or names no language, or
- *                                                 German (or English) has one
+ *                                                 German (or English) has one — and, once the join has set
+ *                                                 the frame's PENDING_ALLOWED false, when any list is left
+ *                                                 (2.0 P1; `--strict` asks the same while it is true)
  *       node scripts/l10n-rekey.mjs --print <id>  writes nothing; the language's work list: each key with
  *                                                 its part, its state, the English, the German, the value
  *                                                 it carries and why
@@ -78,6 +80,9 @@ import { serialize as serializeRecord, sourceHash } from './nls-sources.mjs'
 
 export const LEDGER_FILE = 'l10n/rekey.json'
 export const BASE_FILE = 'l10n/rekey-base.json'
+/** The frame whose own line says whether lists may exist (test/languages.test.ts's join test reads the same line). */
+export const FRAME_FILE = 'test/l10n.languages.test.ts'
+const PENDING_ALLOWED_LINE = /^export const PENDING_ALLOWED: boolean = (true|false)$/m
 export const PENDING_DIR = 'l10n/pending'
 const PARTS_DIR = 'l10n/parts'
 const RECORDS_DIR = 'l10n/nls-sources'
@@ -497,8 +502,25 @@ export function applyAll(root = '.') {
 // --check
 // ---------------------------------------------------------------------------
 
-/** Every problem `--check` names, one line each. */
-export function checkAll(root = '.') {
+/**
+ * 2.0 P1 (R-RL-115-rekey-check-rc): the frame's PENDING_ALLOWED as its own line declares it — true on the build branch,
+ * false from the join on —, or null for a tree without the frame (a test's small tree: no join, its lists the normal
+ * state). Throws when the frame declares it on no line of its own.
+ */
+export function pendingAllowed(root = '.') {
+  const file = join(root, FRAME_FILE)
+  if (!existsSync(file)) return null
+  const m = PENDING_ALLOWED_LINE.exec(readFileSync(file, 'utf8'))
+  if (!m) throw new Error(`${FRAME_FILE} declares PENDING_ALLOWED on no line of its own (export const PENDING_ALLOWED: boolean = true|false)`)
+  return m[1] === 'true'
+}
+
+/**
+ * Every problem `--check` names, one line each. Once the join has set PENDING_ALLOWED false (or with `strict`), a list
+ * on disk is one of them: the join deletes every list, and a list left behind would ship a language that has not done
+ * what the ledger asks (2.0 P1). While PENDING_ALLOWED is true the lists are the build branch's normal state.
+ */
+export function checkAll(root = '.', opts = {}) {
   const parts = partNames(root)
   const { ledger, problems } = readLedger(root, parts)
   const n = ledger ? ledger.entries.length : null
@@ -526,6 +548,18 @@ export function checkAll(root = '.') {
     if (shape.length > 0) { problems.push(...shape.map((s) => `${id}: ${s}`)); continue }
     if (n !== null && pending.applied < n) {
       problems.push(`${id}: ${pendingFile(id)} has ${pending.applied} of the ledger's ${n} entries applied — run node scripts/l10n-rekey.mjs`)
+    }
+  }
+  let allowed = null
+  try {
+    allowed = pendingAllowed(root)
+  } catch (err) {
+    problems.push(err.message)
+  }
+  if (allowed === false || opts.strict) {
+    const why = allowed === false ? 'PENDING_ALLOWED is false' : '--strict'
+    for (const id of pendingIds(root)) {
+      if (langs.includes(id)) problems.push(`${id}: a pending list is left after the join — ${pendingFile(id)} (${why})`)
     }
   }
   return problems
@@ -667,9 +701,12 @@ async function main(argv) {
     process.exit(1)
   }
   if (argv.includes('--check')) {
-    const problems = checkAll(root)
+    const problems = checkAll(root, { strict: argv.includes('--strict') })
     if (problems.length > 0) {
-      fail([...problems, '', 'append the missing fields, or run `node scripts/l10n-rekey.mjs` to apply the entries.'])
+      const left = problems.some((l) => l.includes('a pending list is left after the join'))
+      fail([...problems, '', left
+        ? 'a language whose list is left has not done what the ledger asks: work it through (node scripts/l10n-rekey.mjs --print <id>) and delete the list.'
+        : 'append the missing fields, or run `node scripts/l10n-rekey.mjs` to apply the entries.'])
     }
     const { ledger } = readLedger(root)
     const pending = languages(root).filter((id) => existsSync(join(root, pendingFile(id)))).length
@@ -699,7 +736,7 @@ async function main(argv) {
     return
   }
   const unknown = argv.filter((a) => a.startsWith('--'))
-  if (unknown.length > 0 || argv.length > 0) fail([`unknown argument(s): ${argv.join(' ')} — --check, --print <id>, --start <sha>, or none to apply`])
+  if (unknown.length > 0 || argv.length > 0) fail([`unknown argument(s): ${argv.join(' ')} — --check [--strict], --print <id>, --start <sha>, or none to apply`])
   let result
   try {
     result = applyAll(root)

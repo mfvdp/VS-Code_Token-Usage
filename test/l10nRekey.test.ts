@@ -300,6 +300,45 @@ test('--check: every entry well-formed and applied, no pending list for German o
   assert.match(rekey(dir, '--check').stderr, /l10n\/rekey-base\.json is the tree at "def5678", the ledger starts at "abc1234"/)
 })
 
+test('--check after the join: once the frame\'s PENDING_ALLOWED line says false, a pending list left on disk is a problem — exit 1, each list named —; while it says true the lists are the build branch\'s state and pass; --strict asks the join\'s question while it is true; a tree without the frame keeps today\'s rule (2.0 P1, R-RL-115-rekey-check-rc)', () => {
+  const dir = tree()
+  const frame = (allowed: boolean): void => write(dir, 'test/l10n.languages.test.ts', `/** the frame */\nexport const PENDING_ALLOWED: boolean = ${allowed}\n`)
+  const left = (id: string, why: string): RegExp => new RegExp(`${id}: a pending list is left after the join — l10n/pending/${id}\\.json \\(${why}\\)`)
+  // No frame (this small tree as tree() makes it): the two lists at the ledger's end pass, as before 2.0; --strict refuses them.
+  assert.equal(rekey(dir, '--check').status, 0)
+  assert.equal(rekey(dir, '--check', '--strict').status, 1)
+  // The build branch: PENDING_ALLOWED true, the lists pass.
+  frame(true)
+  const building = rekey(dir, '--check')
+  assert.equal(building.status, 0, building.stderr)
+  assert.match(building.stdout, /every entry is applied \(0 entries since abc1234; 2 language\(s\) with a pending list\)/)
+  // --strict while true: the join's question asked early — every list named.
+  const strict = rekey(dir, '--check', '--strict')
+  assert.equal(strict.status, 1)
+  for (const id of ['fr', 'ja']) assert.match(strict.stderr, left(id, '--strict'))
+  // After the join: PENDING_ALLOWED false and one list left — exit 1, the list named, its advice.
+  frame(false)
+  rmSync(join(dir, 'l10n', 'pending', 'ja.json'))
+  const after = rekey(dir, '--check')
+  assert.equal(after.status, 1)
+  assert.match(after.stderr, left('fr', 'PENDING_ALLOWED is false'))
+  assert.doesNotMatch(after.stderr, /ja: a pending list/)
+  assert.match(after.stderr, /work it through \(node scripts\/l10n-rekey\.mjs --print <id>\) and delete the list/)
+  // The join done: no list, PENDING_ALLOWED false — exit 0.
+  rmSync(join(dir, 'l10n', 'pending', 'fr.json'))
+  const joined = rekey(dir, '--check')
+  assert.equal(joined.status, 0, joined.stderr)
+  assert.match(joined.stdout, /0 language\(s\) with a pending list/)
+  // A frame that declares the switch on no line of its own is a problem: the rule cannot be read.
+  write(dir, 'test/l10n.languages.test.ts', 'export const PENDING_ALLOWED = false as boolean\n')
+  assert.match(rekey(dir, '--check').stderr, /test\/l10n\.languages\.test\.ts declares PENDING_ALLOWED on no line of its own/)
+  // The repository's own frame line is the one the script reads (the join test's pattern).
+  const script = text(ROOT, 'scripts/l10n-rekey.mjs')
+  assert.ok(script.includes("export const FRAME_FILE = 'test/l10n.languages.test.ts'"))
+  assert.ok(script.includes('const PENDING_ALLOWED_LINE = /^export const PENDING_ALLOWED: boolean = (true|false)$/m'))
+  assert.ok(/^export const PENDING_ALLOWED: boolean = (true|false)$/m.test(text(ROOT, 'test/l10n.languages.test.ts')), 'the frame declares PENDING_ALLOWED otherwise')
+})
+
 test('a language without a pending list has done everything the ledger asks: the script leaves its files alone, --check passes it, and a new ledger may start only once every language is done (1.10 B1)', () => {
   const dir = tree()
   changeTheEnglish(dir)
@@ -376,7 +415,7 @@ test('the tests\' helper reads a language\'s pending manifest keys, and none whe
   assert.deepEqual([...pendingNlsKeys('ja', dir)], [])
 })
 
-test('the repository\'s ledger: 1.10\'s started at e72057a (1123 t() keys, 295 manifest keys), 1.11\'s at b89ff43 (1197, 297), 1.12\'s at d39c2df (1240, 309), 1.13\'s at a09a405 (1303, 331), 1.14\'s at c036c7c (1306, 334), 1.15\'s at 1339323 (1316, 334), one line each —, a list exists only for a language of the registry beyond English and German, each at the ledger\'s end, and none of these files ships (1.10 P1; 1.11 P1; 1.12 P1; 1.13 P1; 1.14 P1; 1.15 P1)', () => {
+test('the repository\'s ledger: 1.10\'s started at e72057a (1123 t() keys, 295 manifest keys), 1.11\'s at b89ff43 (1197, 297), 1.12\'s at d39c2df (1240, 309), 1.13\'s at a09a405 (1303, 331), 1.14\'s at c036c7c (1306, 334), 1.15\'s at 1339323 (1316, 334), 2.0\'s at 45475e5 (1325, 334), one line each —, a list exists only for a language of the registry beyond English and German, each at the ledger\'s end, and none of these files ships (1.10 P1; 1.11 P1; 1.12 P1; 1.13 P1; 1.14 P1; 1.15 P1; 2.0 P1)', () => {
   const base = read<{ v: number; base: string; keys: Record<string, string[]>; nls: Table }>(ROOT, 'l10n/rekey-base.json')
   const ledger = read<{ v: number; base: string; entries: Entry[] }>(ROOT, 'l10n/rekey.json')
   assert.deepEqual([base.v, base.base], [1, ledger.base])
@@ -384,10 +423,12 @@ test('the repository\'s ledger: 1.10\'s started at e72057a (1123 t() keys, 295 m
   // ledger: 1.10's 115 entries are in the history at b89ff43), 1.12 P1 from the 1.11.0 one (--start d39c2df: 1.11's 67
   // entries are in the history at d39c2df), 1.13 P1 from the 1.12.0 one (--start a09a405: 1.12's 121 entries are in the
   // history at a09a405), 1.14 P1 from the 1.13.0 one (--start c036c7c: 1.13's 11 entries are in the history at c036c7c),
-  // 1.15 P1 from the 1.14.0 one (--start 1339323: 1.14's 67 entries are in the history at 1339323, base c036c7c).
+  // 1.15 P1 from the 1.14.0 one (--start 1339323: 1.14's 67 entries are in the history at 1339323, base c036c7c),
+  // 2.0 P1 from the 1.15.0 one (--start 45475e5: 1.15's 25 entries are in the history at 45475e5, base 1339323).
   // A later version's --start writes its own, and its pin here.
   const counts: Record<string, [number, number]> = {
     e72057a: [1123, 295], b89ff43: [1197, 297], d39c2df: [1240, 309], a09a405: [1303, 331], c036c7c: [1306, 334], '1339323': [1316, 334],
+    '45475e5': [1325, 334],
   }
   assert.ok(Object.prototype.hasOwnProperty.call(counts, base.base), `the base ${base.base} has no pin here — add its counts`)
   assert.deepEqual([Object.keys(base.keys).length, Object.keys(base.nls).length], counts[base.base])
@@ -401,7 +442,7 @@ test('the repository\'s ledger: 1.10\'s started at e72057a (1123 t() keys, 295 m
   // registry beyond English and German holds the twenty-four and more from then on.
   // 1.14 P1 (pinned and changed: twenty-four and more): every one of the twenty-seven has its files since 1.13's join, so
   // --start c036c7c wrote a list at cursor 0 for each — Arabic, Hebrew and Persian among them for the first time. 1.15 P1:
-  // --start 1339323 wrote one for each of the same twenty-seven.
+  // --start 1339323 wrote one for each of the same twenty-seven. 2.0 P1: --start 45475e5 too.
   const languages: readonly string[] = LANGUAGE_IDS.filter((id) => id !== 'en' && id !== 'de')
   assert.ok(languages.length >= 27, `only ${languages.length} languages beyond English and German`)
   for (const id of ['ar', 'he', 'fa']) assert.ok(languages.includes(id), `${id} is no language of the registry`)
@@ -414,7 +455,7 @@ test('the repository\'s ledger: 1.10\'s started at e72057a (1123 t() keys, 295 m
   assert.deepEqual(negations, ['!l10n/bundle.l10n.*.json'])
 })
 
-test('docs/development.md says how an English change reaches the languages: the ledger and its base, the eight kinds, the script and its options, the pending lists, the frame while they exist, the freeze and the join (1.10 P1; 1.13 P1: the 1.13 ledger; 1.14 P1: the 1.14 ledger; 1.15 P1: the 1.15 ledger)', () => {
+test('docs/development.md says how an English change reaches the languages: the ledger and its base, the eight kinds, the script and its options, the pending lists, the frame while they exist, the freeze and the join (1.10 P1; 1.13 P1: the 1.13 ledger; 1.14 P1: the 1.14 ledger; 1.15 P1: the 1.15 ledger; 2.0 P1: the 2.0 ledger and --check after the join)', () => {
   const flat = (s: string): string => s.replace(/\s+/g, ' ')
   const dev = flat(text(ROOT, 'docs/development.md'))
   for (const claim of [
@@ -438,8 +479,15 @@ test('docs/development.md says how an English change reaches the languages: the 
     '**T17** holds the hard wraps', '`HARD_WRAP_MAX` (100)', '`CLOCK_STAMP_KEYS`', '`CLOCK_SCAN`', '`CLOCK_STAMP_FIELDS`', '`CLOCK_STAMP_SOURCES`',
     // 1.15 P1 (§3 C2 rule 2): the 1.15 ledger, 1.14's entries in the history, the literals of history, the six reset forms.
     '1.14\'s 67 at `1339323`', '(`node scripts/l10n-rekey.mjs --start 1339323`: 1316 `t()` keys, 334 manifest keys)',
-    '1.15\'s is `1339323`, the 1.14.0 release: 1316 and 334', '`RELEASED_1_14` in `test/docs.test.ts` (67 entries on base `c036c7c`',
+    // 2.0 P1 (pinned and changed: "1.15's is `1339323`, the 1.14.0 release: 1316 and 334" — 2.0's base is the newest now).
+    '1.15\'s was `1339323`, the 1.14.0 release: 1316 and 334', '`RELEASED_1_14` in `test/docs.test.ts` (67 entries on base `c036c7c`',
     'Its first six entries change no English', '`RESET_FORM_LANGUAGES_1_15`', '1.14\'s 67 entries stay in the history at `1339323`.',
+    // 2.0 P1 (§3 C0 rule 3, C1): the 2.0 ledger, 1.15's entries in the history, the literals of 1.15.0, --check after the join.
+    '2.0\'s is `45475e5`, the 1.15.0 release: 1325 and 334', '1.15\'s 25 at `45475e5`',
+    '(`node scripts/l10n-rekey.mjs --start 45475e5`: 1325 `t()` keys — 285 in the dashboard part, 221 in host, 497 in model, 411 in text',
+    'and `PENDING_ALLOWED` is true again until 2.0\'s join', 'since that `--start 45475e5` it holds them as literals of 1.15.0',
+    'once the join has set it false a list left on disk is a problem — the check exits 1 and names each one (`--strict` asks the same while it is still true)',
+    'after the join (PENDING_ALLOWED false) no list at all', '1.15\'s 25 entries stay in the history at `45475e5`.',
   ]) assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   // The eight kinds, each with its fields, as the script's ENTRY_FIELDS has them.
   const script = text(ROOT, 'scripts/l10n-rekey.mjs')

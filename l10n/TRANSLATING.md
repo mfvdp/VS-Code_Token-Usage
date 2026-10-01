@@ -36,8 +36,8 @@ how the translations were made is in [Languages](../docs/languages.md).
 
 ## Never translated
 
-* **Product and company names**: Token Pace, Claude, Claude Code, Codex, Anthropic, OpenAI,
-  ChatGPT, VS Code, Visual Studio Code, Open VSX, GitHub, WSL, Windows, macOS, Linux. Plan names
+* **Product and company names**: Token Pace, Claude, Claude Code, Codex, Gemini CLI, Gemini, Anthropic,
+  OpenAI, ChatGPT, VS Code, Visual Studio Code, Open VSX, GitHub, WSL, Windows, macOS, Linux. Plan names
   (Pro, Max 20x, Team, Plus) and the status bar's provider labels `CC` and `CDX` too.
 * **Model ids** (`claude-opus-5-5`, `gpt-5.6-sol`), **setting and command ids** (`tokenPace.…`,
   `command:…`), **codicons** (`$(watch)`), **file names and paths** (`quota.json`,
@@ -726,6 +726,36 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
    commit, the gates with their exit codes, per language the counts, the six reset keys old → new (the six languages) or
    the form kept (every other language), the two manifest examples, and anything in the English that looked wrong
    (reported, not changed).
+
+## 2.0: your pending list
+
+For the twenty-seven languages beyond English and German. 2.0's ledger started at the 1.15.0 release
+(`node scripts/l10n-rekey.mjs --start 45475e5`) with an empty list for each of you; the entries of the English changes
+fill it, and you work through it as [the 1.10 section](#working-through-your-pending-list-110) says —
+`node scripts/l10n-rekey.mjs --print <id>`, every `translate` key into the parts it names, every `review` key read
+against the English and its `why`, every manifest key on the list, then `node scripts/merge-l10n.mjs`,
+`node scripts/nls-sources.mjs <id>` and the file deleted (the gates below, ending in `test ! -e l10n/pending/<id>.json`).
+After 2.0's join a list left on disk fails `node scripts/l10n-rekey.mjs --check`.
+
+2.0 adds **Gemini CLI**, Google's command-line coding agent, as a third provider beside Claude Code and Codex.
+**Gemini CLI** and **Gemini** are product names: never translated, inflected or declined, written in Latin letters in
+every language (the list [Never translated](#never-translated); T9 knows both — `SAME_IN_EVERY_LANGUAGE`). Where a
+sentence named the two providers and now names three, take your words of 1.15 for the other two and for the list
+around them. The items below are filled as the English changes; each names its keys whole, with their slots, and the
+German.
+
+1. **The provider word** — "both providers" becomes "all providers" (German „beide Anbieter" → „alle Anbieter").
+2. **The Gemini directory** — the setting `tokenPace.geminiDir` (`config.geminiDir.description`), Gemini's sentence on
+   what a cache read costs, and the two sentences that name the providers' directories.
+3. **The long-context price** — the sentence for tokens of a long prompt without a published long-context rate.
+4. **The Gemini card and the manifest** — the quota card's sentence for a provider without a quota, the retention
+   sentence, the cache sentences for three providers, and the manifest values that named two providers or one.
+5. **The records word** — `config.attribution.enum.project` says "per-session data" (translate anew; the German stays).
+6. The questions 1.10's to 1.15's readers left for native speakers stay open: where a key of your list is one of them,
+   keep its meaning, change only what the item asks for, and name the question beside the change.
+7. Your report opens with the line "Not a native speaker: the translations are an AI agent's." — then the branch and its
+   commit, the gates with their exit codes, per language the counts, each item's keys old → new, and anything in the
+   English that looked wrong (reported, not changed).
 
 ## The gates
 

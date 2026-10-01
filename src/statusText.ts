@@ -875,7 +875,7 @@ function usageTable(source: Source, ctx: RenderContext): string[] {
     if (withCost) {
       const c = ctx.agg.cost(from, to, ctx.tcfg, ctx.pricing, { source })
       const money = c.usd === 0 ? '–' : estimate(usd(c.usd))
-      line += ` ${money}${c.unpricedTokens > 0 || c.fastUnpricedTokens > 0 ? ' ⚠' : ''} |`
+      line += ` ${money}${c.unpricedTokens > 0 || c.fastUnpricedTokens > 0 || c.longUnpricedTokens > 0 ? ' ⚠' : ''} |`
     }
     out.push(line)
   }
@@ -901,6 +901,11 @@ function usageTable(source: Source, ctx: RenderContext): string[] {
     if (c.fastUnpricedTokens > 0) {
       out.push('')
       out.push(`⚠ ${t('{0} fast-mode tokens have no published fast rate and are left out.', compact(c.fastUnpricedTokens))}`)
+    }
+    // 2.0 §3 B3 rule 3: a long-context bucket of a model whose long-context rate is not on file.
+    if (c.longUnpricedTokens > 0) {
+      out.push('')
+      out.push(`⚠ ${t('{0} long-context tokens have no published long-context rate and are left out.', compact(c.longUnpricedTokens))}`)
     }
     if (c.familyPriced.length > 0) {
       out.push('')
@@ -1699,7 +1704,7 @@ export function itemModel(spec: ItemSpec, ctx: RenderContext): ItemModel {
       for (const s of scopeSources(cfg)) {
         const c = ctx.agg.cost(from, to, ctx.tcfg, ctx.pricing, { source: s })
         usdSum += c.usd
-        unpriced += c.unpricedTokens + c.fastUnpricedTokens
+        unpriced += c.unpricedTokens + c.fastUnpricedTokens + c.longUnpricedTokens
       }
       // Exactly zero is absence, not a bill: '–' rather than '$0.00'.
       const money = usdSum === 0 ? '–' : estimate(usd(usdSum))
@@ -1919,7 +1924,7 @@ function previewUsage(): UsageSource {
   b.requests = 320
   b.outputFinal = 300
   const cost: CostSummary = {
-    usd: 1.23, listUsd: 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+    usd: 1.23, listUsd: 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0,
     familyPriced: [], custom: false,
   }
   return { sum: () => ({ ...b }), cost: () => ({ ...cost }) }

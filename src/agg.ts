@@ -9,7 +9,7 @@ import { SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } fr
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf } from './discover'
-import { PricingOptions, costOfBucket, isCustomPricing } from './prices'
+import { PricingOptions, costOfBucket, isCustomPricing, longContextAbove } from './prices'
 import {
   OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, isProjectKey, projectKeyOf, projectLabel, slugOf,
 } from './project'
@@ -94,6 +94,8 @@ export interface CostSummary {
   unpricedModels: string[]
   /** Billable tokens of fast-mode requests whose model has no published fast rate. */
   fastUnpricedTokens: number
+  /** 2.0 §3 B3: billable tokens of long-context requests whose model has no published long-context rate. */
+  longUnpricedTokens: number
   familyPriced: string[]
   custom: boolean
 }
@@ -3342,7 +3344,12 @@ export class Aggregator {
       reasoning: tok.thoughts,
     }
     const project = ctx.attribution !== 'none' ? this.geminiProjectOf(cur, ctx) : undefined
-    const b = this.bucketFor('gemini', hourIndex(ts), day, model, ctx.isSub, 'standard', project?.key)
+    // §3 B3 rule 3: a prompt above the model's long-context threshold (its list rule of the response's day) is priced at
+    // the long-context rates — its own tier, so the two prices never meet in one bucket. A model the table does not know,
+    // or one priced the same at every length, has no threshold: 'standard'.
+    const above = longContextAbove(model, day)
+    const tier: Tier = above !== null && tok.input > above ? 'long' : 'standard'
+    const b = this.bucketFor('gemini', hourIndex(ts), day, model, ctx.isSub, tier, project?.key)
     b.input += add.input
     b.cacheRead += add.cacheRead
     b.output += add.output
@@ -3954,7 +3961,7 @@ export class Aggregator {
    */
   cost(from: string, to: string, tcfg: TimeConfig, pricing: PricingOptions, filter?: BucketFilter): CostSummary {
     const out: CostSummary = {
-      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0,
       familyPriced: [], custom: isCustomPricing(pricing),
     }
     const unpriced = new Set<string>()
@@ -3968,7 +3975,8 @@ export class Aggregator {
         continue
       }
       if (c.unpriced) {
-        out.fastUnpricedTokens += billable(b)
+        if (c.reason === 'long-context rate unknown') out.longUnpricedTokens += billable(b)
+        else out.fastUnpricedTokens += billable(b)
         continue
       }
       out.usd += c.usd

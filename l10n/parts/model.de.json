@@ -336,6 +336,7 @@
   "last {0} days · one point per day": "letzte {0} Tage · ein Punkt pro Tag",
   "limit reached": "Limit erreicht",
   "locks {0}": "gesperrt ab {0}",
+  "long-context rate unknown — no rate on file for this tier": "Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt",
   "low": "niedrig",
   "measured": "gemessen",
   "measuring · window just reset": "Messung läuft · Fenster gerade zurückgesetzt",

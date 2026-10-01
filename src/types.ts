@@ -7,8 +7,11 @@
  */
 export type Source = 'claude' | 'codex' | 'gemini'
 
-/** Pricing tier of a request: fast mode and/or US-only inference (both carry surcharges). */
-export type Tier = 'standard' | 'fast' | 'us' | 'fast-us'
+/**
+ * Pricing tier of a request: fast mode and/or US-only inference (both carry surcharges); 2.0 §3 B3: 'long' — a Gemini
+ * response whose prompt exceeds its model's long-context threshold, priced at the long-context rates (`prices.ts`).
+ */
+export type Tier = 'standard' | 'fast' | 'us' | 'fast-us' | 'long'
 
 /** Bucket resolution: one UTC hour, one local day (rolled up), one local month (rolled up). */
 export type Resolution = 'h' | 'd' | 'm'

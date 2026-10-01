@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 6,
+  "applied": 8,
   "bundle": {
     "all providers": {
       "parts": [
@@ -29,6 +29,20 @@
       ],
       "state": "translate",
       "why": "2.0 P5 (§3 B1 rule 10): reword — translate anew. The message on a remote host (WSL, SSH, a container) without transcripts names the third provider and its directory setting: “no Claude Code, Codex or Gemini CLI transcripts” and “tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir”. Everything else is as before. Keep the product names, remote.extensionKind and the three setting names as written. German „Token Pace hat auf diesem Host (Remote „{0}“) keine Transkripte von Claude Code, Codex oder Gemini CLI gefunden. …“."
+    },
+    "{0} long-context tokens have no published long-context rate and are left out.": {
+      "parts": [
+        "text"
+      ],
+      "state": "translate",
+      "why": "2.0 P6 (§3 B3 rule 3): a new key — translate. The status-bar tooltip’s price note under its cost table, beside your “{0} fast-mode tokens have no published fast rate and are left out.”, and in its form: Google prices a Gemini request whose prompt is longer than a model’s long-context threshold (200k tokens for the Pro models) at a higher long-context rate, and where no such rate is on file those tokens are left out of the cost. {0} is a token count. Long context is a prompt that long, not a context window. German „{0} Langkontext-Token haben keinen veröffentlichten Langkontext-Satz und bleiben unberücksichtigt.“"
+    },
+    "long-context rate unknown — no rate on file for this tier": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "2.0 P6 (§3 B3 rule 3): a new key — translate. The dashboard’s Models table names in its Price column why a row has no cost, beside your “fast rate unknown — no rate on file for this tier” and in its form: the row of a model’s long-context requests (its tier long) whose long-context rate is not on file. German „Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt“."
     }
   },
   "nls": {

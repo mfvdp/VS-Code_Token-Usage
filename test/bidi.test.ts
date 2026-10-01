@@ -318,7 +318,7 @@ function usage(): UsageSource {
   b.outputFinal = 300
   return {
     sum: () => ({ ...b }),
-    cost: () => ({ usd: 12.34, listUsd: 12.34, unpricedTokens: 2000, unpricedModels: ['claude-experimental-x'], fastUnpricedTokens: 100,
+    cost: () => ({ usd: 12.34, listUsd: 12.34, unpricedTokens: 2000, unpricedModels: ['claude-experimental-x'], fastUnpricedTokens: 100, longUnpricedTokens: 0,
       familyPriced: ['claude-haiku-3-5'], custom: false }),
   }
 }

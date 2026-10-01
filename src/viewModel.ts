@@ -2437,7 +2437,7 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
     dataQuality: dq,
     unpricedModels: costSummary.unpricedModels,
     familyPriced: costSummary.familyPriced,
-    lowerBound: costSummary.unpricedTokens > 0 || costSummary.fastUnpricedTokens > 0
+    lowerBound: costSummary.unpricedTokens > 0 || costSummary.fastUnpricedTokens > 0 || costSummary.longUnpricedTokens > 0
       || totals.some((t) => t.rows.some((r) => r.incomplete)),
     drill: ui.drillDay ? drillStats(ctx, ui.drillDay, sortOf(ui.sort), cfg.dashboard.modelRows) : null,
     firstRun: empty && noQuota
@@ -2515,7 +2515,7 @@ function sortOf(sort: UiState['sort']): ModelSort {
 function combinedCost(ctx: StatsCtx, range: DayRange) {
   const out = {
     usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [] as string[],
-    fastUnpricedTokens: 0, familyPriced: [] as string[], custom: false,
+    fastUnpricedTokens: 0, longUnpricedTokens: 0, familyPriced: [] as string[], custom: false,
   }
   const unpriced = new Set<string>()
   const family = new Set<string>()
@@ -2526,6 +2526,7 @@ function combinedCost(ctx: StatsCtx, range: DayRange) {
     out.listUsd += c.listUsd
     out.unpricedTokens += c.unpricedTokens
     out.fastUnpricedTokens += c.fastUnpricedTokens
+    out.longUnpricedTokens += c.longUnpricedTokens
     out.custom = out.custom || c.custom
     for (const m of c.unpricedModels) unpriced.add(m)
     for (const m of c.familyPriced) family.add(m)
@@ -2612,7 +2613,7 @@ function dataQuality(
     newestDay: stats.newestDay,
     buckets: { hour: stats.hourBuckets, day: stats.dayBuckets, month: stats.monthBuckets },
     snapshotBytes: input.snapshotBytes,
-    lowerBoundShare: percentOf(cost.unpricedTokens + cost.fastUnpricedTokens, totalTokens),
+    lowerBoundShare: percentOf(cost.unpricedTokens + cost.fastUnpricedTokens + cost.longUnpricedTokens, totalTokens),
     unpricedModels: cost.unpricedModels,
     familyPriced: cost.familyPriced,
     // 1.7 F1: the per-provider parts follow the view — the sources that could answer and the

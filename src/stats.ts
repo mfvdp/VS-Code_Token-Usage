@@ -22,7 +22,7 @@ import { rangeArrow } from './bidi'
 import { listOf, locale, t } from './i18n'
 // Type only: the chart carries the setting's value, not the module that reads settings.
 import type { ChartModelStyle } from './config'
-import { PRICES_AS_OF, PricingOptions, costOfBucket, isCustomPricing, priceOf } from './prices'
+import { CostBreakdown, PRICES_AS_OF, PricingOptions, costOfBucket, isCustomPricing, priceOf } from './prices'
 import { OTHER_PROJECTS, UNATTRIBUTED, projectLabel } from './project'
 import { Provenance, compact, decimalText, deltaBadge, estimate, full, percentOf, usd } from './render'
 import {
@@ -852,7 +852,7 @@ export function totalRow(
     requests: tokens(b.requests),
     cost: ctx.showCost ? costText(c.usd) : '–',
     listCost: ctx.showCost && showListPrice && c.listUsd > 0 ? costText(c.listUsd) : null,
-    costPartial: c.unpricedTokens > 0 || c.fastUnpricedTokens > 0,
+    costPartial: c.unpricedTokens > 0 || c.fastUnpricedTokens > 0 || c.longUnpricedTokens > 0,
     incomplete: b.requests > 0 && b.outputFinal < b.requests,
     cacheHit: percentOf(hit.num, hit.den),
     perRequest: b.requests > 0 ? compact(use / b.requests) : '–',
@@ -1616,7 +1616,7 @@ export function planFactors(
     const plan = planPriceUsd[source]
     if (typeof plan !== 'number' || !Number.isFinite(plan) || plan <= 0) continue
     const c = ctx.agg.cost(from, today, ctx.tcfg, ctx.pricing, filterFor(ctx, source))
-    const partial = c.unpricedTokens > 0 || c.fastUnpricedTokens > 0
+    const partial = c.unpricedTokens > 0 || c.fastUnpricedTokens > 0 || c.longUnpricedTokens > 0
     const factor = c.usd / plan
     out.push({
       source,
@@ -1679,17 +1679,22 @@ export function durationText(ms: number): string {
   return `${Math.floor(M / 60)} h ${String(M % 60).padStart(2, '0')} min`
 }
 
-/** Why a group carries no cost — the Price column says which of the two it is. */
-function unpricedText(reason: 'no price' | 'fast rate unknown' | null): string {
-  return reason === 'fast rate unknown'
-    ? t('fast rate unknown — no rate on file for this tier')
-    : t('no price on file')
+/** Why a group carries no cost — the Price column says which of the three it is. */
+function unpricedText(reason: UnpricedReason | null): string {
+  if (reason === 'fast rate unknown') return t('fast rate unknown — no rate on file for this tier')
+  // 2.0 §3 B3 rule 3: a long-context group of a model whose long-context rate is not on file.
+  if (reason === 'long-context rate unknown') return t('long-context rate unknown — no rate on file for this tier')
+  return t('no price on file')
 }
 
-function priceTextFor(model: string, day: string, ctx: StatsCtx): { priced: ModelRow['priced']; text: string } {
+type UnpricedReason = NonNullable<CostBreakdown['reason']>
+
+function priceTextFor(model: string, day: string, ctx: StatsCtx, tier?: Tier): { priced: ModelRow['priced']; text: string } {
   const p = priceOf(model, day, ctx.pricing)
   if (!p) return { priced: 'none', text: t('no price on file') }
-  const rates = t('{0} / {1} per 1M', usd(p.price.input), usd(p.price.output))
+  // 2.0 §3 B3: a long-context group was priced at the long-context rates — the column names those, not the base ones.
+  const shown = tier === 'long' && p.price.long ? p.price.long : p.price
+  const rates = t('{0} / {1} per 1M', usd(shown.input), usd(shown.output))
   if (p.confidence === 'custom') return { priced: 'custom', text: t('{0}, your configured rates', rates) }
   if (p.confidence === 'family') {
     return { priced: 'family', text: t('{0}, borrowed from {1}', rates, p.family ?? t('a related model')) }
@@ -1748,7 +1753,7 @@ export function modelTable(
     model: string; source: Source; isSub: boolean; tier: Tier
     usage: number; fresh: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number
     output: number; reasoning: number; requests: number; cost: number; listUsd: number
-    hit: { num: number; den: number }; unpriced: boolean; unpricedReason: 'no price' | 'fast rate unknown' | null
+    hit: { num: number; den: number }; unpriced: boolean; unpricedReason: UnpricedReason | null
   }>()
   let totalUsage = 0
   let totalCost = 0
@@ -1792,7 +1797,7 @@ export function modelTable(
   }
 
   const rows: ModelRow[] = [...groups.values()].map((g) => {
-    const price = priceTextFor(g.model, range.to, ctx)
+    const price = priceTextFor(g.model, range.to, ctx, g.tier)
     const turns = turnStats(sessions, g.source, g.model)
     const write5m = Math.max(0, g.cacheWrite - g.cacheWrite1h)
     return {

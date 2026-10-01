@@ -53,6 +53,22 @@
       "kind": "nls-reword",
       "key": "walkthrough.getStarted.openDashboard.description",
       "why": "2.0 P5 (§3 B1, the switch’s third button): reword — translate anew. The walkthrough step that opens the dashboard names the provider switch’s buttons, and the switch draws one per provider: “Claude Code · Codex · Gemini CLI · All”, and the panel is shown for one provider “or for all of them” (was “or for both”). Keep the three product names as written and your word for All as the page’s button writes it. German „… ganz oben — Claude Code · Codex · Gemini CLI · Alle —, der das ganze Panel für einen Anbieter oder für alle zeigt …“."
+    },
+    {
+      "n": 7,
+      "by": "P6",
+      "kind": "add",
+      "part": "text",
+      "key": "{0} long-context tokens have no published long-context rate and are left out.",
+      "why": "2.0 P6 (§3 B3 rule 3): a new key — translate. The status-bar tooltip’s price note under its cost table, beside your “{0} fast-mode tokens have no published fast rate and are left out.”, and in its form: Google prices a Gemini request whose prompt is longer than a model’s long-context threshold (200k tokens for the Pro models) at a higher long-context rate, and where no such rate is on file those tokens are left out of the cost. {0} is a token count. Long context is a prompt that long, not a context window. German „{0} Langkontext-Token haben keinen veröffentlichten Langkontext-Satz und bleiben unberücksichtigt.“"
+    },
+    {
+      "n": 8,
+      "by": "P6",
+      "kind": "add",
+      "part": "model",
+      "key": "long-context rate unknown — no rate on file for this tier",
+      "why": "2.0 P6 (§3 B3 rule 3): a new key — translate. The dashboard’s Models table names in its Price column why a row has no cost, beside your “fast rate unknown — no rate on file for this tier” and in its form: the row of a model’s long-context requests (its tier long) whose long-context rate is not on file. German „Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt“."
     }
   ]
 }

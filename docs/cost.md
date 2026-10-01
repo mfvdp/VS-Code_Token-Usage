@@ -18,14 +18,17 @@ it only answers “what would this have been through the API”. Every such numb
 legacy Anthropic rows (Claude 4.x and 3.x) come from an earlier check of the same table on
 13 August 2026, and the **Claude Opus 5.5** row from a check of Anthropic's pricing page on
 **24 September 2026** ([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing)).
+The **Gemini** rows (2.0) come from a check of Google's Gemini Developer API pricing page on
+**1 October 2026** ([ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing)).
 Every rule carries the day it was read and names the page it was read from — `docs.claude.com`,
-`platform.claude.com` or `developers.openai.com`, the host names an export lists as its `sources` —,
+`platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
 so a rate never applies retroactively without saying so: a bucket from a day no rule covers is
-priced from the nearest known rule and marked `approximate`. The dashboard's footnote names both
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24).` —, under the provider
-switch's Codex view the table's alone, and the Models table's `list as of` date is the row's own.
+priced from the nearest known rule and marked `approximate`. The dashboard's footnote names the
+days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), gemini-3.8-flash (2026-10-01), gemini-3.7-flash (2026-10-01), gemini-3.6-flash (2026-10-01), gemini-3.5-flash (2026-10-01), gemini-3.5-flash-lite (2026-10-01), gemini-3.1-flash-lite (2026-10-01), gemini-3.1-pro-preview (2026-10-01), gemini-3-flash-preview (2026-10-01), gemini-2.5-pro (2026-10-01), gemini-2.5-flash (2026-10-01), gemini-2.5-flash-lite (2026-10-01).` —,
+under the provider switch's Codex view the table's alone and under its Gemini CLI view the Gemini rows', and the
+Models table's `list as of` date is the row's own.
 A footnote after it names the pages those prices were read from, by host name and as text, never as a link —
-*Price sources: docs.claude.com, platform.claude.com, developers.openai.com.*, under a provider view that
+*Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.*, under a provider view that
 provider's own. A status-bar tooltip that prints an *API cost* column says the same under its tables, whether
 or not `tokenPace.tooltipExplanations` is on: the days, *your configured rates* while they apply, and the pages
 of the tooltip's own providers — a Codex quota tooltip names no Claude row.
@@ -45,6 +48,32 @@ Opus 5.5's rates, the newest priced Opus.
   fourfold; Opus 5.5 reads it at $0.20/MTok (0.05×).
 * **OpenAI**: the cached-read rate is stated separately, cache writes are not charged, and
   `input_tokens` already includes the cached tokens — counting both would pay for them twice.
+* **Google (Gemini CLI, 2.0)**: as for OpenAI, the cached-input rate (the page's *Context caching price*) is stated
+  separately, no cache write is charged per token, and a response's prompt count already includes its cached tokens.
+  Output is priced *including thinking tokens*, as the page says. The rows are the page's *Standard* paid rates per
+  1M tokens — Batch, Flex and Priority are not modelled (Gemini CLI sends standard requests), nor an explicit cache's
+  storage per hour. A recording does not say which tokens were audio, so every token is priced at the text / image /
+  video rate; where Google prices audio input apart (Gemini 2.5 Flash, 2.5 Flash-Lite, 3.1 Flash-Lite, 3 Flash
+  Preview), audio is priced too low.
+* **Long context** (Gemini): Google prices a request whose prompt is longer than **200,000 tokens** at a higher rate,
+  the whole request — **Gemini 2.5 Pro** $1.25 / $0.125 cached / $10 below it and $2.50 / $0.25 / $15 above it,
+  **Gemini 3.1 Pro Preview** $2 / $0.20 / $12 and $4 / $0.40 / $18. Token Pace files such a response under the tier
+  `long` — a bucket of its own, so the two prices never mix — and prices it at the long-context rates. The Models table
+  shows its row with `long` beside the model and the long-context rates in its *Price* column. A `long` bucket of a
+  model whose long-context rate is not on file is reported as **unpriced** with the reason *long-context rate unknown*
+  and left out of the total; a tooltip with a cost says *N long-context tokens have no published long-context rate and
+  are left out.* The tier is chosen when the response is read, from the model's row of that day: a model the table
+  prices the same at every length, or does not know, is never `long`.
+* **The promotional rate** (Gemini): **Gemini 3.8 Flash**, **3.7 Flash** and **3.6 Flash** cost $0.75 per million input
+  tokens, $0.075 cached and $3.75 output through 31 December 2026, and $1.50 / $0.15 / $7.50 from 1 January 2027 —
+  two rules each, the first ending the day the second begins; a day's usage is priced by the rule of its day, a month
+  rolled up (*YYYY-MM*) by the rule of its first day. The other Gemini rows: 3.5 Flash $1.50 / $0.15 / $9, 3.5
+  Flash-Lite $0.30 / $0.03 / $2.50, 3.1 Flash-Lite $0.25 / $0.025 / $1.50, 3 Flash Preview $0.50 / $0.05 / $3, 2.5 Flash
+  $0.30 / $0.03 / $2.50 and 2.5 Flash-Lite $0.10 / $0.01 / $0.40.
+* **Not on Google's page**: `gemini-3-pro-preview` (Gemini CLI's preview default) and `gemini-3-flash` (its legacy
+  Flash) have no row, and nor has an alias such as `auto` or `flash`; their tokens are reported as unpriced (`–`).
+* **On a Google login** — the free tier, Google AI Pro or Ultra — Gemini CLI's requests are not billed per token: the
+  figure is the API list price of the same tokens, as it is for a Claude or ChatGPT subscription.
 * **Fast mode** is priced only where the table actually publishes fast rates. Today that is
   Claude **Opus 5.5** ($8 / $40), **Opus 5** and **Opus 4.8** ($10 / $50) — twice their standard
   rates; their cache rates are scaled by the same factor, which is stated rather than applied
@@ -77,7 +106,10 @@ against a price that was never published would be an invention.
 names the models rather than inventing a number. `family` opts in to borrowing the newest priced
 model of the same family (`claude-opus-4-9` → `claude-opus-5-5`, `gpt-5.7-mini` → `gpt-5.4-mini`),
 and every figure so derived is marked as a family fallback in the tooltip, the dashboard
-footnotes, the markdown summary and the export.
+footnotes, the markdown summary and the export. Gemini has no family of its own (2.0): a preview or
+otherwise unknown Gemini model is never priced as another — `gemini-3-pro-preview` stays unpriced under
+either value —, and `family` prices a Gemini name only where it is a priced name with a trailing version
+number (`gemini-2.5-pro-002` → `gemini-2.5-pro`).
 
 `tokenPace.showCost: false` hides the column everywhere.
 

@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setBundle, setLang, setLocale } from '../src/i18n'
 import { SOURCES } from '../src/adapters'
-import { OPUS_5_5_CHECKED, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } from '../src/prices'
+import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } from '../src/prices'
 import { Bucket, emptyBucket } from '../src/types'
 
 const cfg = makeConfig()
@@ -700,9 +700,13 @@ test('1.11 C4: pricing names every provider\'s later-checked rows and the source
   const j = JSON.parse(toJson(priceWorld(), PRICE_WORLD_RANGE, cfg, tcfg, NOW))
   // Every provider's, whatever the dashboard shows (§7a Q10): the export follows no view.
   assert.deepEqual(j.pricing.checked_later, PRICES_CHECKED_LATER.map((r) => ({ model: r.model, checked: r.checked })))
-  assert.deepEqual(j.pricing.checked_later, [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }])
+  // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, each with Google's check day,
+  // never the day a promotional rate ends; three hosts → four, Google's ai.google.dev — 2.0 §3 B3 rule 5).
+  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
+  assert.equal(gemini.length, 11)
+  assert.deepEqual(j.pricing.checked_later, [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }, ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED }))])
   assert.deepEqual(j.pricing.sources, SOURCES.flatMap((s) => [...PRICE_SOURCE_PAGES[s]]))
-  assert.deepEqual(j.pricing.sources, ['docs.claude.com', 'platform.claude.com', 'developers.openai.com'])
+  assert.deepEqual(j.pricing.sources, ['docs.claude.com', 'platform.claude.com', 'developers.openai.com', 'ai.google.dev'])
   for (const host of j.pricing.sources) assert.match(host, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'a host name, never a URL or a path')
   assert.deepEqual(Object.keys(j.pricing), ['as_of', 'custom', 'multiplier', 'unknown_model', 'checked_later', 'sources'])
   // 1.12 D11 (rewritten: the note gained the custom price's exception — the test below pins it and holds it to the export).

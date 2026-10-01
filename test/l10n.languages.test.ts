@@ -1129,7 +1129,7 @@ function barUsage(): UsageSource {
       const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1
       return bucket(days === 1 ? BAR_FIXTURE.tokens.today : days === 7 ? BAR_FIXTURE.tokens['7d'] : days === 30 ? BAR_FIXTURE.tokens['30d'] : 0)
     },
-    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, familyPriced: [], custom: false }),
+    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0, familyPriced: [], custom: false }),
   } as UsageSource
 }
 

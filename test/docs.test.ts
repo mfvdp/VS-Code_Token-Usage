@@ -29,7 +29,7 @@ import { readPaceConfig, sanitize } from '../src/config'
 import { disclosure } from '../src/consent'
 import { AGENTS_CSV_COLUMNS, CSV_COLUMNS, EXPORT_SCHEMA_VERSION, PROJECT_NOTE, SESSIONS_NOTE, toJson } from '../src/exporter'
 import { PaceConfig, paceVerdict } from '../src/pace'
-import { LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES, priceOf } from '../src/prices'
+import { GEMINI_CHECKED, GEMINI_PROMO_UNTIL, LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES, priceOf } from '../src/prices'
 import { BarGlyphs, BarStyle, renderBar } from '../src/render'
 import { RUN_RECORD_CHUNK_BYTES, RUN_RECORD_MAX_BYTES, RUN_RECORD_SCALAR_MAX } from '../src/runRecord'
 import { AGENT_META_MAX_BYTES } from '../src/scan'
@@ -46,7 +46,7 @@ import { setBundle, setLocale } from '../src/i18n'
 import { autoLanguage, LANGUAGE_IDS, LANGUAGES, languageName, resolveLanguage } from '../src/languages'
 import { countdownText } from '../src/promptCache'
 import { compact, full, usd } from '../src/render'
-import { dayOf, relativeShort, relativeTime } from '../src/time'
+import { addDays, dayOf, relativeShort, relativeTime } from '../src/time'
 
 const ROOT = join(__dirname, '..')
 /**
@@ -3910,14 +3910,19 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
     assert.ok(cost.includes(claim), `docs/cost.md does not say: ${claim}`)
   }
   // No other day in either form: a day the constants do not hold would be a stale one.
+  // 2.0 P6 (pinned and changed: three days → five — the Gemini rows' check day GEMINI_CHECKED, and the promotional
+  // rule's last day and its successor's first, GEMINI_PROMO_UNTIL, each from the constant).
   const long = [...new Set([...cost.matchAll(/\b\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}\b/g)].map((m) => m[0]))]
-  assert.deepEqual(long.sort(), [PRICES_AS_OF, LEGACY_CHECKED, OPUS_5_5_CHECKED].map(longDay).sort())
+  assert.deepEqual(long.sort(), [PRICES_AS_OF, LEGACY_CHECKED, OPUS_5_5_CHECKED, GEMINI_CHECKED, addDays(GEMINI_PROMO_UNTIL, -1), GEMINI_PROMO_UNTIL].map(longDay).sort())
+  assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
+  assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')
   // The footnote example, built from the constants as the page's footnote is (viewModel.ts laterChecksText).
   const later = PRICES_CHECKED_LATER.map((r) => `${r.model} (${r.checked})`).join(', ')
   const footnote = later ? `\`Prices as of ${PRICES_AS_OF}; checked later: ${later}.\`` : `\`Prices as of ${PRICES_AS_OF}.\``
   assert.ok(cost.includes(footnote), `docs/cost.md does not quote the footnote ${footnote}`)
   const iso = [...new Set([...cost.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((m) => m[0]))]
-  assert.deepEqual(iso.sort(), [PRICES_AS_OF, ...PRICES_CHECKED_LATER.map((r) => r.checked)].sort())
+  // 2.0 P6 (pinned and changed: the later rows' days as a set — eleven Gemini rows share one check day).
+  assert.deepEqual(iso.sort(), [...new Set([PRICES_AS_OF, ...PRICES_CHECKED_LATER.map((r) => r.checked)])].sort())
   // The pages the rules were read from, by host, and the Opus 5.5 row's own.
   for (const host of Object.values(PRICE_SOURCE_PAGES).flat()) assert.ok(cost.includes(`\`${host}\``), `docs/cost.md does not name ${host}`)
   assert.ok(cost.includes('**Claude Opus 5.5** row from a check of Anthropic\'s pricing page') && cost.includes('([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing))'))
@@ -4009,8 +4014,11 @@ test('the 1.11.0 release notes: the newest entry, its date set at publish, every
   assert.ok(added.includes('`Tue 14:20 · 9d0eb37a`') && added.includes('`tokenPace.dashboard.topN` rows each'))
   const changed = section('### Changed')
   assert.ok(changed.includes('*API cost (your rates)*') && changed.includes('*what the same tokens would have cost through the API at your configured rates*') && changed.includes('*Reading history…*'))
-  // The price sources as the view model joins them: the hosts of the registry, in order — and the Claude hosts alone in a Claude tooltip.
-  const sources = SOURCES.flatMap((s) => PRICE_SOURCE_PAGES[s]).join(', ')
+  // The price sources as the view model joined them in 1.11: the hosts of the registry, in order — and the Claude hosts alone in a Claude tooltip.
+  // 2.0 P6 (pinned and changed: the live PRICE_SOURCE_PAGES → 1.11's three hosts as a literal — 2.0 §3 B3 adds Google's
+  // ai.google.dev, which the 1.11.0 note never named; a figure of an earlier release note stays a literal).
+  const sources = 'docs.claude.com, platform.claude.com, developers.openai.com'
+  assert.ok(SOURCES.flatMap((s) => PRICE_SOURCE_PAGES[s]).join(', ').startsWith(`${sources}, `), 'the registry no longer begins with 1.11\'s three hosts')
   assert.ok(changed.includes(`*Price sources: ${sources}.*`) && changed.includes(`*Price sources: ${PRICE_SOURCE_PAGES.claude.join(', ')}.*`))
   // The export's columns, as the code writes them, and the manifest's `auto` sentence.
   // 1.14 P7 (pinned and changed: slice(-3) → slice(18, 21) — schema 5 appended `project` after the three).
@@ -5866,4 +5874,52 @@ test('the German pass: every interface text the 1.15 pages and notes quote has t
   // The reset clock the German bar has written since 1.14 — the form the six languages took in 1.15.
   assert.deepEqual([GERMAN['resets at {0}'], GERMAN['{0}, {1} window: {2} used, runs out at {3} — before it resets at {4}.']],
     ['Reset: {0}', '{0}, Fenster {1}: {2} verbraucht, leer: {3} — vor dem Reset ({4}).'])
+})
+
+/**
+ * 2.0 P6 (§3 B3): docs/cost.md states the Gemini rows as the table holds them — the long-context rates and their
+ * threshold, the promotional rate and its successor, the other rows —, the tooltip's long-context sentence as the code
+ * writes it, the reason the Models table names, and the models the page does not list.
+ */
+test('2.0 P6: docs/cost.md states Gemini\'s rows, the long-context tier and the promotional rate as the price table holds them', () => {
+  const cost = flatText(doc.cost)
+  // As the page writes a rate: whole dollars bare, else at least two decimals ($0.30, $0.125).
+  const money = (n: number): string => `$${Number.isInteger(n) ? n : (String(n).split('.')[1] ?? '').length >= 2 ? String(n) : n.toFixed(2)}`
+  const rule = (model: string, i = 0): import('../src/prices').PriceRule => PRICES[model][i]
+  for (const [model, title] of [['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro Preview']] as const) {
+    const r = rule(model)
+    assert.ok(r.long, `${model} has no long-context rates`)
+    const claim = `**${title}** ${money(r.input)} / ${money(r.cacheRead)}${model === 'gemini-2.5-pro' ? ' cached' : ''} / ${money(r.output)} `
+      + `${model === 'gemini-2.5-pro' ? 'below it ' : ''}and ${money(r.long.input)} / ${money(r.long.cacheRead)} / ${money(r.long.output)}`
+    assert.ok(cost.includes(claim), `docs/cost.md does not say: ${claim}`)
+    assert.equal(r.long.above, 200_000)
+  }
+  assert.ok(cost.includes('a request whose prompt is longer than **200,000 tokens** at a higher rate'))
+  // The promotional rule and its successor, from the three rows' two rules.
+  for (const model of ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash']) {
+    const [full, promo] = PRICES[model]
+    assert.deepEqual([promo.input, promo.cacheRead, promo.output, full.input, full.cacheRead, full.output], [0.75, 0.075, 3.75, 1.5, 0.15, 7.5], model)
+  }
+  assert.ok(cost.includes('**Gemini 3.8 Flash**, **3.7 Flash** and **3.6 Flash** cost $0.75 per million input tokens, $0.075 cached and $3.75 output through'))
+  // The other rows, each as the table has it.
+  for (const [model, words] of [['gemini-3.5-flash', '3.5 Flash'], ['gemini-3.5-flash-lite', '3.5 Flash-Lite'], ['gemini-3.1-flash-lite', '3.1 Flash-Lite'],
+    ['gemini-3-flash-preview', '3 Flash Preview'], ['gemini-2.5-flash', '2.5 Flash'], ['gemini-2.5-flash-lite', '2.5 Flash-Lite']] as const) {
+    const r = rule(model)
+    const claim = `${words} ${money(r.input)} / ${money(r.cacheRead)} / ${money(r.output)}`
+    assert.ok(cost.includes(claim), `docs/cost.md does not say: ${claim}`)
+  }
+  // The sentences of the code, quoted as the reader sees them.
+  const { readFileSync: read } = require('node:fs') as typeof import('node:fs')
+  const status = read(join(__dirname, '..', 'src', 'statusText.ts'), 'utf8')
+  assert.ok(status.includes("t('{0} long-context tokens have no published long-context rate and are left out.'"))
+  assert.ok(cost.includes('*N long-context tokens have no published long-context rate and are left out.*'))
+  assert.ok(cost.includes('with the reason *long-context rate unknown*'))
+  // What is not priced: the models the page does not list, no family of Gemini's own.
+  for (const model of ['gemini-3-pro-preview', 'gemini-3-flash']) {
+    assert.equal(priceOf(model, GEMINI_CHECKED, { unknownModel: 'family' }), null, model)
+    assert.ok(cost.includes(`\`${model}\``), `docs/cost.md does not name ${model}`)
+  }
+  assert.ok(cost.includes('`gemini-3-pro-preview` stays unpriced under either value'))
+  assert.equal(priceOf('gemini-2.5-pro-002', GEMINI_CHECKED, { unknownModel: 'family' })?.family, 'gemini-2.5-pro')
+  assert.ok(cost.includes('(`gemini-2.5-pro-002` → `gemini-2.5-pro`)'))
 })

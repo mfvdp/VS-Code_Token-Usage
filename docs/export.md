@@ -105,7 +105,7 @@ hold none of it. An empty cell is an absent value, never a zero.
 provenance (`as_of`, `custom`, `multiplier`, `unknown_model`, and since 1.11 `checked_later` — each
 row read after `as_of`, `model` with the day of its own check, `checked`; every provider's, whatever
 the dashboard shows — and `sources`, the pages the table was read from as host names:
-`docs.claude.com`, `platform.claude.com`, `developers.openai.com`), the totals, and the notes that
+`docs.claude.com`, `platform.claude.com`, `developers.openai.com`, `ai.google.dev`), the totals, and the notes that
 qualify them. `costUsd` is `null`, not `0`, where there is no price. Each bucket carries the CSV's
 `listCostUsd`, `priceFrom` and `priceApproximate` — `null`, `null` and `false` where the CSV leaves
 them empty — and `totals` carries `listCostUsd`; the note says what they are: *listCostUsd is the same

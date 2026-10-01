@@ -774,7 +774,17 @@ German.
      name as before; the rest of the sentence is 1.15's, but for `tokenPace.claudeDir / tokenPace.codexDir /
      tokenPace.geminiDir` at its end. German „Token Pace hat auf diesem Host (Remote „{0}") keine Transkripte von Claude
      Code, Codex oder Gemini CLI gefunden. …".
-3. **The long-context price** — the sentence for tokens of a long prompt without a published long-context rate.
+3. **The long-context price** — the sentence for tokens of a long prompt without a published long-context rate, and the
+   Models table's reason beside it. Google prices a Gemini request whose prompt is longer than a model's long-context
+   threshold (200k tokens for the Pro models) at a higher rate; Token Pace files such a response under the tier `long`.
+   The ledger's n=7–8:
+   * n=7, `add` — **translate**, `text` part: `{0} long-context tokens have no published long-context rate and are left
+     out.` (`{0}` a token count), the status-bar tooltip's price note, in the form of your `{0} fast-mode tokens have no
+     published fast rate and are left out.` German „{0} Langkontext-Token haben keinen veröffentlichten Langkontext-Satz
+     und bleiben unberücksichtigt."
+   * n=8, `add` — **translate**, `model` part: `long-context rate unknown — no rate on file for this tier` (no slot), the
+     Models table's Price column for such a row, in the form of your `fast rate unknown — no rate on file for this tier`.
+     German „Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt".
 4. **The Gemini card and the manifest** — the quota card's sentence for a provider without a quota, the retention
    sentence, the cache sentences for three providers, and the manifest values that named two providers or one. The first
    of them, n=6, `nls-reword` — **translate anew**: `walkthrough.getStarted.openDashboard.description`, whose provider

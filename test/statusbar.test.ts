@@ -21,7 +21,7 @@ import {
 } from '../src/statusText'
 import { CACHE_WATCH_MAX, CacheWatchEntry, cachePhase, watchCaches } from '../src/cacheWatch'
 import { addCacheSession, buildAgg } from './fixtures/viewFixtures'
-import { emptyBucket, Forecast, ProblemKind, QuotaState, QuotaWindow } from '../src/types'
+import { emptyBucket, Forecast, ProblemKind, QuotaState, QuotaWindow, Source } from '../src/types'
 import type { ViewModel } from '../src/viewModel'
 
 /** 2026-09-03 12:00 UTC — every expectation below is relative to this instant. */
@@ -64,7 +64,7 @@ function fakeAgg(): UsageSource {
   return {
     sum: (_from, _to, _tcfg, filter) => (none(filter) ? emptyBucket('gemini', 'unknown', false, 'standard', 'd', null, '2026-09-03') : { ...b }),
     cost: (_from, _to, _tcfg, _pricing, filter) => ({
-      usd: none(filter) ? 0 : 1.23, listUsd: none(filter) ? 0 : 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+      usd: none(filter) ? 0 : 1.23, listUsd: none(filter) ? 0 : 1.23, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0,
       familyPriced: [], custom: false,
     }),
   }
@@ -703,11 +703,39 @@ test('cost is an estimate, zero is a dash, unpriced tokens carry a warning', () 
     ...fakeAgg(),
     cost: () => ({
       usd: 0, listUsd: 0, unpricedTokens: 4_000, unpricedModels: ['mystery-1'],
-      fastUnpricedTokens: 0, familyPriced: [], custom: false,
+      fastUnpricedTokens: 0, longUnpricedTokens: 0, familyPriced: [], custom: false,
     }),
   }
   const dash = buildItems(input({ cfg: withCost, agg: free })).find((m) => m.id === 'tokenPace.cost')
   assert.equal(dash?.text, '– ⚠ · today')
+})
+
+test('2.0 §3 B3 rule 3: long-context tokens without a published long-context rate are named under the cost table and mark the cost a lower bound — beside the fast-mode ones, in German too', () => {
+  const withCost = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'] })
+  const long: UsageSource = {
+    ...fakeAgg(),
+    cost: () => ({
+      usd: 1.5, listUsd: 1.5, unpricedTokens: 0, unpricedModels: [],
+      fastUnpricedTokens: 0, longUnpricedTokens: 250_000, familyPriced: [], custom: false,
+    }),
+  }
+  // The stub answers for every provider alike: the scope `both` sums the three.
+  assert.equal(buildItems(input({ cfg: withCost, agg: long })).find((m) => m.id === 'tokenPace.cost')?.text, '~$4.50 ⚠ · today')
+  const tip = tokenTooltip(makeContext(input({ agg: long })), 'cost')
+  // One sentence under each provider's table (the stub's figures are every provider's).
+  assert.equal(tip.split('\n').filter((l) => l === '⚠ 250K long-context tokens have no published long-context rate and are left out.').length, 3, tip)
+  assert.equal(tip.includes('fast-mode tokens'), false, tip)
+  assert.ok(tip.split('\n').some((l) => l.startsWith('| today |') && l.endsWith(' ⚠ |')), tip)
+  // Without such tokens no sentence.
+  assert.equal(tokenTooltip(makeContext(input()), 'cost').includes('long-context'), false)
+  const bundle = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  try {
+    setBundle(bundle)
+    const de = tokenTooltip(makeContext(input({ agg: long })), 'cost')
+    assert.ok(de.includes('⚠ 250K Langkontext-Token haben keinen veröffentlichten Langkontext-Satz und bleiben unberücksichtigt.'), de)
+  } finally {
+    setBundle(undefined)
+  }
 })
 
 test('custom rates are named in the cost tooltip', () => {
@@ -719,9 +747,14 @@ test('custom rates are named in the cost tooltip', () => {
 test('1.11 C2: every tooltip with a cost table says under it when the prices were checked and where they were read — explanations on or off; "your configured rates" iff custom rates apply; the later row and the hosts are the tooltip\'s providers\'; none without a cost table; in German too', () => {
   const { PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } = require('../src/prices') as typeof import('../src/prices')
   const later = (sources: string[]): string => PRICES_CHECKED_LATER.filter((r) => sources.includes(r.source)).map((r) => `${r.model} (${r.checked})`).join(', ')
-  const hosts = (sources: Array<'claude' | 'codex'>): string => sources.flatMap((x) => PRICE_SOURCE_PAGES[x]).join(', ')
+  const hosts = (sources: Source[]): string => sources.flatMap((x) => PRICE_SOURCE_PAGES[x]).join(', ')
   assert.equal(later(['claude']), 'claude-opus-5-5 (2026-09-24)')
-  const line = (sources: Array<'claude' | 'codex'>, custom: boolean): string => {
+  // 2.0 P6 (pinned and changed: the summary scope `both` sums every provider since 2.0 P3, so its line names the three
+  // providers' later rows and pages — Gemini's eleven rows of GEMINI_CHECKED and ai.google.dev, 2.0 §3 B3 rule 5).
+  const ALL: Source[] = ['claude', 'codex', 'gemini']
+  assert.ok(line3().includes(', gemini-2.5-pro (2026-10-01), ') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
+  function line3(): string { return line(ALL, false) }
+  function line(sources: Source[], custom: boolean): string {
     const l = later(sources)
     const dated = l ? `Prices as of ${PRICES_AS_OF}; checked later: ${l}${custom ? ' · your configured rates' : ''}.`
       : `Prices as of ${PRICES_AS_OF}${custom ? ' · your configured rates' : ''}.`
@@ -740,13 +773,13 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
     once(quotaTooltip(state({ source: 'codex' }), makeContext(input({ cfg: c }))), line(['codex'], false))
     assert.equal(quotaTooltip(state({ source: 'codex' }), makeContext(input({ cfg: c }))).includes('checked later'), false)
     // The tokens and cost items: the providers of summary.scope.
-    once(tokenTooltip(makeContext(input({ cfg: c })), 'cost'), line(['claude', 'codex'], false))
+    once(tokenTooltip(makeContext(input({ cfg: c })), 'cost'), line(ALL, false))
     once(tokenTooltip(makeContext(input({ cfg: cfg({ 'tokenPace.tooltipExplanations': explain, 'tokenPace.summary.scope': 'codex' }) })), 'tokens'), line(['codex'], false))
     // The collective item prints the token tables too (tokenBody), so the line stands under them.
-    once(summaryTooltip(['claude', 'codex'], makeContext(input({ cfg: c }))), line(['claude', 'codex'], false))
+    once(summaryTooltip(['claude', 'codex'], makeContext(input({ cfg: c }))), line(ALL, false))
     // Custom rates — a multiplier or a price of the reader's own — say so in the same line.
     const mine = cfg({ 'tokenPace.tooltipExplanations': explain, 'tokenPace.pricing.multiplier': 0.8 })
-    once(tokenTooltip(makeContext(input({ cfg: mine })), 'cost'), line(['claude', 'codex'], true))
+    once(tokenTooltip(makeContext(input({ cfg: mine })), 'cost'), line(ALL, true))
     once(quotaTooltip(state(), makeContext(input({ cfg: cfg({ 'tokenPace.tooltipExplanations': explain,
       'tokenPace.customPrices': { 'claude-opus-4-6': { input: 1, output: 2 } } }) }))), line(['claude'], true))
   }
@@ -785,7 +818,7 @@ test('the composition line follows the cache rule of the provider it is drawn fo
   const agg: UsageSource = {
     sum: () => ({ ...emptyBucket('claude', 'gpt-5.3-codex', false, 'standard', 'd', null, '2026-09-03'), ...counters }),
     cost: () => ({
-      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0,
       familyPriced: [], custom: false,
     }),
   }
@@ -801,7 +834,7 @@ test('nothing measured is a dash, in the status bar and in the tooltip; a reques
   const empty: UsageSource = {
     sum: () => emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, '2026-09-03'),
     cost: () => ({
-      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0,
+      usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0,
       familyPriced: [], custom: false,
     }),
   }

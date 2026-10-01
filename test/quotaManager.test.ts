@@ -1180,7 +1180,7 @@ test('a rejected poll whose error carries a token leaves none of it anywhere (1.
   assert.deepEqual(JSON.parse(file).failed.claude, { at: BASE + 30 * MIN, kind: 'unknown', text: 'Unexpected error while fetching' })
   const agg: UsageSource = {
     sum: () => emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, '2026-09-03'),
-    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, familyPriced: [], custom: false }),
+    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0, familyPriced: [], custom: false }),
   }
   const tip = quotaTooltip(s, makeContext({
     quotas: [s], agg, cfg: sanitize({ 'tokenPace.timezone': 'utc' }), now: BASE + 30 * MIN, forecasts: new Map(),
@@ -1258,7 +1258,7 @@ test('a focused window, or one without the focus setting, never holds an attempt
 function statusInput(s: QuotaState, now: number): StatusTextInput {
   const agg: UsageSource = {
     sum: () => emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, '2026-09-03'),
-    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, familyPriced: [], custom: false }),
+    cost: () => ({ usd: 0, listUsd: 0, unpricedTokens: 0, unpricedModels: [], fastUnpricedTokens: 0, longUnpricedTokens: 0, familyPriced: [], custom: false }),
   }
   return {
     quotas: [s], agg, cfg: sanitize({ 'tokenPace.timezone': 'utc' }), now, forecasts: new Map(),

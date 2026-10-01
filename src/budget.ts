@@ -231,7 +231,7 @@ function factsOf(ctx: StatsCtx, spec: BudgetSpec, from: string, to: string, sour
     if (spec.unit === 'usd') {
       const c = ctx.agg.cost(from, to, ctx.tcfg, ctx.pricing, filterFor(ctx, source))
       used += c.usd
-      if (c.unpricedTokens > 0 || c.fastUnpricedTokens > 0) partial = true
+      if (c.unpricedTokens > 0 || c.fastUnpricedTokens > 0 || c.longUnpricedTokens > 0) partial = true
     } else {
       used += billable(ctx.agg.sum(from, to, ctx.tcfg, filterFor(ctx, source)))
     }

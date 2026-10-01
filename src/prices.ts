@@ -38,6 +38,20 @@ export const LEGACY_CHECKED = '2026-08-13'
 export const OPUS_5_5_CHECKED = '2026-09-24'
 
 /**
+ * 2.0 §3 B3: the day the Gemini rows were read from Google's Gemini Developer API pricing page,
+ * ai.google.dev/gemini-api/docs/pricing ("Last updated 2026-10-01 UTC", read 2026-10-01). Every Gemini rule's `checked`
+ * day; a rule the page announces for a later day (the end of a promotional rate) has that day as its `from`.
+ */
+export const GEMINI_CHECKED = '2026-10-01'
+
+/**
+ * 2.0 §3 B3 rule 1: the first day of the Gemini Flash rows' second rule — the page's "$0.75 through December 31, 2026.
+ * $1.50 starting January 1, 2027." (gemini-3.8-flash, -3.7-flash, -3.6-flash): the promotional rule ends the day before
+ * (`until` is exclusive), the full rate begins on it.
+ */
+export const GEMINI_PROMO_UNTIL = '2027-01-01'
+
+/**
  * 1.11 C2/C5: the pages each provider's rules were read from, as host names — never a URL (the
  * privacy scan holds the bundle to its allow-list of `https://` literals, and an export carries these
  * as they stand). Every rule's `source` starts with one of its provider's hosts (a test). Anthropic has
@@ -48,8 +62,8 @@ export const OPUS_5_5_CHECKED = '2026-09-24'
 export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = Object.freeze({
   claude: Object.freeze(['docs.claude.com', 'platform.claude.com']),
   codex: Object.freeze(['developers.openai.com']),
-  // 2.0 P5: Gemini CLI joins the registry before its prices do — no rule, so no page yet (2.0 §3 B3 adds Google's).
-  gemini: Object.freeze([]),
+  // 2.0 §3 B3 rule 5: Google's Gemini Developer API pricing page — a host name, never opened.
+  gemini: Object.freeze(['ai.google.dev']),
 })
 
 /** Human-readable provenance of the table (`priceTableSummary`). */
@@ -57,6 +71,7 @@ export const PRICE_SOURCES = [
   `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com)`,
   `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF})`,
   `Anthropic web search — $10 per 1,000 searches, docs.claude.com (checked ${PRICES_AS_OF})`,
+  `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`,
 ]
 
 /** Anthropic bills web search per request, not per token; web fetch is free. */
@@ -77,6 +92,13 @@ export interface ModelPrice {
    * standard rate (that would understate fast turns by a factor of 2–6).
    */
   fast?: { input: number; output: number }
+  /**
+   * 2.0 §3 B3 rule 3: the long-context rates, only for models whose table states them — Google prices a request
+   * whose prompt exceeds `above` tokens at these rates, the whole request. A response of such a prompt is filed under
+   * the tier 'long' at ingest (`longContextAbove`), so the two prices never mix in one bucket. Absent means unknown
+   * (the `fast` rule): a 'long' bucket of a model without them is unpriced, never priced at the base rates.
+   */
+  long?: { input: number; output: number; cacheRead: number; above: number }
 }
 
 export interface PriceRule extends ModelPrice {
@@ -84,6 +106,12 @@ export interface PriceRule extends ModelPrice {
   from: string
   /** First day it no longer applies; absent = still current. */
   until?: string
+  /**
+   * 2.0 §3 B3: the day the rate was read, where it is not `from` — a rate the page announces for a later day (Google's
+   * Flash rows from GEMINI_PROMO_UNTIL on). Absent = `from` (every rule before 2.0). The footnote's "checked later"
+   * names this day, never an announced one.
+   */
+  checked?: string
   /** Which table, checked when. */
   source: string
 }
@@ -112,6 +140,23 @@ function openai(input: number, cachedInput: number, output: number): ModelPrice 
 }
 
 /**
+ * 2.0 §3 B3: Google — the cached-input rate ("Context caching price") is stated separately; no cache write is
+ * charged per token (the implicit cache; an explicit cache's storage is billed per hour, which a recording does not
+ * show). `long`: the rates for a prompt above `above` tokens, where the page states them.
+ */
+function google(
+  input: number, cachedInput: number, output: number,
+  long?: { input: number; cacheRead: number; output: number; above: number },
+): ModelPrice {
+  const p: ModelPrice = { input, output, cacheRead: cachedInput, cacheWrite5m: 0, cacheWrite1h: 0 }
+  if (long) p.long = { input: long.input, output: long.output, cacheRead: long.cacheRead, above: long.above }
+  return p
+}
+
+/** 2.0 §3 B3: the long-context threshold of the Gemini Pro rows — the page's "prompts <= 200k tokens" / "> 200k". */
+const GEMINI_LONG_ABOVE = 200_000
+
+/**
  * One dated rule from an Anthropic table; `from` doubles as the check date. `host` names the page
  * the rule was read from — one of PRICE_SOURCE_PAGES.claude: the model table on docs.claude.com for
  * every row but Claude Opus 5.5's, which was read from the pricing page on platform.claude.com.
@@ -123,6 +168,30 @@ function anthropicRule(from: string, price: ModelPrice, host = 'docs.claude.com'
 /** One dated rule from the OpenAI pricing page. */
 function openaiRule(from: string, price: ModelPrice): PriceRule {
   return { ...price, from, source: `developers.openai.com/api/docs/pricing (checked ${from})` }
+}
+
+/**
+ * 2.0 §3 B3: one dated rule from Google's Gemini Developer API pricing page, read on GEMINI_CHECKED. `from` is the
+ * check day, or the later day the page announces the rate for; `until` closes a promotional rule the day its successor
+ * begins. The source names the day the page was read, whatever `from` says.
+ */
+function googleRule(from: string, price: ModelPrice, until?: string): PriceRule {
+  const rule: PriceRule = { ...price, from, source: `ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})` }
+  if (until !== undefined) rule.until = until
+  if (from !== GEMINI_CHECKED) rule.checked = GEMINI_CHECKED
+  return rule
+}
+
+/**
+ * 2.0 §3 B3 rule 1: the Flash rows whose rate the page halves until GEMINI_PROMO_UNTIL — "$0.75 through December 31,
+ * 2026. $1.50 starting January 1, 2027." (input), $3.75 / $7.50 (output), $0.075 / $0.15 (context caching): two rules,
+ * the full rate from that day, the promotional rate read on GEMINI_CHECKED until it.
+ */
+function googlePromo(): PriceRule[] {
+  return [
+    googleRule(GEMINI_PROMO_UNTIL, google(1.5, 0.15, 7.5)),
+    googleRule(GEMINI_CHECKED, google(0.75, 0.075, 3.75), GEMINI_PROMO_UNTIL),
+  ]
 }
 
 /**
@@ -195,6 +264,37 @@ export const PRICES: Record<string, PriceRule[]> = {
   'gpt-5-mini': [openaiRule(PRICES_AS_OF, openai(0.25, 0.025, 2))],
   'gpt-5-nano': [openaiRule(PRICES_AS_OF, openai(0.05, 0.005, 0.4))],
   'gpt-5-pro': [openaiRule(PRICES_AS_OF, openai(15, 0, 120))],
+  // ---- Google (2.0 §3 B3) ----
+  // The Gemini Developer API pricing page as it reads on GEMINI_CHECKED ("Last updated 2026-10-01 UTC"): the Standard
+  // tier's paid rates per 1M tokens — input, context caching (a cache read), output "including thinking tokens". A
+  // recording does not split its tokens by modality, so a row with an audio rate of its own is priced at its text /
+  // image / video rate (gemini-2.5-flash, -2.5-flash-lite, -3.1-flash-lite, -3-flash-preview). Batch, Flex and Priority
+  // are not modelled (Gemini CLI sends standard requests), nor an explicit cache's storage per hour.
+  // gemini-3.8-flash, -3.7-flash, -3.6-flash: "$0.75 through December 31, 2026.$1.50 starting January 1, 2027." —
+  // output $3.75 / $7.50, context caching $0.075 / $0.15.
+  'gemini-3.8-flash': googlePromo(),
+  'gemini-3.7-flash': googlePromo(),
+  'gemini-3.6-flash': googlePromo(),
+  // gemini-3.5-flash: "$1.50", "$9.00", "$0.15".
+  'gemini-3.5-flash': [googleRule(GEMINI_CHECKED, google(1.5, 0.15, 9))],
+  // gemini-3.5-flash-lite: "$0.30 (text / image / video / audio)", "$2.50", "$0.03".
+  'gemini-3.5-flash-lite': [googleRule(GEMINI_CHECKED, google(0.3, 0.03, 2.5))],
+  // gemini-3.1-flash-lite: "$0.25 (text / image / video)$0.50 (audio)", "$1.50", "$0.025 (text / image / video)".
+  'gemini-3.1-flash-lite': [googleRule(GEMINI_CHECKED, google(0.25, 0.025, 1.5))],
+  // gemini-3.1-pro-preview: "$2.00, prompts <= 200k tokens / $4.00, prompts > 200k tokens", output "$12.00 … / $18.00",
+  // context caching "$0.20 … / $0.40, prompts > 200k".
+  'gemini-3.1-pro-preview': [googleRule(GEMINI_CHECKED, google(2, 0.2, 12, { input: 4, cacheRead: 0.4, output: 18, above: GEMINI_LONG_ABOVE }))],
+  // gemini-3-flash-preview: "$0.50 (text / image / video)$1.00 (audio)", "$3.00", "$0.05 (text / image / video)".
+  'gemini-3-flash-preview': [googleRule(GEMINI_CHECKED, google(0.5, 0.05, 3))],
+  // gemini-2.5-pro: "$1.25, prompts <= 200k tokens / $2.50, prompts > 200k tokens", output "$10.00 … / $15.00",
+  // context caching "$0.125 … / $0.25, prompts > 200k".
+  'gemini-2.5-pro': [googleRule(GEMINI_CHECKED, google(1.25, 0.125, 10, { input: 2.5, cacheRead: 0.25, output: 15, above: GEMINI_LONG_ABOVE }))],
+  // gemini-2.5-flash: "$0.30 (text / image / video) / $1.00 (audio)", "$2.50", "$0.03 (text / image / video)".
+  'gemini-2.5-flash': [googleRule(GEMINI_CHECKED, google(0.3, 0.03, 2.5))],
+  // gemini-2.5-flash-lite: "$0.10 (text / image / video) / $0.30 (audio)", "$0.40", "$0.01 (text / image / video)".
+  'gemini-2.5-flash-lite': [googleRule(GEMINI_CHECKED, google(0.1, 0.01, 0.4))],
+  // Not on the page, so unpriced ('–', §7a Q11 — no family fallback of Gemini's own): gemini-3-pro-preview (Gemini CLI's
+  // preview default), gemini-3-flash (its legacy Flash) and every alias (auto, pro, flash, flash-lite …).
 }
 
 /**
@@ -219,9 +319,11 @@ export function providerOfSource(source: string): Source | null {
 export const PRICES_CHECKED_LATER: ReadonlyArray<{ readonly model: string; readonly checked: string; readonly source: Source }> = Object.freeze(
   Object.entries(PRICES).flatMap(([model, rules]) => {
     const newest = rules.reduce((r, x) => (x.from > r.from ? x : r))
-    if (!(newest.from > PRICES_AS_OF)) return []
+    // 2.0 §3 B3: the day the row was read — a rule announced for a later day names the day it was read on.
+    const checked = newest.checked ?? newest.from
+    if (!(checked > PRICES_AS_OF)) return []
     const source: Source = providerOfSource(newest.source) ?? 'claude'
-    return [Object.freeze({ model, checked: newest.from, source })]
+    return [Object.freeze({ model, checked, source })]
   }),
 )
 
@@ -338,6 +440,7 @@ function toPrice(r: PriceRule): ModelPrice {
     cacheWrite1h: r.cacheWrite1h,
   }
   if (r.fast) p.fast = { ...r.fast }
+  if (r.long) p.long = { ...r.long }
   return p
 }
 
@@ -450,6 +553,8 @@ function mergeOverride(base: ModelPrice, o: Partial<ModelPrice>): ModelPrice {
     merged.fast = { input: o.fast.input, output: o.fast.output }
   }
   if (base.fast && !merged.fast) merged.fast = { ...base.fast }
+  // 2.0 §3 B3: no override states long-context rates (tokenPace.customPrices has no such field) — the list's stay.
+  if (base.long) merged.long = { ...base.long }
   return merged
 }
 
@@ -534,6 +639,7 @@ export function priceOf(model: string, day: string, opts?: PricingOptions): Pric
 function frozen(l: PriceLookup | null): PriceLookup | null {
   if (!l) return l
   if (l.price.fast) Object.freeze(l.price.fast)
+  if (l.price.long) Object.freeze(l.price.long)
   Object.freeze(l.price)
   return Object.freeze(l)
 }
@@ -601,6 +707,43 @@ function isFast(b: Bucket): boolean {
 }
 
 /**
+ * 2.0 §3 B3 rule 3: a long-context bucket at the long-context rates — input, cache read and output; the cache-write
+ * rates stay (no provider with long-context rates bills a write today). Only called where `p.long` exists.
+ */
+function longRates(p: ModelPrice): ModelPrice {
+  if (!p.long) return p
+  return {
+    input: p.long.input,
+    output: p.long.output,
+    cacheRead: p.long.cacheRead,
+    cacheWrite5m: p.cacheWrite5m,
+    cacheWrite1h: p.cacheWrite1h,
+    long: { ...p.long },
+  }
+}
+
+/**
+ * Why a tier-priced bucket has no price although its model has one: its tier's rates are not on file — a fast-mode
+ * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3); null
+ * when the tier is priced.
+ */
+function tierUnknown(b: Bucket, price: ModelPrice): 'fast rate unknown' | 'long-context rate unknown' | null {
+  if (isFast(b) && !price.fast) return 'fast rate unknown'
+  if (b.tier === 'long' && !price.long) return 'long-context rate unknown'
+  return null
+}
+
+/**
+ * 2.0 §3 B3 rule 3: the prompt size above which `model` is priced at its long-context rates on `day` — the list rule
+ * of that day (the nearest rule where none covers it, as every price is chosen), no overrides; null for a model the
+ * table does not know or whose rule states no long-context rates. A reader files a response whose prompt exceeds it
+ * under the tier 'long' (Gemini CLI's, `agg.ts` geminiMessage).
+ */
+export function longContextAbove(model: string, day: string): number | null {
+  return priceOf(model, day)?.price.long?.above ?? null
+}
+
+/**
  * 2.0 §3 A1: one formula for every provider, its terms decided by the provider's cache rule
  * (`cacheRuleOf`, the registry) — never by its id. Fresh input is the registry's: a provider that
  * counts cache reads inside `input` would otherwise pay for them twice. Cache writes are priced only
@@ -609,7 +752,7 @@ function isFast(b: Bucket): boolean {
  * branches before 2.0 added them, so every figure is the same number to the last bit.
  */
 function costWith(b: Bucket, price: ModelPrice, multiplier: number, baseInput: number): number {
-  const p = isFast(b) ? fastRates(price, baseInput) : price
+  const p = isFast(b) ? fastRates(price, baseInput) : b.tier === 'long' ? longRates(price) : price
   const geo = b.tier === 'us' || b.tier === 'fast-us' ? US_INFERENCE_MULTIPLIER : 1
   const M = 1e6
   const rule = cacheRuleOf(b.source)
@@ -630,7 +773,7 @@ export interface CostBreakdown {
   /** The same computation at multiplier 1 and without overrides — makes a discount visible. */
   listUsd: number
   unpriced: boolean
-  reason?: 'no price' | 'fast rate unknown'
+  reason?: 'no price' | 'fast rate unknown' | 'long-context rate unknown'
   confidence: 'exact' | 'family' | 'custom'
   /** Set when the rate was borrowed from another model. */
   family?: string
@@ -650,17 +793,19 @@ export interface CostBreakdown {
  *
  * A fast-mode bucket whose model has no published fast rate is NOT null: it comes back
  * `unpriced` with reason 'fast rate unknown' and usd 0, so the caller can still attribute
- * its tokens (they are known, only their price is not).
+ * its tokens (they are known, only their price is not). 2.0 §3 B3: so does a long-context
+ * bucket whose model has no published long-context rate ('long-context rate unknown').
  */
 export function costOfBucket(b: Bucket, opts?: PricingOptions): CostBreakdown | null {
   const lookup = priceOf(b.model, b.day, opts)
   if (!lookup) return null
-  if (isFast(b) && !lookup.price.fast) {
+  const unknownTier = tierUnknown(b, lookup.price)
+  if (unknownTier !== null) {
     const out: CostBreakdown = {
       usd: 0,
       listUsd: 0,
       unpriced: true,
-      reason: 'fast rate unknown',
+      reason: unknownTier,
       confidence: lookup.confidence,
     }
     if (lookup.family) out.family = lookup.family
@@ -680,7 +825,7 @@ export function costOfBucket(b: Bucket, opts?: PricingOptions): CostBreakdown | 
     // Without overrides only the rule for unknown models matters, and a lookup without options
     // is the strict one — so the two constant cases share their memos across the buckets.
     const listLookup = priceOf(b.model, b.day, opts.unknownModel === 'family' ? FAMILY_LIST : undefined)
-    if (listLookup && (!isFast(b) || listLookup.price.fast)) {
+    if (listLookup && tierUnknown(b, listLookup.price) === null) {
       const listBase = listLookup.rule ? listLookup.rule.input : listLookup.price.input
       listUsd = costWith(b, listLookup.price, 1, listBase)
     }

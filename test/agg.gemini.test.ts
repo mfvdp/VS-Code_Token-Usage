@@ -618,3 +618,61 @@ test('the predicate and the adapter: Gemini CLI reads its recordings, has no quo
   const b = { ...emptyBucket('gemini', 'gemini-2.5-pro', false, 'standard', 'h', 0, '2026-09-30'), input: 100, cacheRead: 40 }
   assert.equal(freshInput(b), 60)
 })
+
+// ---------------------------------------------------------------------------
+// 2.0 §3 B3 rule 3 (P6): the long-context tier, chosen at ingest from the model's price row
+// ---------------------------------------------------------------------------
+
+test('2.0 §3 B3 rule 3: a response whose prompt exceeds its model\'s long-context threshold is filed under the tier long and priced at the long-context rates; one of a model without a threshold stays standard; a long bucket without a rate is a lower bound with its reason', () => {
+  const { costOfBucket, GEMINI_CHECKED } = require('../src/prices') as typeof import('../src/prices')
+  const { modelTable } = require('../src/stats') as typeof import('../src/stats')
+  const { rangeFor } = require('../src/time') as typeof import('../src/time')
+  const utc = { ...SYSTEM_TIME_CONFIG, zone: 'utc' as const }
+  const at = Date.parse(`${GEMINI_CHECKED}T10:00:00Z`)
+  const agg = new Aggregator()
+  const cur = newCursor()
+  const lines = [
+    // Above the Pro row's 200k: long. Exactly 200k, and a prompt of 199k with a tool prompt that takes the sum past
+    // 200k, are not above it — the page's threshold is the prompt (`promptTokenCount`, the recording's `input`).
+    response({ id: 'l1', ts: at, model: 'gemini-2.5-pro', tokens: { input: 260_000, cached: 60_000, output: 1_000, thoughts: 500, tool: 0, total: 261_500 } }),
+    response({ id: 's1', ts: at + 1000, model: 'gemini-2.5-pro', tokens: { input: 200_000, cached: 0, output: 100, total: 200_100 } }),
+    response({ id: 's2', ts: at + 2000, model: 'gemini-2.5-pro', tokens: { input: 199_000, cached: 0, output: 100, tool: 5_000, total: 204_100 } }),
+    // A model the table prices the same at every length, and one the table does not know: never long.
+    response({ id: 'f1', ts: at + 3000, model: 'gemini-2.5-flash', tokens: { input: 900_000, cached: 0, output: 100, total: 900_100 } }),
+    response({ id: 'u1', ts: at + 4000, model: 'gemini-3-pro-preview', tokens: { input: 300_000, cached: 0, output: 100, total: 300_100 } }),
+  ]
+  for (const l of lines) assert.equal(agg.addGeminiLine(l, cur, ctxOf(VIRTUAL)), true)
+  const tiers = agg.all().filter((b) => b.source === 'gemini').map((b) => `${b.model}|${b.tier}|${b.input}|${b.requests}`).sort()
+  assert.deepEqual(tiers, [
+    'gemini-2.5-flash|standard|900000|1',
+    'gemini-2.5-pro|long|260000|1',
+    'gemini-2.5-pro|standard|404000|2',
+    'gemini-3-pro-preview|standard|300000|1',
+  ])
+  // The long bucket at the long-context rates: (260k − 60k) × $2.50 + 60k × $0.25 + 1.5k × $15 per 1M.
+  const long = agg.all().find((b) => b.tier === 'long')!
+  const c = costOfBucket(long)
+  assert.ok(c && !c.unpriced)
+  assert.ok(Math.abs(c.usd - (200_000 * 2.5 + 60_000 * 0.25 + 1_500 * 15) / 1e6) < 1e-12, String(c.usd))
+  // The day's cost: the three priced groups summed, the unknown model's tokens named — never $0.00 for it.
+  const day = agg.cost(GEMINI_CHECKED, GEMINI_CHECKED, utc, {}, { source: 'gemini' })
+  assert.deepEqual([day.unpricedModels, day.unpricedTokens, day.fastUnpricedTokens, day.longUnpricedTokens], [['gemini-3-pro-preview'], 300_100, 0, 0])
+  // A long bucket of a model without long-context rates (not one the reader makes — a hand-made one): its tokens are
+  // left out and counted apart, beside the fast-mode ones.
+  const odd = agg.bucketFor('gemini', long.hour!, long.day, 'gemini-2.5-flash', false, 'long')
+  odd.input = 250_000
+  odd.output = 10
+  odd.requests = 1
+  const with2 = agg.cost(GEMINI_CHECKED, GEMINI_CHECKED, utc, {}, { source: 'gemini' })
+  assert.deepEqual([with2.longUnpricedTokens, with2.fastUnpricedTokens], [250_010, 0])
+  assert.ok(Math.abs(with2.usd - day.usd) < 1e-12)
+  // The Models table: the long row names the long-context rates it was priced at, the hand-made one its reason.
+  const now = at + 3_600_000
+  const rows = modelTable({ agg, tcfg: utc, pricing: {}, now, sources: ['gemini'], models: [], showCost: true },
+    rangeFor('today', now, utc, '2026-07-01'), { key: 'usage', dir: 'desc' }, 0).rows
+  const row = (model: string, tier: string) => rows.find((r) => r.model === model && r.tier === tier)
+  assert.equal(row('gemini-2.5-pro', 'long')?.price, `$2.50 / $15.00 per 1M, list as of ${GEMINI_CHECKED}`)
+  assert.equal(row('gemini-2.5-pro', 'standard')?.price, `$1.25 / $10.00 per 1M, list as of ${GEMINI_CHECKED}`)
+  assert.deepEqual([row('gemini-2.5-flash', 'long')?.priced, row('gemini-2.5-flash', 'long')?.price], ['none', 'long-context rate unknown — no rate on file for this tier'])
+  assert.equal(row('gemini-3-pro-preview', 'standard')?.price, 'no price on file')
+})

@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "आज का उपयोग {1}-दिन के औसत से {0}% कम है (प्रति दिन {2} बनाम {3} टोकन)।",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace ने उस टर्मिनल में Claude Code को शुरू होते नहीं देखा, इसलिए वह नहीं बता सकता कि वहाँ कौन-सा सत्र चल रहा है।",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace ट्रांसक्रिप्ट पढ़ रहा है; थोड़ी देर में फिर से प्रयास करें।",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "जब तक tokenPace.quotaSource “auto” है, हमारी अपनी कोई प्राप्ति नहीं। इस मान का स्रोत: {0}।",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "जब तक tokenPace.quotaSource “cache” है, हमारी अपनी कोई प्राप्ति नहीं। इस मान का स्रोत: {0}।",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace किसी Codex सत्र की स्थिति का कुछ भी नहीं पढ़ता: वह नहीं बता सकता कि Codex काम कर रहा है या किसी स्वीकृति की प्रतीक्षा कर रहा है।",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Token Pace के अपने पाठ तुरंत बदल जाते हैं। सेटिंग्स, कमांड शीर्षक और वॉकथ्रू VS Code की प्रदर्शन भाषा का पालन करते हैं (Configure Display Language)।",
   "Token mix": "टोकन मिश्रण",

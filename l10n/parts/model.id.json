@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "Penggunaan hari ini {0}% di bawah rata-rata {1} hari ({2} vs {3} token per hari).",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace tidak melihat Claude Code dimulai di terminal itu, jadi tidak dapat mengetahui sesi mana yang berjalan di sana.",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace sedang membaca transkrip; coba lagi sebentar lagi.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "Tidak ada pengambilan sendiri selama tokenPace.quotaSource bernilai “auto”. Sumber nilai ini: {0}.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "Tidak ada pengambilan sendiri selama tokenPace.quotaSource bernilai “cache”. Sumber nilai ini: {0}.",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace tidak membaca apa pun dari keadaan sesi Codex: Token Pace tidak dapat mengetahui apakah Codex sedang bekerja atau menunggu konfirmasi.",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Teks Token Pace sendiri langsung berganti. Pengaturan, judul perintah, dan panduan mengikuti bahasa tampilan VS Code (Configure Display Language).",
   "Token mix": "Campuran token",

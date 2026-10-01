@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "今天的用量比 {1} 天平均低 {0} %（每天 {2} 對比 {3} 個權杖）。",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace 未看到 Claude Code 在該終端機中啟動，因此無法判斷其中執行的是哪個工作階段。",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace 正在讀取對話記錄；請稍後再試。",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "tokenPace.quotaSource 為「auto」時不自行擷取。此數值的來源：{0}。",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "tokenPace.quotaSource 為「cache」時不自行擷取。此數值的來源：{0}。",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace 不讀取 Codex 工作階段的任何狀態：無法判斷 Codex 是正在工作，還是在等待核准。",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Token Pace 自身的文字會立即切換。設定、命令標題和逐步解說則依照 VS Code 的顯示語言（設定顯示語言）。",
   "Token mix": "權杖組成",

@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "A mai felhasználás {0}%-kal elmarad az utolsó {1} nap átlagától ({2}, szemben napi {3} tokennel).",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "A Token Pace nem látta a Claude Code indulását abban a terminálban, ezért nem tudja megmondani, melyik munkamenet fut ott.",
   "Token Pace is reading the transcripts; try again in a moment.": "A Token Pace éppen az átiratokat olvassa; próbálja újra egy pillanat múlva.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "Nincs saját lekérés, amíg a tokenPace.quotaSource értéke „auto”. Az érték forrása: {0}.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "Nincs saját lekérés, amíg a tokenPace.quotaSource értéke „cache”. Az érték forrása: {0}.",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "A Token Pace semmit sem olvas egy Codex-munkamenet állapotából: nem tudja megmondani, hogy a Codex dolgozik-e, vagy jóváhagyásra vár.",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "A Token Pace saját szövegei azonnal váltanak. A beállítások, a parancsok címei és a bemutató a VS Code megjelenítési nyelvét követik (Configure Display Language).",
   "Token mix": "Tokenösszetétel",

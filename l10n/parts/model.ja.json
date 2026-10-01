@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "今日の使用量は {1} 日間の平均を {0} % 下回っています（1 日あたり {2} トークン、平均は {3} トークン）。",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace はそのターミナルで Claude Code が起動するところを確認していないため、そこで実行中のセッションを判別できません。",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace がトランスクリプトを読み取っています。しばらくしてからもう一度お試しください。",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "tokenPace.quotaSource が「auto」の間は独自の取得を行いません。この値の取得元: {0}。",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "tokenPace.quotaSource が「cache」の間は独自の取得を行いません。この値の取得元: {0}。",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace は Codex セッションの状態を一切読み取りません: Codex が作業中なのか、承認を待っているのかを判別できません。",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Token Pace 自身のテキストはすぐに切り替わります。設定、コマンドのタイトル、チュートリアルは VS Code の表示言語（表示言語を構成する）に従います。",
   "Token mix": "トークンの構成",

@@ -5769,6 +5769,76 @@ test('1.15 §3 A4: names switched to basename while VS Code was closed re-read o
   assert.equal('projectNames' in none, false)
 })
 
+// 1.15 fix pass after Review 2 (F4): showProjectNames is a window's setting — a follower under basename reads its leader's
+// table built under hash as it stands, never the empty aggregator of §3 A4's re-read verdict (a follower never scans).
+test('1.15 fix pass after Review 2 (F4): a follower under basename restores its leader\'s snapshot built under hash with every bucket and no name, logs no re-read line and writes nothing; taking the lease over, it reads the transcripts again under the leader\'s rule and the names come back', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const kept = new Map<string, unknown>()
+  const on = (names: 'hash' | 'basename'): Record<string, unknown> => ({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': names })
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const hasName = (text: string): boolean => text.includes('synthetic-project-123')
+  const storedName = (snap: Snapshot): boolean => JSON.stringify(snap.projects ?? {}).includes('"name":"synthetic-project-123"')
+  const REREAD = /re-reading the transcripts/
+  // The leader's snapshot, built under hash: the mode hash, no name; its tokens item and its document as the leader shows them.
+  await activateHost(fx, REPO, { globalState: kept, settings: on('hash') })
+  await waitOwnColdStart(state)
+  const leaderTokens = state.textOf(TOKENS_ITEM)
+  await state.execute('tokenPace.showUsageMarkdown')
+  const leaderDoc = lastMarkdown()
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const written = fs.readFileSync(fx.stateFile, 'utf8')
+  assert.equal(stored().projectNames, 'hash')
+  assert.ok(stored().buckets.length > 0)
+  assert.equal(storedName(stored()), false)
+  assert.equal(hasName(leaderDoc), false)
+  // Another window leads (a live record, our own pid, a foreign id); this one starts under basename.
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { globalState: kept, settings: on('basename') })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(300)
+    // Every bucket of the leader's table: the same tokens item and the same Projects as the leader's, no name.
+    assert.equal(state.textOf(TOKENS_ITEM), leaderTokens)
+    await state.execute('tokenPace.showUsageMarkdown')
+    const followerDoc = lastMarkdown()
+    const projects = (doc: string): string => doc.slice(doc.indexOf('## Projects'), doc.indexOf('\n## ', doc.indexOf('## Projects') + 1))
+    assert.ok(projects(leaderDoc).length > 20, leaderDoc)
+    assert.equal(projects(followerDoc), projects(leaderDoc))
+    assert.equal(hasName(followerDoc), false)
+    // No re-read said and none made; nothing written (the activation began with an empty log).
+    const lines = state.log.map((l) => l.message)
+    assert.ok(lines.some((m) => m.includes('Role: single → follower')), lines.join('\n'))
+    assert.equal(lines.some((m) => REREAD.test(m)), false, lines.join('\n'))
+    assert.equal(lines.some((m) => m.startsWith('Cold start done')), false)
+    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), written, 'a follower wrote the shared state')
+    // A reload after the leader's next save: the same.
+    fs.writeFileSync(fx.stateFile, written)
+    await sleep(800)
+    assert.equal(state.textOf(TOKENS_ITEM), leaderTokens)
+    // The leader's window goes (its record expired): this one takes the lease over and, under its own basename, reads the
+    // stored state by the leader's rule — every transcript again, the names with it.
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    // The re-read is the ingest's (its own debounce): the document asked for until it names the folder, at most 10 s.
+    for (const deadline = Date.now() + 10_000; ;) {
+      await state.execute('tokenPace.showUsageMarkdown')
+      if (hasName(lastMarkdown())) break
+      assert.ok(Date.now() < deadline, `the takeover brought no name: ${lastMarkdown()}`)
+      await sleep(100)
+    }
+    assert.equal(state.textOf(TOKENS_ITEM), leaderTokens)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    assert.equal(stored().projectNames, 'basename')
+    assert.ok(storedName(stored()), 'the takeover brought no name')
+  } finally {
+    intervals.restore()
+  }
+})
+
 test('1.14 (after P7, the lead): Copy Usage Summary says what the clipboard carries — model names alone under attribution none, model names and project labels with attribution on under either names mode; the words follow the setting without a reload', async () => {
   const fx = makeFixture()
   addSyntheticProject(fx)
@@ -5913,6 +5983,41 @@ test('1.15 A5: Fetch Quota Now under auto asks every time — Not now writes and
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
   } finally {
     proto.forcePoll = realForce
+    g.fetch = savedFetch
+  }
+})
+
+// 1.15 fix pass after Review 2 (F2): "asked every time, nothing remembered" (§7a Q6) within one window — the A5 test above
+// starts a fresh activation for every case, so a flag kept for the window's life would pass it.
+test('1.15 fix pass after Review 2 (F2): Fetch Quota Now under auto three times in one window — Not now, Escape, Not now — asks three times; no memento key changes and tokenPace.quotaSource is never written', async () => {
+  const QUESTION = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.'
+  const g = globalThis as unknown as { fetch: typeof fetch }
+  const savedFetch = g.fetch
+  const fetches: string[] = []
+  g.fetch = (async (url: string | URL | Request) => {
+    fetches.push(String(url))
+    throw new Error('synthetic: no network in this test')
+  }) as typeof fetch
+  try {
+    const kept = new Map<string, unknown>()
+    await activateHost(makeFixture(), REPO, { settings: { 'tokenPace.codexQuotaSources': ['cacheFile', 'transcript'] }, globalState: kept })
+    await waitOwnColdStart(state, 'the cold scan')
+    await settle()
+    const memento = JSON.stringify([...kept.entries()].sort(([a], [b]) => a.localeCompare(b)))
+    const shown = state.messages.length
+    for (const answer of ['Not now', undefined, 'Not now']) {
+      state.answers.push(answer)
+      await state.execute('tokenPace.refreshQuota')
+      await settle()
+    }
+    const asked = state.messages.slice(shown)
+    assert.deepEqual(asked.map((m) => [m.kind, m.text, m.actions]), [1, 2, 3].map(() => ['info', QUESTION, ['Show what is sent', 'Not now']]),
+      `asked ${asked.filter((m) => m.text === QUESTION).length} of 3`)
+    assert.equal(JSON.stringify([...kept.entries()].sort(([a], [b]) => a.localeCompare(b))), memento, 'a memento key changed')
+    assert.equal(state.settings.get('tokenPace.quotaSource'), undefined, 'tokenPace.quotaSource was written')
+    assert.deepEqual(fetches, [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
     g.fetch = savedFetch
   }
 })

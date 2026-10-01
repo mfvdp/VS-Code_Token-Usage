@@ -4168,7 +4168,9 @@ test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project r
   const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
   assert.deepEqual(FOUR.map((k) => german[k]), ['Kein Projekt: {0}', 'Weitere Projekte: {0}', 'Top-Projekt — kein Projekt: {0}', 'Top-Projekt — weitere Projekte: {0}'])
   const five = flat.slice(flat.indexOf('5. **The attribution sentences**', list), flat.indexOf('## The gates'))
-  assert.ok(five.includes('the ledger\'s n=16–18') && five.includes('„Dasselbe wie “project” — bleibt, damit ein früher geschriebener Wert gültig bleibt"'), 'item 5 lacks the ledger\'s n=16–18 or the German')
+  // 1.15 fix pass (pinned and changed: F3 — the German quotes the value in German marks, „project“, as the manifest's
+  // other quotations and n=19–22 do; Review 2 F3).
+  assert.ok(five.includes('the ledger\'s n=16–18') && five.includes('„Dasselbe wie „project“ — bleibt, damit ein früher geschriebener Wert gültig bleibt"'), 'item 5 lacks the ledger\'s n=16–18 or the German')
   // The ledger's entries n=12–18 (while its base is the 1.14.0 release): four add in the text part, three nls-reword.
   const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
   if (ledger.base === '1339323') {
@@ -4176,26 +4178,34 @@ test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project r
     assert.deepEqual(ledger.entries.slice(15, 18).map((e) => [e.n, e.by, e.kind, e.key]),
       ['config.attribution.enum.project', 'config.attribution.enum.session', 'config.dashboard.sections.enum.sessions'].map((key, i) => [i + 16, 'P4', 'nls-reword', key]))
     for (const e of ledger.entries.slice(15, 18)) assert.ok(String(e.why).includes('reword — translate anew'), `entry ${e.n}: its why`)
+    // 1.15 fix pass (pinned and changed: F3 — n=17's why asks for the value in the language's quotation marks, n=19–22's words).
+    assert.ok(String(ledger.entries[16].why).endsWith('Keep project as written, the value in your quotation marks'), 'entry 17: its why')
   }
 })
 
-test('the brief\'s 1.15 section, item 4: the quota source — the five keys of the ledger\'s n=19–23, each whole with its slot or its place, in their parts, the setting\'s name and values kept, the German (1.15 A5 rules 2–4, 7, 8)', () => {
+test('the brief\'s 1.15 section, item 4: the quota source — the five keys of the ledger\'s n=19–23, the two card lines reworded by n=24–25 into the label form, each whole with its slot or its place, in their parts, the setting\'s name and values kept, the German (1.15 A5 rules 2–4, 7, 8; 1.15 fix pass after Review 2 F1)', () => {
   const flat = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8').replace(/\s+/g, ' ')
   const list = flat.indexOf('## 1.15: your pending list')
   const a = flat.slice(flat.indexOf('4. **The quota source**', list), flat.indexOf('5. **The attribution sentences**', list))
   assert.ok(list >= 0 && a.length > 0, 'the brief\'s 1.15 list lacks item 4 before item 5')
-  const MODEL = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.',
+  // 1.15 fix pass (pinned and changed: F1 — the card lines in the label form "Source of this figure: {0}."; the old keys are
+  // n=19/20's, reworded by n=24/25 without carry, Review 2 F1).
+  const MODEL = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.',
+    'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.']
+  const OLD_MODEL = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.',
     'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.']
   const HOST = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.',
     'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.', 'Switch to poll']
   const s = src()
   for (const key of [...MODEL, ...HOST]) assert.ok(s.keys.includes(key), `${J(key)} is no t() key of src/`)
+  for (const key of OLD_MODEL) assert.equal(s.keys.includes(key), false, `${J(key)} is still a t() key of src/`)
   assert.ok(a.includes(`\`${MODEL[0]}\` ({0})`), 'item 4 does not name the auto card line with its slot')
   for (const key of ['`“cache”` ({0})', `\`${HOST[0]}\``, `\`${HOST[1]}\``, '`Switch to poll`']) assert.ok(a.includes(key), `item 4 does not name ${key}`)
   for (const needed of [
-    'the ledger\'s n=19–23', 'two in the `model` part and three in the `host` part', '`tokenPace.staleAfterMinutes`', '`Fetch quota now`',
+    'the ledger\'s n=19–25', 'two in the `model` part and three in the `host` part', 'reworded by n=24 and n=25 after Review 2',
+    'a bare noun without an article or a case ending', '`tokenPace.staleAfterMinutes`', '`Fetch quota now`',
     '`Show what is sent` and `Not now`', '`Open Settings`', 'Keep `tokenPace.quotaSource`, `auto`, `cache` and `poll` as written', 'never a figure',
-    '„Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte."', '„Auf poll umstellen"',
+    '„Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: {0}."', '„Auf poll umstellen"',
   ]) assert.ok(a.includes(needed), `the brief's 1.15 item 4 does not say: ${needed}`)
   // The German as the brief quotes it (the cache card line is the auto line's twin, not quoted).
   const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
@@ -4204,7 +4214,11 @@ test('the brief\'s 1.15 section, item 4: the quota source — the five keys of t
   const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
   if (ledger.base === '1339323') {
     assert.deepEqual(ledger.entries.slice(18, 23).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
-      [...MODEL.map((k) => ['model', k]), ...HOST.map((k) => ['host', k])].map(([part, key], i) => [i + 19, 'P5', 'add', part, key]))
+      [...OLD_MODEL.map((k) => ['model', k]), ...HOST.map((k) => ['host', k])].map(([part, key], i) => [i + 19, 'P5', 'add', part, key]))
     for (const e of ledger.entries.slice(18, 23)) assert.ok(String(e.why).startsWith('1.15 A5 (R-QUOTA-114-auto-mirror): a new key.'), `entry ${e.n}: its why`)
+    // n=24/25: the two card lines reworded without carry (translate anew), by the fix pass after Review 2.
+    assert.deepEqual(ledger.entries.slice(23, 25).map((e) => [e.n, e.by, e.kind, e.part, e.old, e.key, e.carry]),
+      MODEL.map((key, i) => [i + 24, 'fix pass after Review 2', 'reword', 'model', OLD_MODEL[i], key, false]))
+    for (const e of ledger.entries.slice(23, 25)) assert.ok(String(e.why).startsWith('1.15 fix pass after Review 2 (F1): reword — translate anew.'), `entry ${e.n}: its why`)
   }
 })

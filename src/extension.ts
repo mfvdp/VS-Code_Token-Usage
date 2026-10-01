@@ -340,10 +340,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * A stored snapshot into an aggregator under the settings of now — the names kept only under
    * `showProjectNames: basename` (§3 A7: a snapshot written under basename and read under hash drops them at once).
    */
-  function restoreAgg(snapshot: Snapshot | undefined): Aggregator {
-    const restored = Aggregator.fromSnapshot(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')
+  function restoreAgg(snapshot: Snapshot | undefined, names = cfg.showProjectNames === 'basename'): Aggregator {
+    const restored = Aggregator.fromSnapshot(snapshot, cfg.attribution, names)
     restored.timeConfig = readTimeConfig(cfg)
     return restored
+  }
+
+  /**
+   * 1.15 fix pass after Review 2 (F4): a follower reads the leader's snapshot as the leader wrote it. `showProjectNames`
+   * is a window's setting, so a follower under `basename` can read a table its leader keeps under `hash`; §3 A4's
+   * re-read verdict would hand it an empty aggregator on every reload — and a follower never scans, so it would show
+   * no usage for as long as the leader stays on `hash`. The stored mode wins: a table built under `hash` is read with
+   * its buckets and without names (it holds none); a table built under `basename` read under `hash` still drops them
+   * (§3 A7). `followerKeptHash` remembers that the verdict was passed by, so a takeover of the lease reads the stored
+   * state again under the leader's own rule (the re-read P4 built) — exactly what the follower's restore gave before.
+   */
+  let followerKeptHash = false
+  function restoreFollowerAgg(snapshot: Snapshot | undefined): Aggregator {
+    const verdict = needsNamesReread(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')
+    followerKeptHash = verdict
+    return restoreAgg(snapshot, cfg.showProjectNames === 'basename' && !verdict)
   }
 
   // --------------------------------------------------------------- core objects
@@ -351,9 +367,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   // 1.14 §3 A2 rule 4: a 1.13 snapshot under project or session is not read on — the host re-reads, and says why.
   if (needsProjectReread(stored, cfg.attribution)) log.info('The per-project figures of 1.14 need one re-read of the transcripts.')
   // 1.15 §3 A4: a names switch made while VS Code was closed — the stored table was built under hash, so no name was read.
-  else if (needsNamesReread(stored, cfg.attribution, cfg.showProjectNames === 'basename')) {
-    log.info('Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.')
-  }
+  // Logged by `bootstrap` once the role is known (1.15 fix pass after Review 2, F4): a follower reads the leader's table
+  // as it stands and re-reads nothing.
+  const namesRereadAtLoad = !needsProjectReread(stored, cfg.attribution)
+    && needsNamesReread(stored, cfg.attribution, cfg.showProjectNames === 'basename')
   if (cfg.attribution !== 'none') projectSalt()
   let agg = restoreAgg(stored)
   let snapshotBytes = fileSize(paths.state)
@@ -1343,7 +1360,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   function followerReload(): void {
-    agg = restoreAgg(loadSnapshot(paths.state))
+    agg = restoreFollowerAgg(loadSnapshot(paths.state))
     snapshotBytes = fileSize(paths.state)
     history.load()
     // The leader has just written; whatever the manager last read is one step behind.
@@ -1367,6 +1384,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   // --------------------------------------------------------------- roles
   function becomeLeader(): void {
     stopSharedFileWatchers()
+    // 1.15 fix pass after Review 2 (F4): the follower read a hash table under basename as it stood — the leader's rule
+    // (§3 A4) reads the stored state again now: an empty aggregator, so the ingest below reads every transcript with names.
+    if (followerKeptHash) {
+      followerKeptHash = false
+      agg = restoreAgg(loadSnapshot(paths.state))
+    }
     watchTranscripts()
     ensureCredentialsWatcher()
     // Whatever arrived while another window led is read now, from the stored cursors.
@@ -2319,6 +2342,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   async function bootstrap(): Promise<void> {
     if (role !== 'follower') {
+      if (namesRereadAtLoad) log.info('Project names were switched to "basename" while VS Code was closed — re-reading the transcripts.')
       const progress = vscode.window.createStatusBarItem(
         'tokenPace.scan', vscode.StatusBarAlignment.Left, 999,
       )

@@ -1452,8 +1452,9 @@ export function forecastsFor(
  * Null under `poll` (a stale polled reading has its own failure line, 1.7 W1), for a card without a reading, for a fresh
  * reading (the staleness rule is `staleAfterMinutes`, the card's `stale` — no rule of its own, §7a Q5), and for a reading
  * whose origin names no file or program that held the figure: none at all, `poll` (our own earlier fetch, kept from a time
- * the setting was `poll`) and `push` — "the figure {0} last held" names a holder (claude.json, the status line, the cache
- * file, a transcript).
+ * the setting was `poll`) and `push` — "Source of this figure: {0}" names a holder (claude.json, the status line, the cache
+ * file, a transcript). The label form (1.15 fix pass after Review 2, F1): the holder is the card's origin word, a bare noun
+ * ("transcript", „Statuszeile") — no article fits every origin, so the sentence names it after a colon.
  */
 export function quotaSourceNote(
   q: QuotaState, cfg: Config, now: number,
@@ -1466,12 +1467,12 @@ export function quotaSourceNote(
   const holder = originName(q.origin)
   return mode === 'auto'
     ? {
-      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.', holder),
+      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.', holder),
       // The card's own fetch word and command (problemActions' `retry`, `paused`): the command asks the question.
       action: { label: t('Fetch quota now'), command: 'tokenPace.refreshQuota' },
     }
     : {
-      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.', holder),
+      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.', holder),
       action: null,
     }
 }

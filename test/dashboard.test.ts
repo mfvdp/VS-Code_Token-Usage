@@ -12649,7 +12649,9 @@ test('1.14 Review 2 F8: the folded line under the Projects table is drawn while 
 // 1.15 §3 A5 rules 2 and 6 (R-QUOTA-114-auto-mirror): the card says Token Pace fetched nothing itself — a meta line after the
 // header, its button the problemAction's pattern; drawn exactly when the view model has the sentence.
 test('1.15 A5: the quota card draws the view model\'s note beside a stale reading as a meta line after the header and the failed-fetch line, with its fetch button (cmd, the card\'s command) under auto and none under cache; escaped; nothing without the sentence', () => {
-  const note = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.'
+  // 1.15 fix pass (pinned and changed: F1 — the label form "… is “auto”. Source of this figure: {0}.", Review 2 F1: the old
+  // "this is the figure {0} last held." put a bare origin word where a sentence needs an article).
+  const note = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: claude.json.'
   const head = '⚠ stale</span></div>'
   const h = render('sQuota()', { quotas: [
     card({ stale: true, ageText: '9 h ago', origin: 'claude.json', sourceNote: note, sourceAction: { label: 'Fetch quota now', command: 'tokenPace.refreshQuota' } }),

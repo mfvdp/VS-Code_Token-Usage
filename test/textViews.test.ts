@@ -2687,7 +2687,9 @@ test('1.15 A5: the Quick Pick\'s card row and the markdown document print the qu
   const row = (vm: ViewModel): PickItem => quickPickItems(vm).find((i) => i.label === 'Claude Code') as PickItem
   const auto = vmOf('auto')
   const note = auto.quotas[0].sourceNote as string
-  assert.equal(note, 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.')
+  // 1.15 fix pass (pinned and changed: F1 — the label form "… is “auto”. Source of this figure: {0}.", Review 2 F1: the old
+  // "this is the figure {0} last held." put a bare origin word where a sentence needs an article).
+  assert.equal(note, 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: claude.json.')
   assert.equal(row(auto).detail, note)
   assert.equal(row(auto).command, 'tokenPace.refreshQuota')
   // The document: under the card's heading, italic, once; the heading keeps its stale mark.

@@ -3652,8 +3652,10 @@ test('1.14 Review 2 F3: the Sessions table\'s rows, the Records\' top projects a
 // 1.15 §3 A5 rule 2 (R-QUOTA-114-auto-mirror, §7a Q5/Q8): the card says Token Pace fetched nothing itself — under auto and
 // cache, beside a stale reading, with the origin's word; the button under auto only.
 test('1.15 A5: the quota card\'s note beside a stale reading under auto (with the fetch button) and cache (without), none under poll, for a fresh reading, a card without a reading, or a reading of our own or pushed; the same function the other views read', () => {
-  const AUTO = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.'
-  const CACHE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.'
+  // 1.15 fix pass (pinned and changed: F1 — the label form "… is “auto”. Source of this figure: {0}.", Review 2 F1: the old
+  // "this is the figure {0} last held." put a bare origin word where a sentence needs an article).
+  const AUTO = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.'
+  const CACHE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.'
   const nineHours = Math.round((NOW - 9 * 3_600_000) / 1000)
   const card = (quotaSource: string, over: Partial<QuotaState> = {}, extra: Record<string, unknown> = {}) => {
     const c = makeConfig({ 'tokenPace.quotaSource': quotaSource, ...extra })
@@ -3689,7 +3691,7 @@ test('1.15 A5: the quota card\'s note beside a stale reading under auto (with th
   // A longer staleAfterMinutes moves the line with the card's mark.
   const later = card('auto', {}, { 'tokenPace.staleAfterMinutes': 600 })[0]
   assert.deepEqual([later.stale, later.sourceNote], [false, null])
-  // No origin, our own earlier fetch, a push: no sentence ("the figure {0} last held" names a holder).
+  // No origin, our own earlier fetch, a push: no sentence ("Source of this figure: {0}" names a holder).
   for (const origin of [undefined, 'poll', 'push'] as const) {
     const q = card('auto', { origin })[0]
     assert.deepEqual([q.stale, q.sourceNote, q.sourceAction], [true, null, null], String(origin))
@@ -3707,9 +3709,15 @@ test('1.15 A5: the quota card\'s note beside a stale reading under auto (with th
   setBundle(JSON.parse(readFileSync(path.join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>)
   try {
     const [de] = card('auto')
-    assert.equal(de.sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den ${de.origin} zuletzt hatte.`)
+    // 1.15 fix pass (pinned and changed: F1 — the German label form „Quelle dieses Werts: {0}.", any origin word fits it).
+    assert.equal(de.sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: ${de.origin}.`)
     assert.equal(de.sourceAction?.label, 'Kontingent jetzt abrufen')
-    assert.equal(card('cache')[0].sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist: Dies ist der Wert, den ${de.origin} zuletzt hatte.`)
+    assert.equal(card('cache')[0].sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist. Quelle dieses Werts: ${de.origin}.`)
+    // Every origin word after the label as the card shows it — „Statuszeile", „Cache-Datei", „Transkript" need no article.
+    for (const origin of ['statusline', 'cache', 'transcript'] as const) {
+      const [q] = card('auto', { origin })
+      assert.equal(q.sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: ${q.origin}.`, origin)
+    }
   } finally {
     setBundle(undefined)
   }

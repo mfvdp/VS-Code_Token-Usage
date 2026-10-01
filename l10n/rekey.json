@@ -134,7 +134,7 @@
       "by": "P4",
       "kind": "nls-reword",
       "key": "config.attribution.enum.session",
-      "why": "1.15 A8 (R-P9-114-attribution-enum-wording): reword — translate anew. project and session store and show the same since 1.0, and the old English said they differ. The value session: the same as “project”, kept so that a value written earlier stays valid (nothing migrates). Keep “project” in its quotation marks as written"
+      "why": "1.15 A8 (R-P9-114-attribution-enum-wording): reword — translate anew. project and session store and show the same since 1.0, and the old English said they differ. The value session: the same as “project”, kept so that a value written earlier stays valid (nothing migrates). Keep project as written, the value in your quotation marks"
     },
     {
       "n": 18,
@@ -182,6 +182,26 @@
       "part": "host",
       "key": "Switch to poll",
       "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The question’s button while network access is allowed already: it sets tokenPace.quotaSource to poll and fetches. Keep poll as written (the setting’s value, never translated). German „Auf poll umstellen“"
+    },
+    {
+      "n": 24,
+      "by": "fix pass after Review 2",
+      "kind": "reword",
+      "part": "model",
+      "old": "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.",
+      "key": "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.",
+      "carry": false,
+      "why": "1.15 fix pass after Review 2 (F1): reword — translate anew. The quota card’s line beside a stale reading while the setting is auto, before its button Fetch quota now, now names the origin after a label of its own, Source of this figure: {0}. The old wording put the origin where a sentence needs an article (this is the figure transcript last held) and no single form fits every origin. {0} is your word for the origin the card shows (claude.json, status line, cache file, transcript) as it stands there, so write the label so that a bare noun follows it. Keep tokenPace.quotaSource and auto as written, the value in your quotation marks. German „Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: {0}.“"
+    },
+    {
+      "n": 25,
+      "by": "fix pass after Review 2",
+      "kind": "reword",
+      "part": "model",
+      "old": "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.",
+      "key": "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.",
+      "carry": false,
+      "why": "1.15 fix pass after Review 2 (F1): reword — translate anew. The same line while the setting is cache (no button: cache never fetches and never asks), the origin after the same label, Source of this figure: {0}. Keep tokenPace.quotaSource and cache as written, the value in your quotation marks, and word it as your auto line. German „Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist. Quelle dieses Werts: {0}.“"
     }
   ]
 }

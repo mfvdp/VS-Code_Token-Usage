@@ -435,9 +435,11 @@ test('1.15 §3 A8 (R-P9-114-attribution-enum-wording): the attribution sentences
     'The same as “project” — kept so that a value written earlier stays valid',
     'Per-session breakdown (needs tokenPace.attribution)',
   ])
+  // 1.15 fix pass (pinned and changed: F3 — the German value quotes “project” in German marks, „project“, as the German
+  // manifest's other quotations and the quota sentences do; Review 2 F3).
   assert.deepEqual(keys.map((k) => germanNls[k]), [
     'Zahlen je Projekt und Datensätze je Sitzung',
-    'Dasselbe wie “project” — bleibt, damit ein früher geschriebener Wert gültig bleibt',
+    'Dasselbe wie „project“ — bleibt, damit ein früher geschriebener Wert gültig bleibt',
     'Aufschlüsselung je Sitzung (braucht tokenPace.attribution)',
   ])
   // The Sessions section's sentence has the Projects section's form.

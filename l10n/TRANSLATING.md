@@ -688,14 +688,16 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
    brackets —, the figure after the colon. German: „Kein Projekt: {0}", „Weitere Projekte: {0}", „Top-Projekt — kein
    Projekt: {0}", „Top-Projekt — weitere Projekte: {0}". The rows are told apart by their key, not by their words:
    `Project {0}: {1}` stays for every other project, a folder named "other projects" among them.
-4. **The quota source** (`translate`) — the ledger's n=19–23: five new keys, two in the `model` part and three in the
-   `host` part. With `tokenPace.quotaSource` at `auto` or `cache` Token Pace fetches nothing itself, and a reading older
+4. **The quota source** (`translate`) — the ledger's n=19–25: five new keys, two in the `model` part and three in the
+   `host` part (the two card lines of n=19 and n=20 reworded by n=24 and n=25 after Review 2 — your list holds the new
+   form only). With `tokenPace.quotaSource` at `auto` or `cache` Token Pace fetches nothing itself, and a reading older
    than `tokenPace.staleAfterMinutes` now says so.
    * The quota card's line beside a stale reading (`model`):
-     `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.` ({0})
+     `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.` ({0})
      and the same with `“cache”` ({0}) — the slot holds your word for the origin the card shows (your `claude.json`,
-     `status line`, `cache file`, `transcript`), never a figure. Under `auto` the card's button `Fetch quota now` follows
-     it (your existing value).
+     `status line`, `cache file`, `transcript`) as it stands there, a bare noun without an article or a case ending,
+     never a figure: write the label so that any of the four can follow it. Under `auto` the card's button
+     `Fetch quota now` follows it (your existing value).
    * After *Fetch Quota Now* under `auto`, the question (`host`):
      `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.`
      with the buttons `Show what is sent` and `Not now` (your existing values) or, once network access is allowed,
@@ -706,7 +708,7 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
    Keep `tokenPace.quotaSource`, `auto`, `cache` and `poll` as written — the setting's name and values are never
    translated —, each value in your quotation marks; start the four sentences alike, and take your words for fetch,
    provider and access token from the one-time offer (`No quota data found. …`) and the consent dialog. German: „Kein
-   eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte.", „Kein eigener
+   eigener Abruf, solange tokenPace.quotaSource „auto“ ist. Quelle dieses Werts: {0}.", „Kein eigener
    Abruf, solange tokenPace.quotaSource „auto“ ist: Die Werte sind, was Claude Code und Codex zuletzt auf diesem Rechner
    geschrieben haben. Künftig beim Anbieter abrufen? Dafür wird Ihr Claude-Code-Zugriffstoken verwendet.", „Kein eigener
    Abruf, solange tokenPace.quotaSource „cache“ ist. Stellen Sie es auf „poll“, um beim Anbieter abzurufen.", „Auf poll
@@ -715,7 +717,7 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
    `config.attribution.enum.project`, `config.attribution.enum.session` and `config.dashboard.sections.enum.sessions`.
    The English said that `project` and `session` differ; they store and show the same since 1.0, and the new English says
    so. Translate each anew from the new English; `tokenPace.attribution`, `project` and `session` stay as written —
-   the value “project” in the sentence of `session` in its quotation marks (German „Dasselbe wie “project” — bleibt,
+   the value `project` in the sentence of `session` in your quotation marks (German „Dasselbe wie „project“ — bleibt,
    damit ein früher geschriebener Wert gültig bleibt"), the ledger's n=16–18.
 6. The questions 1.10's to 1.14's readers left for native speakers stay open: where a key of your list is one of them — a
    reset key of Polish or Brazilian Portuguese among them —, keep its meaning, change only the form item 1 asks for, and

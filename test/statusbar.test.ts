@@ -2025,7 +2025,9 @@ test('1.11 C2 (Review 2 F3): the budgets tooltip prints the price line when a bu
 // sentence (quotaSourceNote), never a second wording.
 test('1.15 A5: the quota tooltip and the collective tooltip carry the card\'s note as the paragraph after the freshness line beside a stale reading under auto and cache — none under poll, for a fresh reading, or for a reading of our own', () => {
   const nineHours = Math.floor(NOW / 1000) - 9 * 3600
-  const AUTO = '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.'
+  // 1.15 fix pass (pinned and changed: F1 — the label form "… is “auto”. Source of this figure: {0}.", Review 2 F1: the old
+  // "this is the figure {0} last held." put a bare origin word where a sentence needs an article).
+  const AUTO = '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: claude.json.'
   const lines = (tip: string): string[] => tip.split('\n')
   const after = (tip: string): string[] => {
     const l = lines(tip)
@@ -2048,7 +2050,7 @@ test('1.15 A5: the quota tooltip and the collective tooltip carry the card\'s no
   assert.deepEqual(after(sum).slice(1), ['', AUTO])
   // cache: its own sentence.
   const cache = quotaTooltip(stale, makeContext(input({ quotas: [stale], cfg: cfg({ 'tokenPace.quotaSource': 'cache' }) })))
-  assert.equal(after(cache)[2], '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure claude.json last held.')
+  assert.equal(after(cache)[2], '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: claude.json.')
   // None under poll, for a fresh reading, for our own earlier fetch.
   for (const [q, mode] of [[stale, 'poll'], [state({ origin: 'claudeJson' }), 'auto'], [state({ fetchedAt: nineHours }), 'auto']] as const) {
     const tip = quotaTooltip(q, makeContext(input({ quotas: [q], cfg: cfg({ 'tokenPace.quotaSource': mode }) })))

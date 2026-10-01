@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "Utilizarea de azi este cu {0} % sub media perioadei de referință (zile: {1}; tokenuri pe zi: {2} față de {3}).",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace nu a văzut pornirea Claude Code în acel terminal, deci nu poate spune ce sesiune rulează acolo.",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace citește transcrierile; încercați din nou peste câteva momente.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "Nicio preluare proprie cât timp tokenPace.quotaSource este „auto”. Sursa acestei valori: {0}.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "Nicio preluare proprie cât timp tokenPace.quotaSource este „cache”. Sursa acestei valori: {0}.",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace nu citește nimic din starea unei sesiuni Codex: nu poate spune dacă Codex lucrează sau așteaptă o aprobare.",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Textele proprii ale Token Pace se schimbă imediat. Setările, titlurile comenzilor și ghidul de inițiere urmează limba de afișare a VS Code (Configure Display Language).",
   "Token mix": "Mixul de tokenuri",

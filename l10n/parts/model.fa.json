@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "مصرف امروز {0} % پایین‌تر از میانگین {1} روزه است ({2} در برابر {3} توکن در روز).",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace آغاز Claude Code را در آن ترمینال ندید، بنابراین نمی‌تواند بگوید کدام جلسه آنجا اجرا می‌شود.",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace در حال خواندن رونوشت‌هاست؛ لحظه‌ای بعد دوباره امتحان کنید.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.": "بدون دریافت از سوی خود ما، تا وقتی tokenPace.quotaSource برابر «auto» است. منبع این مقدار: {0}.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.": "بدون دریافت از سوی خود ما، تا وقتی tokenPace.quotaSource برابر «cache» است. منبع این مقدار: {0}.",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace چیزی از وضعیت یک جلسهٔ Codex نمی‌خواند: نمی‌تواند بگوید Codex در حال کار است یا منتظر تأیید.",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "متن‌های خود Token Pace بی‌درنگ عوض می‌شوند. تنظیمات، عنوان فرمان‌ها و راهنمای گام‌به‌گام از زبان نمایش VS Code پیروی می‌کنند (Configure Display Language).",
   "Token mix": "ترکیب توکن",

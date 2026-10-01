@@ -276,7 +276,12 @@ test('a permanent cause beside a reading reaches neither the markdown nor the Qu
   })] }))
   assert.equal(permanent.quotas[1].lastFailure, null)
   assert.equal(markdownDocument(permanent).includes('codex executable not found'), false)
-  assert.equal(quickPickItems(permanent).find((i) => i.label === 'Codex')?.detail, undefined)
+  // 1.15 P5 (pinned and changed: the Codex row's detail was undefined — the stale transcript reading under the default auto
+  // now carries the card's note of §3 A5, "Token Pace makes no fetch of its own …", and still never the failure).
+  const detail = quickPickItems(permanent).find((i) => i.label === 'Codex')?.detail
+  assert.equal(String(detail).includes('codex executable not found'), false)
+  assert.ok(permanent.quotas[1].sourceNote)
+  assert.equal(detail, permanent.quotas[1].sourceNote)
 })
 
 test('the markdown\'s freshness row says a passed attempt is due, and a held one waits for focus (1.7 W2)', () => {
@@ -2670,4 +2675,41 @@ test('1.15 §3 A3: the Quick Pick names the unattributed key and the folded proj
   } finally {
     setBundle(undefined)
   }
+})
+
+// 1.15 §3 A5 rule 6 (§7a Q15): the card's note in the Quick Pick's card row and in the document, the page's words.
+test('1.15 A5: the Quick Pick\'s card row and the markdown document print the quota card\'s note beside a stale reading under auto (the row runs the card\'s fetch command) and cache (no command); none under poll or for a fresh reading; a problem or a failed fetch keeps the row\'s detail', () => {
+  const nineHours = Math.round((NOW - 9 * 3_600_000) / 1000)
+  const vmOf = (quotaSource: string, over: Parameters<typeof state>[1] = {}): ViewModel => buildViewModel(makeInput({
+    cfg: makeConfig({ 'tokenPace.quotaSource': quotaSource }),
+    quotas: [state('claude', { origin: 'claudeJson', fetchedAt: nineHours, ...over }), state('codex')],
+  }))
+  const row = (vm: ViewModel): PickItem => quickPickItems(vm).find((i) => i.label === 'Claude Code') as PickItem
+  const auto = vmOf('auto')
+  const note = auto.quotas[0].sourceNote as string
+  assert.equal(note, 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.')
+  assert.equal(row(auto).detail, note)
+  assert.equal(row(auto).command, 'tokenPace.refreshQuota')
+  // The document: under the card's heading, italic, once; the heading keeps its stale mark.
+  const md = markdownDocument(auto)
+  assert.equal(md.split(note).length - 1, 1, md)
+  const lines = md.split('\n')
+  const at = lines.indexOf(`_${note}_`)
+  assert.ok(at > 0, md)
+  assert.match(lines[at - 2], /^### Claude Code — .*claude\.json.*⚠ stale$/)
+  // cache: the sentence, and the row runs nothing.
+  const cache = vmOf('cache')
+  assert.equal(row(cache).detail, cache.quotas[0].sourceNote)
+  assert.match(String(row(cache).detail), /“cache”/)
+  assert.equal(row(cache).command, undefined)
+  assert.ok(markdownDocument(cache).includes(`_${cache.quotas[0].sourceNote}_`))
+  // poll, or a fresh reading: no sentence anywhere.
+  for (const vm of [vmOf('poll'), vmOf('auto', { fetchedAt: Math.round((NOW - 5 * 60_000) / 1000) })]) {
+    assert.equal(vm.quotas[0].sourceNote, null)
+    assert.equal(row(vm).detail, undefined)
+    assert.equal(row(vm).command, undefined)
+    assert.equal(markdownDocument(vm).includes('makes no fetch of its own'), false)
+  }
+  // The Codex row of the same model (fresh) has no note.
+  assert.equal(quickPickItems(auto).find((i) => i.label === 'Codex')?.detail, undefined)
 })

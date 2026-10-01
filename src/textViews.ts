@@ -256,8 +256,11 @@ export function quickPickItems(vm: ViewModel): PickItem[] {
       description: noIcons(meta),
       // 1.7 W1: a card with a reading whose last fetch of ours failed says so, in the card's words.
       // 1.7 P4b: either may carry Codex's own error string — its icon syntax prints as text.
-      detail: q.problem ? noIcons(`⚠ ${q.problem}`) : (q.lastFailure ? noIcons(q.lastFailure) : undefined),
-      command: q.problemAction?.command,
+      // 1.15 §3 A5 rule 6 (§7a Q15): else, under `auto`/`cache` beside a stale reading, the card's note — and under `auto` its
+      // command, the card's button: *Fetch Quota Now*, which asks whether to switch to `poll`.
+      detail: q.problem ? noIcons(`⚠ ${q.problem}`)
+        : (q.lastFailure ? noIcons(q.lastFailure) : (q.sourceNote ? noIcons(q.sourceNote) : undefined)),
+      command: q.problemAction?.command ?? q.sourceAction?.command,
     })
     for (const w of q.windows) {
       add({
@@ -1026,6 +1029,8 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
     L.push('')
     // 1.7 W1: under the heading, as the card has it under its header — the sentence, in italics.
     if (q.lastFailure) L.push(`_${cell(q.lastFailure)}_`, '')
+    // 1.15 §3 A5 rule 6: the card's note beside a stale reading under `auto`/`cache`, in the same place and tone.
+    if (q.sourceNote) L.push(`_${cell(q.sourceNote)}_`, '')
     if (q.problem) {
       L.push(`> ⚠ ${q.problem}${q.problemAction ? ` — ${q.problemAction.label}` : ''}`)
       L.push('')

@@ -2020,3 +2020,38 @@ test('1.11 C2 (Review 2 F3): the budgets tooltip prints the price line when a bu
   const tokens = budgetTooltip([row('tokens')], ctx)
   assert.equal(tokens.includes('Prices as of '), false, tokens)
 })
+
+// 1.15 §3 A5 rule 6 (R-QUOTA-114-auto-mirror, §7a Q15): the tooltip's paragraph after the freshness line — the view model's
+// sentence (quotaSourceNote), never a second wording.
+test('1.15 A5: the quota tooltip and the collective tooltip carry the card\'s note as the paragraph after the freshness line beside a stale reading under auto and cache — none under poll, for a fresh reading, or for a reading of our own', () => {
+  const nineHours = Math.floor(NOW / 1000) - 9 * 3600
+  const AUTO = '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.'
+  const lines = (tip: string): string[] => tip.split('\n')
+  const after = (tip: string): string[] => {
+    const l = lines(tip)
+    const at = l.findIndex((x) => x.startsWith('Updated '))
+    assert.ok(at >= 0, tip)
+    return l.slice(at, at + 3)
+  }
+  const stale = state({ origin: 'claudeJson', fetchedAt: nineHours })
+  for (const tooltip of ['full', 'compact'] as const) {
+    const c = cfg({ 'tokenPace.quotaSource': 'auto', 'tokenPace.tooltip': tooltip })
+    const tip = quotaTooltip(stale, makeContext(input({ quotas: [stale], cfg: c })))
+    const [fresh, blank, note] = after(tip)
+    assert.match(fresh, /^Updated .* · claude\.json · \$\(warning\) \*\*stale\*\*$/, tooltip)
+    assert.deepEqual([blank, note], ['', AUTO], tooltip)
+    assert.equal(tip.split('makes no fetch of its own').length - 1, 1, tip)
+  }
+  // The collective item's tooltip: the same paragraph after that provider's freshness line.
+  const c = cfg({ 'tokenPace.quotaSource': 'auto' })
+  const sum = summaryTooltip(['claude'], makeContext(input({ quotas: [stale], cfg: c })))
+  assert.deepEqual(after(sum).slice(1), ['', AUTO])
+  // cache: its own sentence.
+  const cache = quotaTooltip(stale, makeContext(input({ quotas: [stale], cfg: cfg({ 'tokenPace.quotaSource': 'cache' }) })))
+  assert.equal(after(cache)[2], '$(info) Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure claude.json last held.')
+  // None under poll, for a fresh reading, for our own earlier fetch.
+  for (const [q, mode] of [[stale, 'poll'], [state({ origin: 'claudeJson' }), 'auto'], [state({ fetchedAt: nineHours }), 'auto']] as const) {
+    const tip = quotaTooltip(q, makeContext(input({ quotas: [q], cfg: cfg({ 'tokenPace.quotaSource': mode }) })))
+    assert.equal(tip.includes('makes no fetch of its own'), false, `${mode} ${q.origin}: ${tip}`)
+  }
+})

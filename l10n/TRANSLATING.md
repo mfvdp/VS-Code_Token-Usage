@@ -688,7 +688,29 @@ key on the list, then `node scripts/merge-l10n.mjs`, `node scripts/nls-sources.m
    brackets —, the figure after the colon. German: „Kein Projekt: {0}", „Weitere Projekte: {0}", „Top-Projekt — kein
    Projekt: {0}", „Top-Projekt — weitere Projekte: {0}". The rows are told apart by their key, not by their words:
    `Project {0}: {1}` stays for every other project, a folder named "other projects" among them.
-4. **The quota source** (`translate`) — the keys follow when the package that adds them lists them.
+4. **The quota source** (`translate`) — the ledger's n=19–23: five new keys, two in the `model` part and three in the
+   `host` part. With `tokenPace.quotaSource` at `auto` or `cache` Token Pace fetches nothing itself, and a reading older
+   than `tokenPace.staleAfterMinutes` now says so.
+   * The quota card's line beside a stale reading (`model`):
+     `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.` ({0})
+     and the same with `“cache”` ({0}) — the slot holds your word for the origin the card shows (your `claude.json`,
+     `status line`, `cache file`, `transcript`), never a figure. Under `auto` the card's button `Fetch quota now` follows
+     it (your existing value).
+   * After *Fetch Quota Now* under `auto`, the question (`host`):
+     `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.`
+     with the buttons `Show what is sent` and `Not now` (your existing values) or, once network access is allowed,
+     `Switch to poll`; under `cache` the message
+     `Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.`
+     with `Open Settings` (your existing value).
+
+   Keep `tokenPace.quotaSource`, `auto`, `cache` and `poll` as written — the setting's name and values are never
+   translated —, each value in your quotation marks; start the four sentences alike, and take your words for fetch,
+   provider and access token from the one-time offer (`No quota data found. …`) and the consent dialog. German: „Kein
+   eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte.", „Kein eigener
+   Abruf, solange tokenPace.quotaSource „auto“ ist: Die Werte sind, was Claude Code und Codex zuletzt auf diesem Rechner
+   geschrieben haben. Künftig beim Anbieter abrufen? Dafür wird Ihr Claude-Code-Zugriffstoken verwendet.", „Kein eigener
+   Abruf, solange tokenPace.quotaSource „cache“ ist. Stellen Sie es auf „poll“, um beim Anbieter abzurufen.", „Auf poll
+   umstellen".
 5. **The attribution sentences** (`review` of three manifest keys, their `why` says "translate anew"):
    `config.attribution.enum.project`, `config.attribution.enum.session` and `config.dashboard.sections.enum.sessions`.
    The English said that `project` and `session` differ; they store and show the same since 1.0, and the new English says

@@ -19,7 +19,7 @@ import {
   AGENT_SELECTED_IN, DASHBOARD_SECTION_KEYS, isAgentSelectedIn, MAX_AGENT_EXPANDED, MAX_AGENT_KEY_CHARS, problemActions, SOURCE_TITLE, SPARK_DAYS,
   SPARK_SLOTS, SPARK_SLOT_MS, WEBVIEW_COMMANDS, WindowVm, agentShareOf, agentTreeFor, applyMessage, buildViewModel, defaultUiState,
   forecastsFor, SparkVm, parseWebviewMessage, pricingOf, providerViewOf, resetLineOf, retroText, sparkOf, viewSources,
-  PROJECT_FILTER_IGNORED, UiState, restoreProjectFilter,
+  PROJECT_FILTER_IGNORED, UiState, restoreProjectFilter, quotaSourceNote,
 } from '../src/viewModel'
 import { projectKeyOf, slugOf } from '../src/project'
 import { setBundle } from '../src/i18n'
@@ -3647,4 +3647,70 @@ test('1.14 Review 2 F3: the Sessions table\'s rows, the Records\' top projects a
   const hashed = round(makeConfig({ 'tokenPace.attribution': 'session' }))
   for (const r of hashed.sessions.rows) assert.equal(r.project, `p:${r.projectKey}`)
   for (const e of hashed.records.topProjects) assert.equal(e.label, `p:${e.projectKey}`)
+})
+
+// 1.15 §3 A5 rule 2 (R-QUOTA-114-auto-mirror, §7a Q5/Q8): the card says Token Pace fetched nothing itself — under auto and
+// cache, beside a stale reading, with the origin's word; the button under auto only.
+test('1.15 A5: the quota card\'s note beside a stale reading under auto (with the fetch button) and cache (without), none under poll, for a fresh reading, a card without a reading, or a reading of our own or pushed; the same function the other views read', () => {
+  const AUTO = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.'
+  const CACHE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.'
+  const nineHours = Math.round((NOW - 9 * 3_600_000) / 1000)
+  const card = (quotaSource: string, over: Partial<QuotaState> = {}, extra: Record<string, unknown> = {}) => {
+    const c = makeConfig({ 'tokenPace.quotaSource': quotaSource, ...extra })
+    return buildViewModel(makeInput({ cfg: c, quotas: [state('claude', { origin: 'claudeJson', fetchedAt: nineHours, ...over }), state('codex')] })).quotas
+  }
+  // auto: the sentence with the card's origin word, and the card's own fetch button (problemActions' word and command).
+  const [auto, codex] = card('auto')
+  assert.equal(auto.stale, true)
+  assert.equal(auto.origin, 'claude.json')
+  assert.equal(auto.sourceNote, AUTO.replace('{0}', 'claude.json'))
+  assert.deepEqual(auto.sourceAction, { label: 'Fetch quota now', command: 'tokenPace.refreshQuota' })
+  assert.deepEqual(auto.sourceAction, problemActions().retry)
+  assert.ok(WEBVIEW_COMMANDS.includes(auto.sourceAction?.command as never))
+  // The fresh Codex card beside it has none.
+  assert.equal(codex.stale, false)
+  assert.deepEqual([codex.sourceNote, codex.sourceAction], [null, null])
+  // Every origin that names a holder, in the card's words.
+  for (const [origin, word] of [['statusline', 'status line'], ['cache', 'cache file'], ['transcript', 'transcript']] as const) {
+    assert.equal(card('auto', { origin })[0].sourceNote, AUTO.replace('{0}', word), origin)
+  }
+  // cache: the sentence, no button — cache never fetches and never asks.
+  const [cache] = card('cache')
+  assert.equal(cache.sourceNote, CACHE.replace('{0}', 'claude.json'))
+  assert.equal(cache.sourceAction, null)
+  // poll: never (a stale polled reading has its own failure line).
+  assert.deepEqual(card('poll').slice(0, 1).map((q) => [q.stale, q.sourceNote, q.sourceAction]), [[true, null, null]])
+  // A fresh reading: none — the staleness rule is staleAfterMinutes, the card's own `stale` (§7a Q5).
+  const fresh = card('auto', { fetchedAt: Math.round((NOW - 19 * 60_000) / 1000) })[0]
+  assert.deepEqual([fresh.stale, fresh.sourceNote, fresh.sourceAction], [false, null, null])
+  const late = card('auto', { fetchedAt: Math.round((NOW - 21 * 60_000) / 1000) })[0]
+  assert.equal(late.stale, true)
+  assert.equal(late.sourceNote, AUTO.replace('{0}', 'claude.json'))
+  // A longer staleAfterMinutes moves the line with the card's mark.
+  const later = card('auto', {}, { 'tokenPace.staleAfterMinutes': 600 })[0]
+  assert.deepEqual([later.stale, later.sourceNote], [false, null])
+  // No origin, our own earlier fetch, a push: no sentence ("the figure {0} last held" names a holder).
+  for (const origin of [undefined, 'poll', 'push'] as const) {
+    const q = card('auto', { origin })[0]
+    assert.deepEqual([q.stale, q.sourceNote, q.sourceAction], [true, null, null], String(origin))
+  }
+  // A card without a reading: its problem, no note.
+  const broken = card('auto', { ok: false, problem: 'no data', problemKind: 'noFile', windows: [] })[0]
+  assert.deepEqual([broken.sourceNote, broken.sourceAction], [null, null])
+  // The one function the tooltip, the Quick Pick and the document read: the card's fields are its answer.
+  const c = makeConfig({ 'tokenPace.quotaSource': 'auto' })
+  const q = state('claude', { origin: 'claudeJson', fetchedAt: nineHours })
+  assert.deepEqual(quotaSourceNote(q, c, NOW), { text: auto.sourceNote, action: auto.sourceAction })
+  assert.equal(quotaSourceNote(q, makeConfig({ 'tokenPace.quotaSource': 'poll' }), NOW), null)
+  assert.equal(quotaSourceNote({ ...q, fetchedAt: null }, c, NOW), null)
+  // In German, the origin word the card shows.
+  setBundle(JSON.parse(readFileSync(path.join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>)
+  try {
+    const [de] = card('auto')
+    assert.equal(de.sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den ${de.origin} zuletzt hatte.`)
+    assert.equal(de.sourceAction?.label, 'Kontingent jetzt abrufen')
+    assert.equal(card('cache')[0].sourceNote, `Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist: Dies ist der Wert, den ${de.origin} zuletzt hatte.`)
+  } finally {
+    setBundle(undefined)
+  }
 })

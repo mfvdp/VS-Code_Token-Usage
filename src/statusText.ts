@@ -27,7 +27,7 @@ import { isCustomPricing, PRICES_AS_OF, PricingOptions } from './prices'
 import { countdownText, promptCacheText } from './promptCache'
 // Type only: this module renders, it never reads a file, and `quotaSources` does.
 import type { ContextReading, PromptCacheReading } from './quotaSources'
-import { laterChecksText, priceSourcesText } from './viewModel'
+import { laterChecksText, priceSourcesText, quotaSourceNote } from './viewModel'
 import {
   ageMinutes, BarOptions, compact, decimalText, estimate, extraUsageText, full, originName, percentOf,
   percentText, renderBar, usd,
@@ -748,6 +748,16 @@ function forecastLine(q: QuotaState, w: QuotaWindow, ctx: RenderContext): string
   return `$(graph) ${span(w.shortLabel)}: ${bits.join(' · ')}`
 }
 
+/**
+ * 1.15 §3 A5 rule 6 (R-QUOTA-114-auto-mirror, §7a Q15): the paragraph after the freshness line while the view model's
+ * `quotaSourceNote` has a sentence — the same function, never a second wording: under `auto` or `cache`, a stale reading,
+ * "Token Pace makes no fetch of its own …". Under `auto` the footer's *Fetch now* link runs the command, which asks.
+ */
+function sourceNoteLines(q: QuotaState, cfg: Config, now: number): string[] {
+  const note = quotaSourceNote(q, cfg, now)
+  return note === null ? [] : ['', `$(info) ${note.text}`]
+}
+
 function freshnessLine(q: QuotaState, cfg: Config, now: number): string {
   const origin = q.origin ? originName(q.origin) : null
   const age = ageText(q.fetchedAt, now)
@@ -1048,6 +1058,7 @@ export function quotaTooltip(q: QuotaState, ctx: RenderContext): string {
   const out = quotaBlock(q, ctx, compactMode)
   out.push('')
   out.push(freshnessLine(q, cfg, ctx.now))
+  out.push(...sourceNoteLines(q, cfg, ctx.now))
   const attempt = attemptLine(q, ctx)
   if (attempt !== null) {
     out.push('')
@@ -1090,6 +1101,7 @@ export function summaryTooltip(sources: Source[], ctx: RenderContext): string {
       out.push(...quotaBlock(q, ctx, compactMode))
       out.push('')
       out.push(freshnessLine(q, cfg, ctx.now))
+      out.push(...sourceNoteLines(q, cfg, ctx.now))
       const attempt = attemptLine(q, ctx)
       if (attempt !== null) {
         out.push('')

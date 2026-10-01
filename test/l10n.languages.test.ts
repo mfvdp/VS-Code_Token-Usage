@@ -4178,3 +4178,33 @@ test('the brief\'s 1.15 section, items 3 and 5: the Quick Pick\'s four project r
     for (const e of ledger.entries.slice(15, 18)) assert.ok(String(e.why).includes('reword — translate anew'), `entry ${e.n}: its why`)
   }
 })
+
+test('the brief\'s 1.15 section, item 4: the quota source — the five keys of the ledger\'s n=19–23, each whole with its slot or its place, in their parts, the setting\'s name and values kept, the German (1.15 A5 rules 2–4, 7, 8)', () => {
+  const flat = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8').replace(/\s+/g, ' ')
+  const list = flat.indexOf('## 1.15: your pending list')
+  const a = flat.slice(flat.indexOf('4. **The quota source**', list), flat.indexOf('5. **The attribution sentences**', list))
+  assert.ok(list >= 0 && a.length > 0, 'the brief\'s 1.15 list lacks item 4 before item 5')
+  const MODEL = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.',
+    'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.']
+  const HOST = ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.',
+    'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.', 'Switch to poll']
+  const s = src()
+  for (const key of [...MODEL, ...HOST]) assert.ok(s.keys.includes(key), `${J(key)} is no t() key of src/`)
+  assert.ok(a.includes(`\`${MODEL[0]}\` ({0})`), 'item 4 does not name the auto card line with its slot')
+  for (const key of ['`“cache”` ({0})', `\`${HOST[0]}\``, `\`${HOST[1]}\``, '`Switch to poll`']) assert.ok(a.includes(key), `item 4 does not name ${key}`)
+  for (const needed of [
+    'the ledger\'s n=19–23', 'two in the `model` part and three in the `host` part', '`tokenPace.staleAfterMinutes`', '`Fetch quota now`',
+    '`Show what is sent` and `Not now`', '`Open Settings`', 'Keep `tokenPace.quotaSource`, `auto`, `cache` and `poll` as written', 'never a figure',
+    '„Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte."', '„Auf poll umstellen"',
+  ]) assert.ok(a.includes(needed), `the brief's 1.15 item 4 does not say: ${needed}`)
+  // The German as the brief quotes it (the cache card line is the auto line's twin, not quoted).
+  const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
+  for (const key of [MODEL[0], ...HOST]) assert.ok(a.includes(`„${german[key]}"`), `item 4 does not quote the German of ${J(key)}`)
+  // The ledger's entries n=19–23 (while its base is the 1.14.0 release): add, by P5, two in the model part, three in the host part.
+  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
+  if (ledger.base === '1339323') {
+    assert.deepEqual(ledger.entries.slice(18, 23).map((e) => [e.n, e.by, e.kind, e.part, e.key]),
+      [...MODEL.map((k) => ['model', k]), ...HOST.map((k) => ['host', k])].map(([part, key], i) => [i + 19, 'P5', 'add', part, key]))
+    for (const e of ledger.entries.slice(18, 23)) assert.ok(String(e.why).startsWith('1.15 A5 (R-QUOTA-114-auto-mirror): a new key.'), `entry ${e.n}: its why`)
+  }
+})

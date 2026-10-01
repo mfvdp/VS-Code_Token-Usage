@@ -1153,6 +1153,17 @@ function quotaCard(q: Payload): string {
   // 1.7 W1: our own last fetch failed after the reading below — said directly under the header, in
   // the dim tone and without a glyph: a fact about our fetch, not an alarm about the quota.
   if (typeof q.lastFailure === 'string' && q.lastFailure) h += '<div class="meta lastfail">' + glue(esc(q.lastFailure)) + '</div>';
+  // 1.15 §3 A5 rules 2 and 6 (R-QUOTA-114-auto-mirror): under `auto`/`cache` beside a stale reading, the view model's sentence
+  // that Token Pace fetched nothing itself — a `meta` line in the card's reading order, after the header —, and under `auto`
+  // its button, the problemAction's pattern (`cmd`: the host runs *Fetch Quota Now*, which asks). A payload without the
+  // fields — an older build — draws nothing.
+  if (typeof q.sourceNote === 'string' && q.sourceNote) {
+    const act = q.sourceAction && typeof q.sourceAction.command === 'string' && typeof q.sourceAction.label === 'string'
+      ? q.sourceAction : null;
+    h += '<div class="meta srcnote">' + esc(q.sourceNote)
+      + (act ? ' <button data-act="cmd" data-id="' + esc(act.command) + '">' + esc(act.label) + '</button>' : '')
+      + '</div>';
+  }
   if (q.problem) {
     h += '<div class="box" role="status">' + esc(q.problem)
       + (q.problemKind ? ' <span class="meta">(' + esc(q.problemKind) + ')</span>' : '')

@@ -12645,3 +12645,49 @@ test('1.14 Review 2 F8: the folded line under the Projects table is drawn while 
   assert.ok(filtered.endsWith('</tbody></table></div>'), filtered)
   assert.equal(filtered.includes('folded into'), false, filtered)
 })
+
+// 1.15 §3 A5 rules 2 and 6 (R-QUOTA-114-auto-mirror): the card says Token Pace fetched nothing itself — a meta line after the
+// header, its button the problemAction's pattern; drawn exactly when the view model has the sentence.
+test('1.15 A5: the quota card draws the view model\'s note beside a stale reading as a meta line after the header and the failed-fetch line, with its fetch button (cmd, the card\'s command) under auto and none under cache; escaped; nothing without the sentence', () => {
+  const note = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure claude.json last held.'
+  const head = '⚠ stale</span></div>'
+  const h = render('sQuota()', { quotas: [
+    card({ stale: true, ageText: '9 h ago', origin: 'claude.json', sourceNote: note, sourceAction: { label: 'Fetch quota now', command: 'tokenPace.refreshQuota' } }),
+    card({ source: 'codex', title: 'Codex' }),
+  ] })
+  const line = '<div class="meta srcnote">' + note + ' <button data-act="cmd" data-id="tokenPace.refreshQuota">Fetch quota now</button></div>'
+  assert.equal(h.split('class="meta srcnote"').length - 1, 1, h)
+  // Directly after the header row, before the first window: the card's reading order.
+  assert.equal(h.indexOf(line), h.indexOf(head) + head.length, h)
+  assert.ok(h.indexOf(line) < h.indexOf('role="progressbar"'), h)
+  // The button posts the command the host runs (Fetch Quota Now, which asks), a command the page may send.
+  assert.deepEqual(parseWebviewMessage({ type: 'command', id: 'tokenPace.refreshQuota' }), { type: 'command', id: 'tokenPace.refreshQuota' })
+  // After the failed-fetch line when a card has both.
+  const both = render('sQuota()', { quotas: [card({ stale: true, lastFailure: 'Last attempt failed', sourceNote: note, sourceAction: null })] })
+  assert.ok(both.indexOf('<div class="meta lastfail">Last attempt failed</div><div class="meta srcnote">' + note + '</div>') >= 0, both)
+  // cache: the sentence alone.
+  const cache = note.replace('“auto”', '“cache”')
+  const c = render('sQuota()', { quotas: [card({ stale: true, sourceNote: cache, sourceAction: null })] })
+  assert.ok(c.includes('<div class="meta srcnote">' + cache + '</div>'), c)
+  assert.equal(c.includes('<button'), false, c)
+  // Escaped, the note and the button alike.
+  const odd = render('sQuota()', { quotas: [card({ sourceNote: 'a <b>', sourceAction: { label: '<i>', command: 'x"y' } })] })
+  assert.ok(odd.includes('<div class="meta srcnote">a &lt;b&gt; <button data-act="cmd" data-id="x&quot;y">&lt;i&gt;</button></div>'), odd)
+  // No sentence (absent, null, empty, not a string): no line and no button, whatever the action says.
+  for (const sourceNote of [undefined, null, '', 3, { text: note }]) {
+    const none = render('sQuota()', { quotas: [card({ stale: true, sourceNote, sourceAction: { label: 'Fetch quota now', command: 'tokenPace.refreshQuota' } })] })
+    assert.equal(none.includes('srcnote'), false, JSON.stringify(sourceNote) + ': ' + none)
+    assert.equal(none.includes('<button'), false, JSON.stringify(sourceNote) + ': ' + none)
+  }
+  // A malformed action: the sentence, no button.
+  const bad = render('sQuota()', { quotas: [card({ sourceNote: note, sourceAction: { label: 3 } })] })
+  assert.ok(bad.includes('<div class="meta srcnote">' + note + '</div>'), bad)
+  // From a real view model: the stale claude.json card under auto has the line and the button, the fresh Codex card none.
+  const nine = Math.round((NOW - 9 * 3_600_000) / 1000)
+  const vmHtml = render('sQuota()', buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.quotaSource': 'auto' }), quotas: [
+    { source: 'claude', ok: true, origin: 'claudeJson', fetchedAt: nine, planType: 'max20', windows: [] },
+    { source: 'codex', ok: true, origin: 'transcript', fetchedAt: Math.round((NOW - 60_000) / 1000), planType: 'pro', windows: [] },
+  ] })) as unknown as Record<string, unknown>)
+  assert.equal(vmHtml.split('class="meta srcnote"').length - 1, 1, vmHtml)
+  assert.ok(vmHtml.includes('<div class="meta srcnote">' + note + ' <button data-act="cmd" data-id="tokenPace.refreshQuota">Fetch quota now</button></div>'), vmHtml)
+})

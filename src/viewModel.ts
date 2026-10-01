@@ -726,6 +726,13 @@ export interface QuotaCard {
   stale: boolean
   /** Where the reading came from, in words ("cache file", "polled") — never the raw id. */
   origin: string | null
+  /**
+   * 1.15 §3 A5 (R-QUOTA-114-auto-mirror): while `tokenPace.quotaSource` is `auto` or `cache` and the reading is stale, the one
+   * sentence that says Token Pace fetched nothing itself and whose figure this is (`quotaSourceNote`); null otherwise.
+   */
+  sourceNote: string | null
+  /** 1.15 §3 A5: under `auto` beside `sourceNote` — the card's fetch button (the question follows it); null under `cache`. */
+  sourceAction: { label: string; command: string } | null
   freshness: {
     lastCheck: string | null
     lastData: string | null
@@ -1437,6 +1444,39 @@ export function forecastsFor(
 // ---------------------------------------------------------------------------
 
 /**
+ * 1.15 §3 A5 rule 2 (R-QUOTA-114-auto-mirror, §7a Q5/Q8): the sentence beside a stale reading while `tokenPace.quotaSource`
+ * makes no fetch of its own — `auto` (with the card's fetch button: *Fetch Quota Now* then asks whether to switch to `poll`)
+ * or `cache` (no button: `cache` never fetches and never asks). One wording for every view: the card (`QuotaCard.sourceNote`),
+ * the tooltip's line after the freshness line, the Quick Pick's card row and the markdown document read it from here.
+ *
+ * Null under `poll` (a stale polled reading has its own failure line, 1.7 W1), for a card without a reading, for a fresh
+ * reading (the staleness rule is `staleAfterMinutes`, the card's `stale` — no rule of its own, §7a Q5), and for a reading
+ * whose origin names no file or program that held the figure: none at all, `poll` (our own earlier fetch, kept from a time
+ * the setting was `poll`) and `push` — "the figure {0} last held" names a holder (claude.json, the status line, the cache
+ * file, a transcript).
+ */
+export function quotaSourceNote(
+  q: QuotaState, cfg: Config, now: number,
+): { text: string; action: { label: string; command: string } | null } | null {
+  const mode = cfg.quotaSource
+  if (mode !== 'auto' && mode !== 'cache') return null
+  if (!q.ok || !q.origin || q.origin === 'poll' || q.origin === 'push') return null
+  const age = ageMinutes(q.fetchedAt, now)
+  if (age === null || !(age > cfg.staleAfterMinutes)) return null
+  const holder = originName(q.origin)
+  return mode === 'auto'
+    ? {
+      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.', holder),
+      // The card's own fetch word and command (problemActions' `retry`, `paused`): the command asks the question.
+      action: { label: t('Fetch quota now'), command: 'tokenPace.refreshQuota' },
+    }
+    : {
+      text: t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.', holder),
+      action: null,
+    }
+}
+
+/**
  * One repair step per cause — a named problem with no way out is only half a diagnosis.
  *
  * A full record, not a partial one: every kind the extension can report has an entry, so a
@@ -1826,6 +1866,7 @@ function quotaCard(
     // The word for it, not the id: 'statusline' between two German fragments is the card
     // speaking English mid-sentence, and nothing machine-reads this field.
     origin: q.origin ? originName(q.origin) : null,
+    ...sourceNoteParts(q, cfg, now),
     freshness: {
       lastCheck: ageText(q.fetchedAt, now),
       lastData: newestSampleText(history, q.source, q.windows.map((w) => w.id), fp, now),
@@ -1852,6 +1893,12 @@ function quotaCard(
     localBlock: !q.ok || q.windows.length === 0 ? localBlock(ctx, q.source, now) : null,
     ...cacheParts(q, input, ctx, tcfg, watched),
   }
+}
+
+/** 1.15 §3 A5: the card's note and its button, from `quotaSourceNote` — both null where it has none. */
+function sourceNoteParts(q: QuotaState, cfg: Config, now: number): Pick<QuotaCard, 'sourceNote' | 'sourceAction'> {
+  const note = quotaSourceNote(q, cfg, now)
+  return { sourceNote: note?.text ?? null, sourceAction: note?.action ?? null }
 }
 
 /**

@@ -5792,3 +5792,127 @@ test('1.14 (after P7, the lead): Copy Usage Summary says what the clipboard carr
   assert.ok(state.clipboard.length >= 3, 'the summary was not copied each time')
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
+
+// ---------------------------------------------------------------------------
+// 1.15 §3 A5 rules 3–4 (R-QUOTA-114-auto-mirror, §7a Q6): Fetch Quota Now under auto asks, under cache says, under poll as before
+// ---------------------------------------------------------------------------
+
+test('1.15 A5: Fetch Quota Now under auto asks every time — Not now writes and fetches nothing; Show what is sent + Allow writes poll once and fetches once as a user action; Show what is sent + Cancel writes nothing; Switch to poll with a granted consent switches without the dialog; a refused consent gets the existing sentence and no question; under cache a message with Open Settings and no write; under poll no question (switchToPoll shared with offerFetchOnce)', async () => {
+  const QUESTION = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.'
+  const CACHE = 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.'
+  const DIALOG = 'Allow Token Pace to fetch quota figures?'
+  const REFUSED = 'Quota is not fetched. Run "Token Pace: Reset Network Access Decision" to be asked again.'
+  // No request leaves the test: the provider's answer is a stand-in, and Codex is never polled (its sources lack poll).
+  const g = globalThis as unknown as { fetch: typeof fetch }
+  const savedFetch = g.fetch
+  const fetches: string[] = []
+  g.fetch = (async (url: string | URL | Request) => {
+    fetches.push(String(url))
+    return new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 20, resets_at: null } }),
+      { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  // Every forcePoll, with its user-action flag and the gate it met: 'mode' is today's path (the manager logs why and fetches nothing).
+  const { QuotaManager } = require('../src/quotaManager') as typeof import('../src/quotaManager')
+  const proto = QuotaManager.prototype as unknown as { forcePoll(this: { blocked(): unknown }, u: () => void, o?: { userAction?: boolean }): void }
+  const realForce = proto.forcePoll
+  const forced: Array<[boolean, unknown]> = []
+  proto.forcePoll = function (u, o = {}) {
+    forced.push([o.userAction === true, this.blocked()])
+    return realForce.call(this, u, o)
+  }
+  const settings = { 'tokenPace.codexQuotaSources': ['cacheFile', 'transcript'] }
+  /** One activation (the fixture has a quota file, so the one-time offer is never made), the command run once with `answers`. */
+  const run = async (answers: unknown[], over: Record<string, unknown> = {}, consent?: string) => {
+    const globalState = new Map<string, unknown>(consent ? [['networkConsent', consent]] : [])
+    await activateHost(makeFixture(), REPO, { settings: { ...settings, ...over }, globalState })
+    await waitOwnColdStart(state, 'the cold scan')
+    const shown = state.messages.length
+    forced.length = 0
+    fetches.length = 0
+    state.answers.push(...answers)
+    await state.execute('tokenPace.refreshQuota')
+    await settle()
+    return state.messages.slice(shown)
+  }
+  try {
+    // Not now: the question, its two buttons; no write, no fetch — today's path logs why.
+    let asked = await run(['Not now'])
+    assert.deepEqual(asked.map((m) => [m.kind, m.text, m.actions]), [['info', QUESTION, ['Show what is sent', 'Not now']]])
+    assert.equal(asked[0].options?.modal, undefined, 'the question is no modal dialog')
+    assert.equal(state.settings.get('tokenPace.quotaSource'), undefined)
+    assert.deepEqual(forced, [[true, 'mode']])
+    assert.match(state.logText(), /No fetch of our own: quotaSource is "auto"/)
+    assert.deepEqual(fetches, [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Escape (no answer): the same.
+    asked = await run([undefined])
+    assert.deepEqual(asked.map((m) => m.text), [QUESTION])
+    assert.equal(state.settings.get('tokenPace.quotaSource'), undefined)
+    assert.deepEqual(forced, [[true, 'mode']])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Show what is sent → the consent dialog → Cancel: nothing written, nothing fetched, the consent still unasked.
+    asked = await run(['Show what is sent', undefined])
+    assert.deepEqual(asked.map((m) => m.text), [QUESTION, DIALOG])
+    assert.equal(asked[1].options?.modal, true)
+    assert.equal(state.settings.get('tokenPace.quotaSource'), undefined, 'the source was switched before the consent')
+    assert.deepEqual(forced, [[true, 'mode']])
+    assert.deepEqual(fetches, [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Show what is sent → Allow: poll written once (the user settings), one fetch as a user action through the open gate.
+    let host = await activateHost(makeFixture(), REPO, { settings, globalState: new Map() })
+    await waitOwnColdStart(state, 'the cold scan')
+    let shown = state.messages.length
+    forced.length = 0
+    fetches.length = 0
+    state.answers.push('Show what is sent', 'Allow')
+    await state.execute('tokenPace.refreshQuota')
+    await waitFor('the fetch', () => fetches.length > 0)
+    assert.deepEqual(state.messages.slice(shown).map((m) => m.text), [QUESTION, DIALOG])
+    assert.equal(state.settings.get('tokenPace.quotaSource'), 'poll')
+    assert.equal(host.ctx.globalState.get('networkConsent'), 'granted')
+    assert.deepEqual(forced, [[true, null]], 'not exactly one fetch of our own, as a user action')
+    assert.ok(fetches.every((u) => u === 'https://api.anthropic.com/api/oauth/usage'), fetches.join(' '))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Network access allowed already: Switch to poll, no dialog.
+    host = await activateHost(makeFixture(), REPO, { settings, globalState: new Map([['networkConsent', 'granted']]) })
+    await waitOwnColdStart(state, 'the cold scan')
+    shown = state.messages.length
+    forced.length = 0
+    fetches.length = 0
+    state.answers.push('Switch to poll')
+    await state.execute('tokenPace.refreshQuota')
+    await waitFor('the fetch', () => fetches.length > 0)
+    asked = state.messages.slice(shown)
+    assert.deepEqual(asked.map((m) => [m.text, m.actions]), [[QUESTION, ['Switch to poll', 'Not now']]])
+    assert.equal(state.settings.get('tokenPace.quotaSource'), 'poll')
+    assert.deepEqual(forced, [[true, null]])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // Refused before: the existing sentence, no question, no write.
+    asked = await run([], {}, 'denied')
+    assert.deepEqual(asked.map((m) => m.text), [REFUSED])
+    assert.equal(state.settings.get('tokenPace.quotaSource'), undefined)
+    assert.deepEqual(forced, [[true, 'mode']])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // cache: the message with Open Settings — no question, no write; the button opens the settings.
+    asked = await run(['Open Settings'], { 'tokenPace.quotaSource': 'cache' })
+    assert.deepEqual(asked.map((m) => [m.kind, m.text, m.actions]), [['info', CACHE, ['Open Settings']]])
+    assert.equal(state.settings.get('tokenPace.quotaSource'), 'cache')
+    assert.ok(state.executed.includes('tokenPace.openSettings'), state.executed.join(' '))
+    assert.deepEqual(forced, [[true, 'mode']])
+    assert.deepEqual(fetches, [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // poll with a granted consent: no question, the fetch as before.
+    host = await activateHost(makeFixture(), REPO, { settings: { ...settings, 'tokenPace.quotaSource': 'poll' }, globalState: new Map([['networkConsent', 'granted']]) })
+    await waitOwnColdStart(state, 'the cold scan')
+    shown = state.messages.length
+    forced.length = 0
+    await state.execute('tokenPace.refreshQuota')
+    await settle()
+    assert.deepEqual(state.messages.slice(shown).map((m) => m.text), [])
+    assert.deepEqual(forced, [[true, null]])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    proto.forcePoll = realForce
+    g.fetch = savedFetch
+  }
+})

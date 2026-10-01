@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "applied": 18,
+  "applied": 23,
   "bundle": {
     "resets at {0}": {
       "parts": [
@@ -106,6 +106,41 @@
       ],
       "state": "translate",
       "why": "1.15 A3 (R-RLR1-114-quickpick-label): a new key, the Quick Pick's Records row of the folded projects among the top projects — your 'Top project {0}: {1}' with the words of your 'other projects' (1.14 n=54) in place of the name, the figure after the colon"
+    },
+    "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The quota card’s line beside a stale reading while the setting is auto, before its button Fetch quota now: Token Pace fetched nothing itself, the figure is the one a local file or program last held. {0} is your word for the origin the card shows (claude.json, status line, cache file, transcript). Keep tokenPace.quotaSource and auto as written, the value in your quotation marks. German „Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte.“"
+    },
+    "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.": {
+      "parts": [
+        "model"
+      ],
+      "state": "translate",
+      "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The same line while the setting is cache (no button: cache never fetches and never asks). {0} is your word for the origin the card shows. Keep tokenPace.quotaSource and cache as written, the value in your quotation marks, and word it as your auto line"
+    },
+    "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The question after Fetch Quota Now while the setting is auto, with the buttons Show what is sent (or Switch to poll) and Not now. Your words for fetch, provider and access token stay those of the one-time offer (No quota data found. …) and the consent dialog. Keep tokenPace.quotaSource and auto as written, the value in your quotation marks, and the start as your two card lines have it"
+    },
+    "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The message after Fetch Quota Now while the setting is cache, with the button Open Settings — no question. Keep tokenPace.quotaSource, cache and poll as written, the values in your quotation marks, the start as your cache card line has it"
+    },
+    "Switch to poll": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "1.15 A5 (R-QUOTA-114-auto-mirror): a new key. The question’s button while network access is allowed already: it sets tokenPace.quotaSource to poll and fetches. Keep poll as written (the setting’s value, never translated). German „Auf poll umstellen“"
     }
   },
   "nls": {

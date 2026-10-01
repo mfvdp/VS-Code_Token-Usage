@@ -244,6 +244,8 @@
   "Today's usage is {0} % below the {1}-day average ({2} vs {3} tokens per day).": "Der heutige Verbrauch liegt {0} % unter dem {1}-Tage-Durchschnitt ({2} statt {3} Token pro Tag).",
   "Token Pace did not see Claude Code start in that terminal, so it cannot tell which session runs there.": "Token Pace hat den Start von Claude Code in diesem Terminal nicht gesehen und kann deshalb nicht sagen, welche Sitzung dort läuft.",
   "Token Pace is reading the transcripts; try again in a moment.": "Token Pace liest gerade die Transkripte; versuchen Sie es gleich noch einmal.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: this is the figure {0} last held.": "Kein eigener Abruf, solange tokenPace.quotaSource „auto“ ist: Dies ist der Wert, den {0} zuletzt hatte.",
+  "Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”: this is the figure {0} last held.": "Kein eigener Abruf, solange tokenPace.quotaSource „cache“ ist: Dies ist der Wert, den {0} zuletzt hatte.",
   "Token Pace reads nothing of a Codex session's state: it cannot tell whether Codex is at work or waiting for an approval.": "Token Pace liest nichts vom Zustand einer Codex-Sitzung: Es kann nicht sagen, ob Codex arbeitet oder auf eine Freigabe wartet.",
   "Token Pace's own texts switch at once. The settings, the command titles and the walkthrough follow VS Code's display language (Configure Display Language).": "Die eigenen Texte von Token Pace wechseln sofort. Die Einstellungen, die Befehlstitel und die Einführung folgen der Anzeigesprache von VS Code (Anzeigesprache konfigurieren).",
   "Token mix": "Token-Mischung",

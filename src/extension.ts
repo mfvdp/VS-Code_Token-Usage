@@ -1531,6 +1531,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // The answer is the consent's to keep; switching the source and fetching is this window's,
     // and it is gone.
     if (disposed || !allowed) return
+    await switchToPoll()
+  }
+
+  /**
+   * The one path from a reader's yes to our own fetch (1.15 §3 A5 rule 3: `offerFetchOnce`'s tail made one helper, shared
+   * with `askToPoll`): `tokenPace.quotaSource` → `poll` in the user settings, the configuration read again, the manager's
+   * options, the sign-in watchers, and the fetch. Only ever called after the reader's click and a granted consent.
+   */
+  async function switchToPoll(): Promise<void> {
     await vscode.workspace.getConfiguration('tokenPace')
       .update('quotaSource', 'poll', vscode.ConfigurationTarget.Global)
     if (disposed) return
@@ -1541,9 +1550,58 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     quotaMgr.forcePoll(onQuotaUpdate, { userAction: true })
   }
 
+  /**
+   * 1.15 §3 A5 rule 3 (R-QUOTA-114-auto-mirror, §7a Q6): *Fetch Quota Now* under `auto` — the command a reader runs by hand,
+   * never unprompted — asks whether to fetch from the provider from now on, every time (nothing is remembered: no memento
+   * key). Network access not yet allowed: *Show what is sent* leads into the consent dialog, and only its *Allow* switches;
+   * allowed already: *Switch to poll* switches at once; refused before: the existing sentence, no question. *Not now* or
+   * Escape: nothing. True when the source was switched (the fetch is under way), false when nothing changed.
+   */
+  async function askToPoll(): Promise<boolean> {
+    if (consent.state() === 'denied') {
+      void showMessage('info',
+        t('Quota is not fetched. Run "Token Pace: Reset Network Access Decision" to be asked again.'), {},
+      )
+      return false
+    }
+    const granted = consent.granted()
+    const go = granted ? t('Switch to poll') : t('Show what is sent')
+    const pick = await showMessage('info',
+      t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.'),
+      {},
+      go,
+      t('Not now'),
+    )
+    if (disposed || pick !== go) return false
+    if (!granted) {
+      const allowed = await consent.request()
+      // As in offerFetchOnce: the answer is the consent's to keep; the switch is this window's, and a window gone makes none.
+      if (disposed || !allowed) return false
+    }
+    await switchToPoll()
+    return true
+  }
+
   async function fetchNow(): Promise<void> {
     cfg = readConfig()
     quotaMgr.setOptions(quotaOptions(cfg))
+    // 1.15 §3 A5 rules 3–4: `auto` and `cache` make no fetch of their own — the reader who asked is told so, never left with
+    // nothing to see. `auto` asks whether to switch (a yes switches and fetches: nothing is left to do here); `cache` says
+    // how to fetch and asks nothing. Either way, without a switch, the path below runs as before: the manager logs why it
+    // did not fetch and the local sources are read again.
+    if (cfg.quotaSource === 'auto') {
+      if (await askToPoll()) return
+      if (disposed) return
+    } else if (cfg.quotaSource === 'cache') {
+      const openSettings = t('Open Settings')
+      void showMessage('info',
+        t('Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.'),
+        {},
+        openSettings,
+      ).then((pick) => {
+        if (!disposed && pick === openSettings) void vscode.commands.executeCommand('tokenPace.openSettings')
+      })
+    }
     // Asking here rather than in the manager keeps the fetch path free of UI: the command is
     // the one place where the user is present and waiting.
     if (quotaMgr.blocked() === 'consent') {

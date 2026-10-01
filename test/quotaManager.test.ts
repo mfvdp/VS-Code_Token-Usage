@@ -15,6 +15,7 @@ import {
   Scheduled,
 } from '../src/quotaManager'
 import { codexStateFromBody } from '../src/quota'
+import { QuotaHistory } from '../src/quotaHistory'
 import { buildItems, makeContext, quotaTooltip, StatusTextInput, UsageSource } from '../src/statusText'
 import { attemptWhen } from '../src/time'
 import {
@@ -1705,4 +1706,54 @@ test('a fetch by hand still pending when the consent is reset is no user action 
   h.mgr.tick(() => undefined)
   await flush()
   assert.deepEqual(h.polls.filter((p) => p.source === 'claude').map((p) => p.opts.occasion), ['background', 'background'])
+})
+
+// 1.15 §3 A6 (R-QUOTA-114-history-save, §7a Q4): no change of code — the sample a moved fetch brings is on disk right after the
+// fetch, before any timer or dispose; a fetch that repeats every window leaves no sample (the write guard) and the file as it was.
+test('1.15 A6: a forced poll whose window moved has its sample in quotaHistory.json on disk right after the fetch\'s onUpdate — no HISTORY_SAVE_MS tick, no dispose; a poll repeating the window adds none and leaves the file byte for byte', async () => {
+  const dir = scratchDir('qmgr-a6')
+  const historyFile = path.join(dir, 'quotaHistory.json')
+  const files: QuotaFiles = {
+    stateFile: path.join(dir, 'quota.json'), historyFile, mirrorFile: path.join(dir, 'mirror.json'),
+    claudeJsonFile: path.join(dir, 'claude.json'), claudeCacheFile: path.join(dir, 'claude-cache.json'), codexCacheFile: path.join(dir, 'codex-cache.json'),
+  }
+  // The host's own history (extension.ts builds it so): the real file, a thirty-day retention.
+  const history = new QuotaHistory(historyFile, 30)
+  let now = BASE
+  let percent = 40
+  // Claude alone: Codex is never polled here, so the one onUpdate awaited is the Claude fetch's.
+  const mgr = new QuotaManager({ ...OPTIONS, codexOrder: ['cacheFile', 'transcript'] }, files, () => undefined, () => true, () => [], history, {
+    now: () => now,
+    random: () => 0.5,
+    detectClaudeVersion: async () => '9.9.9',
+    extVersion: '1.0.0',
+    findCodexBinary: () => null,
+    // A fake clock: the scheduler records and never runs, so no periodic save can hide a missing one.
+    schedule: (): Scheduled => ({ cancel: () => undefined }),
+    poll: async (source) => (source === 'claude'
+      ? { state: claudeState(now / 1000, percent), retryAfterSeconds: null, raw: { limits: [] } }
+      : { state: null, retryAfterSeconds: null, problem: 'no binary', problemKind: 'noBinary' }),
+  })
+  const onDisk = (): Array<{ w: string; t: number; p: number; o: string }> => {
+    if (!fs.existsSync(historyFile)) return []
+    const doc = JSON.parse(fs.readFileSync(historyFile, 'utf8')) as { samples?: Array<{ w: string; t: number; p: number; o: string }> }
+    return (doc.samples ?? []).map(({ w, t, p, o }) => ({ w, t, p, o }))
+  }
+  /** One forced poll; resolves at its onUpdate — the fetch's end, as the host's render sees it. */
+  const fetchOnce = (): Promise<void> => new Promise((resolve) => mgr.forcePoll(() => resolve(), { userAction: true }))
+  assert.deepEqual(onDisk(), [])
+  await fetchOnce()
+  assert.deepEqual(onDisk(), [{ w: 'session:300', t: BASE, p: 40, o: 'poll' }], 'the moved reading is not on disk right after its fetch')
+  // A quarter hour later the window moved: the second sample is on disk at once, too.
+  now = BASE + 15 * MIN
+  percent = 44
+  await fetchOnce()
+  assert.deepEqual(onDisk().map((x) => [x.t, x.p]), [[BASE, 40], [BASE + 15 * MIN, 44]])
+  const bytes = fs.readFileSync(historyFile, 'utf8')
+  // Another quarter hour, the same percent and reset: the write guard keeps no sample, and the file stays as it was.
+  now = BASE + 30 * MIN
+  await fetchOnce()
+  assert.equal(fs.readFileSync(historyFile, 'utf8'), bytes)
+  assert.equal(onDisk().length, 2)
+  mgr.dispose()
 })

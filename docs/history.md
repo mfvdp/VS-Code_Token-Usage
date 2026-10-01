@@ -17,7 +17,11 @@ it the sparklines, the forecast line and the `history` section.
   `fetchedAt` moved. A state replayed from memory (a redraw, a mode switch, a follower reloading
   the snapshot) is not a measurement and does not become a sample. A sample that repeats the
   previous percent and reset is dropped, unless more than six hours have passed: then it is the
-  evidence that the gap ended.
+  evidence that the gap ended. A fetch whose windows all repeat the previous reading therefore
+  leaves no sample, so a quiet hour shows one reading, not four; the quota card's age is the
+  fetch's, the sparkline's last dot the last change. A sample that is kept is on disk right after
+  the fetch that brought it — the file is saved at once, and again every five minutes and when
+  the window closes.
 * **Identity.** Streams of different accounts never mix. The fingerprint is derived from the
   hashed account uuid in `~/.claude.json` where that is readable, otherwise the plan type — and
   for Codex from the plan type plus the set of limit ids. Never from the token.

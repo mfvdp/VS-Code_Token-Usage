@@ -34,9 +34,11 @@ import type { ViewModel } from './viewModel'
  * `buckets[].project` and the CSV's last column `project` — with attribution on, the label the dashboard
  * shows; the column empty under none — and gave `sessions[]` the range's sessions only, each named by the
  * same label. Everything versions 1–4 wrote is still there under the same names, so a reader written for
- * 1–4 keeps working, a reader of the CSV by position too (the new column is the last).
+ * 1–4 keeps working, a reader of the CSV by position too (the new column is the last). 6 (2.0): `source` may be `gemini`,
+ * `tier` may be `long`, `pricing.sources` names Google's price page — no field added, no column moved: a version names what
+ * a reader can meet.
  */
-export const EXPORT_SCHEMA_VERSION = 5
+export const EXPORT_SCHEMA_VERSION = 6
 
 /**
  * The agents file's columns (1.6 O2) — the fields of a JSON `agents[]` row, in their order, with
@@ -632,6 +634,8 @@ export function toMarkdownSummary(vm: ViewModel): string {
     // italics, as the markdown document prints it (textViews.ts), so the clipboard says why it is old.
     if (q.lastFailure) L.push(`_${cell(q.lastFailure)}_`, '')
     if (q.problem) L.push(`> ⚠ ${q.problem}`, '')
+    // 2.0 §3 B6: a provider without a quota — the card's one sentence, as the markdown document prints it.
+    if (q.noQuota) L.push(`_${cell(q.noQuota)}_`, '')
     if (q.windows.length > 0) {
       L.push(t('| Window | Used | Elapsed | Pace | Resets |'))
       L.push('|---|---|---|---|---|')
@@ -647,6 +651,8 @@ export function toMarkdownSummary(vm: ViewModel): string {
     // Word for word the sentence the three views print. The clipboard must not be the one
     // place where a five-hour figure appears without saying what it is not.
     if (q.localBlock) L.push(q.localBlock.text, '')
+    // 2.0 §3 B4 rule 5: and the provider's retention sentence after it, as the card has it.
+    if (q.retention) L.push(cell(q.retention), '')
   }
 
   for (const table of vm.totals) {

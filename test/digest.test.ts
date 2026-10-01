@@ -9,7 +9,8 @@ import { DigestInput, digest } from '../src/digest'
 import { setBundle } from '../src/i18n'
 import { ROOT } from './helpers/nls'
 import { buildViewModel } from '../src/viewModel'
-import { NOW, fillHistory, makeHistory, makeInput, state, win } from './fixtures/viewFixtures'
+import { NOW, addGeminiResponse, buildAgg, fillHistory, makeHistory, makeInput, state, win } from './fixtures/viewFixtures'
+import { SOURCES } from '../src/adapters'
 
 function input(over: Partial<DigestInput> = {}): DigestInput {
   return {
@@ -100,6 +101,37 @@ test('the cache sentence is whole, for one provider and for two — the code joi
   } finally {
     setBundle(undefined)
   }
+})
+
+test('2.0 P7 (§3 B10 rule 2, R1a-F7, §7a Q13): three providers take the third whole key — every row in the registry\'s order, none dropped, the code joining nothing; and in German; a fourth provider needs a fourth key', () => {
+  const three = [
+    { source: 'claude' as const, hitRate: '91 %', hitValue: 91, savedUsd: '~$4.20' },
+    { source: 'codex' as const, hitRate: '42 %', hitValue: 42, savedUsd: '–' },
+    { source: 'gemini' as const, hitRate: '55 %', hitValue: 55, savedUsd: '~$0.10' },
+  ]
+  const cache = (over: Partial<DigestInput>): string | undefined => digest(input(over)).find((x) => /^Cache/.test(x))
+  assert.equal(cache({ cacheEconomy: three }), 'Cache hit rate — Claude Code 91 % (excellent), Codex 42 % (low), Gemini CLI 55 % (good).')
+  // Any two of the three keep the two-row key, the one left the one-row key — a row without a rate is left out, not a slot.
+  assert.equal(cache({ cacheEconomy: [three[0], { ...three[1], hitRate: '–', hitValue: null }, three[2]] }),
+    'Cache hit rate — Claude Code 91 % (excellent), Gemini CLI 55 % (good).')
+  assert.equal(cache({ cacheEconomy: [three[2]] }), 'Cache hit rate — Gemini CLI 55 % (good).')
+  // From a view model: the cache economy's rows are the registry's, so is the sentence (the view fixtures' world plus a
+  // Gemini CLI response with a cache read).
+  const agg = buildAgg()
+  addGeminiResponse(agg, NOW - 3_600_000, 'g-cache', { input: 10_000, output: 100, cached: 5_000 })
+  const vm = buildViewModel(makeInput({ agg }))
+  const line = vm.digest.find((x) => x.startsWith('Cache hit rate — '))
+  assert.ok(line && /^Cache hit rate — Claude Code [^,]+, Codex [^,]+, Gemini CLI 50 % \(good\)\.$/.test(line), line)
+  const bundle = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  try {
+    setBundle(bundle)
+    assert.equal(cache({ cacheEconomy: three }),
+      `Cache-Trefferquote — Claude Code 91 % (${bundle['excellent']}), Codex 42 % (${bundle['low']}), Gemini CLI 55 % (${bundle['good']}).`)
+  } finally {
+    setBundle(undefined)
+  }
+  // The keys are whole sentences for one, two and three rows; a fourth provider in the registry is a fourth key first.
+  assert.equal(SOURCES.length, 3, 'a fourth provider: write the four-row cache sentence of digest.ts first')
 })
 
 test('unpriced models are named as the reason the cost is a lower bound', () => {

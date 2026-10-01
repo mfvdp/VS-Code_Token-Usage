@@ -65,7 +65,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, allRoots, configureRoots, rootsFor, transcriptSourceOf } from './discover'
+import { CLAUDE_ROOTS, allRoots, configureRoots, rootOf, rootsFor, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -975,6 +975,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   })
 
   // --------------------------------------------------------------- scanning
+  /** 2.0 §3 B10: the last scan worker's Gemini counts, until the cold scan restores its snapshot into `agg`. */
+  let workerGemini: GeminiQuality | null = null
+
   function runWorker(snapshot: Snapshot, onProgress: (done: number, total: number) => void): Promise<Snapshot> {
     const workerFile = path.join(context.extensionPath, 'dist', 'scanWorker.js')
     return new Promise((resolve, reject) => {
@@ -997,6 +1000,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           release()
           // 2.0 §3 B1/B5: what the worker's Gemini reader set aside — counts, said once.
           if (msg.gemini) logGeminiQuality({ totalsShort: 0, toolsDropped: 0, idsForgotten: 0, filesAtCap: 0 }, msg.gemini)
+          // 2.0 §3 B10: and kept for the aggregator the snapshot becomes — the data quality states them.
+          workerGemini = msg.gemini ?? null
           resolve(msg.snapshot as Snapshot)
           void worker.terminate()
         }
@@ -1023,6 +1028,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       // log comes next.
       if (disposed) return
       agg = restoreAgg(snapshot)
+      if (workerGemini !== null) agg.addGeminiQuality(workerGemini)
+      workerGemini = null
       if (fromNothing) agg.agentsRevision = AGENT_TABLES_REVISION
       log.info(`Cold start done: ${snapshot.buckets.length} bucket(s), ${Object.keys(snapshot.cursors).length} file(s)`)
       // 2.0 §0a.6: a Gemini file at the cap of its counted ids is said.
@@ -1857,6 +1864,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       // Never a transcript path, and never an unshortened home directory.
       roots: allRoots().map((r) => tildify(r, home)),
       fileCount: stats.files,
+      // 2.0 §3 B10 rule 3: the files per provider (the cursors' roots) and what the Gemini reader set aside — counts.
+      filesBySource: filesBySourceOf(agg),
+      gemini: { ...agg.geminiQuality(), cap: GEMINI_SEEN_CAP },
       snapshot: {
         buckets: { h: stats.hourBuckets, d: stats.dayBuckets, m: stats.monthBuckets },
         bytes: snapshotBytes,
@@ -2467,6 +2477,16 @@ export function deactivate(): void {
  * the running count and the roots' states only, never a node's children, which the page need not
  * carry. An idle session keeps nothing going: the poll lists active sessions only.
  */
+/** 2.0 §3 B10 rule 3: the transcripts read per provider — each cursor counted under the provider whose root holds it. */
+export function filesBySourceOf(agg: Aggregator): Array<{ source: Source; files: number }> {
+  const counts = new Map<Source, number>(SOURCES.map((s) => [s, 0]))
+  for (const file of agg.cursors.keys()) {
+    const r = rootOf(file)
+    if (r !== null) counts.set(r.source, (counts.get(r.source) ?? 0) + 1)
+  }
+  return SOURCES.map((source) => ({ source, files: counts.get(source) ?? 0 }))
+}
+
 export function agentPollWanted(tree: AgentTreeVm | undefined): boolean {
   if (!tree) return false
   return tree.running > 0 || tree.roots.some((r) => r.kind === 'session' && r.state === 'active')

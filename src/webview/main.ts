@@ -1186,6 +1186,10 @@ function quotaCard(q: Payload): string {
       + (act ? ' <button data-act="cmd" data-id="' + esc(act.command) + '">' + esc(act.label) + '</button>' : '')
       + '</div>';
   }
+  // 2.0 §3 B6: a provider without a quota — the view model's one sentence that says so, a `meta` line in the card's
+  // reading order after the header; such a card has no window, problem or sparkline to draw. A payload without the field
+  // (an older build) draws nothing.
+  if (typeof q.noQuota === 'string' && q.noQuota) h += '<div class="meta noquota">' + esc(q.noQuota) + '</div>';
   if (q.problem) {
     h += '<div class="box" role="status">' + esc(q.problem)
       + (q.problemKind ? ' <span class="meta">(' + esc(q.problemKind) + ')</span>' : '')
@@ -1279,6 +1283,8 @@ function quotaCard(q: Payload): string {
   // Only ever present when the provider reported no window at all. It is a count, not a
   // window: no bar, no percentage, no pace — the sentence itself says what it is not.
   if (q.localBlock) h += '<div class="box info" role="status">' + esc(q.localBlock.text) + '</div>';
+  // 2.0 §3 B4 rule 5: the provider's own deletion of its transcripts, the view model's sentence, dim.
+  if (typeof q.retention === 'string' && q.retention) h += '<div class="meta retention">' + glue(esc(q.retention)) + '</div>';
   // 1.8 A5: the Claude card's prompt-cache block — per session whose one-hour cache cools or went
   // cold, at most three, the most urgent first: its state line, then what a cold start would cost;
   // then how many more there are. Every word is the view model's (the `~` of an estimate and "estimated
@@ -1355,7 +1361,12 @@ var INVITE_KINDS = ['consentPending', 'modeCache', 'quotaOff', 'noFile', 'unknow
  */
 function noReadingYet(): boolean {
   if (!vm.quotas.length) return true;
-  return vm.quotas.every(function (q: Payload) {
+  // 2.0 §3 B6: a provider without a quota is never waiting for a reading — its card is drawn whatever the others say
+  // (sQuota puts it after the invitation), and the switch's view of such a provider alone draws its card, not the
+  // invitation; under All without a card of a provider with a quota, the invitation stands as before.
+  const waiting = vm.quotas.filter(function (q: Payload) { return !q.noQuota; });
+  if (!waiting.length) return !vm.provider || vm.provider === 'all';
+  return waiting.every(function (q: Payload) {
     return (!q.windows || !q.windows.length) && !q.extra && !!q.problem
       && INVITE_KINDS.indexOf(q.problemKind || 'unknown') >= 0;
   });
@@ -1394,7 +1405,12 @@ function shareLine(text: string, parts: Payload): string {
 }
 
 function sQuota(): string {
-  if (noReadingYet()) return quotaInvitation();
+  // 2.0 §3 B6: the invitation stands for the providers with a quota; the cards of those without one follow it.
+  if (noReadingYet()) {
+    return quotaInvitation() + vm.quotas.filter(function (q: Payload) { return !!q.noQuota; }).map(quotaCard).join('');
+  }
+  // 2.0 §3 B6: the legend explains the bars — a view of cards without a quota (the Gemini CLI view) draws none.
+  if (vm.quotas.every(function (q: Payload) { return !!q.noQuota; })) return vm.quotas.map(quotaCard).join('');
   return vm.quotas.map(quotaCard).join('')
     + '<div class="legend"><span><i class="dot time"></i>' + tr('time elapsed') + '</span>'
     + '<span><i class="dot fc"></i>' + tr('projected at the reset') + '</span></div>';
@@ -2340,6 +2356,8 @@ function sDataQuality(): string {
   // translated by the host (1.14's two keys), after the Consent line as the text views print it; under a project filter
   // too (it speaks of the store, not of the filtered figures). None under attribution none: the view model has none.
   if (typeof d.projectsFolded === 'string' && d.projectsFolded) li.push(esc(d.projectsFolded));
+  // 2.0 §3 B4 rule 5, B10: the providers' retention sentences and what the Gemini CLI reader set aside — the view model's.
+  if (Array.isArray(d.notes)) for (const n of d.notes) if (typeof n === 'string' && n) li.push(esc(n));
   // 1.10 B5 rule 3: every line's numbers kept with their units ("45 d", "2 min", "3 %").
   return '<ul>' + li.map(x => '<li>' + glue(x) + '</li>').join('') + '</ul>'
     + '<div class="wrap">'

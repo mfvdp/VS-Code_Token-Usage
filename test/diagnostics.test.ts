@@ -436,7 +436,8 @@ test('the credentials line says where the Claude token came from and where the m
   // and changed): 26 with the notifications (C12), which the test below holds.
   assert.equal(DIAGNOSTICS_FIELDS.filter((f) => f === 'credentials').length, 1)
   assert.equal(DIAGNOSTICS_FIELDS.indexOf('credentials'), DIAGNOSTICS_FIELDS.indexOf('codexConnection') + 1)
-  assert.equal(DIAGNOSTICS_FIELDS.length, 26)
+  // 2.0 P7 (pinned and changed: §3 B10 rule 3 — 28 with the files per provider and the Gemini reader's counts).
+  assert.equal(DIAGNOSTICS_FIELDS.length, 28)
   const cases: Array<[Parameters<typeof credentialsDiag>[0], string]> = [
     [{ source: 'keychain', platform: 'darwin', setting: true, consent: 'granted', gate: 'open' }, 'credentials — source keychain · keychain allowed'],
     [{ source: 'file', platform: 'darwin', setting: true, consent: 'granted', gate: 'untried' }, 'credentials — source file · keychain gateClosed'],
@@ -522,4 +523,30 @@ test('the notifications lines: per channel listed, secret set or not, the consen
   const bad = buildDiagnostics(input({ notifications: hostile }))
   assert.ok(bad.includes('? (?) · listed yes · secret set · consent yes · last ? 1 s ago ?'), bad)
   for (const leak of ['hooks.example.invalid', 'synthetic', 'me@example.invalid', '-100123456789']) assert.equal(bad.includes(leak), false, leak)
+})
+
+test('2.0 P7 (§3 B10 rule 3): the Data part counts the transcripts per provider and says what the Gemini CLI reader set aside — ids and counts, never a path', () => {
+  assert.deepEqual(DIAGNOSTICS_FIELDS.slice(DIAGNOSTICS_FIELDS.indexOf('fileCount'), DIAGNOSTICS_FIELDS.indexOf('fileCount') + 3),
+    ['fileCount', 'filesBySource', 'gemini'])
+  const out = buildDiagnostics(input({
+    roots: ['~/.claude/projects', '~/.codex/sessions', '~/.gemini/tmp'],
+    filesBySource: [{ source: 'claude', files: 400 }, { source: 'codex', files: 9 }, { source: 'gemini', files: 3 }],
+    gemini: { totalsShort: 2, toolsDropped: 1, idsForgotten: 0, filesAtCap: 0, cap: 20_000 },
+  }))
+  const lines = out.split('\n')
+  assert.ok(lines.some((l) => /^Roots +~\/\.claude\/projects, ~\/\.codex\/sessions, ~\/\.gemini\/tmp$/.test(l)), out)
+  assert.ok(lines.some((l) => /^Transcripts +412 file\(s\) — claude 400 · codex 9 · gemini 3$/.test(l)), out)
+  assert.ok(lines.some((l) => /^Gemini reader +2 total\(s\) short of input \+ output · 1 tool call\(s\) not counted · 0 id\(s\) forgotten · 0 file\(s\) at the cap of 20000 ids$/.test(l)), out)
+  // Absent: the 1.15 lines, word for word.
+  const old = buildDiagnostics(input())
+  assert.ok(old.split('\n').some((l) => /^Transcripts +412 file\(s\)$/.test(l)), old)
+  assert.equal(old.includes('Gemini reader'), false)
+  // Held to their alphabet: a source that is not an id, a count that is not one.
+  const bad = buildDiagnostics(input({
+    filesBySource: [{ source: '/home/tester/x y', files: Number.NaN }],
+    gemini: { totalsShort: -1, toolsDropped: Number.POSITIVE_INFINITY, idsForgotten: 0, filesAtCap: 0, cap: 20_000 },
+  }))
+  assert.ok(bad.includes('— hometesterxy –'), bad)
+  assert.ok(bad.includes('– total(s) short of input + output · – tool call(s) not counted'), bad)
+  assert.equal(bad.includes('/home/tester/x'), false)
 })

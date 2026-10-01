@@ -188,6 +188,9 @@ export const FIELD_IDS_OF_A_KEY: ReadonlyArray<readonly [string, ReadonlyArray<s
  * extends it at the join (P19) for a false positive a translation package reports — never a package
  * itself (§0b.7): ADDED_AT_THE_JOIN. Case matters: `Windows` is the operating system, `windows` the quota's.
  */
+/** T10: the manifest keys that hold the product's name — the English in every language (2.0 P7: T9 lets them be). */
+export const PRODUCT_NAME_NLS_KEYS: readonly string[] = ['displayName', 'command.category']
+
 export const SAME_IN_EVERY_LANGUAGE: ReadonlyArray<readonly [string, string]> = [
   // The product names of the brief (TRANSLATING.md, "Never translated").
   ['Token Pace', 'the product\'s name'],
@@ -1421,7 +1424,9 @@ const RULES: Record<string, { title: string; rule: Rule }> = {
         if (why) out.push(`${l.id}: ${BUNDLE(l)}: ${J(k)} ${why}`)
       }
       for (const [k, en, v] of nlsEntries(s, l)) {
-        if (en.length >= 40 && v === en) { out.push(`${l.id}: ${NLS(l)}: ${k} is still the English text`); continue }
+        // 2.0 P7 (§7a Q1): the product's name is the English in every language — T10 holds it so — however long it grows
+        // ("Token Pace — Claude Code, Codex & Gemini CLI", 44 characters); every other value of 40 or more is prose.
+        if (en.length >= 40 && v === en && !PRODUCT_NAME_NLS_KEYS.includes(k)) { out.push(`${l.id}: ${NLS(l)}: ${k} is still the English text`); continue }
         const why = left(en, v)
         if (why) out.push(`${l.id}: ${NLS(l)}: ${k} ${why}`)
       }
@@ -1448,7 +1453,7 @@ const RULES: Record<string, { title: string; rule: Rule }> = {
         for (const e of LANGUAGES) {
           if (l.nls[`config.language.enum.${e.id}`] !== e.native) out.push(`${l.id}: ${NLS(l)}: config.language.enum.${e.id} is not the native name ${J(e.native)}`)
         }
-        for (const key of ['displayName', 'command.category']) {
+        for (const key of PRODUCT_NAME_NLS_KEYS) {
           if (l.nls[key] !== s.english[key]) out.push(`${l.id}: ${NLS(l)}: ${key} is not the English ${J(s.english[key])}`)
         }
       }
@@ -3242,7 +3247,9 @@ test('T17 catches a hard-wrapped value with a line more, a line of 101 character
   const arOne = realFiles('ar')
   editKey(arOne, 'ar', oneLine, breakOne)
   caught('T17', arOne, 'ar', arClean, `${J(oneLine)} has 2 line(s), its key one — a value whose English is one line stays one line`)
-  const manifestOne = Object.entries(src().english).find(([k, v]) => !v.includes('\n') && v.length > 60 && pendingKey(arLang, k) === null && (arLang.nls?.[k] ?? '').indexOf(' ', 20) > 0)
+  // 2.0 P7 (pinned and changed: the manifest's first long one-line value, `description`, is on ar's 2.0 list — a key the
+  // list names is exempt while lists are allowed, so the case takes one the manifest part of the list does not name).
+  const manifestOne = Object.entries(src().english).find(([k, v]) => !v.includes('\n') && v.length > 60 && pendingKey(arLang, k) === null && !nlsPending(arLang, k) && (arLang.nls?.[k] ?? '').indexOf(' ', 20) > 0)
   assert.ok(manifestOne, 'no one-line manifest value off the list')
   const arNls = realFiles('ar')
   edit(arNls, 'package.nls.ar.json', (t) => { t[manifestOne![0]] = breakOne(t[manifestOne![0]]) })

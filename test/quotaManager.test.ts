@@ -1780,3 +1780,23 @@ test('a provider without a poller of its own is never polled, and the poll\'s pr
     codex.poll = saved
   }
 })
+
+test('2.0 P7 (§3 B6 rules 2, 7): Gemini CLI has no quota — the manager builds no state, asks no source, polls nothing and persists nothing for it; its candidates and drift are empty, and every history sample is a quota provider\'s', async () => {
+  const h = harness()
+  h.writeClaudeCache(BASE / 1000 - 60, 30, null)
+  const states = h.mgr.current(BASE)
+  assert.deepEqual(states.map((s) => s.source), ['claude', 'codex'])
+  assert.equal(states.some((s) => s.problemKind === 'quotaOff'), false)
+  h.mgr.forcePoll(() => { /* the test reads the polls */ })
+  await flush()
+  assert.deepEqual([...new Set(h.polls.map((p) => p.source))].sort(), ['claude', 'codex'])
+  assert.deepEqual(h.mgr.candidates().gemini ?? [], [], JSON.stringify(h.mgr.candidates()))
+  assert.deepEqual(h.mgr.driftReport().gemini ?? [], [])
+  assert.deepEqual(h.mgr.lastFailures().gemini, null)
+  const stored = JSON.parse(fs.readFileSync(h.files.stateFile, 'utf8')) as { polled: Record<string, unknown>; failed?: Record<string, unknown> }
+  assert.equal(Object.keys(stored.polled ?? {}).includes('gemini'), false, JSON.stringify(stored))
+  assert.equal(Object.keys(stored.failed ?? {}).includes('gemini'), false, JSON.stringify(stored))
+  assert.equal(JSON.stringify(stored).includes('gemini'), false, JSON.stringify(stored))
+  assert.equal(h.added.some((a) => (a.state.source as string) === 'gemini'), false, JSON.stringify(h.added.map((a) => a.state.source)))
+  assert.equal(adapterFor('gemini').quota, false)
+})

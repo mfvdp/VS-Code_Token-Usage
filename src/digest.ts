@@ -90,18 +90,19 @@ function topModel(d: DigestInput): string | null {
  * 1.10 B2 D9: whole sentences, one per count of providers — the code joins nothing. A list joined
  * with `, ` and ASCII parentheses around the word kept the English punctuation in every language
  * (and no list format of ICU serves this sentence: `Intl.ListFormat` joins with nothing in ja and
- * zh-CN). A row is one provider, and there are two (`SOURCES`).
+ * zh-CN). A row is one provider. 2.0 §3 B10 rule 2 (R1a-F7, §7a Q13): the rows as a list — one, two
+ * or three, each its own whole key, in the rows' (the registry's) order; never a dropped row. A fourth
+ * provider needs a fourth key: the registry test holds `SOURCES` to three until it is written.
  */
 function cacheSentence(d: DigestInput): string | null {
   const rows = d.cacheEconomy.filter((r) => r.hitValue !== null)
-  if (rows.length === 0) return null
-  const [a, b] = rows
-  if (b === undefined) {
-    return t('Cache hit rate — {0} {1} ({2}).', SOURCE_TITLE[a.source], a.hitRate, classify(a.hitValue as number))
+  const parts = rows.map((r) => [SOURCE_TITLE[r.source], r.hitRate, classify(r.hitValue as number)])
+  switch (parts.length) {
+    case 0: return null
+    case 1: return t('Cache hit rate — {0} {1} ({2}).', ...parts[0])
+    case 2: return t('Cache hit rate — {0} {1} ({2}), {3} {4} ({5}).', ...parts[0], ...parts[1])
+    default: return t('Cache hit rate — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).', ...parts[0], ...parts[1], ...parts[2])
   }
-  return t('Cache hit rate — {0} {1} ({2}), {3} {4} ({5}).',
-    SOURCE_TITLE[a.source], a.hitRate, classify(a.hitValue as number),
-    SOURCE_TITLE[b.source], b.hitRate, classify(b.hitValue as number))
 }
 
 function unpricedSentence(d: DigestInput): string | null {

@@ -258,8 +258,9 @@ export function quickPickItems(vm: ViewModel): PickItem[] {
       // 1.7 P4b: either may carry Codex's own error string — its icon syntax prints as text.
       // 1.15 §3 A5 rule 6 (§7a Q15): else, under `auto`/`cache` beside a stale reading, the card's note — and under `auto` its
       // command, the card's button: *Fetch Quota Now*, which asks whether to switch to `poll`.
+      // 2.0 §3 B6: a provider without a quota — the card's one sentence.
       detail: q.problem ? noIcons(`⚠ ${q.problem}`)
-        : (q.lastFailure ? noIcons(q.lastFailure) : (q.sourceNote ? noIcons(q.sourceNote) : undefined)),
+        : (q.lastFailure ? noIcons(q.lastFailure) : (q.sourceNote ? noIcons(q.sourceNote) : (q.noQuota ?? undefined))),
       command: q.problemAction?.command ?? q.sourceAction?.command,
     })
     for (const w of q.windows) {
@@ -307,6 +308,8 @@ export function quickPickItems(vm: ViewModel): PickItem[] {
     // is the view model's own, word for word in all three views — a second phrasing of "this
     // is not the provider's window" is a second promise.
     if (q.localBlock) add({ label: q.localBlock.text, description: q.title })
+    // 2.0 §3 B4 rule 5: the provider's retention sentence, the card's last line.
+    if (q.retention) add({ label: q.retention, description: q.title })
   }
 
   // 1.6 O2: the agents, after the quota as the dashboard has them — the running ones and what
@@ -694,6 +697,8 @@ function dataQualityLines(vm: ViewModel): string[] {
   ]
   // 1.14 §3 A3 rule 1: the projects folded into other projects, said where the machine's figures are.
   if (d.projectsFolded) out.push(d.projectsFolded)
+  // 2.0 §3 B4 rule 5, B10: the providers' retention sentences and what the Gemini CLI reader set aside.
+  out.push(...d.notes)
   // 1.6 N7: the subagent tokens of the last seven days counted two ways — after the lower-bound
   // line, where the dashboard's list has them — and the note on why the two differ, a line of its own.
   if (d.agents) {
@@ -1017,7 +1022,8 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
   }
 
   L.push(`## ${t('Quota')}`, '')
-  if (vm.quotas.length === 0) L.push(`_${t('No quota reading.')}_`, '')
+  // 2.0 §3 B6: a card without a quota is no reading — the line stands while no provider with a quota has a card.
+  if (!vm.quotas.some((q) => q.noQuota === null)) L.push(`_${t('No quota reading.')}_`, '')
   for (const q of vm.quotas) {
     const meta = [
       q.planText,
@@ -1031,6 +1037,8 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
     if (q.lastFailure) L.push(`_${cell(q.lastFailure)}_`, '')
     // 1.15 §3 A5 rule 6: the card's note beside a stale reading under `auto`/`cache`, in the same place and tone.
     if (q.sourceNote) L.push(`_${cell(q.sourceNote)}_`, '')
+    // 2.0 §3 B6: a provider without a quota — the card's one sentence, where a reading's lines would start.
+    if (q.noQuota) L.push(`_${cell(q.noQuota)}_`, '')
     if (q.problem) {
       L.push(`> ⚠ ${q.problem}${q.problemAction ? ` — ${q.problemAction.label}` : ''}`)
       L.push('')
@@ -1098,9 +1106,14 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
         q.extra.billed ? t('billed') : q.extra.enabled ? t('enabled') : t('off')), '')
     }
     if (q.localBlock) L.push(q.localBlock.text, '')
+    // 2.0 §3 B4 rule 5: the provider's retention sentence, after the local estimate as on the card.
+    if (q.retention) L.push(cell(q.retention), '')
+    // 2.0 §3 B6: a card without a quota has no reading whose freshness a line could state.
     const f = q.freshness
-    L.push(t('Freshness — last check {0} · last data {1} · last local event {2} · next refresh {3} · snapshot {4}',
-      cell(f.lastCheck), cell(f.lastData), cell(f.lastEvent), cell(f.nextRefresh), cell(f.snapshotAge)))
+    if (!q.noQuota) {
+      L.push(t('Freshness — last check {0} · last data {1} · last local event {2} · next refresh {3} · snapshot {4}',
+        cell(f.lastCheck), cell(f.lastData), cell(f.lastEvent), cell(f.nextRefresh), cell(f.snapshotAge)))
+    }
     // The one reader of `usagePageUrl` since the card stopped printing it — the same URL the
     // tooltip links from the provider name, null when `tokenPace.usagePageLinks` is off.
     if (q.usagePageUrl) L.push(t('Official page: {0}', q.usagePageUrl))

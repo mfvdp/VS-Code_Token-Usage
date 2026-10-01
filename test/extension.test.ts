@@ -3563,7 +3563,8 @@ test('the exports say the agents are about to leave before anything is written, 
   const written = JSON.parse(state.writes[3].text) as { schema_version: number; agents: Array<{ agentId: string; type: string | null }> }
   // 1.11 P5 (pinned and changed: schema 3 → 4, §3 C4 — the price fields; agents[] is as schema 3 wrote it).
   // 1.14 P7 (pinned and changed: schema 4 → 5, §3 A6 — the project fields; agents[] still as schema 3 wrote it).
-  assert.equal(written.schema_version, 5)
+  // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1).
+  assert.equal(written.schema_version, 6)
   assert.deepEqual(written.agents.map((a) => [a.agentId, a.type]).sort(),
     [['a1a1a1', 'workflow-subagent'], ['b1b1b1', null], ['c3c3c3', 'Explore']])
   assert.equal(state.messages[state.messages.length - 1]?.text, `Token Pace: exported to ${json}`)

@@ -1107,7 +1107,9 @@ export class QuotaManager {
       fs.writeFileSync(this.files.stateFile, JSON.stringify({
         version: STATE_FILE_VERSION,
         polled: this.polled,
-        nextPollAt: this.nextPollAt,
+        // 2.0 §3 B6 rule 7: the providers with a quota only — a provider without one (Gemini CLI) is never polled, and its
+        // table entry would make quota.json differ from a world without it.
+        nextPollAt: Object.fromEntries(QUOTA_SOURCES.map((src) => [src, this.nextPollAt[src]])),
         ...(Object.keys(failed).length > 0 ? { failed } : {}),
       }))
     } catch {

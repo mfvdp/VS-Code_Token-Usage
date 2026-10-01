@@ -10,7 +10,7 @@ Part of the [Token Pace documentation](../README.md#documentation).
 ## Budgets
 
 `tokenPace.budgets` is a list of limits **you** state; nothing here is derived from a plan, a
-quota window or a price list. Each entry names a scope (`total`, `claude`, `codex`), a period
+quota window or a price list. Each entry names a scope (`total`, `claude`, `codex`, `gemini`), a period
 (`day`, `week`, `month`), a unit (`usd`, `tokens`) and your own `limit`, plus an optional
 `label`:
 

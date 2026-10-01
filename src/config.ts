@@ -239,7 +239,8 @@ const RESET_FORMATS: readonly ResetFormat[] = ['none', 'relative', 'absolute', '
 const HOUR_CYCLES: readonly HourCycle[] = ['auto', 'h12', 'h23']
 const SHOW_AGE: readonly ShowAgeInItem[] = ['never', 'whenStale', 'always']
 const SUMMARY_PERIODS: readonly SummaryPeriod[] = ['today', '7d', '30d']
-const SUMMARY_SCOPES: readonly SummaryScope[] = ['both', 'claude', 'codex']
+// 2.0 §3 B7 rule 2: `both` (every provider) and each provider of the registry — the manifest's enum, which a test holds equal.
+const SUMMARY_SCOPES: readonly SummaryScope[] = ['both', ...SOURCES]
 const TOOLTIP_MODES: readonly TooltipMode[] = ['full', 'compact', 'off']
 const DASHBOARD_SECTIONS: readonly DashboardSection[] = [
   'quota', 'agents', 'summary', 'context', 'kpis', 'tokens', 'chart', 'models', 'heatmap',

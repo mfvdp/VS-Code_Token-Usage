@@ -63,7 +63,9 @@ test('the view model is built from the aggregator, the history and the quota sta
   assert.ok(vm.range.previous)
   assert.equal(vm.range.presets.length, 10)
 
-  assert.equal(vm.quotas.length, 2)
+  // 2.0 P7 (pinned and changed: §3 B6 — a third card, Gemini CLI's, built from its capability: no quota, so no state).
+  assert.equal(vm.quotas.length, 3)
+  assert.deepEqual(vm.quotas.map((q) => [q.title, q.noQuota !== null]), [['Claude Code', false], ['Codex', false], ['Gemini CLI', true]])
   assert.equal(vm.quotas[0].title, 'Claude Code')
   assert.equal(vm.quotas[0].windows.length, 2)
   assert.equal(vm.quotas[0].problem, null)
@@ -305,7 +307,9 @@ test('the price date is stated once, in the footnote that needs it', () => {
   assert.ok(dated[0].startsWith('API cost is hypothetical'))
   // 1.8 P11 (pinned and changed: the sentence ended on the table's day): a row read after the table's
   // check — Claude Opus 5.5 — is named with its own day beside it, and the view model carries the words.
-  assert.equal(vm.pricing.later, PRICES_CHECKED_LATER.map((r) => `${r.model} (${r.checked})`).join(', '))
+  // 2.0 P7 (pinned and changed: the lead's fold — the eleven Gemini rows of one day are one item, see below).
+  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
+  assert.equal(PRICES_CHECKED_LATER.length, 12)
   // Under the Codex view no Claude row is named (1.7 F1): the sentence ends on the table's day.
   const codex = buildViewModel(makeInput({ ui: { providers: ['codex'] } }))
   assert.equal(codex.pricing.later, null)
@@ -313,11 +317,11 @@ test('the price date is stated once, in the footnote that needs it', () => {
   // 1.11 P9 (pinned and changed — P5's spec error 1: the day was a literal): the row's own check day from the constant.
   // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, read on GEMINI_CHECKED —
   // 2.0 §3 B3 rule 5; under All every provider's rows, under the Gemini CLI view Gemini's alone).
+  // 2.0 P7 (pinned and changed: the fold — more than three rows of one provider on one day are named by their count).
   const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
-  assert.equal(vm.pricing.later, [`claude-opus-5-5 (${OPUS_5_5_CHECKED})`, ...gemini.map((m) => `${m} (${GEMINI_CHECKED})`)].join(', '))
   assert.equal(gemini.length, 11)
   assert.ok(dated[0].endsWith(`Prices as of ${vm.pricing.asOf}; checked later: ${vm.pricing.later}.`), dated[0])
-  assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, gemini.map((m) => `${m} (${GEMINI_CHECKED})`).join(', '))
+  assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, `11 Gemini models (${GEMINI_CHECKED})`)
   assert.equal(buildViewModel(makeInput({ ui: { providers: ['claude'] } })).pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED})`)
   // Configured rates are a separate statement and stay beside it.
   const custom = buildViewModel(makeInput({
@@ -2671,7 +2675,8 @@ test('under All the switch changes nothing 1.6 built from every provider: each f
       source, candidates: input.candidates[source], drift: input.drift[source],
     })), `${order.join()}: data quality`)
     // Every provider still in every one of them, and the rest as the default list builds it.
-    assert.deepEqual(vm.quotas.map((q) => q.source), ['claude', 'codex'])
+    // 2.0 P7 (pinned and changed: §3 B6 — Gemini CLI's card after the two with a quota, from its capability).
+    assert.deepEqual(vm.quotas.map((q) => q.source), ['claude', 'codex', 'gemini'])
     // 2.0 P5 (pinned and changed: a Tokens table per provider of the registry — Gemini CLI's, all dashes in a world without it).
     assert.deepEqual(vm.totals.map((x) => x.source), ['claude', 'codex', 'gemini'])
     assert.deepEqual(vm.planFactor.map((x) => x.source), ['claude', 'codex'])

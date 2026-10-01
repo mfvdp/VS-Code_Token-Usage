@@ -15,6 +15,9 @@
     "claude",
     "claude code",
     "codex",
+    "gemini",
+    "gemini cli",
+    "google",
     "anthropic",
     "openai",
     "token",
@@ -539,6 +542,11 @@
                 "type": "string",
                 "maxLength": 40,
                 "description": "%config.planName.codex.description%"
+              },
+              "gemini": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "%config.planName.gemini.description%"
               }
             },
             "additionalProperties": false,
@@ -805,13 +813,15 @@
             "enum": [
               "both",
               "claude",
-              "codex"
+              "codex",
+              "gemini"
             ],
             "default": "both",
             "enumDescriptions": [
               "%config.summary.scope.enum.both%",
               "%config.summary.scope.enum.claude%",
-              "%config.summary.scope.enum.codex%"
+              "%config.summary.scope.enum.codex%",
+              "%config.summary.scope.enum.gemini%"
             ],
             "markdownDescription": "%config.summary.scope.description%"
           },
@@ -1048,6 +1058,11 @@
                 "type": "number",
                 "minimum": 0,
                 "description": "%config.planPriceUsd.codex.description%"
+              },
+              "gemini": {
+                "type": "number",
+                "minimum": 0,
+                "description": "%config.planPriceUsd.gemini.description%"
               }
             },
             "additionalProperties": false,
@@ -1162,7 +1177,8 @@
                   "enum": [
                     "total",
                     "claude",
-                    "codex"
+                    "codex",
+                    "gemini"
                   ],
                   "description": "%config.budgets.scope.description%"
                 },

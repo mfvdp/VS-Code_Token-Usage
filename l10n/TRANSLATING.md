@@ -790,7 +790,47 @@ German.
    of them, n=6, `nls-reword` — **translate anew**: `walkthrough.getStarted.openDashboard.description`, whose provider
    switch now reads "Claude Code · Codex · Gemini CLI · All" and shows the panel "for one provider or for all of them"
    (was "or for both"); your word for All as the page's button writes it. German „… ganz oben — Claude Code · Codex ·
-   Gemini CLI · Alle —, der das ganze Panel für einen Anbieter oder für alle zeigt …".
+   Gemini CLI · Alle —, der das ganze Panel für einen Anbieter oder für alle zeigt …". Then the ledger's n=9–29 (by P7):
+   * n=9, `add` — **translate**, `model` part: `Gemini CLI keeps no quota on this machine, and its plans count requests,
+     not tokens — Token Pace shows no limit, no reset and no pace for it.` (no slot), the Gemini CLI quota card's one
+     sentence — also in the tooltip, the Quick Pick, the markdown document and the copied summary; "pace" your word of
+     "coloured by pace". German „Gemini CLI speichert auf diesem Rechner kein Kontingent, und seine Tarife zählen Anfragen,
+     keine Token — Token Pace zeigt dafür kein Limit, keinen Reset und kein Tempo."
+   * n=10, `add` — **translate**, `model` part: `Gemini CLI deletes chat recordings after 30 days by default; usage Token
+     Pace had not read before then is not counted.` (no slot), on the Gemini card and in Data quality. German „Gemini CLI
+     löscht Chat-Aufzeichnungen standardmäßig nach 30 Tagen; Nutzung, die Token Pace bis dahin nicht gelesen hatte, wird
+     nicht gezählt."
+   * n=11, `add` — **translate**, `model` part: `Cache hit rate — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).` — the
+     Summary's cache sentence for three providers, in the form of your one-row and two-row keys (`{0}`, `{3}`, `{6}` the
+     product names, `{1}`, `{4}`, `{7}` the rates, `{2}`, `{5}`, `{8}` your quality labels). German „Cache-Trefferquote —
+     {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8})."
+   * n=12, `add` — **translate**, `model` part: `{0} {1} models ({2})` — one item of the "checked later:" list in the price
+     footnote and the tooltips' price line, for more than three price rows of one provider read on one day: `{0}` a count,
+     `{1}` the provider's short name (Gemini), `{2}` an ISO day — "11 Gemini models (2026-10-01)". German „{0}
+     {1}-Modelle ({2})".
+   * n=13–15, `add` — **translate**, `model` part: three lines of Data quality, each shown only while its count is above
+     0 — `Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as
+     recorded.`, `Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.` and
+     `{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten
+     id again.` (`{0}` a count, `{1}` 20,000). German „Seit dem Start dieses Fensters: {0} Antworten von Gemini CLI mit
+     einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.", „Seit dem Start dieses Fensters: {0}
+     Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.", „{0} Aufzeichnungen von
+     Gemini CLI enthalten {1} gezählte IDs, das Höchstmaß je Aufzeichnung — wird eine davon neu geschrieben, kann eine
+     vergessene ID erneut gezählt werden."
+   * n=16–29, the manifest: `nls-add` — **translate** — `config.summary.scope.enum.gemini` ("Gemini CLI only", the form
+     of your `…enum.codex`; German „Nur Gemini CLI"), `config.planName.gemini.description` and
+     `config.planPriceUsd.gemini.description` (the form of your codex values; German „Tarifname, der neben dem Titel von
+     Gemini CLI steht, z. B. "AI Pro".", „Monatspreis Ihres Google-AI-Tarifs in USD."); `nls-reword` — **translate
+     anew**, each listed `review` — `displayName` ("Token Pace — Claude Code, Codex & Gemini CLI"), `description`
+     (tokens and API cost for Gemini CLI beside quota, tokens and API cost for the other two),
+     `capabilities.untrustedWorkspaces` (the transcript files of all three), `config.summary.scope.enum.both` ("All
+     providers together", German „Alle Anbieter zusammen"), `config.planName.description` and
+     `config.planPriceUsd.description` (the JSON examples gain a `gemini` member — code, copied exactly),
+     `config.chart.modelStyle.description` ("Gemini CLI cyan" beside "Claude blue, Codex purple"),
+     `config.dashboard.sections.enum.context` and `…enum.agents` ("shows Codex or Gemini CLI"),
+     `config.retentionDays.description` (Claude Code and Gemini CLI delete their transcripts after about 30 days by
+     default) and `config.attribution.description` (a Codex or Gemini CLI session started in the same folder). Every other
+     word of a reworded value is 1.15's — read the value against the new English and change only what the item names.
 5. **The records word** — `config.attribution.enum.project` says "per-session data" (translate anew; the German stays).
 6. The questions 1.10's to 1.15's readers left for native speakers stay open: where a key of your list is one of them,
    keep its meaning, change only what the item asks for, and name the question beside the change.

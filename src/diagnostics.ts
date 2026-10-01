@@ -185,6 +185,13 @@ export interface DiagnosticsInput {
   /** Already `~`-shortened by the caller via `tildify`. */
   roots: string[]
   fileCount: number
+  /** 2.0 §3 B10 rule 3: the transcripts read per provider, in the registry's order — ids and counts; absent: no split. */
+  filesBySource?: Array<{ source: string; files: number }>
+  /**
+   * 2.0 §3 B10 rule 3: what the Gemini CLI reader set aside — counts only (the aggregator's `geminiQuality()`) and the cap
+   * of counted ids per recording; absent or null where the caller has none to report.
+   */
+  gemini?: { totalsShort: number; toolsDropped: number; idsForgotten: number; filesAtCap: number; cap: number } | null
   snapshot: SnapshotDiag
   retention: { hourDays: number; days: number; historyDays: number }
   historySize: { samples: number; bytes: number; oldest: string | null }
@@ -221,7 +228,7 @@ export interface DiagnosticsInput {
  */
 export const DIAGNOSTICS_FIELDS: readonly string[] = [
   'extVersion', 'vscodeVersion', 'platform', 'arch', 'node', 'remoteName', 'extensionKind',
-  'roots', 'fileCount', 'snapshot', 'retention', 'historySize', 'quota', 'codexConnection', 'credentials', 'notifications', 'consent',
+  'roots', 'fileCount', 'filesBySource', 'gemini', 'snapshot', 'retention', 'historySize', 'quota', 'codexConnection', 'credentials', 'notifications', 'consent',
   'role', 'bridge', 'http', 'proxyEnv', 'settings', 'partialData', 'attribution', 'language', 'home',
 ]
 
@@ -543,7 +550,7 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
   }
 
   const {
-    extVersion, vscodeVersion, platform, arch, node, remoteName, extensionKind, roots, fileCount,
+    extVersion, vscodeVersion, platform, arch, node, remoteName, extensionKind, roots, fileCount, filesBySource, gemini,
     snapshot, retention, historySize, quota, codexConnection, credentials, notifications, consent, role, bridge, http, proxyEnv,
     settings, partialData, attribution, language, home,
   } = input
@@ -571,7 +578,15 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
   // The caller shortens the roots; scrubbing them again costs nothing and means the
   // promise does not depend on a caller getting it right.
   lines.push(row('Roots', roots.length > 0 ? roots.map((r) => safe(scrubHome(r, home))).join(', ') : 'none'))
-  lines.push(row('Transcripts', `${fileCount} file(s)`))
+  // 2.0 §3 B10 rule 3: and per provider — an id of the registry's alphabet and a count each.
+  const bySource = (Array.isArray(filesBySource) ? filesBySource : [])
+    .map((f) => `${safe(String(f.source).replace(/[^a-z]/g, '').slice(0, 16) || '?')} ${countOf(f.files)}`)
+  lines.push(row('Transcripts', `${fileCount} file(s)${bySource.length > 0 ? ` — ${bySource.join(' · ')}` : ''}`))
+  if (gemini !== null && gemini !== undefined) {
+    lines.push(row('Gemini reader', `${countOf(gemini.totalsShort)} total(s) short of input + output · `
+      + `${countOf(gemini.toolsDropped)} tool call(s) not counted · ${countOf(gemini.idsForgotten)} id(s) forgotten · `
+      + `${countOf(gemini.filesAtCap)} file(s) at the cap of ${countOf(gemini.cap)} ids`))
+  }
   const buckets = Object.keys(snapshot.buckets)
     .map((res) => `${res}=${snapshot.buckets[res]}`)
     .join(' ')

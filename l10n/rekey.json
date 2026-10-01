@@ -69,6 +69,160 @@
       "part": "model",
       "key": "long-context rate unknown — no rate on file for this tier",
       "why": "2.0 P6 (§3 B3 rule 3): a new key — translate. The dashboard’s Models table names in its Price column why a row has no cost, beside your “fast rate unknown — no rate on file for this tier” and in its form: the row of a model’s long-context requests (its tier long) whose long-context rate is not on file. German „Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt“."
+    },
+    {
+      "n": 9,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.",
+      "why": "2.0 P7 (§3 B6 rule 3): a new key — translate. The quota card of Gemini CLI, the third provider, has no quota window: Gemini CLI writes no quota to disk, and its plans limit requests per day, not tokens, so the card says why it shows no limit, no reset and no pace (the pace verdict the other cards carry — your word for pace of “coloured by pace”). The same sentence stands in the status-bar tooltip, the Quick Pick, the markdown document and the copied summary. Keep Gemini CLI and Token Pace as written. German „Gemini CLI speichert auf diesem Rechner kein Kontingent, und seine Tarife zählen Anfragen, keine Token — Token Pace zeigt dafür kein Limit, keinen Reset und kein Tempo.“"
+    },
+    {
+      "n": 10,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.",
+      "why": "2.0 P7 (§3 B4 rule 5): a new key — translate. A line of the Gemini CLI quota card and of the Data quality section: Gemini CLI deletes its own chat recordings (the files Token Pace counts its tokens from) 30 days after a session by default, so usage of a recording deleted before Token Pace read it is missing from every figure. Keep Gemini CLI and Token Pace as written, 30 days a figure with its unit. German „Gemini CLI löscht Chat-Aufzeichnungen standardmäßig nach 30 Tagen …, wird nicht gezählt.“"
+    },
+    {
+      "n": 11,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "Cache hit rate — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).",
+      "why": "2.0 P7 (§3 B10 rule 2, §7a Q13): a new key — translate. The Summary’s cache sentence for three providers, beside your one-row and two-row keys “Cache hit rate — {0} {1} ({2}).” and “Cache hit rate — {0} {1} ({2}), {3} {4} ({5}).” and in their form: {0}, {3} and {6} are product names (Claude Code, Codex, Gemini CLI), {1}, {4} and {7} a hit rate such as 62 %, {2}, {5} and {8} your quality label (excellent, good, low). German „Cache-Trefferquote — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).“"
+    },
+    {
+      "n": 12,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "{0} {1} models ({2})",
+      "why": "2.0 P7 (the price footnote’s fold): a new key — translate. One item of the list after “checked later:” in the price footnote and the tooltips’ price line, standing for the price rows of one provider read on one day once there are more than three of them, in place of naming each model with its day: {0} is a count (11), {1} the provider’s short name (Gemini), {2} an ISO day (2026-10-01) — “11 Gemini models (2026-10-01)”. The list’s other items stay “claude-opus-5-5 (2026-09-24)”. German „{0} {1}-Modelle ({2})“."
+    },
+    {
+      "n": 13,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.",
+      "why": "2.0 P7 (§3 B10, §3 B2 rule 3): a new key — translate. A line of the Data quality section, shown only while its count is above 0: Gemini CLI records per response its input, output and total tokens, and for {0} responses read by this VS Code window the recorded total was smaller than input + output — Token Pace counted them as recorded, without repairing a figure. Keep Gemini CLI as written. German „Seit dem Start dieses Fensters: {0} Antworten von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.“"
+    },
+    {
+      "n": 14,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.",
+      "why": "2.0 P7 (§3 B10, §3 B5 rule 1): a new key — translate. A line of the Data quality section, shown only while its count is above 0: {0} tool calls in Gemini CLI recordings read by this VS Code window had a tool name or call id Token Pace cannot use, so the Tools table does not count them. Keep Gemini CLI as written. German „Seit dem Start dieses Fensters: {0} Tool-Aufrufe von Gemini CLI ohne verwendbaren Namen oder verwendbare ID, nicht gezählt.“"
+    },
+    {
+      "n": 15,
+      "by": "P7",
+      "kind": "add",
+      "part": "model",
+      "key": "{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.",
+      "why": "2.0 P7 (§3 B10, §0a.6): a new key — translate. A line of the Data quality section, shown only while its count is above 0: to count each Gemini CLI response once, Token Pace keeps a short hash of every counted response id per recording, at most {1} (20,000) — {0} recordings reached that number, their oldest ids are forgotten, and should Gemini CLI write such a recording anew, a forgotten response may be counted a second time. Keep Gemini CLI as written. German „{0} Aufzeichnungen von Gemini CLI enthalten {1} gezählte IDs, das Höchstmaß je Aufzeichnung — wird eine davon neu geschrieben, kann eine vergessene ID erneut gezählt werden.“"
+    },
+    {
+      "n": 16,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "displayName",
+      "why": "2.0 P7 (§3 B7 rule 6, §7a Q1): reword — the product’s name, the English in every language (T10). The extension’s name in the Marketplace and the Extensions view names the three providers: “Token Pace — Claude Code, Codex & Gemini CLI” (was “Token Pace — Claude Code & Codex”). P7 wrote it into your package.nls file as T10 requires — confirm it as it stands, never translate it. German the same, „Token Pace — Claude Code, Codex & Gemini CLI“."
+    },
+    {
+      "n": 17,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "description",
+      "why": "2.0 P7 (§3 B7 rule 6, §7a Q1): reword — translate anew: the third provider. The Marketplace description says what Token Pace shows for each provider: quota, tokens and API cost for Claude Code and Codex, and tokens and API cost for Gemini CLI (no quota — it keeps none on disk) — permanently in the status bar, coloured by pace, not by level. German „Kontingent, Token und API-Kosten für Claude Code und Codex, dazu Token und API-Kosten für Gemini CLI — dauerhaft in der Statusleiste, eingefärbt nach Tempo, nicht nach Füllstand.“"
+    },
+    {
+      "n": 18,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "capabilities.untrustedWorkspaces",
+      "why": "2.0 P7 (§3 B7 rule 5): reword — translate anew: the third provider. The Restricted Mode note says whose transcript files Token Pace reads: “Claude Code’s, Codex’s and Gemini CLI’s transcript files in your home directory” (was “Claude Code’s and Codex’s”). Everything else is as before. German „Es liest die Transkriptdateien von Claude Code, Codex und Gemini CLI in Ihrem Benutzerverzeichnis …“."
+    },
+    {
+      "n": 19,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.summary.scope.enum.both",
+      "why": "2.0 P7 (§3 B7 rule 2): reword — translate anew: the third provider. The description of the setting value both of tokenPace.summary.scope: the status bar’s token and cost items sum every provider — “All providers together” (was “Claude Code and Codex together”). The value’s name both stays as written. German „Alle Anbieter zusammen“."
+    },
+    {
+      "n": 20,
+      "by": "P7",
+      "kind": "nls-add",
+      "key": "config.summary.scope.enum.gemini",
+      "why": "2.0 P7 (§3 B7 rule 2, §0b.3): a new manifest key — translate. The description of the new setting value gemini of tokenPace.summary.scope, beside your “Claude Code only” and “Codex only” and in their form: the status bar’s token and cost items sum Gemini CLI alone. German „Nur Gemini CLI“."
+    },
+    {
+      "n": 21,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.planName.description",
+      "why": "2.0 P7 (§3 B7 rule 4): reword — translate anew: the third provider. The JSON example of tokenPace.planName gains the third provider’s member: { \"claude\": \"Max 20x\", \"codex\": \"Plus\", \"gemini\": \"AI Pro\" } — the example is code, copy it exactly. Everything else is as before. German: the example the same, the text unchanged."
+    },
+    {
+      "n": 22,
+      "by": "P7",
+      "kind": "nls-add",
+      "key": "config.planName.gemini.description",
+      "why": "2.0 P7 (§3 B7 rule 4, §0b.3): a new manifest key — translate. The description of the new property gemini of tokenPace.planName, beside your config.planName.codex.description and in its form: a plan name the reader types, shown beside the Gemini CLI title. AI Pro is the example plan name, kept as written with the quotes your codex value uses. German „Tarifname, der neben dem Titel von Gemini CLI steht, z. B. \"AI Pro\".“"
+    },
+    {
+      "n": 23,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.planPriceUsd.description",
+      "why": "2.0 P7 (§3 B7 rule 4): reword — translate anew: the third provider. The JSON example of tokenPace.planPriceUsd gains the third provider’s member: { \"claude\": 100, \"codex\": 20, \"gemini\": 20 } — the example is code, copy it exactly. Everything else is as before. German: the example the same, the text unchanged."
+    },
+    {
+      "n": 24,
+      "by": "P7",
+      "kind": "nls-add",
+      "key": "config.planPriceUsd.gemini.description",
+      "why": "2.0 P7 (§3 B7 rule 4, §0b.3): a new manifest key — translate. The description of the new property gemini of tokenPace.planPriceUsd, beside your config.planPriceUsd.codex.description and in its form: the monthly price of the reader’s Google AI plan (the subscription that covers Gemini CLI) in US dollars. Keep Google AI and USD as written. German „Monatspreis Ihres Google-AI-Tarifs in USD.“"
+    },
+    {
+      "n": 25,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.chart.modelStyle.description",
+      "why": "2.0 P7 (§3 B7 rule 5, §7a Q9): reword — translate anew: the third provider. The chart’s hues name the third provider: “— Claude blue, Codex purple, Gemini CLI cyan —” (was “— Claude blue, Codex purple —”) — cyan, the blue-green colour, your word for it beside your words for blue and purple. Everything else is as before. German „… — Claude blau, Codex violett, Gemini CLI cyan — …“."
+    },
+    {
+      "n": 26,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.dashboard.sections.enum.context",
+      "why": "2.0 P7 (§3 B7 rule 5): reword — translate anew: the third provider. The context window section is Claude Code’s and is left out while the provider switch shows another provider: “left out while the provider switch shows Codex or Gemini CLI” (was “… shows Codex”). Everything else is as before. German „… ausgeblendet, solange der Anbieterschalter Codex oder Gemini CLI zeigt“."
+    },
+    {
+      "n": 27,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.dashboard.sections.enum.agents",
+      "why": "2.0 P7 (§3 B7 rule 5): reword — translate anew: the third provider. The Agents section is Claude Code’s and is left out while the provider switch shows another provider: “left out while the provider switch shows Codex or Gemini CLI” (was “… shows Codex”). Everything else is as before. German „… ausgeblendet, solange der Anbieterschalter Codex oder Gemini CLI zeigt“."
+    },
+    {
+      "n": 28,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.retentionDays.description",
+      "why": "2.0 P7 (§3 B4 rule 5): reword — translate anew: the third provider. The note of tokenPace.retentionDays names Gemini CLI beside Claude Code — both delete their own transcripts after about 30 days by default: “Note that Claude Code and Gemini CLI delete their own transcripts after about 30 days by default, so anything older …” (was “Claude Code deletes its own transcripts after about 30 days”). Everything else is as before. German „Beachten Sie, dass Claude Code und Gemini CLI ihre eigenen Transkripte standardmäßig nach etwa 30 Tagen löschen …“."
+    },
+    {
+      "n": 29,
+      "by": "P7",
+      "kind": "nls-reword",
+      "key": "config.attribution.description",
+      "why": "2.0 P7 (§3 B7 rule 5, §3 B4): reword — translate anew: the third provider. A project folder now collects the sessions of all three providers: “… and so does a Codex or Gemini CLI session started in the same folder” (was “a Codex session”). Everything else is as before. German „… ebenso eine Sitzung von Codex oder Gemini CLI, die im selben Ordner gestartet wurde …“."
     }
   ]
 }

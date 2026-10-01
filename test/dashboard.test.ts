@@ -27,7 +27,7 @@ import { setBundle, setDir, setLang, setLocale, t } from '../src/i18n'
 import { agentTreeFor, buildViewModel, parseWebviewMessage } from '../src/viewModel'
 import { AGENT_WORLD, agentNode as agentNodeOf, agentWorld, everyParent, treeNodes } from './fixtures/agentWorld'
 import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
-import { NOW, addCacheSession, buildAgg, makeConfig, makeInput } from './fixtures/viewFixtures'
+import { NOW, addCacheSession, addGeminiResponse, buildAgg, makeConfig, makeInput } from './fixtures/viewFixtures'
 import { codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
 import type { PromptCacheReading } from '../src/quotaSources'
 
@@ -8829,7 +8829,10 @@ test('from a real view model: three lines and their costs on the Claude card, no
 
 test('the provider switch: under Codex no Claude card and so no block, the Codex line on its card; under Claude Code no Codex line (1.8 §3 A8 test 14)', () => {
   const all = cardsOf(pageOf(cacheWorld({ codex: true })))
-  assert.deepEqual(all.map((c) => c.title), ['Claude Code', 'Codex'])
+  // 2.0 P7 (pinned and changed: §3 B6 — under All the Gemini CLI card follows, built from its capability, with neither
+  // prompt-cache line).
+  assert.deepEqual(all.map((c) => c.title), ['Claude Code', 'Codex', 'Gemini CLI'])
+  assert.equal(/pc-(line|cost|more|codex)/.test(all[2].html), false, all[2].html)
   assert.equal(all[0].html.split('pc-line').length - 1, 3)
   assert.equal(all[0].html.includes('pc-codex'), false)
   const line = 'Codex prompt cache · last request at 11:50 · OpenAI keeps a cached prompt prefix at least 30 minutes after its last use for GPT-5.6 and later — ~until 12:20, perhaps longer.'
@@ -12819,4 +12822,31 @@ test('2.0 C4 (§3 A4 rule 5, R-R1-115-glue-window): the noun rule reads the prev
   // The text's own identifiers keep their 1.15 rule.
   assert.equal(glueDom('<div>3f9a2c1d-e123 sub</div>'), '<div>3f9a2c1d-e123 sub</div>')
   assert.ok(SOURCE.includes('const before = prev.slice(-3), run = lastRun(prev);'), 'the two windows changed')
+})
+
+test('2.0 P7 (§3 B6, B4 rule 5): the page draws Gemini CLI\'s card as the view model has it — its sentence in a meta line, the local estimate, the retention line, and no window, bar, sparkline or problem; the invitation stands for the providers with a quota, the Gemini card after it', () => {
+  const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'
+  const agg = buildAgg()
+  addGeminiResponse(agg, NOW - 3_600_000, 'g-page')
+  const vmOf = (over: Parameters<typeof makeInput>[0] = {}): Record<string, unknown> =>
+    JSON.parse(JSON.stringify(buildViewModel(makeInput({ agg, cfg: makeConfig({ 'tokenPace.dashboard.sections': ['quota'] }), ...over })))) as Record<string, unknown>
+  const cards = cardsOf(pageOf(vmOf()))
+  assert.deepEqual(cards.map((c) => c.title), ['Claude Code', 'Codex', 'Gemini CLI'])
+  // The last card runs to the section's end: cut at the legend the section draws after its cards.
+  const g = cards[2].html.split('<div class="legend">')[0]
+  assert.ok(g.includes(`<div class="meta noquota">${NO_QUOTA}</div>`), g)
+  assert.ok(g.includes('<div class="box info" role="status">Local estimate — '), g)
+  assert.ok(/<div class="meta retention">Gemini CLI deletes chat recordings after 30(?:&nbsp;| | |<[^>]+>)/.test(g), g)
+  for (const absent of ['class="win', 'class="bar', '<svg', 'class="box" role="status"', 'data-act="cmd"']) assert.equal(g.includes(absent), false, `${absent} in ${g}`)
+  // The order of the card: header, sentence, estimate, retention.
+  assert.ok(g.indexOf('noquota') < g.indexOf('box info') && g.indexOf('box info') < g.indexOf('retention'), g)
+  // No reading for Claude Code or Codex: the invitation, then the Gemini card — never the invitation in its place.
+  const bare = pageOf(vmOf({ quotas: [] }))
+  assert.ok(bare.includes('No quota reading yet.'), bare)
+  assert.deepEqual(cardsOf(bare).map((c) => c.title), ['Gemini CLI'])
+  assert.ok(bare.indexOf('No quota reading yet.') < bare.indexOf('<div class="card">'), bare)
+  // The Gemini CLI view alone draws its card and no invitation.
+  const only = pageOf(vmOf({ ui: { providers: ['gemini'] }, quotas: [] }))
+  assert.equal(only.includes('No quota reading yet.'), false, only)
+  assert.deepEqual(cardsOf(only).map((c) => c.title), ['Gemini CLI'])
 })

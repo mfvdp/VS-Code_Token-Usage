@@ -16,7 +16,7 @@
 import { SOURCES, USAGE_PAGE, adapterFor } from './adapters'
 import { AGENT_RETENTION_DAYS, AgentTreeVm, HookEntry, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import { buildAgentTree, sessionShortName, spanText } from './agentTreeBuild'
-import { Aggregator, HourQuery, Metric, billable } from './agg'
+import { Aggregator, GEMINI_SEEN_CAP, GeminiQuality, HourQuery, Metric, billable } from './agg'
 import { BudgetRow, budgetRows } from './budget'
 import {
   CACHE_TEXT_MAX, CACHE_WATCH_MAX, CacheSource, CacheWatchEntry, CachePhase, cacheCostText, cacheLineText, cacheMoreText,
@@ -772,6 +772,15 @@ export interface QuotaCard {
   cacheWatch: CacheWatchCard | null
   /** 1.8 A6: the Codex card's one line ("… ~until 14:52, perhaps longer."); null on the Claude card and otherwise. */
   codexCache: string | null
+  /**
+   * 2.0 §3 B6: the provider has no quota at all (`ProviderAdapter.quota` false — Gemini CLI) — the one sentence that says
+   * so (`noQuotaNote`); null on the card of a provider with a quota. A card with it is built from the capability, never
+   * from a `QuotaState`: no window, no problem, no repair action, no freshness and no sparkline — only its title, a
+   * configured plan name, this sentence, the local estimate and `retention`.
+   */
+  noQuota: string | null
+  /** 2.0 §3 B4 rule 5: the provider's own deletion of its transcripts (`retentionNote`), said on its card; null where none. */
+  retention: string | null
 }
 
 /** 1.8 A5: one watched session as the views print it — its state line and its cost line. */
@@ -935,6 +944,12 @@ export interface DataQuality {
    * Projects table's last line, here too; null while none has (and while attribution is none).
    */
   projectsFolded: string | null
+  /**
+   * 2.0 §3 B4 rule 5, B10: the provider sentences of the data — the retention sentence of each provider the view shows that
+   * states one (`retentionNote`), then what the Gemini CLI reader set aside (`geminiQualityNotes`: counts only, each line
+   * only while its count is above 0), in that order; empty when none applies.
+   */
+  notes: string[]
 }
 
 /**
@@ -1894,6 +1909,47 @@ function quotaCard(
     // counts what this machine ingested, the window counts what the account spent.
     localBlock: !q.ok || q.windows.length === 0 ? localBlock(ctx, q.source, now) : null,
     ...cacheParts(q, input, ctx, tcfg, watched),
+    noQuota: null,
+    retention: adapterFor(q.source).retentionNote(),
+  }
+}
+
+/**
+ * 2.0 §3 B6 (§7a Q3): the card of a provider without a quota — from the capability, never from a `QuotaState`, so no
+ * `quotaOff` problem and no repair action can reach it (the quota manager builds no state for it — `QUOTA_SOURCES`). Its
+ * title, the plan name the reader configured (nothing on disk names one), the one sentence, the local estimate of the
+ * last five hours while anything was counted in them (`localBlock`'s own rule: nothing counted is nothing to say) and the
+ * retention sentence — no window, bar, percent, reset, pace, forecast, sparkline, freshness or problem.
+ */
+function noQuotaCard(source: Source, input: VmInput, ctx: StatsCtx): QuotaCard {
+  const { cfg, now } = input
+  const adapter = adapterFor(source)
+  const plan = planNameOf(cfg, source, null)
+  return {
+    source,
+    title: SOURCE_TITLE[source],
+    planType: plan?.name ?? null,
+    planSource: plan?.from ?? null,
+    planText: planText(plan),
+    problem: null,
+    problemKind: null,
+    problemAction: null,
+    lastFailure: null,
+    ageText: null,
+    stale: false,
+    origin: null,
+    sourceNote: null,
+    sourceAction: null,
+    freshness: { lastCheck: null, lastData: null, lastEvent: null, nextRefresh: null, snapshotAge: null },
+    windows: [],
+    extra: null,
+    usagePageUrl: cfg.usagePageLinks ? USAGE_PAGE[source] : null,
+    localBlock: localBlock(ctx, source, now),
+    promptCache: null,
+    cacheWatch: null,
+    codexCache: null,
+    noQuota: adapter.noQuotaNote(),
+    retention: adapter.retentionNote(),
   }
 }
 
@@ -2349,8 +2405,11 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
     ? watchCaches({ readings: input.promptCaches ?? [], mains: agg.mainEntries(), tcfg }, now, Infinity)
     : []
   // 1.7 F1: the cards of the providers the view shows; a Claude card keeps its prompt-cache line
-  // and its subagent shares.
-  const cards = shownQuotas.map((q) => quotaCard(q, input, account, tcfg, paceCfg, forecasts, lastEvent, stats.newestDay, agentTokens !== null, watched))
+  // and its subagent shares. 2.0 §3 B6: then a card for each shown provider without a quota, from its capability.
+  const cards = [
+    ...shownQuotas.map((q) => quotaCard(q, input, account, tcfg, paceCfg, forecasts, lastEvent, stats.newestDay, agentTokens !== null, watched)),
+    ...sources.filter((s) => !adapterFor(s).quota).map((s) => noQuotaCard(s, input, account)),
+  ]
   const month = rangeFor('30d', now, tcfg)
   const totals = whole.sources.map((source) => ({
     source,
@@ -2654,7 +2713,31 @@ function dataQuality(
     version: typeof __EXT_VERSION__ === 'string' ? __EXT_VERSION__ : '0.0.0',
     agents,
     projectsFolded: cfg.attribution !== 'none' ? foldedOf(agg.projects())?.text ?? null : null,
+    notes: [
+      ...SOURCES.filter((s) => sources.includes(s)).flatMap((s) => adapterFor(s).retentionNote() ?? []),
+      ...geminiQualityNotes(agg.geminiQuality()),
+    ],
   }
+}
+
+/**
+ * 2.0 §3 B10 (§0a.6, B1 rule 8, B2 rule 3, B5 rule 1): what the Gemini CLI reader set aside, as the data quality says it —
+ * the machine's files, so under every provider view. The two in-memory counts cover the lines this window read (its cold
+ * scan included); the files at the cap are counted from the cursors, so they survive a restart. A line only while its
+ * count is above 0, never a "0 …" line.
+ */
+export function geminiQualityNotes(q: GeminiQuality): string[] {
+  const out: string[] = []
+  if (q.totalsShort > 0) {
+    out.push(t('Since this window started: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', q.totalsShort))
+  }
+  if (q.toolsDropped > 0) {
+    out.push(t('Since this window started: {0} Gemini CLI tool calls without a usable name or id, not counted.', q.toolsDropped))
+  }
+  if (q.filesAtCap > 0) {
+    out.push(t('{0} Gemini CLI recordings hold {1} counted ids, the most kept per recording — a rewrite of one may count a forgotten id again.', q.filesAtCap, full(GEMINI_SEEN_CAP)))
+  }
+  return out
 }
 
 /**
@@ -2809,14 +2892,37 @@ function claudeOnlyText(view: Exclude<ProviderView, 'all'>): string {
   return t('Claude Code only — not shown while {0} is selected.', SOURCE_TITLE[view] ?? view)
 }
 
+/** 2.0 P7: more than this many rows of one provider checked on one day are named by their count, not one by one. */
+export const LATER_CHECKS_FOLD_ABOVE = 3
+
 /**
  * 1.8 (§7c wave 2 fact 13): the price rows read after PRICES_AS_OF, each with its own check day —
  * `claude-opus-5-5 (2026-09-24)` —, of the providers the view shows (1.7 F1: under Codex no Claude
- * model is named), or null when none is.
+ * model is named), or null when none is. 2.0 P7 (the lead's decision after P6): more than
+ * LATER_CHECKS_FOLD_ABOVE rows of one provider sharing one check day are one item — the count, the provider's name and
+ * the day, "11 Gemini models (2026-10-01)" — where the first of them stood; three or fewer stay named one by one.
  */
-export function laterChecksText(sources: readonly Source[]): string | null {
-  const rows = PRICES_CHECKED_LATER.filter((r) => sources.includes(r.source))
-  return rows.length === 0 ? null : listOf(rows.map((r) => `${r.model} (${r.checked})`))
+export function laterChecksText(
+  sources: readonly Source[],
+  checked: ReadonlyArray<{ readonly model: string; readonly checked: string; readonly source: Source }> = PRICES_CHECKED_LATER,
+): string | null {
+  const rows = checked.filter((r) => sources.includes(r.source))
+  if (rows.length === 0) return null
+  const groups = new Map<string, number>()
+  for (const r of rows) groups.set(`${r.source}\0${r.checked}`, (groups.get(`${r.source}\0${r.checked}`) ?? 0) + 1)
+  const items: string[] = []
+  const folded = new Set<string>()
+  for (const r of rows) {
+    const key = `${r.source}\0${r.checked}`
+    const n = groups.get(key) ?? 0
+    if (n <= LATER_CHECKS_FOLD_ABOVE) {
+      items.push(`${r.model} (${r.checked})`)
+    } else if (!folded.has(key)) {
+      folded.add(key)
+      items.push(t('{0} {1} models ({2})', n, adapterFor(r.source).name, r.checked))
+    }
+  }
+  return listOf(items)
 }
 
 /**

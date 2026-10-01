@@ -83,7 +83,9 @@ test('every translation is its own language — no entry is a forgotten copy of 
   // that matches is an untranslated string, not a coincidence.
   for (const { id, file, nls } of TRANSLATIONS) {
     for (const [key, english] of comparable(id)) {
-      if (english.length < 40) continue
+      // 2.0 P7 (pinned and changed: the store name grew past 40 characters — "Token Pace — Claude Code, Codex & Gemini CLI"):
+      // the product's name is the English in every language (T10, PRODUCT_NAME_NLS_KEYS), never "still the English".
+      if (english.length < 40 || key === 'displayName' || key === 'command.category') continue
       assert.notEqual(nls[key], english, `${file}: ${key} is still the English text`)
     }
   }
@@ -198,7 +200,8 @@ test('the resolved manifest still reads like the manifest it replaced', () => {
     displayName: string
     contributes: { commands: Array<{ command: string; title: string; category?: string }> }
   }>()
-  assert.equal(manifest.displayName, 'Token Pace — Claude Code & Codex')
+  // 2.0 P7 (pinned and changed: §7a Q1 — the store name enumerates the three providers; was 'Token Pace — Claude Code & Codex').
+  assert.equal(manifest.displayName, 'Token Pace — Claude Code, Codex & Gemini CLI')
   const dashboard = manifest.contributes.commands.find((c) => c.command === 'tokenPace.showDashboard')
   assert.equal(dashboard?.title, 'Open Dashboard')
   assert.equal(dashboard?.category, 'Token Pace')

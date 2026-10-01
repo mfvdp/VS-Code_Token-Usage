@@ -2074,11 +2074,12 @@ test('the provider switch is named where a reader looks: its three buttons, „A
   assert.ok(nlsEn['walkthrough.getStarted.openDashboard.description'].includes(`${titles.join(' · ')} · All`), 'the walkthrough step does not name the switch')
   assert.ok(nlsDe['walkthrough.getStarted.openDashboard.description'].includes(`${titles.join(' · ')} · ${GERMAN['All']}`)
     && nlsDe['walkthrough.getStarted.openDashboard.description'].includes('Anbieterschalter'), 'the German walkthrough step does not name the switch (§6: Anbieterschalter)')
-  // Under Codex the two Claude-only sections are left out — the manifest says so of both.
-  assert.ok(nlsEn['config.dashboard.sections.enum.agents'].includes('left out while the provider switch shows Codex'))
-  assert.ok(nlsEn['config.dashboard.sections.enum.context'].includes('left out while the provider switch shows Codex'))
+  // Under Codex the two Claude-only sections are left out — the manifest says so of both. 2.0 P7 (pinned and changed:
+  // §3 B7 rule 5 — and under Gemini CLI, which the two values now name beside Codex).
+  assert.ok(nlsEn['config.dashboard.sections.enum.agents'].includes('left out while the provider switch shows Codex or Gemini CLI'))
+  assert.ok(nlsEn['config.dashboard.sections.enum.context'].includes('left out while the provider switch shows Codex or Gemini CLI'))
   for (const key of ['config.dashboard.sections.enum.agents', 'config.dashboard.sections.enum.context']) {
-    assert.ok(nlsDe[key].includes('ausgeblendet, solange der Anbieterschalter Codex zeigt'), `${key} does not say it in German`)
+    assert.ok(nlsDe[key].includes('ausgeblendet, solange der Anbieterschalter Codex oder Gemini CLI zeigt'), `${key} does not say it in German`)
   }
   // The text views follow it — and say which provider they show, in the words the code writes.
   assert.ok(readDoc('src/textViews.ts').includes("t('{0} only', shown)"), 'the markdown range line no longer names the provider')
@@ -3863,7 +3864,9 @@ test('1.11 C4: docs/export.md lists the bucket CSV\'s columns as the code writes
 
 test('1.14 P7: docs/export.md states schema 5 — the CSV\'s last column project and what it holds, sessions[] of the range, both notes word for word, the dialog\'s sentences, the summary\'s project filter; docs/privacy.md says what an export adds in 1.14', () => {
   const exp = flatText(doc.export)
-  assert.equal(EXPORT_SCHEMA_VERSION, 5)
+  // 2.0 P7 (pinned and changed: §3 B10 rule 1, §7a Q5 — schema 6 since 2.0, no field added; 1.14's schema 5 claims below
+  // stay as the page's history of 5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 6)
   assert.equal(CSV_COLUMNS[CSV_COLUMNS.length - 1], 'project')
   assert.equal(CSV_COLUMNS.indexOf('project'), 21, 'the column follows the twenty-one of schema 4')
   // The notes as the export writes them, quoted.
@@ -3878,7 +3881,8 @@ test('1.14 P7: docs/export.md states schema 5 — the CSV\'s last column project
     assert.ok(exp.includes(`*${sentence}*`), `docs/export.md does not quote: ${sentence}`)
   }
   for (const claim of [
-    '`schema_version` is `5` since 1.14 added `project` to `buckets[]` and as the CSV\'s last column, and gave `sessions[]` the range\'s sessions named by the dashboard\'s label',
+    // 2.0 P7 (pinned and changed: was "`schema_version` is `5` since 1.14 added …" — 5 is now the page's history).
+    '`5`, 1.14, added `project` to `buckets[]` and as the CSV\'s last column, and gave `sessions[]` the range\'s sessions named by the dashboard\'s label',
     'so no pseudonym of 1.14 matches one of an earlier file', 'under `none` a schema 5 JSON file is a schema 4 one with the new number',
     'The last column (1.14), `project`, names the bucket\'s project while `tokenPace.attribution` is `project` or `session`',
     'else its pseudonym `p:8f31c0a4e2b1`; `(no project)` for a Codex session without a working directory and `other projects` for the projects folded into it (beyond the 200 kept, or idle longer than `retentionDays`), both in English as the whole file is',
@@ -3892,6 +3896,7 @@ test('1.14 P7: docs/export.md states schema 5 — the CSV\'s last column project
   // The old claims, gone.
   assert.equal(exp.includes('project labels are exactly as stored'), false, 'docs/export.md still says the labels are as stored')
   assert.equal(exp.includes('`schema_version` is `4`'), false, 'docs/export.md still states schema 4')
+  assert.equal(exp.includes('`schema_version` is `5`'), false, 'docs/export.md still states schema 5')
   const privacy = flatText(doc.privacy)
   for (const claim of [
     '**What an export adds in 1.14.** Only with `tokenPace.attribution` on: per bucket its project — the CSV\'s last column `project`, `buckets[].project` in the JSON —',

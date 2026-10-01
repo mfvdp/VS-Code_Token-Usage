@@ -24,7 +24,7 @@ power-user settings sit at the end of their group.
 | `staleAfterMinutes` | `20` | Age (1–1440) from which a reading counts as stale: greyed out, marked, and barred from raising alerts; under `quotaSource` `auto` or `cache` the quota card, the tooltip and the text views say beside it that Token Pace makes no fetch of its own (1.15). A stale entry whose reading a transient failure of our own fetch followed adds the next attempt, `· $(clock) retry 1h12m` |
 | `timezone` | `system` | `system`, `utc`, or an IANA name. Governs the status bar summary as well as the dashboard. Display only — nothing is re-counted; an unusable value falls back |
 | `dayBoundaryHour` | `0` | The hour a “day” starts (0–23), for the status bar summary as well as the dashboard. `4` books work after midnight onto the previous day |
-| `planName` | `{}` | Plan name shown beside the provider title, e.g. `{"claude": "Max 20x"}` (40 characters max). Display only — never a limit; a name a provider states itself wins, and yours prints as `plan Max 20x (as configured)`. Backticks, control characters and line breaks are stripped and runs of spaces collapse before the 40-character cut, so a plan name cannot end the code span it sits in or forge a row of the tooltip |
+| `planName` | `{}` | Plan name shown beside the provider title, e.g. `{"claude": "Max 20x"}`; the keys are `claude`, `codex` and `gemini` (40 characters max). Display only — never a limit; a name a provider states itself wins, and yours prints as `plan Max 20x (as configured)`. Backticks, control characters and line breaks are stripped and runs of spaces collapse before the 40-character cut, so a plan name cannot end the code span it sits in or forge a row of the tooltip |
 | `keybindings` | `true` | Bind `ctrl+alt+shift+t` (`cmd+alt+shift+t`) to *Open Dashboard*. Off frees the chord without a `-` rule in `keybindings.json`; the Command Palette is unaffected |
 | `cacheKeepWarm` | `false` | **Opt-in, with its own consent** (1.8): keep a Claude Code session's one-hour [prompt cache](prompt-cache.md#keep-warm-in-a-terminal-opt-in) warm by typing one fixed line — `Ignore this message. No action. No response.` — into the VS Code terminal that runs it and pressing Enter. When the status line reports three minutes or less left, a one-minute countdown you can cancel runs in the status bar (`$(watch) keep warm in 42 s · cancel`, shown whatever `statusBar.show` lists), and the line goes about two minutes before the cache expires — at most three times in a row, never while a Claude quota window stands at 90 % or more, only when every check of the prompt-cache page holds. Switching it on asks for consent; switching it off withdraws it and ends a countdown under way. Every line is a real request that counts against your usage, text you typed but did not send is sent with it, and it is automation that Anthropic's terms do not explicitly permit. Sessions in the Claude Code extension's own panel are out of reach. Application scope: a workspace's `.vscode/settings.json` cannot switch it on |
 | `windows` | `all` | **Deprecated** — replaced by `windowSelect`. Still honoured while `windowSelect` is at its default `worstPace` |
@@ -53,7 +53,7 @@ power-user settings sit at the end of their group.
 | `showAgeInItem` | `whenStale` | Show the reading's age in the entry: `never`, `whenStale`, `always` |
 | `labels` | `{}` | Custom prefixes (`claude`, `codex`, `summary`) and window labels by id. Values over 40 characters are cut |
 | `summary.period` | `today` | Which period the token and cost entries sum up: `today`, `7d`, `30d`. The period is always printed next to the figure |
-| `summary.scope` | `both` | Which tools they sum up: `both`, `claude`, `codex` |
+| `summary.scope` | `both` | Which tools they sum up: `both` (every provider together — Claude Code, Codex and Gemini CLI; the name is 1.x's and stays), `claude`, `codex`, `gemini` |
 | `tooltip` | `full` | `full`, `compact`, `off` |
 | `tooltipExplanations` | `false` | Show the explanatory paragraphs. Uncertainty markers and provenance are never hidden by it |
 | `overflowDisplay` | `actual` | Above 100 %: show it (`actual`) or cap it (`clamp`) |
@@ -71,7 +71,7 @@ power-user settings sit at the end of their group.
 | `dashboard.mode` | `webview` | What *Open Dashboard* and a status bar click open: `webview`, `quickPick`, `markdown` |
 | `chart.modelStyle` | `pattern` | How the bands of one provider are told apart in the daily chart: `pattern` (solid, stripes, cross-hatch, lines, dots in the provider hue), `shade` (lightness steps of the hue) or `both`. With the chart's `subagents` chip pressed, a provider's main sessions take the style's first rank and its subagents the second |
 | `startOfWeek` | `monday` | First day of the week for the heatmap, the weekday grid and `thisWeek` |
-| `planPriceUsd` | `{}` | What you pay per month, per tool, e.g. `{"claude": 100}`. Used only for the plan-factor line |
+| `planPriceUsd` | `{}` | What you pay per month, per tool, e.g. `{"claude": 100}`; the keys are `claude`, `codex` and `gemini` (your Google AI plan). Used only for the plan-factor line |
 | `calibration.show` | `false` | Show local tokens per quota percentage point, derived from your own history |
 
 ## Cost
@@ -82,7 +82,7 @@ power-user settings sit at the end of their group.
 | `customPrices` | `{}` | Per-model rates in USD per 1M tokens, merged field-wise over the built-in table |
 | `pricing.multiplier` | `1` | Factor on every list price (0.01–10) for contract discounts |
 | `unknownModelPricing` | `strict` | `strict` (report a lower bound) or `family` (borrow a related model's price and say so) |
-| `budgets` | `[]` | Your own limits: `{scope, period, unit, limit, label?}`. **`usd` is the hypothetical API equivalent, not a bill.** Unusable entries are dropped whole; at most 20 |
+| `budgets` | `[]` | Your own limits: `{scope, period, unit, limit, label?}` — `scope` is `total`, `claude`, `codex` or `gemini`. **`usd` is the hypothetical API equivalent, not a bill.** Unusable entries are dropped whole; at most 20 |
 | `pricing.showListPrice` | `false` | Show the undiscounted list price as a second column |
 
 ## Quota sources
@@ -118,7 +118,7 @@ power-user settings sit at the end of their group.
 | `hourRetentionDays` | `45` | How long hour buckets are kept (1–3650) before they are folded into days. Irreversible |
 | `retentionDays` | `400` | How long day buckets are kept (60–36500) before they are folded into months |
 | `quotaHistoryDays` | `30` | How long quota readings are kept as a time series (0–90). `0` empties the `forecast` entry of `statusBar.show` and the `history` section of the dashboard, and leaves the quota cards without a sparkline or a forecast line |
-| `attribution` | `none` | `none`, `project` or `session` — `project` and `session` store and show the same: the per-project figures (a salted key per project folder, one for Claude Code and Codex alike, a worktree's agents included) and a record per session transcript. Switching it on reads the transcripts again; switching between `project` and `session` changes nothing, and back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again ([Sessions and projects](sessions.md#switching)) |
+| `attribution` | `none` | `none`, `project` or `session` — `project` and `session` store and show the same: the per-project figures (a salted key per project folder, one for Claude Code, Codex and Gemini CLI alike, a worktree's agents included) and a record per session transcript. Switching it on reads the transcripts again; switching between `project` and `session` changes nothing, and back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again ([Sessions and projects](sessions.md#switching)) |
 | `showProjectNames` | `hash` | `hash` (a salted, stable pseudonym such as `p:8f31c0a4e2b1`, screen-share safe — the default since 1.14) or `basename` (the project folder's name, held to `A–Z`, `a–z`, `0–9` and `_ . : @ -`). Switching to `hash` drops the names at once; switching to `basename` reads the transcripts again, since a folder's name is read only while names are on |
 
 ## Alerts

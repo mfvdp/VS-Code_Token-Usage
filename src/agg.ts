@@ -3467,6 +3467,17 @@ export class Aggregator {
     return { ...this.geminiCounts, filesAtCap }
   }
 
+  /**
+   * 2.0 §3 B10: the counts a scan worker's Gemini reader set aside (the cold scan), added to this aggregator's, so the
+   * data quality states every line this window read — a count that is not a whole number ≥ 0 adds nothing.
+   */
+  addGeminiQuality(q: Partial<GeminiQuality>): void {
+    const add = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0)
+    this.geminiCounts.totalsShort += add(q.totalsShort)
+    this.geminiCounts.toolsDropped += add(q.toolsDropped)
+    this.geminiCounts.idsForgotten += add(q.idsForgotten)
+  }
+
   // ----------------------------------------------------------- Persistence
 
   toSnapshot(): Snapshot {

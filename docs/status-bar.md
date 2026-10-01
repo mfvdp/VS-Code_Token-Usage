@@ -139,12 +139,16 @@ Part of the [Token Pace documentation](../README.md#documentation).
 | `CC 5h ██┃▁▁▁▁▁ 25% · resets 2h14m $(history) 2h · $(clock) retry 1h12m` | the reading is stale because of a transient failure of our own fetch (a `429`, a server or network error); the countdown is the next attempt (`retry due` once it has passed, `retry waiting for focus` while a background window holds it back). Grey, never an alarm |
 | `CC extra $12.00 of $50.00 · 24 %` | extra usage, in its own blue |
 | `CC $(graph) 5h ~empty in 40m` | the forecast entry — an estimate, and it carries `~` |
-| `Σ 3.1M · today` / `Σ 12.3M · 7d` | tokens for `summary.period` and `summary.scope`; the period is always named |
+| `Σ 3.1M · today` / `Σ 12.3M · 7d` | tokens for `summary.period` and `summary.scope` (`both` — every provider, Gemini CLI included —, `claude`, `codex` or `gemini`); the period is always named |
 | `~$1.23 · today ⚠` | hypothetical API cost; `⚠` means some tokens have no price and are missing from the sum |
 | `~3 running` / `~1 running` | the `agents` entry: Claude Code agents running right now, inferred from their transcripts (changed within the last 10 minutes, no result recorded) — hidden while none runs |
 | `$(watch) cache 4m` / `$(watch) cache ~4m` | the `cache` entry: a Claude Code session's one-hour prompt cache expires in four minutes — `~` when the expiry is estimated from the transcript; `45s` under a minute, `+1` for each further session cooling. Hidden while none cools |
 | `$(watch) keep warm in 42 s · cancel` | the opt-in keep-warm countdown: in 42 seconds Token Pace types its one line into the Claude terminal if every check still holds then; a click cancels it, and keep-warm for the rest of the session's idle phase. Shown whatever `statusBar.show` lists, never in colour |
 | `$(shield) CC consent`, `$(key) CC no token`, `$(cloud-offline) CC offline`, … | a named cause replaces the figure, and the click performs the repair for *that* cause |
+
+Gemini CLI has no entry of its own: it keeps no quota on the machine ([Quota sources](quota-sources.md)), so
+there is nothing a quota entry could show; its tokens and API cost are in the `tokens` and `cost` entries
+while `summary.scope` is `both` or `gemini`.
 
 The full matrix — every text, which state wins, which colour, and the one thing to check —
 is [status-bar-states.md](status-bar-states.md).

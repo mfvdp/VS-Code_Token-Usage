@@ -1132,6 +1132,16 @@ export function summaryTooltip(sources: Source[], ctx: RenderContext): string {
       out.push(p.explain)
     }
   }
+  // 2.0 §3 B6 rule 4: a provider the token tables below sum that has no quota at all — its card's one sentence where a
+  // quota block would stand, never a fault and never a repair.
+  for (const s of scopeSources(cfg)) {
+    const note = adapterFor(s).noQuotaNote()
+    if (note === null) continue
+    if (out.length > 0) out.push('')
+    out.push(`**${TITLE[s]}**`)
+    out.push('')
+    out.push(note)
+  }
   if (compactMode) {
     out.push('')
     out.push(footerLine(ctx))

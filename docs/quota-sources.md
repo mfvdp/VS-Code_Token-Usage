@@ -38,6 +38,17 @@ sources may be consulted:
 | Claude | `cacheFile` → `statusline` → `claudeJson` → `poll` |
 | Codex | `cacheFile` → `transcript` → `poll` |
 
+**Gemini CLI has no quota source.** It writes no quota to disk, and its plans meter requests per day, not
+tokens — a figure that is no denominator of a token count. So Token Pace reads none, fetches none and asks
+for nothing: Gemini CLI's quota card shows its title, one sentence — *Gemini CLI keeps no quota on this
+machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for
+it.* —, the local estimate of the last five hours while anything was counted in them (*Local estimate —
+… Not the provider's window; no limit is known.*) and *Gemini CLI deletes chat recordings after 30 days by
+default; usage Token Pace had not read before then is not counted.* No bar, percentage, reset, pace,
+forecast or sparkline, no problem and no repair — and no status-bar entry, alert, notification or quota
+history sample. The tooltip of the bar's summary entry says the same sentence under Gemini CLI's name when
+`summary.scope` sums Gemini CLI, and so do the Quick Pick, the markdown document and the copied summary.
+
 **The freshest source that has data wins.** The configured order only breaks a tie, so a stale
 preferred source never hides a current one. Fields are **never merged** across sources: two
 readings can belong to two accounts, and a spliced state would be a figure that never existed

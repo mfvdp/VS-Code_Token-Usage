@@ -126,7 +126,12 @@ agents file's rows, with the same fields and Claude Code's report as one `report
 install without agents exports an empty list. Its note says which agents and what of them:
 *agents[] holds the agent records whose activity overlaps the exported range's days, within the
 agent tables' 7-day retention; ids, names and counts only — never a path, a description or a
-prompt.* `schema_version` is `5` since 1.14 added `project` to `buckets[]` and as the CSV's last
+prompt.* `schema_version` is `6` since 2.0, which adds no field and moves no column but lets two
+columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
+provider) and `tier` can be `long` (a Gemini response priced at its long-context rate) — and
+`pricing.sources` names Google's price page (`ai.google.dev`) beside the other two; a file of a machine
+without Gemini CLI differs from a 1.15 one in its number and that list only, and the CSV keeps every
+column where schema 5 had it. `5`, 1.14, added `project` to `buckets[]` and as the CSV's last
 column, and gave `sessions[]` the range's sessions named by the dashboard's label — `p:` and the key
 where 1.13 wrote the bare hash of another rule, so no pseudonym of 1.14 matches one of an earlier file
 (`4`, 1.11, added `listCostUsd`, `priceFrom` and `priceApproximate` to `buckets[]`, `listCostUsd` to

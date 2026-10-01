@@ -113,6 +113,16 @@ export interface ProviderAdapter {
    * (the providers with `quota`), never `SOURCES`.
    */
   quota: boolean
+  /**
+   * 2.0 §3 B6: the quota card's one sentence for a provider without a quota (`quota` false) — what it keeps and why no
+   * limit, reset or pace is shown — in the reader's language; null for a provider with a quota.
+   */
+  noQuotaNote(): string | null
+  /**
+   * 2.0 §3 B4 rule 5: the provider's own deletion of its transcripts, as its quota card and the data quality say it — the
+   * usage that rule keeps from Token Pace; null where no such sentence is stated.
+   */
+  retentionNote(): string | null
   /** The quota sources this provider can be read from, in the manifest's default order. */
   quotaSourceIds: readonly SourceId[]
   /** One reading of one source. Never merges sources — that rule lives in `quotaSources`. */
@@ -317,6 +327,8 @@ const CLAUDE: ProviderAdapter = {
   billsServerTools: true,
   cacheNote: () => t('counterfactual: cache reads at the input rate, minus what the writes cost'),
   quota: true,
+  noQuotaNote: () => null,
+  retentionNote: () => null,
   quotaSourceIds: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
   readQuota: (id, inputs, now) => readClaude(id as ClaudeSourceId, inputs, now),
   poll: (failCount, opts) => pollClaude(failCount, opts),
@@ -364,6 +376,8 @@ const CODEX: ProviderAdapter = {
   billsServerTools: false,
   cacheNote: () => t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
   quota: true,
+  noQuotaNote: () => null,
+  retentionNote: () => null,
   quotaSourceIds: ['cacheFile', 'transcript', 'poll'],
   readQuota: (id, inputs, now) => readCodex(id as CodexSourceId, inputs, now),
   poll: (failCount, opts) => pollCodex(failCount, { binary: opts.codexBinary, connection: opts.codexConnection ?? null }),
@@ -402,6 +416,9 @@ const GEMINI: ProviderAdapter = {
   cacheNote: () => t('counterfactual: cache reads at the input rate (Gemini bills no cache write)'),
   // 2.0 §3 B6: Gemini CLI keeps no quota on disk and its plans count requests, not tokens — no source, no fetch.
   quota: false,
+  noQuotaNote: () => t('Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'),
+  // 2.0 §3 B4 rule 5: Gemini CLI's own `sessionRetention` setting (on, `maxAge` 30 days, by default) deletes its recordings.
+  retentionNote: () => t('Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'),
   quotaSourceIds: [],
   readQuota: () => { throw new Error('Gemini CLI has no quota source') },
   pollVia: null,

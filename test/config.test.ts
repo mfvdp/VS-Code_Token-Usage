@@ -725,3 +725,43 @@ test('1.14: tokenPace.showProjectNames defaults to hash; basename stays a value 
   const prop = manifest.contributes.configuration.map((c) => c.properties?.['tokenPace.showProjectNames']).find((p) => p !== undefined)
   assert.deepEqual([prop?.default, prop?.enum], ['hash', ['basename', 'hash']])
 })
+
+test('2.0 P7 (§3 B7 rules 2–4, 8): the manifest offers Gemini CLI wherever a value or a property is per provider — summary.scope and budgets[].scope list the registry after `both`/`total`, planName and planPriceUsd carry its property; the readers take what the manifest offers', () => {
+  const { SOURCES } = require('../src/adapters') as typeof import('../src/adapters')
+  const { BUDGET_SCOPES, sanitizeBudgets: parseBudgets } = require('../src/budget') as typeof import('../src/budget')
+  const scope = properties['tokenPace.summary.scope'] as { enum: string[]; enumDescriptions: string[]; default: string }
+  assert.deepEqual(scope.enum, ['both', ...SOURCES])
+  assert.equal(scope.default, 'both')
+  assert.equal(scope.enumDescriptions.length, scope.enum.length)
+  assert.deepEqual(scope.enumDescriptions.slice(-2), ['Codex only', 'Gemini CLI only'])
+  assert.equal(scope.enumDescriptions[0], 'All providers together')
+  for (const v of scope.enum) assert.equal(sanitize({ 'tokenPace.summary.scope': v }).summary.scope, v)
+  // A stored `both` stays valid and means every provider; a value the manifest does not offer is the default.
+  assert.equal(sanitize({ 'tokenPace.summary.scope': 'copilot' }).summary.scope, 'both')
+  const budgets = properties['tokenPace.budgets'] as { items: { properties: { scope: { enum: string[] } } } }
+  assert.deepEqual(budgets.items.properties.scope.enum, [...BUDGET_SCOPES])
+  assert.deepEqual([...BUDGET_SCOPES], ['total', ...SOURCES])
+  assert.deepEqual(parseBudgets([{ scope: 'gemini', period: 'day', unit: 'tokens', limit: 1000 }]).map((b) => b.scope), ['gemini'])
+  assert.deepEqual(parseBudgets([{ scope: 'copilot', period: 'day', unit: 'tokens', limit: 1000 }]), [])
+  for (const key of ['tokenPace.planName', 'tokenPace.planPriceUsd']) {
+    const p = properties[key] as { properties: Record<string, { type: string }>; additionalProperties: boolean }
+    assert.deepEqual(Object.keys(p.properties), [...SOURCES], key)
+    assert.equal(p.additionalProperties, false, key)
+  }
+  assert.equal((properties['tokenPace.planName'] as { properties: Record<string, { type: string }> }).properties.gemini.type, 'string')
+  assert.equal((properties['tokenPace.planPriceUsd'] as { properties: Record<string, { type: string }> }).properties.gemini.type, 'number')
+  assert.deepEqual(sanitize({ 'tokenPace.planPriceUsd': { gemini: 20 } }).planPriceUsd, { gemini: 20 })
+  assert.deepEqual(sanitize({ 'tokenPace.planPriceUsd': { gemini: 'twenty' } }).planPriceUsd, {})
+  // The new descriptions, English and German, the German no copy.
+  for (const [key, en, de] of [
+    ['config.summary.scope.enum.gemini', 'Gemini CLI only', 'Nur Gemini CLI'],
+    ['config.planName.gemini.description', 'Plan name shown beside the Gemini CLI title, e.g. "AI Pro".', 'Tarifname, der neben dem Titel von Gemini CLI steht, z. B. "AI Pro".'],
+    ['config.planPriceUsd.gemini.description', 'Monthly price of your Google AI plan in USD.', 'Monatspreis Ihres Google-AI-Tarifs in USD.'],
+  ]) {
+    assert.equal(englishNls[key], en, key)
+    assert.equal(germanNls[key], de, key)
+  }
+  // The keywords a store search for Gemini finds.
+  const manifest = readJson('package.json') as { keywords: string[] }
+  for (const k of ['gemini', 'gemini cli', 'google']) assert.ok(manifest.keywords.includes(k), k)
+})

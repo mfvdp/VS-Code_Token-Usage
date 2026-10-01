@@ -288,3 +288,23 @@ export function addCacheSession(agg: Aggregator, o: {
     cacheRead: o.read ?? 150_000, output: o.output ?? 0,
   })
 }
+
+/** 2.0 P7: the synthetic Gemini CLI recording the view tests count from — a path below no real root. */
+export const GEMINI_FILE = path.join('/virtual', 'gemini-home', 'tmp', 'app', 'chats', 'session-2026-09-03T08-00-0a1b2c3d.jsonl')
+
+/**
+ * 2.0 P7: one Gemini CLI response at `at` into `agg` — a `gemini` message record with its tokens, read by the reader
+ * itself (`addGeminiLine`), so the bucket is what a recording gives. `id` must be new to the file (the dedupe, §0a.6).
+ */
+export function addGeminiResponse(
+  agg: Aggregator, at: number, id: string,
+  tokens: { input: number; output: number; cached?: number; thoughts?: number; tool?: number; total?: number } = { input: 4000, output: 500, cached: 1000 },
+  model = 'gemini-2.5-flash',
+): void {
+  if (!agg.cursors.has(GEMINI_FILE)) agg.cursors.set(GEMINI_FILE, { offset: 0, size: 0, ino: 77, dev: 1 } as Cursor)
+  const t = { cached: 0, thoughts: 0, tool: 0, ...tokens }
+  const total = tokens.total ?? t.input + t.output + t.thoughts + t.tool
+  const line = JSON.stringify({ id, timestamp: new Date(at).toISOString(), type: 'gemini', model, tokens: { ...t, total } })
+  const counted = agg.addGeminiLine(line, agg.cursors.get(GEMINI_FILE)!, ctx(GEMINI_FILE))
+  if (!counted) throw new Error(`the Gemini response ${id} was not counted`)
+}

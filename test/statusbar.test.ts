@@ -20,7 +20,7 @@ import {
   budgetTooltip,
 } from '../src/statusText'
 import { CACHE_WATCH_MAX, CacheWatchEntry, cachePhase, watchCaches } from '../src/cacheWatch'
-import { addCacheSession, buildAgg } from './fixtures/viewFixtures'
+import { addCacheSession, addGeminiResponse, buildAgg } from './fixtures/viewFixtures'
 import { emptyBucket, Forecast, ProblemKind, QuotaState, QuotaWindow, Source } from '../src/types'
 import type { ViewModel } from '../src/viewModel'
 
@@ -746,13 +746,21 @@ test('custom rates are named in the cost tooltip', () => {
 
 test('1.11 C2: every tooltip with a cost table says under it when the prices were checked and where they were read — explanations on or off; "your configured rates" iff custom rates apply; the later row and the hosts are the tooltip\'s providers\'; none without a cost table; in German too', () => {
   const { PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } = require('../src/prices') as typeof import('../src/prices')
-  const later = (sources: string[]): string => PRICES_CHECKED_LATER.filter((r) => sources.includes(r.source)).map((r) => `${r.model} (${r.checked})`).join(', ')
+  // 2.0 P7 (pinned and changed: the lead's fold — more than three rows of one provider on one day are one item, "11 Gemini
+  // models (2026-10-01)", where the first of them stood; three or fewer stay named one by one).
+  const later = (sources: string[]): string => {
+    const rows = PRICES_CHECKED_LATER.filter((r) => sources.includes(r.source))
+    const n = (r: { source: string; checked: string }): number => rows.filter((x) => x.source === r.source && x.checked === r.checked).length
+    const NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
+    return rows.filter((r, i) => n(r) <= 3 || rows.findIndex((x) => x.source === r.source && x.checked === r.checked) === i)
+      .map((r) => (n(r) <= 3 ? `${r.model} (${r.checked})` : `${n(r)} ${NAME[r.source]} models (${r.checked})`)).join(', ')
+  }
   const hosts = (sources: Source[]): string => sources.flatMap((x) => PRICE_SOURCE_PAGES[x]).join(', ')
   assert.equal(later(['claude']), 'claude-opus-5-5 (2026-09-24)')
   // 2.0 P6 (pinned and changed: the summary scope `both` sums every provider since 2.0 P3, so its line names the three
   // providers' later rows and pages — Gemini's eleven rows of GEMINI_CHECKED and ai.google.dev, 2.0 §3 B3 rule 5).
   const ALL: Source[] = ['claude', 'codex', 'gemini']
-  assert.ok(line3().includes(', gemini-2.5-pro (2026-10-01), ') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
+  assert.ok(line3().includes('checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
   function line3(): string { return line(ALL, false) }
   function line(sources: Source[], custom: boolean): string {
     const l = later(sources)
@@ -2129,4 +2137,39 @@ test('1.15 A5: the quota tooltip and the collective tooltip carry the card\'s no
     const tip = quotaTooltip(q, makeContext(input({ quotas: [q], cfg: cfg({ 'tokenPace.quotaSource': mode }) })))
     assert.equal(tip.includes('makes no fetch of its own'), false, `${mode} ${q.origin}: ${tip}`)
   }
+})
+
+test('2.0 P7 (§3 B6 rules 4, 5; B7 rule 2): Gemini CLI has no item of its own at any density, the summary tooltip says its card\'s sentence where a quota block would stand while summary.scope sums it, and `gemini` sums Gemini CLI alone — `both` every provider', () => {
+  const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'
+  const agg = buildAgg()
+  addGeminiResponse(agg, NOW - 3_600_000, 'g-bar', { input: 40_000, output: 2_000, cached: 10_000 })
+  const quotas = [state(), state({ source: 'codex' })]
+  const every = ['claudeQuota', 'codexQuota', 'extra', 'context', 'tokens', 'cost', 'forecast', 'budget', 'agents', 'cache']
+  for (const density of ['full', 'compact', 'minimal']) {
+    const items = buildItems(input({ agg, quotas, cfg: cfg({ 'tokenPace.density': density, 'tokenPace.statusBar.show': every }) }))
+    assert.equal(items.some((i) => /gemini/i.test(i.id) || /Gemini|GEM\b/.test(i.text)), false, `${density}: ${items.map((i) => i.id).join()}`)
+  }
+  // The collective item's tooltip (minimal density): the Gemini CLI block after the quota blocks, under `both` and `gemini`.
+  const summaryTip = (scope: string): string => {
+    const items = buildItems(input({ agg, quotas, cfg: cfg({ 'tokenPace.density': 'minimal', 'tokenPace.summary.scope': scope }) }))
+    return items.find((i) => i.id === 'tokenPace.summary')?.tooltipMarkdown ?? ''
+  }
+  for (const scope of ['both', 'gemini']) {
+    const tip = summaryTip(scope)
+    assert.ok(tip.includes(`**Gemini CLI**\n\n${NO_QUOTA}`), `${scope}: ${tip}`)
+    // Where the quota blocks stand: before the first token table.
+    assert.ok(tip.indexOf(NO_QUOTA) < tip.indexOf('— tokens'), tip)
+    assert.equal(tip.includes('Gemini CLI — quota unavailable'), false, tip)
+  }
+  for (const scope of ['claude', 'codex']) assert.equal(summaryTip(scope).includes(NO_QUOTA), false, scope)
+  // The tokens item: `gemini` the Gemini response alone (fresh 30K + output 2K), `both` every provider's sum.
+  const tokens = (scope: string): string => buildItems(input({ agg, quotas, cfg: cfg({ 'tokenPace.summary.scope': scope, 'tokenPace.statusBar.show': ['tokens'] }) }))
+    .find((i) => i.id === 'tokenPace.tokens')?.text ?? ''
+  assert.equal(tokens('gemini'), 'Σ 32K · today')
+  const all = tokens('both')
+  assert.notEqual(all, tokens('claude'))
+  assert.notEqual(all, tokens('gemini'))
+  // A stored value this build does not know falls back to `both`.
+  assert.equal(cfg({ 'tokenPace.summary.scope': 'copilot' }).summary.scope, 'both')
+  assert.equal(cfg({ 'tokenPace.summary.scope': 'gemini' }).summary.scope, 'gemini')
 })

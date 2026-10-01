@@ -24,6 +24,7 @@
  * Pure: no vscode, no fs, no clock of its own — `now` is handed in, like everywhere else.
  */
 
+import { SOURCES } from './adapters'
 import { billable } from './agg'
 import { t } from './i18n'
 import { compact, estimate, percentOf, usd } from './render'
@@ -45,7 +46,8 @@ export type BudgetScope = 'total' | Source
 export type BudgetPeriod = 'day' | 'week' | 'month'
 export type BudgetUnit = 'usd' | 'tokens'
 
-export const BUDGET_SCOPES: readonly BudgetScope[] = ['total', 'claude', 'codex']
+// 2.0 §3 B7 rule 3: `total` and each provider of the registry — the manifest's enum, which a test holds equal.
+export const BUDGET_SCOPES: readonly BudgetScope[] = ['total', ...SOURCES]
 export const BUDGET_PERIODS: readonly BudgetPeriod[] = ['day', 'week', 'month']
 export const BUDGET_UNITS: readonly BudgetUnit[] = ['usd', 'tokens']
 

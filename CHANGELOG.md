@@ -93,6 +93,13 @@ closed. A major number for a third provider, not a break: every setting, snapsho
   own settings and a snapshot written under `none` it shows every figure without a project split and logs nothing; it
   reads again only when it takes over.
 * **A table with nothing counted is a table of dashes** and no longer carries the `≈` note of a rolled-up span.
+* **A cost column's heading follows your rates at once.** After a change of `tokenPace.pricing.multiplier` or
+  `tokenPace.customPrices` the tables of the Tokens, Models, Records and Projects sections and of a drilled day went on
+  heading their cost column *API cost* where it was *API cost (your rates)*, or the other way round, until the
+  dashboard was next drawn whole.
+* **A pressed project chip takes the folded-projects line away at once.** Pressing a chip of the filter bar's Projects
+  row left "… projects folded into other projects" under the Projects table, as if the chosen projects were short of
+  some, until the dashboard was next drawn whole; releasing the chip left the line out the same way.
 
 ### Privacy
 

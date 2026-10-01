@@ -7081,11 +7081,14 @@ test('a provider switch pushes the switch and exactly the sections whose fields 
     'history', 'dataQuality', 'controls', 'footer']) {
     assert.ok(r.sections().includes(key), `${key} was not pushed: ${r.sections().join()}`)
   }
-  // Chrome the switch does not change stays where it is.
-  for (const key of ['notices', 'drill']) assert.equal(r.sections().includes(key), false, `${key} was pushed`)
+  // Chrome the switch does not change stays where it is. 2.0 fix pass (rw 2) (pinned and changed: the drill — it names
+  // `pricing`, whose price sources follow the view, so a switch pushes it, a closed drill too: one small fragment).
+  assert.equal(r.sections().includes('notices'), false, 'notices was pushed')
   // The fragments carry what the page draws the switch and the two sections from. 1.9 A3.1 (pinned and
   // changed: the switch alone): the block is the top row, the language picker beside the switch.
   const push = (key: string): any => r.posted.find((m) => m.type === 'section' && m.key === key)
+  assert.deepEqual(push('drill').payload, { drill: null, pricing: codex.pricing })
+  assert.notEqual(codex.pricing.sources, all.pricing.sources)
   assert.deepEqual(push('provider').payload, { provider: 'codex', language: codex.language })
   assert.equal(push('agents').payload.claudeOnly, 'Claude Code only — not shown while Codex is selected.')
   assert.equal(push('context').payload.provider, 'codex')
@@ -12945,6 +12948,126 @@ test('2.0 fix pass (rw, F-RW-200-1): the switch into the Gemini CLI view, replay
       assert.ok(all.indexOf(INVITE) < all.indexOf('<div class="card">'), all)
     }
   }
+})
+
+test('2.0 fix pass (rw 2): a change of the rates, replayed fragment by fragment in the order the host posts them, heads every cost column "API cost (your rates)" at once — each section that takes its cost word from columnWords() carries `pricing`, the footer no longer brings it too late; back to the list rates "API cost"', () => {
+  const YOURS = 'API cost (your rates)', PLAIN = 'API cost'
+  // The sections whose renderer heads a cost column with columnWords()'s word (the drill is chrome, always on the page).
+  const READERS = ['tokens', 'models', 'records', 'projects', 'drill']
+  const heads = (h: string, word: string): number => (h.match(new RegExp('<th[^>]*>' + word.replace(/[()]/g, '\\$&') + '</th>', 'g')) ?? []).length
+  const agg = buildAgg('session')
+  for (const change of ['multiplier', 'customPrices'] as const) {
+    const built = (custom: boolean): any => buildViewModel(makeInput({
+      agg,
+      cfg: makeConfig({
+        'tokenPace.dashboard.sections': ['tokens', 'models', 'records', 'projects', 'sessions', 'tools', 'summary', 'heatmap'],
+        'tokenPace.attribution': 'session',
+        // multiplier: every figure changes with the rates; customPrices: a rate of a model the records never name — the
+        // figures stay, only `pricing.custom` (and the footer's sentence) flips.
+        ...(custom ? (change === 'multiplier' ? { 'tokenPace.pricing.multiplier': 2 } : { 'tokenPace.customPrices': { 'claude-unused-9': { input: 1 } } }) : {}),
+      }),
+      ui: { drillDay: '2026-09-03' },
+    }))
+    const list = built(false), yours = built(true)
+    assert.equal(list.pricing.custom, false, change)
+    assert.equal(yours.pricing.custom, true, change)
+    assert.ok(list.drill, `${change}: the world has a drilled day`)
+    const r = throttleRig()
+    const page = fragmentPage()
+    r.p.update(list)
+    r.p.resolveWebviewView(r.view)
+    assert.deepEqual(r.posted.map((m) => m.type), ['data'], change)
+    page.feed(r.posted)
+    r.posted.length = 0
+    // The reader sets the rates; the host rebuilds the view model and answers with fragments only.
+    r.advance(AG_NOW + 10_000)
+    r.p.update(yours)
+    assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], `${change}: a whole page`)
+    const keys = r.sections()
+    // What goes: the five readers and the footer, the footer last as before — nothing that reads no rates (sessions, tools,
+    // heatmap stay). multiplier: the figures move too — the digest's cost (summary) and the bar's model list (controls) with them;
+    // customPrices: the readers and the footer alone, in the map's order.
+    assert.deepEqual(keys, change === 'multiplier'
+      ? ['summary', 'tokens', 'models', 'records', 'projects', 'drill', 'controls', 'footer']
+      : ['tokens', 'models', 'records', 'projects', 'drill', 'footer'], `${change}: ${keys.join()}`)
+    page.feed(r.posted)
+    for (const k of READERS) {
+      const b = page.body(k)
+      assert.ok(heads(b, YOURS) >= 1, `${change}: "${YOURS}" not heading the ${k} section: ${b}`)
+      assert.equal(heads(b, PLAIN), 0, `${change}: "${PLAIN}" heads a cost column of the ${k} section: ${b}`)
+    }
+    // Why: each fragment carries the rates it was built with, so the footer's place in the order no longer matters.
+    for (const k of READERS) {
+      assert.equal(r.posted.find((m) => m.type === 'section' && m.key === k).payload.pricing?.custom, true, `${change}: the ${k} fragment carries no rates`)
+    }
+    // Back to the list rates.
+    r.posted.length = 0
+    r.advance(AG_NOW + 20_000)
+    r.p.update(list)
+    for (const k of READERS) assert.ok(r.sections().includes(k), `${change}: ${k} not pushed back: ${r.sections().join()}`)
+    page.feed(r.posted)
+    for (const k of READERS) {
+      const b = page.body(k)
+      assert.ok(heads(b, PLAIN) >= 1, `${change}: "${PLAIN}" not heading the ${k} section: ${b}`)
+      assert.equal(b.includes(YOURS), false, `${change}: ${k}: ${b}`)
+    }
+  }
+})
+
+test('2.0 fix pass (rw 2): a project chip pressed, replayed fragment by fragment in the order the host posts them, draws the Projects section as a whole render of the same view model does — the folded line not under the pressed chip (Review 2 F8), back under none', () => {
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const { applyMessage } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const FOLDED = '3 projects folded into other projects (at most 200 are kept)'
+  // buildAgg's two projects, and three more folded into other projects (the label of `*` keeps their count).
+  const snap = buildAgg('project').toSnapshot()
+  snap.projects = { ...snap.projects, '*': { lastTs: NOW, folded: 3 } }
+  const agg = Aggregator.fromSnapshot(snap, 'project')
+  const cfg = makeConfig({ 'tokenPace.dashboard.sections': ['projects', 'summary'], 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename' })
+  const built = (ui: object): any => buildViewModel(makeInput({ agg, cfg, ui }))
+  const none = built({})
+  assert.equal(none.projects.folded?.text, FOLDED)
+  const chip = none.projectFilter.chips[0]
+  assert.ok(chip && typeof chip.key === 'string', JSON.stringify(none.projectFilter))
+  // The whole render's body of a section: what renderAll writes between the body's tag and its section's end.
+  const wholeBody = (vm: unknown, key: string): string => {
+    const h = pageOf(JSON.parse(JSON.stringify(vm)))
+    const open = '<div data-body="' + key + '">'
+    const at = h.indexOf(open)
+    assert.ok(at >= 0, key)
+    return h.slice(at + open.length, h.indexOf('</div></details></section>', at))
+  }
+  const r = throttleRig()
+  const page = fragmentPage()
+  r.p.update(none)
+  r.p.resolveWebviewView(r.view)
+  page.feed(r.posted)
+  // The chip's click: the page posts setFilter with the chip's key among the pressed ones; the host stores it and rebuilds.
+  const message = parseWebviewMessage({ type: 'setFilter', providers: none.ui.providers, models: none.ui.models, projects: [chip.key] })
+  assert.ok(message && message.type === 'setFilter')
+  const pressed = built(applyMessage(none.ui, message as never, 'project'))
+  assert.deepEqual(pressed.ui.projects, [chip.key])
+  assert.equal(pressed.projects.folded?.text, FOLDED, 'the store\'s fold is the same under the chip')
+  r.posted.length = 0
+  r.advance(AG_NOW + 10_000)
+  r.p.update(pressed)
+  assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], 'a whole page')
+  const keys = r.sections()
+  assert.ok(keys.includes('projects') && keys.includes('controls'), keys.join())
+  // The posted order: the Projects fragment before the bar's, which carries the chips.
+  assert.ok(keys.indexOf('projects') < keys.indexOf('controls'), keys.join())
+  page.feed(r.posted)
+  const under = page.body('projects')
+  assert.equal(under, wholeBody(pressed, 'projects'), 'the fragment path draws what a whole render draws')
+  assert.equal(under.includes('folded into'), false, `the folded line under a pressed chip: ${under}`)
+  assert.equal(r.posted.find((m) => m.type === 'section' && m.key === 'projects').payload.projectFilter.chips.find((c: any) => c.key === chip.key).pressed, true)
+  // Released: the folded line is back, as in a whole render.
+  r.posted.length = 0
+  r.advance(AG_NOW + 20_000)
+  r.p.update(none)
+  page.feed(r.posted)
+  const back = page.body('projects')
+  assert.equal(back, wholeBody(none, 'projects'))
+  assert.ok(back.endsWith('<div class="meta">' + FOLDED + '</div>'), back)
 })
 
 // ---------------------------------------------------------------------------

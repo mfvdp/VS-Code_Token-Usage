@@ -534,9 +534,10 @@ and the page takes in. The host therefore sends the page what it draws, and noth
 * **One section at a time.** After the first whole page, a push carries the fields of one section — of
   a section whose fields changed and that the page shows (`SECTION_FIELDS`, `shownSections` in
   `src/dashboard.ts`); the Agents section at most every two seconds (`SECTION_MIN_INTERVAL_MS`), a
-  reader's own click on it at once. A section that reads the provider view names `provider` among its
-  fields, so its fragment carries the view it was built for whatever order the fragments arrive in — the
-  quota section learned it in 2.0's real-window acceptance.
+  reader's own click on it at once. A section that reads the provider view, the rates or the project chips
+  names `provider`, `pricing` or `projectFilter` among its fields, so its fragment carries what it was built
+  from whatever order the fragments arrive in — the quota, cost-column and Projects sections learned it in
+  2.0's real-window acceptance.
 * **Nothing for a section the page has taken out.** While the provider switch shows Codex, the page
   leaves the Agents and Context sections out, and the host still builds them whole — the agent poll and
   the status bar's `agents` entry read the tree. The fragment that takes each section off the page goes;

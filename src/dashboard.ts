@@ -63,16 +63,21 @@ export const SECTION_FIELDS: Readonly<Record<string, SectionField[]>> = {
   kpis: ['kpis'],
   // The cache switch above the composition bars decides which parts are drawn, so the
   // section follows it — and nothing else the reader may do to the view state.
-  tokens: ['totals', 'composition', 'cacheEconomy', 'calendar', 'planFactor', 'ui.compositionCache', 'projectFilterIgnoredBy'],
+  // 2.0 fix pass (rw 2): every section that heads a cost column with columnWords()'s word — "API cost (your rates)" while
+  // `pricing.custom` — names `pricing` (tokens, models, records, projects, drill; tools and sessions draw no cost word), so
+  // its fragment carries the rates it was built with: the footer, posted last, brought them too late.
+  tokens: ['totals', 'composition', 'cacheEconomy', 'calendar', 'planFactor', 'ui.compositionCache', 'projectFilterIgnoredBy', 'pricing'],
   chart: ['chart'],
-  models: ['models'],
+  models: ['models', 'pricing'],
   heatmap: ['heatmap'],
   hours: ['hours'],
-  records: ['records'],
+  records: ['records', 'pricing'],
   tools: ['tools', 'projectFilterIgnoredBy'],
   budget: ['budgets', 'projectFilterIgnoredBy'],
   history: ['retro', 'projectFilterIgnoredBy'],
-  projects: ['projects'],
+  // 2.0 fix pass (rw 2): and the project chips — the folded line is drawn only while none is pressed (pressedProjects(),
+  // Review 2 F8 of 1.14); the bar's fragment, posted after this one, brought the pressed chip too late.
+  projects: ['projects', 'pricing', 'projectFilter'],
   sessions: ['sessions'],
   dataQuality: ['dataQuality', 'projectFilterIgnoredBy'],
   // 1.10 A: the reader's prompt list — the intro, the target line, the flash, the entries (P3, P4); the page draws
@@ -81,7 +86,7 @@ export const SECTION_FIELDS: Readonly<Record<string, SectionField[]>> = {
   // project chip is pressed, so each is rebuilt when the list of those sections comes or goes (`projectFilterIgnoredBy`);
   // the bar is rebuilt from its chips (`projectFilter`).
   prompts: ['prompts', 'projectFilterIgnoredBy'],
-  drill: ['drill'],
+  drill: ['drill', 'pricing'],
   // Chrome that is always present. `footer` carries the generated-at line, which changes on
   // every tick — keeping it in its own node is what stops a full re-render every minute.
   // 1.7 F1: the provider switch, the page's first block. 1.9 A3: the block is the page's top row — the

@@ -643,9 +643,15 @@ const CSS = `
   --error: var(--vscode-charts-red);
   --claude: var(--vscode-charts-blue);
   --codex: var(--vscode-charts-purple);
+  /* 2.0 B12 rule 1 (§7a Q9): Gemini CLI's hue — the terminal's cyan, a theme colour every built-in theme defines and no
+     chart token, pace verdict or other provider wears (blue, purple; green, yellow, orange, red); for a theme without it, a
+     mix of the chart blue and green, cyan too. Against the side bar: 6.35:1 Dark Modern (#11a8cd on #181818), 3.18:1 Light
+     Modern (#0598bc on #f8f8f8), 10.61:1 High Contrast (#00cdcd on #000000), 3.37:1 High Contrast Light (#0598bc on #ffffff). */
+  --gemini: var(--vscode-terminal-ansiCyan, color-mix(in srgb, var(--vscode-charts-blue) 45%, var(--vscode-charts-green)));
   /* 2.0 A4: the page's accent — the heatmap, the hour strip and grid, the sparkline, the cost composition's first parts,
-     the extra-usage fill, the info box, the running agent — is the page's own colour, not a provider's: today it is the
-     blue Claude's bands wear, so every picture stays as it was; only .hue-claude reads the provider token --claude. */
+     the extra-usage fill, the info box, the running agent — is the page's own colour, not a provider's: under All the blue
+     Claude's bands wear, so every picture of All stays as it was. 2.0 B12 rule 2 (§7a Q10): under one provider it is that
+     provider's hue (the :root[data-provider] rules below — the script sets the attribute while the switch shows one). */
   --accent: var(--vscode-charts-blue);
   /* Mixed from the foreground, not taken from a theme colour: editorWidget.background is the
      sidebar background itself in the light themes, and a track that equals the page is no
@@ -665,6 +671,13 @@ const CSS = `
   --ag-c-failed: color-mix(in srgb, var(--vscode-list-errorForeground, var(--error)) 60%, var(--vscode-foreground));
   --ag-c-running: color-mix(in srgb, var(--accent) 60%, var(--vscode-foreground));
 }
+/* 2.0 B12 rule 2 (§7a Q10): the shown provider's hue is the page's accent while the switch shows one provider — the
+   heatmap, the hours, the sparklines and the info box of the Codex view in Codex's purple, of the Gemini CLI view in
+   Gemini's cyan; under All the root carries no data-provider and the accent stays the page's blue. On the root itself, so
+   the tokens mixed from the accent in :root (--ag-c-running) follow it. */
+:root[data-provider="claude"] { --accent: var(--claude); }
+:root[data-provider="codex"] { --accent: var(--codex); }
+:root[data-provider="gemini"] { --accent: var(--gemini); }
 body {
   font-family: var(--vscode-font-family); font-size: var(--vscode-font-size);
   color: var(--vscode-foreground); padding: 10px 12px 24px; margin: 0;
@@ -790,10 +803,15 @@ input[type=date] { cursor: text; }
 .bar .full { grid-column: 1 / 4; }
 /* 1.7 F1: the provider switch, the page's first block — the page's own chips (the pressed one in
    the pressed-chip colours, and in a forced-colours theme in the highlight colours, by the rules
-   every chip follows), on one line: the registry's titles and All fit the narrowest sidebar,
-   260 px, with room to spare. Each button at least 24 px square (WCAG 2.5.8). */
-.pv { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
-.pv button { min-height: 24px; min-width: 24px; white-space: nowrap; }
+   every chip follows). Each button at least 24 px square (WCAG 2.5.8) and on one line of its own.
+   2.0 P8 (§3 B12 rule 6): with a third provider the four buttons no longer fit the narrowest sidebar,
+   260 px, in every language — measured at P5's tip, the group ran up to 29 px past the page's edge in
+   fourteen languages (a sideways scroll) and past the content box in every one —, so the group wraps
+   between its buttons, never inside one, and the buttons are a little tighter than the other chips
+   (5 px a side, not 7): English, German and the three right-to-left languages keep one row at
+   260 px; a language whose word for All is long ("Wszystkie") takes a second. */
+.pv { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pv button { min-height: 24px; min-width: 24px; white-space: nowrap; padding: 2px 5px; }
 /* 1.9 A3: the page's top row — the provider switch, and the language picker at the row's end. The row wraps
    when it has to (a long "All" at 260 px may push the picker onto a line of its own, still at the end); the
    switch's buttons never wrap inside their group. */
@@ -1026,8 +1044,8 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
 .col .vlabel[hidden] { display: none; }
 .col .vlabel i { font-style: normal; }
 .seg:first-of-type { border-radius: 2px 2px 0 0; }
-/* A band is its provider's hue — Claude blue, Codex purple, the two colours the rest of the
-   page uses — varied by the model's rank within that provider, so a column says "how much of
+/* A band is its provider's hue — Claude blue, Codex purple, Gemini CLI cyan, the colours the rest
+   of the page uses — varied by the model's rank within that provider, so a column says "how much of
    each provider" at a glance and "which model" on a second look. A colour per model name would
    need a palette as long as the model list and would repeat itself the moment it ran out.
    The pattern style keeps the hue at 35 % as the ground and draws the rank as strokes in the
@@ -1038,6 +1056,7 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
    classes of its band. */
 .hue-claude { --hue: var(--claude); }
 .hue-codex { --hue: var(--codex); }
+.hue-gemini { --hue: var(--gemini); }
 .r0 { --mix: 100%; }
 .r1 { --mix: 78%; }
 .r2 { --mix: 58%; }
@@ -1138,9 +1157,10 @@ tr.more td { color: var(--dim); font-style: italic; text-align: start; }
 .cs.c2, .dot.c2 { background: color-mix(in srgb, var(--accent) 60%, var(--track)); }
 .cs.c3, .dot.c3 { background: color-mix(in srgb, var(--accent) 35%, var(--track)); }
 /* Neutral by construction, because every hue on this page is already spoken for: blue is
-   Claude, purple is Codex, and green/orange are the pace verdicts one card above. The
-   remaining parts are told apart by weight and by texture instead of by borrowing one.
-   The first three parts wear the page's accent (--accent), not a provider's colour. */
+   Claude, purple is Codex, cyan is Gemini CLI, and green/orange are the pace verdicts one card
+   above. The remaining parts are told apart by weight and by texture instead of by borrowing one.
+   The first three parts wear the page's accent (--accent) — the shown provider's hue under one
+   provider, the page's blue under All. */
 .cs.c4, .dot.c4 { background: color-mix(in srgb, var(--vscode-foreground) 65%, transparent); }
 .cs.c5, .dot.c5 { background: color-mix(in srgb, var(--vscode-foreground) 38%, transparent); }
 .cs.c6, .dot.c6 { background: repeating-linear-gradient(45deg,

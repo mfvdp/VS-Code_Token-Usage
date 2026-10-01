@@ -336,7 +336,12 @@ test('the running windows lead the fixed rows, and the mark is explained once pe
   const folded = buildViewModel(makeInput({ agg: rolledUp() }))
   const rolled = markdownDocument(folded)
   assert.ok(folded.totals[0].rows.filter((r) => r.approx).length === 2)
-  assert.equal(rolled.split('rolled up into day totals').length - 1, folded.totals.length)
+  // 2.0 P8 (pinned and changed: once per table with a figure — Gemini CLI's table of dashes, a provider with nothing counted,
+  // is no lower bound and asks for no sentence; it counted one since P5).
+  const counted = folded.totals.filter((t) => t.rows.some((r) => r.usage !== '–'))
+  assert.ok(counted.length >= 2 && counted.length < folded.totals.length, String(counted.length))
+  assert.equal(folded.totals.filter((t) => !counted.includes(t)).some((t) => t.rows.some((r) => r.approx)), false)
+  assert.equal(rolled.split('rolled up into day totals').length - 1, counted.length)
   assert.ok(rolled.includes('_≈ marks a lower bound: the oldest hours of the span are already rolled up into day totals_'))
   // And the glyph legend every view prints names the mark, so the QuickPick — which has no
   // room for the sentence under a table — still says what a figure with it is.

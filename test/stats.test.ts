@@ -725,6 +725,20 @@ test('a window row whose oldest hours are rolled up marks every figure it prints
   assert.equal(today?.usage.startsWith('≈'), false)
 })
 
+test('2.0 P8: a rolled-up span with nothing counted is no lower bound — every cell a dash, no ≈, no note asked for (a provider without data, Gemini CLI\'s table for a reader without it), while the same span with a figure is one', () => {
+  const ctx = ctxOf(fromBuckets([hourBucket(1)], true), { sources: ['claude', 'codex'] })
+  const empty = totalsFor(ctx, 'codex', range('30d'), null, '2026-07-01')
+  const five = empty[1]
+  assert.equal(five.usage, '–')
+  assert.equal(five.requests, '–')
+  assert.equal(five.approx, false)
+  assert.equal(empty.some((r) => r.approx), false, JSON.stringify(empty.map((r) => [r.label, r.usage, r.approx])))
+  // The provider with a figure in the same rolled-up span keeps its mark.
+  const full = totalsFor(ctx, 'claude', range('30d'), null, '2026-07-01')
+  assert.equal(full[1].approx, true)
+  assert.equal(full[1].usage, '≈1.5K')
+})
+
 test('an unused window is a measured zero, printed like every other row', () => {
   const ctx = ctxOf(fromBuckets([]), { sources: ['claude'] })
   const rows = totalsFor(ctx, 'claude', range('30d'), null, '2026-07-01')

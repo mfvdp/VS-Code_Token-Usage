@@ -790,6 +790,21 @@ function sProvider(): string {
     + '</div>' + sLanguage() + '</div>';
 }
 
+/**
+ * 2.0 §3 B12 rule 2 (§7a Q10): the page's accent follows the switch — while it shows one provider the document's root
+ * carries `data-provider="<id>"` and the stylesheet's `:root[data-provider]` rules give `--accent` that provider's hue;
+ * under All the attribute is gone and the accent is the page's blue. Set wherever the page is drawn from a model that
+ * names the view (a whole render, a fragment), so the colour never lags the pressed button. A document without the
+ * attribute API (a test's stand-in) is left alone.
+ */
+function markProvider(): void {
+  const root = typeof document !== 'undefined' ? document.documentElement : null;
+  if (!root || typeof root.setAttribute !== 'function' || typeof root.removeAttribute !== 'function') return;
+  const shown = providerShown();
+  if (shown === 'all') root.removeAttribute('data-provider');
+  else root.setAttribute('data-provider', shown);
+}
+
 // -- 1.9 A3: the language picker ----------------------------------------------
 
 /**
@@ -4311,6 +4326,7 @@ function filterNote(key: string): string {
 }
 
 function renderAll(): void {
+  markProvider();
   // 1.7 F1: the provider switch first — above the notices and the quota cards, because it governs
   // every figure below it; a preview banner or the first-run box follows directly under it.
   let h = '<div data-sec="provider" data-body="provider">' + sProvider() + '</div>';
@@ -4359,6 +4375,8 @@ function renderAll(): void {
  * inputs live in the untouched part of the document, which is the whole point.
  */
 function renderSection(key: string): void {
+  // 2.0 §3 B12 rule 2: a switch arrives as fragments — the accent follows the model they carry.
+  markProvider();
   const body = document.querySelector('[data-body="' + key + '"]');
   const render = renderer(key);
   // 1.7 F1: the Agents and Context sections go and come back with the provider switch, and the

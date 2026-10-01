@@ -7182,11 +7182,13 @@ test('the provider switch is the page\'s first element: a labelled group of the 
   assert.equal(render('controls()').indexOf('data-act="provider'), -1)
   // The block is drawn by the same renderer a fragment for it uses.
   assert.equal(nodeVm.runInContext('renderer("provider") === sProvider', ctx), true)
-  // The page's chips on one line, each button at least 24 px square (WCAG 2.5.8); no colour of its
+  // The page's chips, each button at least 24 px square (WCAG 2.5.8) and on one line; no colour of its
   // own — the pressed one wears the page's pressed-chip colours, and in a forced-colours theme the
   // highlight (the one rule for every pressed chip, which the buttons meet: they carry no class).
-  assert.match(STYLE, /\n\.pv \{ display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; \}\n/)
-  assert.match(STYLE, /\n\.pv button \{ min-height: 24px; min-width: 24px; white-space: nowrap; \}\n/)
+  // 2.0 P8 (pinned and changed: P5's switch button — four buttons do not fit 260 px in every language: the group wraps
+  // between its buttons, never inside one, and a button is 5 px a side; §3 B12 rule 6).
+  assert.match(STYLE, /\n\.pv \{ display: flex; flex-wrap: wrap; gap: 4px; align-items: center; \}\n/)
+  assert.match(STYLE, /\n\.pv button \{ min-height: 24px; min-width: 24px; white-space: nowrap; padding: 2px 5px; \}\n/)
   assert.equal(/\.pv[^{]*\{[^}]*(color|background)/.test(STYLE), false)
 })
 
@@ -9031,10 +9033,12 @@ test('the top row holds the provider switch as it was and the language picker at
   // A flag the page has no drawing for draws nothing, and the words the view model carries are escaped.
   const odd = render('langOpen = false; sLanguage()', { language: languageVmOf('en', { flag: 'constructor', buttonLabel: '<b>"x"</b>' }) })
   assert.ok(odd.includes('aria-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"') && !odd.includes('<svg'), odd)
-  // The row's rules: wrapping when it must, the picker at the end, the switch's buttons never wrapping.
+  // The row's rules: wrapping when it must, the picker at the end, the switch's buttons never wrapping inside one.
+  // 2.0 P8 (pinned and changed: P5's switch button — the group itself wraps between its buttons; §3 B12 rule 6).
   assert.match(STYLE, /\n\.top \{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; \}\n/)
   assert.match(STYLE, /\n\.lng \{ position: relative; margin-inline-start: auto; \}\n/)
-  assert.match(STYLE, /\n\.pv \{ display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; \}\n/)
+  assert.match(STYLE, /\n\.pv \{ display: flex; flex-wrap: wrap; gap: 4px; align-items: center; \}\n/)
+  assert.match(STYLE, /\n\.pv button \{[^}]*white-space: nowrap;[^}]*\}\n/)
   assert.match(STYLE, /\n\.lng-btn \{ display: flex; align-items: center; gap: 4px; min-width: 24px; min-height: 24px;/)
 })
 
@@ -12761,15 +12765,18 @@ test('2.0 A4 (§3 A4 rules 1–3): the page\'s accent is its own token — --acc
   assert.equal(valueOf('--accent'), valueOf('--claude'))
   assert.equal(root.filter(([, p]) => p === '--accent').length, 1, 'one --accent in :root')
   // The rule pinned: every declaration that reads var(--claude), by selector — .hue-claude's alone.
+  // 2.0 P8 (pinned and changed: §3 B12 rule 2, §7a Q10 — the Claude Code view's accent is Claude's hue, so the provider rule
+  // of the root reads it too; still no declaration that means the page's accent).
   const claude = decls.filter(([, , v]) => v.includes('var(--claude)')).map(([sel, p]) => `${sel} { ${p} }`)
-  assert.deepEqual(claude, ['.hue-claude { --hue }'], 'a declaration outside .hue-claude reads var(--claude): ' + claude.join(', '))
+  assert.deepEqual(claude, [':root[data-provider="claude"] { --accent }', '.hue-claude { --hue }'], 'a declaration outside .hue-claude and the Claude view\'s accent reads var(--claude): ' + claude.join(', '))
   // The 22, each read where it is declared; and no other declaration reads the accent.
   const accent = decls.filter(([, , v]) => v.includes('var(--accent)')).map(([sel, p]) => `${sel} { ${p} }`)
   assert.deepEqual(accent, ACCENT_DECLARATIONS.map(([sel, p]) => `${sel} { ${p} }`))
   assert.equal(accent.length, 22)
   // The shipped page's stylesheet is the module's (the mutation's door: a level back on var(--claude) names its selector).
+  // 2.0 P8 (pinned and changed: twice — .hue-claude and the Claude view's accent, §3 B12 rule 2).
   const src = readFileSync(join(__dirname, '..', 'src', 'dashboard.ts'), 'utf8')
-  assert.equal(src.split('var(--claude)').length - 1, 1, 'src/dashboard.ts names var(--claude) once — in .hue-claude')
+  assert.equal(src.split('var(--claude)').length - 1, 2, 'src/dashboard.ts names var(--claude) twice — in .hue-claude and :root[data-provider="claude"]')
 })
 
 test('2.0 C3 (§3 A4 rule 5, R-P3-115-source-age-glue): a quota source\'s age in the Data quality section is one run — a no-break space between the source\'s name and its figure and between the figure and its unit, in English, German and Persian; an age-less source, a problem and the separator between two sources keep their plain spaces', () => {
@@ -12849,4 +12856,111 @@ test('2.0 P7 (§3 B6, B4 rule 5): the page draws Gemini CLI\'s card as the view 
   const only = pageOf(vmOf({ ui: { providers: ['gemini'] }, quotas: [] }))
   assert.equal(only.includes('No quota reading yet.'), false, only)
   assert.deepEqual(cardsOf(only).map((c) => c.title), ['Gemini CLI'])
+})
+
+// ---------------------------------------------------------------------------
+// 2.0 P8 (§3 B12): the third hue, the accent under one provider, the Gemini card on the page
+// ---------------------------------------------------------------------------
+
+test('2.0 P8 (§3 B12 rules 1–3, 5; §7a Q9, Q10): every provider of the registry has its hue token, its band class and its accent rule — Gemini CLI\'s the terminal cyan with the blue–green mix as the fallback —, the accent rules name no physical property, and the comment says whose hue is whose', () => {
+  const { SOURCES } = require('../src/adapters') as typeof import('../src/adapters')
+  const decls = declarationsOf(STYLE)
+  const root = decls.filter(([sel]) => sel === ':root')
+  const valueOf = (prop: string): string | undefined => root.find(([, p]) => p === prop)?.[2]
+  assert.equal(valueOf('--gemini'), 'var(--vscode-terminal-ansiCyan, color-mix(in srgb, var(--vscode-charts-blue) 45%, var(--vscode-charts-green)))')
+  // Read from the registry: a fourth provider without a hue fails here, never draws bands without one.
+  assert.ok(SOURCES.length >= 3 && SOURCES.includes('gemini'), SOURCES.join(','))
+  for (const id of SOURCES) {
+    assert.ok(valueOf('--' + id), `:root declares no --${id}`)
+    assert.deepEqual(decls.filter(([sel]) => sel === `.hue-${id}`).map(([, p, v]) => `${p}: ${v}`), [`--hue: var(--${id})`], `.hue-${id}`)
+    assert.deepEqual(decls.filter(([sel]) => sel === `:root[data-provider="${id}"]`).map(([, p, v]) => `${p}: ${v}`), [`--accent: var(--${id})`], `:root[data-provider="${id}"]`)
+  }
+  // Every accent rule of the root is a provider's — nothing else sets the accent; :root keeps the page's blue under All.
+  const rootRules = decls.filter(([sel]) => sel.startsWith(':root[')).map(([sel]) => sel)
+  assert.deepEqual(rootRules, SOURCES.map((id) => `:root[data-provider="${id}"]`))
+  assert.equal(decls.filter(([, p]) => p === '--accent').length, 1 + SOURCES.length)
+  // The hues are three distinct theme tokens, none a pace verdict's.
+  const hues = SOURCES.map((id) => valueOf('--' + id))
+  assert.equal(new Set(hues).size, SOURCES.length, hues.join(' | '))
+  for (const verdict of ['--ok', '--warn', '--warn2', '--error']) assert.equal(hues.includes(valueOf(verdict)), false, verdict)
+  // 1.13 A2: logical properties only — the new rules are custom properties alone.
+  for (const [sel, p] of decls.filter(([sel]) => sel.startsWith(':root[') || sel === '.hue-gemini')) assert.ok(p.startsWith('--'), `${sel} { ${p} }`)
+  // §3 B12 rule 3: the comment is rewritten for three providers.
+  assert.match(STYLE, /every hue on this page is already spoken for: blue is\s+Claude, purple is Codex, cyan is Gemini CLI, and green\/orange are the pace verdicts/)
+  assert.equal(/blue is\s+Claude, purple is Codex, and green/.test(STYLE), false)
+})
+
+/** A page context whose document's root keeps its attributes (setAttribute/removeAttribute), and what it wrote. */
+function attributePage(): { c: nodeVm.Context; attrs: Map<string, string>; html: () => string } {
+  const attrs = new Map<string, string>()
+  const docRoot = {
+    lang: 'en', dir: 'ltr',
+    setAttribute: (k: string, v: string) => { attrs.set(k, String(v)) },
+    removeAttribute: (k: string) => { attrs.delete(k) },
+    getAttribute: (k: string) => attrs.get(k) ?? null,
+  }
+  const root = { innerHTML: '', dataset: {}, style: {} }
+  const c = nodeVm.createContext({
+    acquireVsCodeApi: () => ({ postMessage: () => undefined }),
+    document: { documentElement: docRoot, addEventListener: () => undefined, getElementById: () => root, querySelector: () => null, querySelectorAll: () => [] },
+    window: { addEventListener: () => undefined },
+    console,
+  })
+  nodeVm.runInContext(SCRIPT, c)
+  return { c, attrs, html: () => String(root.innerHTML) }
+}
+
+test('2.0 P8 (§3 B12 rule 2, rule 7; §7a Q10): the document\'s root carries data-provider exactly while the switch shows one provider — set by a whole render and by a fragment, gone under All and for a view the page does not know', () => {
+  const { SOURCES } = require('../src/adapters') as typeof import('../src/adapters')
+  const p = attributePage()
+  const draw = (provider: unknown): string | undefined => {
+    ;(p.c as Record<string, unknown>).fixture = model({ provider })
+    nodeVm.runInContext('vm = fixture; renderAll();', p.c)
+    return p.attrs.get('data-provider')
+  }
+  for (const id of SOURCES) assert.equal(draw(id), id, id)
+  assert.equal(draw('all'), undefined)
+  assert.equal(p.attrs.size, 0, [...p.attrs.keys()].join(','))
+  // A view the page does not know is All — no attribute, no id it was sent.
+  assert.equal(draw('gemini'), 'gemini')
+  assert.equal(draw('<b>x</b>'), undefined)
+  assert.equal(draw(undefined), undefined)
+  // A switch arrives as fragments: the provider section's fragment moves the accent with it.
+  draw('all')
+  nodeVm.runInContext('vm.provider = "codex"; renderSection("provider");', p.c)
+  assert.equal(p.attrs.get('data-provider'), 'codex')
+  nodeVm.runInContext('vm.provider = "all"; renderSection("provider");', p.c)
+  assert.equal(p.attrs.has('data-provider'), false)
+  // The switch with three providers: four buttons, exactly one pressed, every title the registry's.
+  for (const shown of [...SOURCES, 'all']) {
+    const h = render('sProvider()', { provider: shown })
+    assert.equal(h.split('data-act="providerView"').length - 1, SOURCES.length + 1, h)
+    assert.equal(h.split('aria-pressed="true"').length - 1, 1, h)
+    assert.ok(h.includes(`data-src="${shown}" aria-pressed="true"`), h)
+  }
+  assert.ok(render('sProvider()', { provider: 'gemini' }).includes('<button data-act="providerView" data-src="gemini" aria-pressed="true">Gemini CLI</button>'))
+})
+
+test('2.0 P8 (§3 B12 rules 4, 7): a card without a quota draws its words escaped and none of a quota\'s parts — no window, bar, tick, verdict, reset, sparkline, legend or problem —, its lines in the card\'s dim tone, right to left by the page\'s logical rules', () => {
+  const card = {
+    source: 'gemini', title: 'Gemini <b>CLI</b>', planText: '', origin: '', ageText: '', stale: false,
+    noQuota: 'Keeps <i>no</i> quota & "no" pace.', retention: 'Deletes after <30> days.',
+    windows: [], extra: null, problem: null, problemKind: null, problemAction: null,
+    localBlock: { text: 'Local estimate — <tokens>.' },
+  }
+  const h = render('quotaCard(fixture.quotas[0])', { quotas: [card] })
+  assert.ok(h.startsWith('<div class="card"><div class="row"><span class="name">Gemini &lt;b&gt;CLI&lt;/b&gt;</span>'), h)
+  assert.ok(h.includes('<div class="meta noquota">Keeps &lt;i&gt;no&lt;/i&gt; quota &amp; &quot;no&quot; pace.</div>'), h)
+  assert.ok(h.includes('<div class="box info" role="status">Local estimate — &lt;tokens&gt;.</div>'), h)
+  assert.ok(/<div class="meta retention">Deletes after &lt;30&gt;(?: |&nbsp;| )days\.<\/div>/.test(h), h)
+  for (const absent of ['<b>', '<i>', 'class="win', 'class="bar', 'class="track', 'role="progressbar"', 'class="fill', 'class="tick', 'class="verdict', '<svg', 'class="box" role="status"', 'data-act="cmd"', 'legend']) {
+    assert.equal(h.includes(absent), false, `${absent} in ${h}`)
+  }
+  // A view of no-quota cards alone draws no legend (the legend explains the bars).
+  const section = render('sQuota()', { provider: 'gemini', quotas: [card] })
+  assert.equal(section.includes('class="legend"'), false, section)
+  assert.equal(section.includes('No quota reading yet.'), false, section)
+  // The two lines are the card's own: .meta's dim tone and size, no rule of their own that could name a side.
+  assert.equal(/\.(noquota|retention)\b[^{]*\{/.test(STYLE), false)
+  assert.match(STYLE, /\n\.meta \{ color: var\(--dim\); font-size: 11px; \}\n/)
 })

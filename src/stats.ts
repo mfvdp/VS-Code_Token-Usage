@@ -948,7 +948,9 @@ function hourSpanRow(
     costPerRequest: ctx.showCost && b.requests > 0 ? costText(c.usd / b.requests) : '–',
     outputShare: mark(percentOf(b.output, use)),
     provenance: 'measured',
-    approx: !complete,
+    // 2.0 P8: a lower bound needs a figure — a span with nothing counted prints '–' in every cell (Gemini CLI's table for
+    // a reader without Gemini CLI), carries no ≈ and so asks for no note under its table.
+    approx: !complete && use > 0,
     spanText: spanTextOf(ctx, fromMs, toMs),
   }
 }

@@ -321,8 +321,11 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 0 for each of the twenty-seven languages beyond English and German; its first six entries (n=1–6, `review`) put the six
  * reset-clock keys of fr, pt-br, it, pl, nl and vi's one form (RESET_FORM_LANGUAGES_1_15) on every list. 1.15's join
  * (P6 (a)) sets it false. test/languages.test.ts's join test reads this line.
+ * 1.15 P6 (a): false — O1 worked the twenty-seven lists to the ledger's end (25 entries) and deleted them; no list is
+ * left, and every rule holds every key of all twenty-seven languages and German again — the six languages' one reset form
+ * (RESET_FORM_PREPOSITIONS_1_15) and the quota source's literals (QUOTA_SOURCE_LITERALS_1_15) among them.
  */
-export const PENDING_ALLOWED: boolean = true
+export const PENDING_ALLOWED: boolean = false
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -478,6 +481,16 @@ export const RESET_CLOCK_KEYS_1_15: ReadonlyArray<string> = [
  * over the other twenty-one.
  */
 export const RESET_FORM_LANGUAGES_1_15: ReadonlyArray<string> = ['fr', 'pt-br', 'it', 'pl', 'nl', 'vi']
+
+/**
+ * 1.15 A7 rule 4 (P6 (a), the join): the clock-only prepositions each of RESET_FORM_LANGUAGES_1_15 wrote before a reset
+ * clock in 1.14 — none of them may stand right before a RESET_CLOCK_KEYS slot from 1.15 on (resetFormProblems), as
+ * germanClockProblems holds „um" for German. A list per language, never a pattern over the other twenty-one (§0b.14: no
+ * pattern judges a preposition).
+ */
+export const RESET_FORM_PREPOSITIONS_1_15: Readonly<Record<string, ReadonlyArray<string>>> = {
+  fr: ['à '], 'pt-br': ['às ', 'as '], it: ['alle ', 'alla '], pl: ['o '], nl: ['om '], vi: ['lúc '],
+}
 
 /**
  * 1.13 B5 rule 1: what the scan finds that is no reset clock — `[key, placeholder, reason]`, each read at its call site
@@ -4221,4 +4234,170 @@ test('the brief\'s 1.15 section, item 4: the quota source — the five keys of t
       MODEL.map((key, i) => [i + 24, 'fix pass after Review 2', 'reword', 'model', OLD_MODEL[i], key, false]))
     for (const e of ledger.entries.slice(23, 25)) assert.ok(String(e.why).startsWith('1.15 fix pass after Review 2 (F1): reword — translate anew.'), `entry ${e.n}: its why`)
   }
+})
+
+// ---------------------------------------------------------------------------
+// 1.15 P6 (a): the join — the six languages' one reset form (A7 rule 4) and the quota source's literals (Review 2 F6)
+// ---------------------------------------------------------------------------
+
+/**
+ * 1.15 A7 rule 4 (P6 (a)): the values of a language of RESET_FORM_LANGUAGES_1_15 that write one of its clock-only
+ * prepositions (RESET_FORM_PREPOSITIONS_1_15) right before a RESET_CLOCK_KEYS slot — each named with its key and slot, as
+ * germanClockProblems names German's „um". A language without a list (the other twenty-one) has none by definition.
+ */
+function resetFormProblems(id: string, bundle: Record<string, string>): string[] {
+  const words = RESET_FORM_PREPOSITIONS_1_15[id] ?? []
+  if (words.length === 0) return []
+  const before = (ph: string): RegExp => new RegExp(`(?<!\\p{L})(?:${words.map((w) => reEsc(w.trim())).join('|')})\\s+${reEsc(ph)}`, 'iu')
+  return RESET_CLOCK_KEYS
+    .filter(([key, ph]) => typeof bundle[key] === 'string' && before(ph).test(bundle[key]))
+    .map(([key, ph]) => `${id}: ${J(key)} writes a clock-only preposition before ${ph}: ${J(bundle[key])}`)
+}
+
+/** What stands right before a reset clock's slot: nothing (the slot opens the value), a label's colon, a bracket — or what else. */
+function resetFormBefore(value: string, ph: string): string {
+  const head = value.slice(0, value.indexOf(ph))
+  if (head === '') return 'first'
+  if (/:\s$/u.test(head)) return 'label'
+  if (head.endsWith('(')) return 'bracket'
+  return `other ${J(head.slice(-12))}`
+}
+
+test('the six languages\' one reset form: in fr, pt-br, it, pl, nl and vi no value of a RESET_CLOCK_KEYS slot writes a clock-only preposition before it — every slot opens its value, follows a label\'s colon or a bracket, in the bar, the notifications and the explanation alike —, the bar two days before its reset reads the label form, the manifest\'s examples follow the bar, and a 1.14 value back is caught (1.15 A7 rules 1, 2, 4; §7a Q1)', () => {
+  assert.deepEqual(Object.keys(RESET_FORM_PREPOSITIONS_1_15), [...RESET_FORM_LANGUAGES_1_15])
+  const absolute: BarVariant = { settings: { ...NO_BAR, 'tokenPace.resetFormat': 'absolute' }, at: BAR_FIXTURE.weekdayAt }
+  const barIn = (id: string, bundle: Record<string, string>): string[] => {
+    assert.ok(isLanguageId(id), `${id} is no language of the registry`)
+    try {
+      setBundle(bundle)
+      setLocale(intlTag(languageEntry(id).locale, id))
+      setLang(id)
+      setDir(languageDir(id))
+      return barTexts(absolute).map(barSpaces)
+    } finally {
+      pristine()
+    }
+  }
+  // The bar's reset part two days before the reset (BAR_FIXTURE.weekdayAt: Saturday 06:00, the reset Monday 06:00), as O1
+  // wrote each language's 'resets at {0}' (French with a no-break space before the colon — barSpaces reads it as a space).
+  const BAR: Record<string, string> = {
+    fr: '· réinit. : lun. 06:00', 'pt-br': '· renovação: seg. 06:00', it: '· reset: lun 06:00', pl: '· reset: pon. 06:00',
+    nl: '· reset: ma 06:00', vi: '· đặt lại: Thứ 2 06:00',
+  }
+  // 1.14's values of 'resets at {0}' (O1's report, old → new) — the mutation: one value back.
+  const OLD: Record<string, string> = {
+    fr: 'réinit. à {0}', 'pt-br': 'renova às {0}', it: 'reset alle {0}', pl: 'reset o {0}', nl: 'reset om {0}', vi: 'đặt lại lúc {0}',
+  }
+  for (const id of RESET_FORM_LANGUAGES_1_15) {
+    assert.ok(ON_DISK.includes(id), `${id} has no files`)
+    const bundle = readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`))
+    const file = `package.nls.${id}.json`
+    const nls = readTable(join(ROOT, file))
+    for (const [key] of RESET_CLOCK_KEYS) assert.equal(typeof bundle[key], 'string', `${id}: ${J(key)} has no value`)
+    assert.deepEqual(resetFormProblems(id, bundle), [])
+    // One form: the label or the bracket form (or the slot first, as the English's '{0} (in {1})') in every slot.
+    assert.deepEqual(RESET_CLOCK_KEYS.map(([key, ph]) => [key, ph, resetFormBefore(bundle[key], ph)])
+      .filter(([, , form]) => !['first', 'label', 'bracket'].includes(form)), [], `${id}: a slot in another form`)
+    const bar = barIn(id, bundle)
+    assert.ok(bar.includes(BAR[id]), `${id}: the bar prints ${J(bar)}`)
+    // The manifest's examples follow the bar (T15 over the language) and quote the same reset part (1.15 A7 rule 2).
+    assert.deepEqual(barExampleProblems(id, file, nls, bundle), [])
+    assert.ok(quotedExamples(nls['config.resetFormat.enum.absolute']).includes(BAR[id]), `${id}: the absolute example does not quote ${J(BAR[id])}`)
+    // The mutation: 1.14's value back — caught by key and slot, the bar prints it, and T15 finds the manifest's example
+    // (the label form) no longer what the bar prints.
+    const back = { ...bundle, 'resets at {0}': OLD[id] }
+    assert.deepEqual(resetFormProblems(id, back), [`${id}: "resets at {0}" writes a clock-only preposition before {0}: ${J(OLD[id])}`])
+    assert.equal(barIn(id, back).includes(BAR[id]), false, `${id}: the old value still prints the label form`)
+    assert.ok(barExampleProblems(id, file, nls, back).length > 0, `${id}: T15 misses the old value`)
+    // And each of the language's prepositions put before every slot, one slot at a time — each caught, alone.
+    for (const word of RESET_FORM_PREPOSITIONS_1_15[id]) {
+      for (const [key, ph] of RESET_CLOCK_KEYS) {
+        const found = resetFormProblems(id, { ...bundle, [key]: bundle[key].replace(ph, `${word}${ph}`) })
+        assert.equal(found.length, 1, `${id}: ${J(word)} before ${ph} of ${J(key)}: ${J(found)}`)
+        assert.ok(found[0].startsWith(`${id}: ${J(key)} writes a clock-only preposition before ${ph}`), J(found))
+      }
+    }
+  }
+  // Not a rule over the other twenty-one (§0b.14): a language without a list keeps its form (Russian's „сброс в {0}").
+  const ru = readTable(join(ROOT, 'l10n', 'bundle.l10n.ru.json'))
+  assert.deepEqual(resetFormProblems('ru', ru), [])
+  assert.deepEqual(resetFormProblems('de', readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))), [])
+})
+
+/**
+ * 1.15 Review 2 F6 (P6 (a)): the quota source's five keys of the ledger's n=21–25 (n=19/20's card lines were reworded by
+ * n=24/25 without carry) — each with the literals its English writes: the setting's name tokenPace.quotaSource and its
+ * values auto, cache and poll, never translated (l10n/TRANSLATING.md "1.15: your pending list", item 4: "Keep
+ * `tokenPace.quotaSource`, `auto`, `cache` and `poll` as written"). The bidi units check cannot hold them: the pseudo-RTL
+ * bundle translates every word, the value too (Review 2 F6). A literal history of 1.15 — the keys as the ledger closed.
+ */
+export const QUOTA_SOURCE_LITERALS_1_15: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+  ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”. Source of this figure: {0}.', ['tokenPace.quotaSource', 'auto']],
+  ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Source of this figure: {0}.', ['tokenPace.quotaSource', 'cache']],
+  ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.', ['tokenPace.quotaSource', 'auto']],
+  ['Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.', ['tokenPace.quotaSource', 'cache', 'poll']],
+  ['Switch to poll', ['poll']],
+]
+const QUOTA_SOURCE_WORDS = ['tokenPace.quotaSource', 'auto', 'cache', 'poll'] as const
+
+/**
+ * How often a value writes a literal as a whole identifier: bounded by ASCII letters, digits, `_` and `.` only — a
+ * particle of another script may follow it (Korean „poll로 전환", a Japanese に), a quotation mark or a bracket may
+ * stand around it.
+ */
+function literalCount(value: string, literal: string): number {
+  return [...value.matchAll(new RegExp(`(?<![A-Za-z0-9_.])${reEsc(literal)}(?![A-Za-z0-9_])`, 'g'))].length
+}
+
+/** The quota source's keys whose value writes tokenPace.quotaSource, auto, cache or poll another number of times than the English. */
+function quotaLiteralProblems(id: string, bundle: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const [key] of QUOTA_SOURCE_LITERALS_1_15) {
+    const value = bundle[key]
+    if (typeof value !== 'string') { out.push(`${id}: ${J(key)} has no value`); continue }
+    for (const word of QUOTA_SOURCE_WORDS) {
+      const want = literalCount(key, word)
+      const got = literalCount(value, word)
+      if (got !== want) out.push(`${id}: ${J(key)} writes ${word} ${got} time(s), the English ${want}: ${J(value)}`)
+    }
+  }
+  return out
+}
+
+test('the quota source\'s literals: every language\'s values of the ledger\'s n=21–25 — the card\'s two lines, the question under auto, the message under cache, Switch to poll — keep tokenPace.quotaSource and the literal auto, cache and poll as the English writes them, a particle of another script after one allowed; one translated back is caught (1.15 A5 rule 7; Review 2 F6)', () => {
+  const s = src()
+  for (const [key, literals] of QUOTA_SOURCE_LITERALS_1_15) {
+    assert.ok(s.keys.includes(key), `${J(key)} is no t() key of src/`)
+    // The list names what the English writes, no more, no less.
+    assert.deepEqual(QUOTA_SOURCE_WORDS.filter((w) => literalCount(key, w) > 0), [...literals], J(key))
+  }
+  // The values are the setting's own (package.json).
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { contributes: { configuration: Array<{ properties: Record<string, { enum?: string[] }> }> } }
+  const quotaSource = manifest.contributes.configuration.map((c) => c.properties['tokenPace.quotaSource']).find(Boolean)
+  assert.deepEqual([...(quotaSource?.enum ?? [])].sort(), ['auto', 'cache', 'poll'])
+  // The ledger's n=21–25 (while its base is the 1.14.0 release): the five keys, the host's three and the card's two.
+  const ledger = JSON.parse(readFileSync(join(ROOT, 'l10n', 'rekey.json'), 'utf8')) as { base: string; entries: LedgerEntry[] }
+  if (ledger.base === '1339323') {
+    assert.deepEqual(ledger.entries.slice(20, 25).map((e) => e.key).sort(), QUOTA_SOURCE_LITERALS_1_15.map(([k]) => k).sort())
+  }
+  // Every language on disk — German and the twenty-seven. (Korean and Arabic turn the colon after “auto” in the question
+  // into a sentence break — the words unchanged, which is all this rule holds.)
+  assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
+  for (const id of ON_DISK) assert.deepEqual(quotaLiteralProblems(id, readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`))), [], id)
+  // The mutations: a value translated, the setting's name translated, a literal dropped — each caught, by key.
+  const ko = readTable(join(ROOT, 'l10n', 'bundle.l10n.ko.json'))
+  assert.equal(ko['Switch to poll'], 'poll로 전환')
+  assert.deepEqual(quotaLiteralProblems('ko', { ...ko, 'Switch to poll': '폴링으로 전환' }), ['ko: "Switch to poll" writes poll 0 time(s), the English 1: "폴링으로 전환"'])
+  const german = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
+  const [card] = QUOTA_SOURCE_LITERALS_1_15[0]
+  assert.equal(quotaLiteralProblems('de', { ...german, [card]: german[card].replace('„auto“', '„automatisch“') }).length, 1)
+  assert.equal(quotaLiteralProblems('de', { ...german, [card]: german[card].replace('tokenPace.quotaSource', 'Kontingentquelle') }).length, 1)
+  const ar = readTable(join(ROOT, 'l10n', 'bundle.l10n.ar.json'))
+  const [cacheMessage] = QUOTA_SOURCE_LITERALS_1_15[3]
+  const arPoll = ar[cacheMessage].replace(/(?<![A-Za-z])poll(?![A-Za-z])/, 'استطلاع')
+  assert.deepEqual(quotaLiteralProblems('ar', { ...ar, [cacheMessage]: arPoll }), [`ar: ${J(cacheMessage)} writes poll 0 time(s), the English 1: ${J(arPoll)}`])
+  const [question] = QUOTA_SOURCE_LITERALS_1_15[2]
+  const noQuestion = { ...german }
+  delete noQuestion[question]
+  assert.deepEqual(quotaLiteralProblems('de', noQuestion), [`de: ${J(question)} has no value`])
 })

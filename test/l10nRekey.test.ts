@@ -496,7 +496,8 @@ test('docs/development.md says how an English change reaches the languages: the 
     // 2.0 P1 (§3 C0 rule 3, C1): the 2.0 ledger, 1.15's entries in the history, the literals of 1.15.0, --check after the join.
     '2.0\'s is `45475e5`, the 1.15.0 release: 1325 and 334', '1.15\'s 25 at `45475e5`',
     '(`node scripts/l10n-rekey.mjs --start 45475e5`: 1325 `t()` keys — 285 in the dashboard part, 221 in host, 497 in model, 411 in text',
-    'and `PENDING_ALLOWED` is true again until 2.0\'s join', 'since that `--start 45475e5` it holds them as literals of 1.15.0',
+    // 2.0 P11 (pinned and changed: "is true again until 2.0's join" — the join set it false; the page says it in the past).
+    'and `PENDING_ALLOWED` was true again until 2.0\'s join', 'since that `--start 45475e5` it holds them as literals of 1.15.0',
     'once the join has set it false a list left on disk is a problem — the check exits 1 and names each one (`--strict` asks the same while it is still true)',
     'after the join (PENDING_ALLOWED false) no list at all', '1.15\'s 25 entries stay in the history at `45475e5`.',
   ]) assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)

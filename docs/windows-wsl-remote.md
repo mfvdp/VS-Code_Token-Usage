@@ -14,16 +14,17 @@ code --install-extension token-pace-1.1.0.vsix
 ```
 
 or through the UI via *Extensions → … → Install from VSIX…*. Both halves work there:
-`~/.claude` resolves to `%USERPROFILE%\.claude`.
+`~/.claude` resolves to `%USERPROFILE%\.claude`, and Gemini CLI's `~/.gemini` (2.0) to `%USERPROFILE%\.gemini`.
 
 **`extensionKind` is now `["ui", "workspace"]`.** The extension can run either on the local
 machine (the UI side) or inside a remote — WSL, SSH, a container, a Codespace. VS Code picks the
 first kind it can satisfy, so by default it runs **locally** and reads the home directory of the
 machine your editor is running on.
 
-That is the right default for most people, and the wrong one whenever Claude Code or Codex runs
+That is the right default for most people, and the wrong one whenever Claude Code, Codex or Gemini CLI runs
 on the *other* side. If your transcripts live in the remote (Claude Code running inside WSL, for
-example), tell VS Code to run this extension there:
+example, or Gemini CLI writing its recordings into the remote's `~/.gemini/tmp/`), tell VS Code to run this
+extension there:
 
 ```jsonc
 "remote.extensionKind": {
@@ -44,12 +45,17 @@ earlier versions. The alternative is to point `tokenPace.claudeDir` at
 `\\wsl$\<distro>\home\<user>\.claude`, which works but is slow, because every read goes through
 the 9p server.
 
-If the directories have been relocated, set `tokenPace.claudeDir` / `tokenPace.codexDir` — both
-accept a string or an array of strings, so several homes can be summed — or use
-`CLAUDE_CONFIG_DIR` / `CODEX_HOME`. Those environment variables only apply when they were already
-set when **VS Code started**, not when they merely live in a shell profile. Both settings are
-machine-scoped, so a synced setting cannot carry a Linux path onto a Windows machine, and both
-take effect after **Reload Window**.
+If the directories have been relocated, set `tokenPace.claudeDir` / `tokenPace.codexDir` /
+`tokenPace.geminiDir` (2.0, the `.gemini` directory) — each accepts a string or an array of strings, so several
+homes can be summed — or use `CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME` (a home: its `.gemini` is
+read). Those environment variables only apply when they were already set when **VS Code started**, not when they
+merely live in a shell profile. The three settings are machine-scoped, so a synced setting cannot carry a Linux
+path onto a Windows machine, and each takes effect after **Reload Window**. On a remote host every one of them is
+the remote's: the extension reads the directories of the side it runs on. Where it runs in the remote and finds no
+Claude Code, Codex or Gemini CLI transcripts at all, its message names the three settings.
+
+On Windows Gemini CLI writes a project's folder in lower case, so with attribution on a folder can count to a
+project of its own for Gemini CLI ([Sessions and projects](sessions.md#how-a-project-is-found)).
 
 **The Claude Code version on Windows.** In `quotaSource: poll` the fetch names the Claude Code
 version in its user agent ([Quota sources](quota-sources.md#what-the-fetch-does)). On Windows,

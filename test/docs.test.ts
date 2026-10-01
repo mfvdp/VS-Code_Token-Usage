@@ -3925,8 +3925,13 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
   assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')
   // The footnote example, built from the constants as the page's footnote is (viewModel.ts laterChecksText).
-  const later = PRICES_CHECKED_LATER.map((r) => `${r.model} (${r.checked})`).join(', ')
+  // 2.0 P11 (pinned and changed: the example is laterChecksText's own text under All — since 2.0 P7 more than
+  // LATER_CHECKS_FOLD_ABOVE rows of one provider on one day are one item, "11 Gemini models (2026-10-01)", so the page
+  // no longer draws the rows one by one, and docs/cost.md quoted a footnote the dashboard did not print).
+  const { laterChecksText } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const later = underLocale(undefined, () => laterChecksText([...SOURCES]))
   const footnote = later ? `\`Prices as of ${PRICES_AS_OF}; checked later: ${later}.\`` : `\`Prices as of ${PRICES_AS_OF}.\``
+  assert.ok(footnote.includes(' Gemini models ('), 'the footnote no longer folds the Gemini rows: say so in docs/cost.md')
   assert.ok(cost.includes(footnote), `docs/cost.md does not quote the footnote ${footnote}`)
   const iso = [...new Set([...cost.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((m) => m[0]))]
   // 2.0 P6 (pinned and changed: the later rows' days as a set — eleven Gemini rows share one check day).
@@ -4831,7 +4836,13 @@ test('the five store pictures are the pages as 1.13 draws them — the picker re
   // lines, 840 × 1704, its first 1300 rows identical to 1.12's picture; the tokens, prompt-cache and prompts pictures
   // 0 differing pixels against fresh shots, the dashboard's 556 (sub-pixel antialiasing at the tree's model names,
   // whose identifier has its own span since 1.13 — nothing a reader sees), so all four stay.
-  for (const [file, w, h] of [['screenshot-dashboard.png', 840, 3200], ['screenshot-tokens.png', 840, 1660], ['screenshot-prompt-cache.png', 840, 912],
+  // 2.0 P11 (pinned and changed: the tokens picture 840 × 1660): every one of the five shows the provider switch, which
+  // has a third button since 2.0, so all five were shot again from the harness's pages of the fix pass after Review L
+  // (`git archive 719f6d2`) and replaced — compared first with the old ones: every one differs in the top row, the
+  // dashboard's and the picker's background also by Gemini CLI's quota card. The tokens picture is the Gemini world's
+  // All view (`dash-geminiall-dark.html` with its sections narrowed to `tokens`), so that the third table has figures
+  // and the cache economy names three providers, cropped 840 × 1972 to its end.
+  for (const [file, w, h] of [['screenshot-dashboard.png', 840, 3200], ['screenshot-tokens.png', 840, 1972], ['screenshot-prompt-cache.png', 840, 912],
     ['screenshot-prompts.png', 840, 800], ['screenshot-languages.png', 840, 1704]] as const) {
     const png = readFileSync(join(ROOT, 'media', file))
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [w, h], `media/${file}`)
@@ -5396,7 +5407,8 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
     'A snapshot written by 1.14 does not record the setting', '*Token Pace: Re-read Token History* reads them all at once',
     `At most **${project.PROJECT_CAP} projects** keep their own key`, `at most **${SESSION_CAP}** of them, the newest`,
     '`tokenPace.retentionDays` (400 days by default)', '`tokenPace.hourRetentionDays` (45 days by default)',
-    'a folder that is **renamed or moved** is a new project for both programs', 'path (it may shorten it) is not traced',
+    // 2.0 P11 (pinned and changed: "for both programs" — a third program writes recordings since 2.0).
+    'a folder that is **renamed or moved** is a new project for every program', 'path (it may shorten it) is not traced',
     'up to 60 minutes before the window\'s start are counted in, never more',
   ]) assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
   assert.ok(readDoc('src/webview/main.ts').includes("return '<p class=\"empty\">' + tr('Session attribution is off (tokenPace.attribution).') + '</p>';"))
@@ -5511,7 +5523,8 @@ test('the pages carry the sentences of the 1.14 documentation package, held to t
   // The README: the feature, the index row, the cap.
   const readme = flatText(README)
   assert.ok(readme.includes('* **What did this project cost?** Opt-in: a Projects table for the range') && readme.includes('→ [Sessions and projects](docs/sessions.md)'))
-  assert.ok(readme.includes('| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code and Codex alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |'))
+  // 2.0 P11 (pinned and changed: "for Claude Code and Codex alike" — Gemini CLI's recordings share the folder's key since 2.0).
+  assert.ok(readme.includes('| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code, Codex and Gemini CLI alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |'))
   assert.equal(readme.includes('the salted hash that keeps a screen share safe'), false, 'the README index still names the old row')
   assert.ok(README.split('\n').length <= 200, 'README.md is longer than 200 lines')
 
@@ -5579,11 +5592,14 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
   const { needsNamesReread } = require('../src/agg') as typeof import('../src/agg')
   const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
   const log = readDoc('CHANGELOG.md')
-  const first = log.indexOf('\n## ')
+  // 2.0 P11 (pinned and changed: "the newest entry"): 2.0.0 stands above it since 2.0 — the 1.15.0 entry is read by its
+  // heading, and 2.0.0's undated entry has to stand above it.
+  const first = log.indexOf('\n## 1.15.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
+  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.0.0 — <date set at publish>\n'), 'the 2.0.0 entry does not stand above the 1.15.0 entry, undated')
   // The release cadence: the date is set at publish; 1.14.0 below it, undated, as 1.13.0, 1.12.0 and 1.11.0.
-  assert.match(entry, /^\n## 1\.15\.0 — <date set at publish>\n\n\*\*The quota card says when Token Pace is not fetching\.\*\*/, 'the newest CHANGELOG entry is not 1.15.0 with its date left for the publish, or does not open with its summary')
+  assert.match(entry, /^\n## 1\.15\.0 — <date set at publish>\n\n\*\*The quota card says when Token Pace is not fetching\.\*\*/, 'the CHANGELOG\'s 1.15.0 entry is not there with its date left for the publish, or does not open with its summary')
   assert.ok(log.slice(second).startsWith('\n## 1.14.0 — <date set at publish>\n'), 'the 1.14.0 entry does not follow, undated')
   for (const v of ['1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
@@ -5938,4 +5954,348 @@ test('2.0 P6: docs/cost.md states Gemini\'s rows, the long-context tier and the 
   assert.ok(cost.includes('`gemini-3-pro-preview` stays unpriced under either value'))
   assert.equal(priceOf('gemini-2.5-pro-002', GEMINI_CHECKED, { unknownModel: 'family' })?.family, 'gemini-2.5-pro')
   assert.ok(cost.includes('(`gemini-2.5-pro-002` → `gemini-2.5-pro`)'))
+})
+
+/**
+ * 2.0 P11 (§4 P11, §0b.4): the figures 2.0.0 ships, as literals — the notes test reads no live constant and no live
+ * ledger, so the next version's `--start` and a later bump of a version leave this test as it is (RELEASED_1_15's rule).
+ * At this commit each literal equals the code: `STATE_VERSION` 9 (`src/types.ts`), `EXPORT_SCHEMA_VERSION` 6
+ * (`src/exporter.ts`), `AGENT_TABLES_REVISION` 10 (`src/agg.ts`), and the ledger's 43 entries on base 45475e5 (the 1.15.0
+ * release) with no pending list — the gates' `l10n-rekey --check` said so when this test was written.
+ */
+const RELEASED_2_0 = { STATE_VERSION: 9, EXPORT_SCHEMA_VERSION: 6, AGENT_TABLES_REVISION: 10, LEDGER: 43 } as const
+const GEMINI_NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'
+const GEMINI_RETENTION = 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'
+const GEMINI_TOTALS_SHORT = 'Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.'
+const LONG_UNPRICED = '{0} long-context tokens have no published long-context rate and are left out.'
+const PROJECTS_NOTE_2_0 = 'at least — session data older than {0} days are not kept'
+
+test('the 2.0.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, Gemini CLI as the third provider — its recordings, card, prices, settings and lines —, the accent, the switch, the words, schema 6, the start-up races, what is read and never read, the versions and the ledger as 2.0.0 ships them, nothing unverified (2.0 P11)', () => {
+  const adapters = require('../src/adapters') as typeof import('../src/adapters')
+  const { GEMINI_SEEN_CAP } = require('../src/agg') as typeof import('../src/agg')
+  const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
+  const { laterChecksText } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const log = readDoc('CHANGELOG.md')
+  const first = log.indexOf('\n## ')
+  const second = log.indexOf('\n## ', first + 4)
+  const entry = log.slice(first, second)
+  // The release cadence: the date is set at publish; 1.15.0 below it, undated, as every entry since 1.11.0.
+  assert.match(entry, /^\n## 2\.0\.0 — <date set at publish>\n\n\*\*Gemini CLI is the third provider\.\*\*/, 'the newest CHANGELOG entry is not 2.0.0 with its date left for the publish, or does not open with its summary')
+  assert.ok(log.slice(second).startsWith('\n## 1.15.0 — <date set at publish>\n'), 'the 1.15.0 entry does not follow, undated')
+  for (const v of ['1.14.0', '1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  const flat = flatText(entry)
+  const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
+  const order = heads.map((h) => flat.indexOf(h))
+  assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'the 2.0.0 entry\'s sections are missing or out of order')
+  const section = (h: string): string => { const at = heads.indexOf(h); return flat.slice(order[at], at + 1 < heads.length ? order[at + 1] : undefined) }
+  const gemini = adapters.adapterFor('gemini')
+
+  // Added: the provider, its button and hue, its card's two sentences, its prices, its settings, its lines, the digest.
+  assert.deepEqual([...adapters.SOURCES], ['claude', 'codex', 'gemini'])
+  assert.deepEqual([gemini.title, gemini.quota, gemini.usagePageUrl, gemini.cacheReadsInInput, gemini.billsCacheWrite], ['Gemini CLI', false, null, true, false])
+  assert.deepEqual(underLocale(undefined, () => [gemini.noQuotaNote(), gemini.retentionNote()]), [GEMINI_NO_QUOTA, GEMINI_RETENTION])
+  assert.deepEqual([adapters.isGeminiChat('s.jsonl', join('h', '.gemini', 'tmp', 'p', 'chats', 's.jsonl')), adapters.isGeminiChat('a.jsonl', join('h', '.gemini', 'tmp', 'p', 'chats', 'parent', 'a.jsonl')),
+    adapters.isGeminiChat('logs.json', join('h', '.gemini', 'tmp', 'p', 'logs.json')), adapters.isGeminiChat('s.json', join('h', '.gemini', 'tmp', 'p', 'chats', 's.json'))], [true, true, false, false])
+  assert.ok(readDoc('src/dashboard.ts').includes('--gemini: var(--vscode-terminal-ansiCyan'), 'Gemini CLI\'s hue is no longer the terminal cyan: say so in the notes')
+  assert.equal(GEMINI_CHECKED, '2026-10-01')
+  assert.equal(GEMINI_PROMO_UNTIL, '2027-01-01')
+  assert.equal(PRICES['gemini-2.5-pro'][0].long?.above, 200_000)
+  assert.equal(priceOf('gemini-3-pro-preview', GEMINI_CHECKED), null)
+  assert.ok(readDoc('src/statusText.ts').includes(`t('${LONG_UNPRICED}'`))
+  const pkg = JSON.parse(readDoc('package.json')) as { contributes: { configuration: Array<{ properties: Record<string, any> }> | { properties: Record<string, any> } } }
+  const confs = Array.isArray(pkg.contributes.configuration) ? pkg.contributes.configuration : [pkg.contributes.configuration]
+  const props = Object.assign({}, ...confs.map((c) => c.properties)) as Record<string, any>
+  assert.deepEqual([props['tokenPace.geminiDir'].default, props['tokenPace.geminiDir'].scope], ['', 'machine'])
+  assert.deepEqual(props['tokenPace.summary.scope'].enum, ['both', 'claude', 'codex', 'gemini'])
+  assert.ok(props['tokenPace.budgets'].items.properties.scope.enum.includes('gemini'))
+  assert.ok(props['tokenPace.planName'].properties.gemini && props['tokenPace.planPriceUsd'].properties.gemini, 'the plan settings take no gemini key')
+  assert.equal(GEMINI_SEEN_CAP, 20_000)
+  assert.ok(readDoc('src/viewModel.ts').includes(`t('${GEMINI_TOTALS_SHORT}', full(q.totalsShort))`))
+  assert.ok(readDoc('src/digest.ts').includes("t('Cache hit rate — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).'"), 'the digest no longer names three providers')
+  const added = section('### Added')
+  for (const claim of [
+    '**Gemini CLI beside Claude Code and Codex.**', 'Token Pace reads the recordings below `~/.gemini/tmp/` — a main session\'s in `<id>/chats/`, a subagent\'s in `<id>/chats/<parent>/` —',
+    'and counts every model response once, however often Gemini CLI writes it again', 'one response is one request',
+    'The input includes the tool-use prompt and the cached part, which is counted as the cache read inside it',
+    '**The provider switch has a third button**, `Claude Code · Codex · Gemini CLI · All`', 'Gemini CLI\'s models are cyan',
+    `*${GEMINI_NO_QUOTA}*`, `*${GEMINI_RETENTION}*`, 'No bar, percentage, reset, pace verdict, forecast or sparkline, no status-bar entry, no alert and no notification.',
+    'read from Google\'s Gemini Developer API pricing page on 1 October 2026', 'at their promotional rate through 31 December 2026 and the full rate from 1 January 2027',
+    'longer than 200,000 tokens is priced at its model\'s long-context rate', `*${LONG_UNPRICED.replace('{0}', 'N')}*`,
+    'such as `gemini-3-pro-preview`, stays unpriced (`–`), never `$0.00`',
+    '`tokenPace.geminiDir` for recordings outside `~/.gemini`', '`GEMINI_CLI_HOME` is honoured', '`~/.cache/.gemini`',
+    '`gemini` as a value of `tokenPace.summary.scope` and of a budget\'s `scope`', '`gemini` in `tokenPace.planName` and `tokenPace.planPriceUsd`',
+    'for a recording at its 20,000 counted ids', '*Copy Diagnostics* counts the transcripts per provider and has a *Gemini reader* row',
+    '**The digest\'s cache sentence names all three providers**',
+  ]) assert.ok(added.includes(claim), `the 2.0.0 entry does not say: ${claim}`)
+  assert.equal(full(GEMINI_SEEN_CAP), '20,000')
+
+  // Changed: the store name, the accent, the switch's rows, the words, the explanations, the footnote, the export.
+  assert.deepEqual([nlsEn.displayName, nlsDe.displayName], ['Token Pace — Claude Code, Codex & Gemini CLI', 'Token Pace — Claude Code, Codex & Gemini CLI'])
+  assert.deepEqual([nlsEn['config.summary.scope.enum.both'], nlsEn['config.attribution.enum.project']], ['All providers together', 'Per-project figures and per-session data'])
+  assert.ok(readDoc('src/dashboard.ts').includes(':root[data-provider='), 'the accent no longer follows the shown provider')
+  assert.ok(readDoc('src/viewModel.ts').includes(`t('${PROJECTS_NOTE_2_0}'`))
+  const footnote = underLocale(undefined, () => laterChecksText([...adapters.SOURCES]))
+  assert.equal(footnote, 'claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01)')
+  const changed = section('### Changed')
+  for (const claim of [
+    '**The store name** is *Token Pace — Claude Code, Codex & Gemini CLI*',
+    '**The page\'s accent follows the provider the switch shows**: under *Codex* the heatmap, the hours', 'under *Gemini CLI* cyan; under *All* and *Claude Code* they stay blue',
+    '**The provider switch may take two rows** at the narrowest sidebar, 260 px, in Spanish, Finnish, Hungarian, Indonesian, Japanese, Polish, Brazilian Portuguese, Romanian, Turkish and Vietnamese',
+    '**"Both providers" became "all providers"**', '`tokenPace.summary.scope`\'s `both` reads *All providers together* — the value keeps its name, so a stored `both` stays valid and sums all three',
+    `\`project\` reads *${nlsEn['config.attribution.enum.project']}*`, `*${PROJECTS_NOTE_2_0.replace('{0}', '45')}*`,
+    'a request is *one per recorded response*', 'the cache hit rate is *cache reads ÷ all input*',
+    `*Prices as of ${PRICES_AS_OF}; checked later: ${footnote}.*`,
+    '**The Data quality section lists quota sources only for the providers that have one**',
+    `**The JSON export's \`schema_version\` is ${RELEASED_2_0.EXPORT_SCHEMA_VERSION}**: no field is added and no column moves, but \`source\` can be \`gemini\` and \`tier\` \`long\`, and \`pricing.sources\` names \`ai.google.dev\``,
+    'not by native speakers', '*Gemini CLI* is written as it is in every language',
+  ]) assert.ok(changed.includes(claim), `the 2.0.0 entry does not say: ${claim}`)
+  assert.equal(props['tokenPace.summary.scope'].default, 'both')
+  assert.ok(Object.values(PRICE_SOURCE_PAGES).flat().includes('ai.google.dev'))
+
+  // Fixed: the source age's glue, the second reading, the follower, the dashes.
+  const main = readDoc('src/webview/main.ts')
+  const host = readDoc('src/extension.ts')
+  assert.ok(main.includes("return '\\u00a0' + glue(minutes + ' min');"), 'the source age is no longer glued to its source and its unit: say so in the notes')
+  assert.ok(host.includes("log.info('Cold start: a newer scan replaces the one still reading.')"), 'a second reading no longer replaces the first')
+  assert.ok(host.includes('followerKeptBuckets'), 'the follower no longer keeps a leader\'s table built under none')
+  const fixed = section('### Fixed')
+  for (const claim of ['**A quota source\'s age stays with its unit**', '*poll 2 min* no longer breaks between the source, the figure and *min*',
+    '**A second reading at start-up replaces the first.**', 'until 2.0 the earlier reading\'s answer could arrive last and win',
+    '**A window that only displays another window\'s figures shows them all**', '**A table with nothing counted is a table of dashes**']) {
+    assert.ok(fixed.includes(claim), `the 2.0.0 entry does not say: ${claim}`)
+  }
+
+  // Privacy: what of Gemini CLI is opened and read, no host, the two snapshot fields.
+  assert.ok(readDoc('src/agg.ts').includes('sources: [...SOURCES],'), 'the snapshot no longer names its providers')
+  const allow = readDoc('scripts/check-privacy.mjs')
+  const allowList = allow.slice(allow.indexOf('export const DEFAULT_ALLOW = ['), allow.indexOf(']', allow.indexOf('export const DEFAULT_ALLOW = [')))
+  assert.equal(/google/i.test(allowList), false, 'a Google host is on the network allow-list: the notes say none is contacted')
+  const privacy = section('### Privacy')
+  for (const claim of ['**Of Gemini CLI only the chat recordings are opened**', 'Never `oauth_creds.json` or any other file of `~/.gemini`, never `logs.json` (your prompts)',
+    'never a message, a thought, a tool\'s arguments or its result', 'the project marker `.project_root` gives the project its key; its path is never stored',
+    '**No network, no new host.**', 'no Google host is ever contacted, there is no usage page for Gemini CLI, and the network allow-list is unchanged',
+    '**Two new fields in the token snapshot, and nowhere else**: `sources`', '`geminiSeen`, twelve hex digits of a hash for each counted id — never an id, at most 20,000 per file']) {
+    assert.ok(privacy.includes(claim), `the 2.0.0 entry does not say: ${claim}`)
+  }
+
+  // Internal: the versions and the ledger as 2.0.0 ships them (RELEASED_2_0's literals), the registry, the e2e, the harness.
+  assert.ok(READABLE_STATE_VERSIONS.includes(RELEASED_2_0.STATE_VERSION))
+  const internal = section('### Internal')
+  for (const claim of [
+    `\`STATE_VERSION\` ${RELEASED_2_0.STATE_VERSION} and \`AGENT_TABLES_REVISION\` ${RELEASED_2_0.AGENT_TABLES_REVISION}; \`EXPORT_SCHEMA_VERSION\` ${RELEASED_2_0.EXPORT_SCHEMA_VERSION}`,
+    'so a downgrade to 1.15.0 and back loses nothing that is still on disk', '**The provider registry asks capabilities, not names.**',
+    'a test counts every comparison of a provider id outside the registry, file by file — seven, each with its reason',
+    `2.0's holds ${RELEASED_2_0.LEDGER} entries since the 1.15.0 release (\`l10n/rekey.json\`)`, '1080 values', 'the 23 texts and settings sentences that name them',
+    '**The smoke test in a real window has a tenth check**', '693 probe files',
+  ]) assert.ok(internal.includes(claim), `the 2.0.0 entry does not say: ${claim}`)
+  // The figures of 1080 values and the 23 keys: 27 languages × 40 keys, and the frame's list.
+  assert.equal(27 * 40, 1080)
+  const frame = readDoc('test/l10n.languages.test.ts')
+  const names = frame.slice(frame.indexOf('export const PRODUCT_NAMES_2_0'), frame.indexOf('\n]', frame.indexOf('export const PRODUCT_NAMES_2_0')))
+  assert.equal((names.match(/^\s+\['(bundle|nls)', /gm) ?? []).length, 23, 'PRODUCT_NAMES_2_0 does not list 23 keys')
+  assert.ok(readDoc('test-e2e/suite/index.ts').includes("rootsCheck('gemini')") && readDoc('test-e2e/run.mjs').includes('GEMINI_CLI_HOME: undefined'), 'the tenth check or the unset variable is gone')
+  const single = readDoc('test/adapters.test.ts')
+  const listed = single.slice(single.indexOf('const SINGLE_ID_ALLOWED'), single.indexOf('\n]', single.indexOf('const SINGLE_ID_ALLOWED')))
+  assert.equal([...listed.matchAll(/^\s+\['src\/[^']+', (\d+), /gm)].reduce((n, m) => n + Number(m[1]), 0), 7, 'SINGLE_ID_ALLOWED no longer holds seven comparisons')
+
+  // Claims the notes must not make: nothing beyond an AI agent's reading, no path, file, package, review or date of publish.
+  for (const never of [/professional/i, /native[- ]quality/i, /proofread/i, /certified/i, /fluent/i, /\breview/i, /(?<!un)tested on macOS/i,
+    /both providers(?!"| became)/i, /per-session records/, /Claude blue, Codex purple(?!, Gemini)/]) {
+    assert.equal(never.test(entry), false, `the 2.0.0 entry says ${never}`)
+  }
+  // A `/tmp/` is a scratch path unless it is Gemini CLI's own `~/.gemini/tmp/`, which the entry names.
+  for (const never of [/\/home\//, /plan-\d\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /(?<!\.gemini)\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\d?\b/, /\bO1\b/, /\b45475e5\b/, /\b[0-9a-f]{7}\b/]) {
+    assert.equal(never.test(entry), false, `the 2.0.0 entry mentions ${never}`)
+  }
+  // The only ISO days in the entry are the footnote's; the entry's own date is left for the publish.
+  assert.deepEqual([...new Set(entry.match(/\d{4}-\d{2}-\d{2}/g))].sort(), ['2026-09-06', '2026-09-24', '2026-10-01'])
+})
+
+test('the pages carry the sentences of the 2.0 documentation package, held to the code — Gemini CLI on every page a reader looks in (counting, quota sources, privacy, settings, dashboard, export, cost, sessions, numbers, history, notifications, troubleshooting, Windows, languages, development, the walkthrough, the README) — and the old claims are gone (2.0 P11)', () => {
+  const adapters = require('../src/adapters') as typeof import('../src/adapters')
+  const { GEMINI_SEEN_CAP, storedSources } = require('../src/agg') as typeof import('../src/agg')
+  const { slugOf } = require('../src/project') as typeof import('../src/project')
+  const { cacheHitParts, freshInput } = adapters
+  const vm = readDoc('src/viewModel.ts')
+
+  // counting.md: the long tier, the short total and where it is said, the unknown model, the cap's line, the downgrade.
+  const counting = flatText(doc.counting)
+  assert.ok(readDoc('src/agg.ts').includes("const tier: Tier = above !== null && tok.input > above ? 'long' : 'standard'"), 'the long tier is chosen otherwise now')
+  assert.ok(readDoc('src/agg.ts').includes("const model = cleanAgentName(d.model, AGENT_MODEL_MAX_CHARS) ?? 'unknown'"))
+  assert.equal(priceOf('unknown', GEMINI_CHECKED), null)
+  assert.deepEqual(storedSources({}), ['claude', 'codex'], 'a snapshot without sources no longer counts as Claude Code\'s and Codex\'s')
+  assert.deepEqual(storedSources({ sources: ['claude', 'codex', 'gemini'] }), ['claude', 'codex', 'gemini'])
+  for (const claim of ['Since 2.0 a fifth, `long`: a Gemini CLI response whose prompt (`tokens.input`, the cached part included, the tool-use prompt not) is longer than its model\'s long-context threshold',
+    'is counted as recorded, never repaired, and counted once more where Token Pace says what it set aside — in the log, in the dashboard\'s Data quality section, the Quick Pick and the markdown document',
+    `(*${GEMINI_TOTALS_SHORT.replace('{0}', '3')}*, a line only while the count is above 0) and in the *Gemini reader* row of *Copy Diagnostics*`,
+    'A response that names no model — Gemini CLI writes an empty answer without one — is counted under `unknown`, which no price row knows',
+    `A recording that holds more than ${full(GEMINI_SEEN_CAP).replace(',', ' ')} counted ids keeps the newest ${full(GEMINI_SEEN_CAP).replace(',', ' ')}`,
+    '**a downgrade to 1.15.0 and back loses nothing that is still on disk**', 'which a 1.15.0 export then lists with `"source": "gemini"`',
+    'One case is not covered: a read position is told to be Gemini CLI\'s by the roots configured when 2.0 starts',
+    'A window that only displays another window\'s figures never drops or re-reads',
+    'and Gemini CLI its chat recordings after 30 days by default']) {
+    assert.ok(counting.includes(claim), `docs/counting.md does not say: ${claim}`)
+  }
+  assert.ok(vm.includes("t('1 Gemini CLI recording holds {0} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.', full(GEMINI_SEEN_CAP))"))
+  assert.ok(counting.includes(`*1 Gemini CLI recording holds ${full(GEMINI_SEEN_CAP)} counted ids, the most kept per recording — a rewrite of it may count a forgotten id again.*`))
+
+  // quota-sources.md and dashboard.md: no "no source answered" line for a provider without a quota source.
+  assert.deepEqual([...adapters.QUOTA_SOURCES], ['claude', 'codex'])
+  assert.ok(vm.includes('quota: QUOTA_SOURCES.filter((source) => sources.includes(source)).map((source) => ({'), 'Data quality lists the quota sources otherwise now')
+  assert.ok(flatText(doc.quotaSources).includes('Gemini CLI has none to ask, so no line names it — no *Sources gemini: no source answered* on the page, no *Quota sources gemini: …* in the Quick Pick and the markdown document —'))
+  const dash = flatText(doc.dashboard)
+  for (const claim of ['(only for the providers that have quota sources: Gemini CLI has none, so no *Sources gemini: no source answered* line stands there',
+    `*${PROJECTS_NOTE_2_0.replace('{0}', '45')}*`,
+    'Spanish, Finnish, Hungarian, Indonesian, Japanese, Polish — whose word for *All* is *Wszystkie* —, Brazilian Portuguese, Romanian, Turkish and Vietnamese take a second; from 300 px on it is one row',
+    'purple under `Codex` (until 2.0 the Codex view drew them blue), cyan under `Gemini CLI`',
+    'measured against the page\'s background 6.35:1 in Dark Modern and 3.18:1 in Light Modern',
+    'a recording in `chats/<parent>/` for Gemini CLI', 'under the Codex or the Gemini CLI view the line *Claude Code only* stands in for both',
+    '(Codex bills no cache write, and neither does Gemini)', 'a row that counted nothing stays a row of dashes without it',
+    'While the switch shows Codex or Gemini CLI, neither view has an agents part or a context line']) {
+    assert.ok(dash.includes(claim), `docs/dashboard.md does not say: ${claim}`)
+  }
+  assert.equal(underLocale(undefined, () => adapters.adapterFor('codex').cacheNote()).includes('Codex bills no cache write'), true)
+  assert.equal(underLocale(undefined, () => adapters.adapterFor('gemini').cacheNote()).includes('Gemini bills no cache write'), true)
+  assert.ok(readDoc('src/stats.ts').includes("t('Claude Code only — not shown while {0} is selected.'"))
+
+  // privacy.md: the two fields, no host, the leak test, what an export adds in 2.0.
+  const privacy = flatText(doc.privacy)
+  for (const claim of ['These two fields, `sources` and `geminiSeen`, are the only ones 2.0 adds to `state.json`',
+    '`ai.google.dev` stands in the price table as the name of the page its rows were read from, a host name in a string that is never opened, and the network allow-list of `npm run check:privacy` is unchanged',
+    'So do Gemini CLI\'s recordings (2.0): a recording whose message text, reasoning summaries, tool arguments and tool results each carry a synthetic marker',
+    '**What an export adds in 2.0.** No field.']) {
+    assert.ok(privacy.includes(claim), `docs/privacy.md does not say: ${claim}`)
+  }
+  assert.equal(adapters.adapterFor('gemini').usagePageUrl, null)
+
+  // export.md: F3 of Review 2 — checked_later carries the Gemini rows; the diagnostics' rows.
+  const exp = flatText(doc.export)
+  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 11)
+  for (const claim of ['differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names the eleven Gemini rows read after `as_of` on every machine',
+    'the CSV of such a machine is a 1.15 one', 'a *Gemini reader* row with what its reader set aside, counts only',
+    `0 file(s) at the cap of ${GEMINI_SEEN_CAP} ids`, 'and so does Gemini CLI by default, which the message does not name']) {
+    assert.ok(exp.includes(claim), `docs/export.md does not say: ${claim}`)
+  }
+  assert.equal(exp.includes('in its number and that list only'), false, 'docs/export.md still says the export differs in its number and that list only')
+  assert.ok(readDoc('src/diagnostics.ts').includes("lines.push(row('Gemini reader', `${countOf(gemini.totalsShort)} total(s) short of input + output · `"))
+
+  // sessions.md and windows-wsl-remote.md: Review 2 F1 — the Windows key; the name; every program.
+  assert.notEqual(slugOf('C:\\Users\\u\\token-pace'), slugOf('c:\\users\\u\\token-pace'), 'the slug folds the case now: docs/sessions.md\'s Windows sentence is wrong')
+  const sessions = flatText(doc.sessions)
+  for (const claim of ['— **except on Windows**, where Gemini CLI writes the marker\'s path in lower case',
+    'there a Gemini CLI session counts to a project of its own unless the folder\'s whole path is lower case already',
+    'and a Gemini CLI recording by the last part of its project marker\'s path', 'is a new project for every program']) {
+    assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
+  }
+  const windows = flatText(doc.windows)
+  for (const claim of ['and Gemini CLI\'s `~/.gemini` (2.0) to `%USERPROFILE%\\.gemini`', '`tokenPace.geminiDir` (2.0, the `.gemini` directory)',
+    '`GEMINI_CLI_HOME` (a home: its `.gemini` is read)', 'On Windows Gemini CLI writes a project\'s folder in lower case']) {
+    assert.ok(windows.includes(claim), `docs/windows-wsl-remote.md does not say: ${claim}`)
+  }
+  assert.ok(readDoc('src/extension.ts').includes('point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.'))
+
+  // numbers.md: the hit rate's denominator per provider, held to the registry's rule on two buckets.
+  const b = { input: 1000, cacheRead: 600 } as unknown as Parameters<typeof freshInput>[0]
+  assert.deepEqual([freshInput({ ...b, source: 'claude' }), cacheHitParts({ ...b, source: 'claude' })], [1000, { num: 600, den: 1600 }])
+  assert.deepEqual([freshInput({ ...b, source: 'gemini' }), cacheHitParts({ ...b, source: 'gemini' })], [400, { num: 600, den: 1000 }])
+  const numbers = flatText(doc.numbers)
+  for (const claim of ['Claude Code counts cache reads beside fresh input, so its rate is cache read ÷ (input + cache read); Codex and Gemini CLI report them inside their input, so theirs is cache read ÷ input',
+    '| Gemini CLI quota | none: Gemini CLI keeps no quota on the machine', 'Codex\'s 5-hour and 7-day limits — Gemini CLI has none.']) {
+    assert.ok(numbers.includes(claim), `docs/numbers.md does not say: ${claim}`)
+  }
+
+  // history.md, notifications.md, settings.md, cost.md, troubleshooting.md: no sample, no event, the rows, the fold, the item.
+  assert.ok(flatText(doc.history).includes('Gemini CLI (2.0) keeps no quota, so it never leaves a sample'))
+  assert.ok(flatText(doc.notifications).includes('Gemini CLI (2.0) has no quota window, so no event names it, and no message\'s `provider` is ever `gemini`.'))
+  const settingsRow = (name: string): string => doc.settings.split('\n').find((l) => l.startsWith(`| \`${name}\` |`)) ?? ''
+  assert.ok(settingsRow('usagePageLinks').includes('Gemini CLI has no such page here (2.0)'))
+  assert.ok(settingsRow('chart.modelStyle').includes('Claude blue, Codex purple, Gemini CLI cyan'))
+  assert.ok(settingsRow('retentionDays').includes('Claude Code and Gemini CLI delete their own transcripts after about 30 days by default'))
+  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
+  const trouble = flatText(doc.troubleshooting)
+  for (const claim of ['## Gemini CLI\'s usage does not appear', '`GEMINI_CLI_HOME` names — only when that variable was set when **VS Code started**',
+    'Set `tokenPace.geminiDir` to the `.gemini` directory (several are allowed) and run **Reload Window**; the setting wins over the variable',
+    'Under Gemini CLI\'s macOS Seatbelt sandbox the recordings lie in `~/.cache/.gemini/tmp/`', 'Token Pace adds that directory by itself when it exists and `tokenPace.geminiDir` is empty',
+    'Before April 2026 Gemini CLI wrote a session as one `session-*.json` document', 'Gemini CLI deletes chat recordings after 30 days by default (its `sessionRetention` setting)']) {
+    assert.ok(trouble.includes(claim), `docs/troubleshooting.md does not say: ${claim}`)
+  }
+
+  // languages.md: In 2.0 — the ledger, the counts, the names, the corrections, the open questions; development.md.
+  const languages = flatText(doc.languages)
+  for (const claim of [`**In 2.0** the twenty-seven languages worked through 2.0's ledger of English changes (${RELEASED_2_0.LEDGER} entries) in one package by an AI agent (Claude Opus 5.5): per language 40 keys — 23 texts (15 new`,
+    '8 reworded and translated anew', 'and 17 settings sentences (4 new', '1080 values in all',
+    '*Gemini CLI* and *Gemini* are product names, never translated or inflected', 'to write the name at least as often as the English',
+    'four Hebrew values were corrected after it', 'No German text changed after 2.0\'s English was frozen.',
+    '2.0 answers none of them and leaves its own', 'None of them is decided by an agent.']) {
+    assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
+  }
+  assert.deepEqual([15 + 8, 4 + 12 + 1, 27 * (23 + 17)], [23, 17, 1080])
+  const dev = flatText(doc.development)
+  for (const claim of ['## The provider registry (2.0)', '`cacheReadsInInput`', '`billsCacheWrite`', '`billsServerTools`', '`QUOTA_SOURCES`', '`hasPromptCache`', '`hasAgentTree`',
+    '`SINGLE_ID_ALLOWED`: seven comparisons in four files', '`NOT_A_SOURCE`', '`test/cacheRule.test.ts`',
+    `The ledger closed at ${RELEASED_2_0.LEDGER} entries when the English was frozen`, `at the join \`PENDING_ALLOWED\` went back to false, ${RELEASED_2_0.LEDGER} entries since \`45475e5\` and no list left`,
+    `(\`RELEASED_2_0\`: ${RELEASED_2_0.LEDGER} entries, \`STATE_VERSION\` ${RELEASED_2_0.STATE_VERSION}, \`EXPORT_SCHEMA_VERSION\` ${RELEASED_2_0.EXPORT_SCHEMA_VERSION}, \`AGENT_TABLES_REVISION\` ${RELEASED_2_0.AGENT_TABLES_REVISION})`,
+    '`PRODUCT_NAMES_2_0` lists the 23 keys', 'it is this test, not T10, that holds *Gemini CLI* in the other values', '693 since 2.0\'s',
+    'a recording of 20 100 responses, built in memory and written once into the test\'s own temporary directory, keeps 20 000 hashes and counts each response once',
+    'Since 2.0 a tenth check finds Gemini CLI\'s root under the throwaway `HOME`']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+  assert.ok(flatText(doc.release).includes('ten checks, ending in *10/10 checks passed*'))
+
+  // The walkthrough and the README.
+  assert.ok(flatText(readDoc('media/walkthrough/quota.md')).includes('Gemini CLI has no quota source: it keeps no quota on the machine, and its plans count requests, not tokens.'))
+  assert.ok(flatText(readDoc('media/walkthrough/dashboard.md')).includes('Gemini CLI\'s card (2.0) has no bar'))
+  const readme = flatText(README)
+  assert.ok(README.startsWith(`# ${nlsEn.displayName}\n`), 'the README\'s first line does not follow the store name')
+  for (const claim of ['Quota, tokens and API cost for **Claude Code** and **Codex**, and tokens and API cost for **Gemini CLI**',
+    '* **Gemini CLI beside Claude Code and Codex (2.0).**', '→ [Counting](docs/counting.md#gemini-cli)',
+    'Not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI or Google. “Claude”, “Codex” and “Gemini” are the trademarks',
+    'If Claude Code, Codex or Gemini CLI runs on the other side of a remote', 'Gemini CLI writes no quota, and no Google host is ever contacted.',
+    'the provider switch Claude Code · Codex · Gemini CLI · All']) {
+    assert.ok(readme.includes(claim), `README.md does not say: ${claim}`)
+  }
+  assert.ok(README.split('\n').length <= 200, 'README.md is longer than 200 lines')
+
+  // The old claims stand nowhere a reader looks: the pages, the README, the walkthrough, the 2.0.0 notes, both manifests.
+  const log = readDoc('CHANGELOG.md')
+  const entry = log.slice(log.indexOf('\n## 2.0.0'), log.indexOf('\n## 1.15.0'))
+  const pages: Array<[string, string]> = [['CHANGELOG.md 2.0.0', entry], ['README.md', README], ['package.nls.json', readDoc('package.nls.json')],
+    ...Object.entries(doc).map(([k, v]): [string, string] => [`docs/${k}`, v]),
+    ...readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f): [string, string] => [`docs/${f}`, readDoc(`docs/${f}`)]),
+    ...readdirSync(join(ROOT, 'media/walkthrough')).map((f): [string, string] => [`media/walkthrough/${f}`, readDoc(`media/walkthrough/${f}`)])]
+  for (const [pageName, text] of pages) {
+    const t = flatText(text)
+    for (const stale of ['Claude Code & Codex', 'per-session records', 'session records older than', 'is true again until 2.0\'s join',
+      'a new project for both programs', 'in its number and that list only', 'Honoured for both providers', 'gemini-3.8-flash (2026-10-01), gemini-3.7-flash']) {
+      assert.equal(t.includes(stale), false, `${pageName} still says: ${stale}`)
+    }
+    assert.equal(/both providers(?!"| became)/i.test(t), false, `${pageName} still says "both providers"`)
+    assert.equal(/Claude blue, Codex purple(?!, Gemini)/.test(t), false, `${pageName} names the chart's hues without Gemini CLI's`)
+  }
+  for (const stale of ['Claude Code & Codex', 'per-session records']) assert.equal(readDoc('package.nls.de.json').includes(stale), false, `package.nls.de.json still says: ${stale}`)
+})
+
+test('the German pass: every interface text the 2.0 pages and notes quote has the German counterpart the glossary names (2.0 P11, §6)', () => {
+  // §6 of 2.0: the Gemini CLI card's two sentences, the cache note, the long-context lines, the words of the registry.
+  assert.deepEqual([GERMAN[GEMINI_NO_QUOTA], GERMAN[GEMINI_RETENTION]],
+    ['Gemini CLI speichert auf diesem Rechner kein Kontingent, und seine Tarife zählen Anfragen, keine Token — Token Pace zeigt dafür kein Limit, keinen Reset und kein Tempo.',
+      'Gemini CLI löscht Chat-Aufzeichnungen standardmäßig nach 30 Tagen; Nutzung, die Token Pace bis dahin nicht gelesen hatte, wird nicht gezählt.'])
+  assert.equal(GERMAN['counterfactual: cache reads at the input rate (Gemini bills no cache write)'], 'kontrafaktisch: Cache-Lesen zum Eingabesatz (Gemini berechnet kein Cache-Schreiben)')
+  assert.deepEqual([GERMAN[LONG_UNPRICED], GERMAN['long-context rate unknown — no rate on file for this tier']],
+    ['{0} Langkontext-Token haben keinen veröffentlichten Langkontext-Satz und bleiben unberücksichtigt.', 'Langkontext-Satz unbekannt — für diese Stufe ist kein Satz hinterlegt'])
+  assert.deepEqual([GERMAN['all providers'], nlsDe['config.summary.scope.enum.both'], nlsDe['config.summary.scope.enum.gemini']], ['alle Anbieter', 'Alle Anbieter zusammen', 'Nur Gemini CLI'])
+  assert.equal(GERMAN['Cache hit rate — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).'], 'Cache-Trefferquote — {0} {1} ({2}), {3} {4} ({5}), {6} {7} ({8}).')
+  // The Data quality lines, the folded footnote, the explanations, the Projects note and the attribution value (C6: unchanged).
+  assert.equal(GERMAN[GEMINI_TOTALS_SHORT], 'Seit dem Öffnen dieses VS-Code-Fensters: {0} Antworten von Gemini CLI mit einer aufgezeichneten Summe unter Eingabe + Ausgabe, gezählt wie aufgezeichnet.')
+  assert.equal(GERMAN['{0} {1} models ({2})'], '{0} {1}-Modelle ({2})')
+  assert.deepEqual([GERMAN['one per recorded response'], GERMAN['cache reads ÷ all input — {0}'], GERMAN['counted beside fresh input ({0})'], GERMAN['reported inside the input ({0})']],
+    ['eine je aufgezeichnete Antwort', 'Cache-Lesen ÷ gesamte Eingabe — {0}', 'neben der frischen Eingabe gezählt ({0})', 'innerhalb der Eingabe gemeldet ({0})'])
+  assert.deepEqual([GERMAN[PROJECTS_NOTE_2_0], nlsDe['config.attribution.enum.project']],
+    ['mindestens — Sitzungsdatensätze älter als {0} Tage werden nicht behalten', 'Zahlen je Projekt und Datensätze je Sitzung'])
+  assert.equal(GERMAN['Claude Code only — not shown while {0} is selected.'], 'Nur Claude Code — ausgeblendet, solange {0} ausgewählt ist.')
+  // The settings: the store name kept, the plan properties in the Claude value's form, the directory in the claudeDir value's.
+  assert.equal(nlsDe.displayName, nlsEn.displayName)
+  assert.deepEqual([nlsDe['config.planName.gemini.description'], nlsDe['config.planPriceUsd.gemini.description']],
+    ['Tarifname, der neben dem Titel von Gemini CLI steht, z. B. "AI Pro".', 'Monatspreis Ihres Google-AI-Tarifs in USD.'])
+  assert.ok(nlsDe['config.geminiDir.description'].startsWith('Das Verzeichnis von Gemini CLI'), 'the German geminiDir description no longer follows the claudeDir value\'s form')
 })

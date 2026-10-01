@@ -3,6 +3,131 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.0.0 — <date set at publish>
+
+**Gemini CLI is the third provider.** If you run Google's Gemini CLI on this machine, Token Pace now counts its tokens
+from the chat recordings Gemini CLI writes itself — per model, per hour and day, per session and project, with the
+cache share and the API list price where Google publishes one —, with nothing to configure, no network and no sign-in.
+The provider switch at the top of the dashboard gains *Gemini CLI*, the chart draws Gemini's models in a hue of their
+own, and Gemini CLI's quota card says honestly that there is no quota to show: Gemini CLI keeps none on the machine,
+and its plans count requests, not tokens. Beside it the 1.15 leftovers: the Data quality section keeps a source's age
+with its unit in a narrow sidebar, the attribution setting says *per-session data*, and two rare start-up races are
+closed. A major number for a third provider, not a break: every setting, snapshot, export column and keybinding of
+1.15 keeps working.
+
+### Added
+
+* **Gemini CLI beside Claude Code and Codex.** Token Pace reads the recordings below `~/.gemini/tmp/` — a main
+  session's in `<id>/chats/`, a subagent's in `<id>/chats/<parent>/` — and counts every model response once, however
+  often Gemini CLI writes it again: when its tokens arrive, when a tool call is added, when the file is rewritten
+  whole. Its figures are in the Tokens, Models, Tools, Records, Projects and Sessions tables, the key figures, the
+  chart (with the `subagents` split), the heatmap and the hours, the bar's tokens and cost entries, the Quick Pick,
+  the markdown document, *Copy Usage Summary* and the exports. The input includes the tool-use prompt and the cached
+  part, which is counted as the cache read inside it — as Codex counts it —, the output includes the thinking, and
+  one response is one request.
+* **The provider switch has a third button**, `Claude Code · Codex · Gemini CLI · All`, and the chart a third hue:
+  Gemini CLI's models are cyan — the theme's terminal cyan, or a mix of its chart blue and green —, told apart by
+  rank as the other two providers' are.
+* **Gemini CLI's quota card has no quota.** Its title, *Gemini CLI keeps no quota on this machine, and its plans
+  count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.*, the local estimate of the
+  last five hours while anything was counted in them, and *Gemini CLI deletes chat recordings after 30 days by
+  default; usage Token Pace had not read before then is not counted.* No bar, percentage, reset, pace verdict,
+  forecast or sparkline, no status-bar entry, no alert and no notification.
+* **Gemini's prices**, read from Google's Gemini Developer API pricing page on 1 October 2026: Gemini 2.5 Pro, 2.5
+  Flash and 2.5 Flash-Lite, 3.1 Pro Preview, 3.5 Flash and 3.5 Flash-Lite, 3.1 Flash-Lite, 3 Flash Preview, and 3.8,
+  3.7 and 3.6 Flash at their promotional rate through 31 December 2026 and the full rate from 1 January 2027. A
+  response whose prompt is longer than 200,000 tokens is priced at its model's long-context rate where Google states
+  one, and left out with its sentence where it does not — *N long-context tokens have no published long-context rate
+  and are left out.* —; a model Google's page does not list, such as `gemini-3-pro-preview`, stays unpriced (`–`),
+  never `$0.00`. Under a Google sign-in Gemini CLI's requests are not billed per token: the figure is the API list
+  price of the same tokens, as Token Pace's cost has always been for a subscription.
+* **Settings for Gemini CLI**: `tokenPace.geminiDir` for recordings outside `~/.gemini` (one `.gemini` directory or
+  several; without it `GEMINI_CLI_HOME` is honoured, and Gemini CLI's macOS sandbox directory `~/.cache/.gemini` is
+  added when it exists); `gemini` as a value of `tokenPace.summary.scope` and of a budget's `scope`; `gemini` in
+  `tokenPace.planName` and `tokenPace.planPriceUsd` for a Google AI plan — display only, never a limit.
+* **What Gemini CLI's reader set aside is said**: in the Data quality section, the Quick Pick and the markdown
+  document a line for responses whose recorded total is below input + output (counted as recorded), for tool calls
+  without a usable name or id (not counted) and for a recording at its 20,000 counted ids, each only while its count
+  is above 0; *Copy Diagnostics* counts the transcripts per provider and has a *Gemini reader* row.
+* **The digest's cache sentence names all three providers** — *Cache hit rate — Claude Code 96 % (excellent), Codex
+  71 % (good), Gemini CLI 58 % (good).* —, where a third would have been dropped.
+
+### Changed
+
+* **The store name** is *Token Pace — Claude Code, Codex & Gemini CLI*, and the description says that Gemini CLI gets
+  tokens and API cost.
+* **The page's accent follows the provider the switch shows**: under *Codex* the heatmap, the hours, a reading's
+  sparkline, the first parts of the cost composition and the edge of an info box are purple, under *Gemini CLI*
+  cyan; under *All* and *Claude Code* they stay blue.
+* **The provider switch may take two rows** at the narrowest sidebar, 260 px, in Spanish, Finnish, Hungarian,
+  Indonesian, Japanese, Polish, Brazilian Portuguese, Romanian, Turkish and Vietnamese — it wraps between its buttons,
+  never inside one, and is one row from 300 px on.
+* **"Both providers" became "all providers"**: the key figures' split and the Today tile name every provider, and
+  `tokenPace.summary.scope`'s `both` reads *All providers together* — the value keeps its name, so a stored `both`
+  stays valid and sums all three.
+* **The attribution setting says "per-session data"**: `project` reads *Per-project figures and per-session data*,
+  and the Projects table's note *at least — session data older than 45 days are not kept* — "records" is the Records
+  section's word.
+* **The key figures' explanations name each provider's rule**: a request is *one per recorded response*, and the
+  cache hit rate is *cache reads ÷ all input*, counted beside fresh input for Claude Code and inside the input for
+  Codex and Gemini CLI.
+* **The price footnote folds** more than three rows of one provider checked on one day into one item — *Prices as of
+  2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).*
+* **The Data quality section lists quota sources only for the providers that have one**, so no line says that no
+  source answered for Gemini CLI.
+* **The JSON export's `schema_version` is 6**: no field is added and no column moves, but `source` can be `gemini`
+  and `tier` `long`, and `pricing.sources` names `ai.google.dev`. The CSV of a machine without Gemini CLI is the CSV
+  1.15 wrote.
+* **The twenty-seven languages beyond English and German carry every text 2.0 added or changed**, translated by an
+  AI agent and read again by further AI agents, not by native speakers; *Gemini CLI* is written as it is in every
+  language.
+
+### Fixed
+
+* **A quota source's age stays with its unit** in the Data quality section of a narrow sidebar — *poll 2 min* no
+  longer breaks between the source, the figure and *min*.
+* **A second reading at start-up replaces the first.** An attribution or names switch made while the first reading of
+  the transcripts was still under way — Settings Sync at start-up, say — stops that reading and starts again under the
+  newest settings: until 2.0 the earlier reading's answer could arrive last and win.
+* **A window that only displays another window's figures shows them all**: with `tokenPace.attribution` on in its
+  own settings and a snapshot written under `none` it shows every figure without a project split and logs nothing; it
+  reads again only when it takes over.
+* **A table with nothing counted is a table of dashes** and no longer carries the `≈` note of a rolled-up span.
+
+### Privacy
+
+* **Of Gemini CLI only the chat recordings are opened**: `<id>/chats/*.jsonl` and `<id>/chats/<parent>/*.jsonl` below
+  each Gemini CLI `tmp/` directory. Never `oauth_creds.json` or any other file of `~/.gemini`, never `logs.json` (your
+  prompts), `shell_history`, `checkpoints/`, `memory/`, the writer's temporary files or a recording of the old format.
+  Of a recording only a model response's time, model, six token figures and tool calls' names, its own and its tool
+  calls' ids as hashes, and of the first line the session's id with attribution on — never a message, a thought, a
+  tool's arguments or its result.
+  With attribution on the project marker `.project_root` gives the project its key; its path is never stored.
+* **No network, no new host.** Gemini CLI keeps no quota on disk and Token Pace fetches none: no Google host is ever
+  contacted, there is no usage page for Gemini CLI, and the network allow-list is unchanged. `GEMINI_CLI_HOME` is
+  read as `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are.
+* **Two new fields in the token snapshot, and nowhere else**: `sources`, the providers of the build that wrote it, and
+  per Gemini recording `geminiSeen`, twelve hex digits of a hash for each counted id — never an id, at most 20,000 per
+  file. Neither is in an export, the log or the diagnostics report.
+
+### Internal
+
+* **Snapshot and agent tables unchanged**: `STATE_VERSION` 9 and `AGENT_TABLES_REVISION` 10; `EXPORT_SCHEMA_VERSION`
+  6. A new snapshot version would have read every transcript again under attribution and lost what the transcripts
+  no longer hold; `sources` instead lets a provider the snapshot's build did not read be read again, so a downgrade
+  to 1.15.0 and back loses nothing that is still on disk.
+* **The provider registry asks capabilities, not names.** The cache rule — whether cache reads lie inside the input,
+  whether a cache write or a server tool is billed — is the provider entry's, in one place, where four copies tested
+  for Codex; whether a provider has a quota, a prompt cache or an agent tree is a field of its entry; and a test counts
+  every comparison of a provider id outside the registry, file by file — seven, each with its reason.
+* **The re-key ledger.** 2.0's holds 43 entries since the 1.15.0 release (`l10n/rekey.json`), which the twenty-seven
+  languages beyond English and German worked through in one package, 1080 values; a test holds *Gemini CLI* and
+  *Gemini* in every value of the 23 texts and settings sentences that name them.
+* **The smoke test in a real window has a tenth check**: a synthetic Gemini CLI recording in its throwaway home
+  reaches the tokens entry, and `GEMINI_CLI_HOME` is unset for it, so it never reads a real recording.
+* **The dashboard harness** draws Gemini CLI's view, its card and its hue at the narrowest sidebar and right to left,
+  the switch's third button on every page — 693 probe files.
+
 ## 1.15.0 — <date set at publish>
 
 **The quota card says when Token Pace is not fetching.** With `tokenPace.quotaSource` at its default `auto`, Token

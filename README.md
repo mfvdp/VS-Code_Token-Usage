@@ -1,8 +1,8 @@
-# Token Pace — Claude Code & Codex
+# Token Pace — Claude Code, Codex & Gemini CLI
 
-Quota, tokens and API cost for **Claude Code** and **Codex**, permanently in the VS Code status bar, with a detailed
-tooltip, a dashboard in the secondary sidebar, and text-only views for the places a webview cannot go. The project's
-site, in English and German: [token-pace.com](https://token-pace.com).
+Quota, tokens and API cost for **Claude Code** and **Codex**, and tokens and API cost for **Gemini CLI** — permanently
+in the VS Code status bar, with a detailed tooltip, a dashboard in the secondary sidebar, and text-only views for the
+places a webview cannot go. The project's site, in English and German: [token-pace.com](https://token-pace.com).
 
 The bars are coloured by **pace**, not by level: green while consumption stays at or below the share of the window
 that has already elapsed, yellow once it runs ahead of pace, red when the window is spent. A 60 % bar is reassuring an
@@ -16,9 +16,9 @@ CDX 5h ███┃▁▁▁▁ 33% · resets 1h05m     CC Fable 7d █┃▁▁
 
 ![Token Pace in the VS Code status bar: one entry per quota window, each with a pace-coloured bar, an elapsed marker, the percentage and the countdown to its reset](media/screenshot-status-bar.png)
 
-![The Token Pace dashboard in the secondary sidebar: the provider switch Claude Code · Codex · All and the flag of the language picker at the top; quota cards with pace verdict, forecast, the subagents' share of each Claude window and a seven-day sparkline coloured by pace; the Agents section with the agents running now over the tree of the active session, its workflow run and agents — each row with its state, usage, duration and tally, the names in the colour of their state, guide lines from every child to its parent — and the closed row of earlier sessions; the Tokens section folded, the filter block and the summary](media/screenshot-dashboard.png)
+![The Token Pace dashboard in the secondary sidebar: the provider switch Claude Code · Codex · Gemini CLI · All and the flag of the language picker at the top; quota cards with pace verdict, forecast, the subagents' share of each Claude window and a seven-day sparkline coloured by pace, and Gemini CLI's card, which says that it keeps no quota on this machine; the Agents section with the agents running now over the tree of the active session, its workflow run and agents — each row with its state, usage, duration and tally, the names in the colour of their state, guide lines from every child to its parent — and the closed row of earlier sessions; the Tokens section folded, the filter block and the summary](media/screenshot-dashboard.png)
 
-![The Tokens section of the dashboard: the two running windows against the quota cards over the fixed periods, the cache switch over the composition bars, and the cache economy](media/screenshot-tokens.png)
+![The Tokens section of the dashboard: for Claude Code and Codex the two running windows against the quota cards, for Gemini CLI the last five hours and seven days, over the fixed periods; the cache switch over the three composition bars, and the cache economy of the three](media/screenshot-tokens.png)
 
 ![The Claude quota card with its prompt-cache block after the windows: one session measured by the status line, its one-hour cache cooling in 4 m 10 s, and what a cold start would re-write against a cache read; one session cold since ~11:40, estimated from its transcript and marked with ~](media/screenshot-prompt-cache.png)
 
@@ -33,21 +33,20 @@ The pictures are rendered from **preview data** (*Token Pace: Preview Status Bar
 Code base — Cursor and Windsurf currently — cannot install it until they rebase; VSCodium tracks the VS Code releases
 and gets it from Open VSX.
 
-Not affiliated with, endorsed by, or sponsored by Anthropic or OpenAI. “Claude” and “Codex” are the
+Not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI or Google. “Claude”, “Codex” and “Gemini” are the
 trademarks of their respective owners and are used here only to name the tools whose output is read.
 
 ## What you see
 
-* **A status bar entry per quota window**, model-scoped ones included: a pace-coloured bar with the
-  elapsed marker, the percentage and the countdown to the reset. `windowSelect` decides how many
-  appear, `statusBar.show` which kinds exist and in which order, `density` how much text each one
-  gets. → [Status bar](docs/status-bar.md), [every state it can show](docs/status-bar-states.md)
-* **A tooltip with the whole picture**: the window table with used, elapsed, pace and reset,
-  a forecast line per window, the token tables for today / 7 days / 30 days, the freshness
-  line and a provenance line that names what was measured and what was estimated. When a fetch of
-  Token Pace's own fails — a `429` and its backoff — the old figure stays and says so: *Last attempt
+* **A status bar entry per quota window**, model-scoped ones included: a pace-coloured bar with the elapsed marker, the percentage and the countdown to the reset.
+  `windowSelect` decides how many appear, `statusBar.show` which kinds exist and in which order, `density` how much text each one gets. → [Status bar](docs/status-bar.md), [every state it can show](docs/status-bar-states.md)
+* **A tooltip with the whole picture**: the window table with used, elapsed, pace and reset, a forecast line per window, the token tables for today / 7 days / 30 days, the freshness
+  line and a provenance line that names what was measured and what was estimated. When a fetch of Token Pace's own fails — a `429` and its backoff — the old figure stays and says so: *Last attempt
   at 14:20 failed: HTTP 429 … · next attempt in 1h12m* in the tooltip and on the card, and
   `· $(clock) retry 1h12m` after the age of a stale entry. → [Quota sources](docs/quota-sources.md)
+* **Gemini CLI beside Claude Code and Codex (2.0).** Its tokens are counted from the chat recordings Gemini CLI writes
+  itself — per model, hour and day, session and project, with the cache share and the API list price where Google publishes
+  one —, with nothing to configure, no network and no sign-in. Gemini CLI keeps no quota on the machine and its plans count requests, not tokens, so its card says exactly that: no percentage, reset or pace. → [Counting](docs/counting.md#gemini-cli)
 * **A dashboard in the secondary sidebar**, a provider switch at the very top — `Claude Code ·
   Codex · Gemini CLI · All` — that shows the whole page for one provider or for all: quota cards that explain
   their own colour, a seven-day sparkline, the key figures, the daily chart by model with the cost line, the fixed-period
@@ -83,7 +82,7 @@ trademarks of their respective owners and are used here only to name the tools w
   no colour and no alarm. And, opt-in as well, an **agent hook** you install into Claude Code yourself marks an agent
   that waits for your approval. → [Status bar](docs/status-bar.md), [the agent hook](docs/agents.md#the-agent-hook)
 * **What did this project cost?** Opt-in: a Projects table for the range — usage, API cost, sessions, last activity — and
-  a project filter; one folder, one project, for Claude Code and Codex, a pseudonym unless you ask for names. → [Sessions and projects](docs/sessions.md)
+  a project filter; one folder, one project, for Claude Code, Codex and Gemini CLI, a pseudonym unless you ask for names. → [Sessions and projects](docs/sessions.md)
 * **The same figures without a webview**: a markdown report, a searchable Quick Pick, a CSV and a JSON export — the
   agents included in all of them — and a diagnostics report that is safe to paste into an issue.
   → [Export and diagnostics](docs/export.md)
@@ -113,14 +112,15 @@ trademarks of their respective owners and are used here only to name the tools w
   `code --install-extension token-pace-<version>.vsix`, or *Extensions → … → Install from VSIX…*. The
   package is platform-independent; there is no native code.
 
-Nothing has to be configured. If Claude Code or Codex runs on the other side of a remote —
+Nothing has to be configured. If Claude Code, Codex or Gemini CLI runs on the other side of a remote —
 WSL, SSH, a container — see [Windows, WSL and remote development](docs/windows-wsl-remote.md).
 
 ## Privacy
 
-Out of the box this extension makes **no network access at all**: token counts are read from local transcript files,
+Out of the box this extension makes **no network access at all**: token counts are read from local transcript files —
+Gemini CLI's chat recordings among them, read for their figures and never for a message, a thought or a tool's input —,
 and quota percentages from local sources somebody else wrote — a cache file, Claude Code's own status line,
-`~/.claude.json`, the Codex transcripts.
+`~/.claude.json`, the Codex transcripts. Gemini CLI writes no quota, and no Google host is ever contacted.
 
 Fetching quota ourselves is a separate decision, asked for once, in a dialog that states exactly what is sent where;
 the access token is read only then — from `CLAUDE_CODE_OAUTH_TOKEN`, on macOS the Keychain item Claude Code keeps it
@@ -167,11 +167,11 @@ full account is in [Privacy](docs/privacy.md).
 | [Prompt cache](docs/prompt-cache.md) | The cooling warning and what a cold start would cost, which figure is measured and which estimated, the Codex line, the opt-in keep-warm line with every check it makes and what it cannot see, and exactly which fields are read |
 | [The quota cache file](docs/quota-cache-format.md) | The contract for that JSON file, so you can write one yourself |
 | [The “API cost” column](docs/cost.md) | The dated price table and the pages it was read from, your own rates and the list price beside them, the family fallback, and what the figure is not |
-| [Counting](docs/counting.md) | How the transcripts are read, what a lower bound is, retention and the snapshot |
+| [Counting](docs/counting.md) | How the transcripts and Gemini CLI's recordings are read, what a lower bound is, retention and the snapshot |
 | [History and forecasts](docs/history.md) | The stored quota history, burn rate, ETA and the reset retrospective |
 | [Budgets and alerts](docs/budgets-alerts.md) | Limits you state, the thresholds that can fire, and why a budget is not a bill |
 | [Notifications](docs/notifications.md) | Messages to your phone, a chat or your mail: setting up a channel, the consent per host, the six events, what a message holds, no storm, where the secrets are kept |
-| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code and Codex alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |
+| [Sessions and projects](docs/sessions.md) | What a project is — one folder, for Claude Code, Codex and Gemini CLI alike —, what `attribution` stores and never stores, the pseudonym shown by default, the switches and the limits |
 | [Export and diagnostics](docs/export.md) | The CSV and JSON schemas, the clipboard summary, the diagnostics report |
 | [If the bar says …](docs/troubleshooting.md) | Every problem state with its cause and the repair its click performs, the Codex app-server's, the macOS Keychain's, the notifications', the agent hook's, and why no keep-warm line was sent |
 | [Privacy](docs/privacy.md) | Every file read, everything never touched, the quota fetch and the notification channels you set up |

@@ -31,8 +31,8 @@ into local days after `tokenPace.hourRetentionDays` (default **45**), and days i
 twice changes nothing, but it is **irreversible**: the hour profile, the burn rate and the usage
 inside a running quota window need hour resolution. A month bucket is only counted when a range
 contains the whole month, because its days can no longer be told apart. Note that Claude Code
-deletes its own transcripts after about 30 days, so anything older than that exists only in this
-snapshot and cannot be rebuilt by a re-scan. The Records section's *Hours with the most cache written*
+deletes its own transcripts after about 30 days, and Gemini CLI its chat recordings after 30 days by default, so
+anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. The Records section's *Hours with the most cache written*
 (1.11) ranks these UTC hour buckets — shown in the configured zone — by the tokens written to the prompt
 cache, hours rather than requests: the buckets keep no single request, an hour can hold several writes,
 and a large cache write is usually a cold start, a new conversation or a compaction.
@@ -50,7 +50,10 @@ counted in, never more ([Whole hours](numbers.md)).
 
 **Tiers.** Fast mode and US-only inference are independent surcharges, so every bucket is keyed
 by one of four tiers — `standard`, `fast`, `us`, `fast-us` — and the model table marks a
-non-standard tier explicitly.
+non-standard tier explicitly. Since 2.0 a fifth, `long`: a Gemini CLI response whose prompt (`tokens.input`, the
+cached part included, the tool-use prompt not) is longer than its model's long-context threshold — 200,000 tokens
+for the two Pro rows of the [price table](cost.md) — is filed under `long`, so its higher rate and the base rate
+never meet in one bucket; a model the table knows no threshold for is `standard` at every length.
 
 **Reasoning tokens** (`output_tokens_details.thinking_tokens`) are counted and shown separately.
 They are a subset of output, so the composition bar deliberately does not draw them as their own
@@ -109,12 +112,20 @@ the cached part included) and `tool` (the tool-use prompt, which Google's `total
 the input, `cached` the cache read — inside the input, as Codex counts it, so fresh input is input less cache read and
 the hit rate is cache read over input —, `output` and `thoughts` (thinking, which Google bills as output) the output,
 `thoughts` alone the reasoning. No cache write is billed. `total` is a check, never a figure: a response whose `total`
-is smaller than its `input` and `output` is counted as recorded and named in the log. A figure that is not a number of
-at least zero makes the whole response uncounted; a record without `tokens` is no request of zero tokens. **One
+is smaller than its `input` and `output` is counted as recorded, never repaired, and counted once more where Token
+Pace says what it set aside — in the log, in the dashboard's Data quality section, the Quick Pick and the markdown
+document (*Since this VS Code window opened: 3 Gemini CLI responses with a recorded total below input + output,
+counted as recorded.*, a line only while the count is above 0) and in the *Gemini reader* row of *Copy Diagnostics*.
+A tool call without a usable name or id is not counted and counted there the same way. A figure that is not a number
+of at least zero makes the whole response uncounted; a record without `tokens` is no request of zero tokens. A
+response that names no model — Gemini CLI writes an empty answer without one — is counted under `unknown`, which no
+price row knows: its tokens are in every total and left out of the API cost, marked as unpriced. **One
 response is one request, counted once per file**: Gemini CLI writes the same message again and again — when its tokens
 arrive, when a tool call is added, when the file is rewritten whole —, so each counted message's and tool call's `id`
 is remembered as a hash (`geminiSeen` in the token snapshot, at most 20 000 per file) and the first record of an id
-with its figures is the one counted. Of `toolCalls` the `name` counts once per call `id` for the `tools` section.
+with its figures is the one counted. A recording that holds more than 20 000 counted ids keeps the newest 20 000;
+Data quality then says *1 Gemini CLI recording holds 20,000 counted ids, the most kept per recording — a rewrite of
+it may count a forgotten id again.* Of `toolCalls` the `name` counts once per call `id` for the `tools` section.
 **Rewinding a Gemini CLI conversation removes messages from the conversation, not from what was used — Token Pace
 keeps them.** What it cannot see: a request that failed or was retried (Gemini CLI records only the attempt that
 succeeded), a second response whose tokens queued behind another's (the CLI keeps the later), sessions Gemini CLI
@@ -130,7 +141,22 @@ many (`⚠ lower bound — 2 of 41 replies unfinished`). Measured on this machin
 third of the agents have such a reply — nearly always one cut off at the tool call it made, not
 the agent's last: only 22 of 925 agent transcripts end on an unfinished reply.
 
-**Upgrading.** The persisted snapshot is schema version 9 since 1.14.0; version 5, 6, 7 and 8 are still read. Version 9
+**Upgrading.** The persisted snapshot is schema version 9 since 1.14.0, and 2.0 keeps it; version 5, 6, 7 and 8 are
+still read. 2.0 adds two fields a 1.15 build passes over — `geminiSeen` on a Gemini recording's read position and
+`sources`, the providers of the build that wrote the snapshot — rather than a new version, because a new version
+would read every transcript again under attribution and lose the history the transcripts no longer hold. A snapshot
+without `sources` (every one of 1.15 and earlier) counts as written by Claude Code and Codex; for a provider the stored
+list does not name, its read positions, figures, tool rows and session records are dropped together and its files are
+read again as if new — never the read positions alone, which would count every file a second time. So **a downgrade
+to 1.15.0 and back loses nothing that is still on disk**: 1.15.0 drops the Gemini figures, keeps Gemini's read
+positions and, with attribution on, its session records and its project labels — which a 1.15.0 export then lists
+with `"source": "gemini"` —, and writes no `sources`; back on 2.0 those are dropped and the recordings read again.
+One case is not covered: a read position is told to be Gemini CLI's by the roots configured when 2.0 starts, so a
+recording read under a `.gemini` directory that is no longer configured then — `tokenPace.geminiDir` or
+`GEMINI_CLI_HOME` changed in between — keeps its old read position while its figures are gone, and if that directory
+comes back its file resumes from where it was, without its earlier responses; *Token Pace: Re-read Token History*
+reads it whole. A window that only displays another window's figures never drops or re-reads: it shows the snapshot
+as written, and the reading window does the work. Version 9
 lets a figure carry a [project](sessions.md#how-a-project-is-found) — with `tokenPace.attribution` on, two projects
 active in one hour are two buckets of that hour, whose sum is the one bucket of `none` —, and 1.13 would fold two
 projects' figures of an hour into one, so it does not read a version 9 snapshot and reads the transcripts instead. A

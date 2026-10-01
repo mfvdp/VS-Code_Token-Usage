@@ -20,6 +20,8 @@ Part of the [Token Pace documentation](../README.md#documentation).
 | the same | the local `codex app-server` (`account/rateLimits/read`, and since 1.12 its `account/rateLimits/updated` pushes over the standing connection) | exact | poll interval, or each update the app-server pushes (1.12, the default `persistent` mode) — consent required |
 | Tokens per hour / day / model | `~/.claude/projects/**/*.jsonl` | exact | on file change |
 | Tokens per hour / day / model | `~/.codex/sessions/**/rollout-*.jsonl` (and `archived_sessions/`) | exact | on file change |
+| Tokens per hour / day / model (2.0) | Gemini CLI's chat recordings, `~/.gemini/tmp/<id>/chats/*.jsonl` and `chats/<parent>/*.jsonl` ([Counting](counting.md#gemini-cli)) | exact for what was recorded — a failed or retried request is not in the file | on file change |
+| Gemini CLI quota | none: Gemini CLI keeps no quota on the machine, and its plans count requests, not tokens | – (the card says so; the local five-hour estimate beside it is labelled as one) | – |
 | Output of any response with no terminal line — in Claude subagent transcripts, most often a reply cut off at the tool call it made | the same transcripts | **lower bound** (⚠ in tooltip, tables, export, the agent tree's rows and its details, with how many of how many replies are unfinished) | – |
 | Agent states done, failed and stopped | the parent's tool result or task notification, or the workflow run's journal | **recorded** | on file change; the agent tree is pushed at most every 2 s |
 | A workflow run's end | the task notification for its latest `Workflow` launch, else its members' recorded ends, else Claude Code's run record (`<session>/workflows/wf_<id>.json`) | **recorded**, the source named in the sentence; without one the run's state is derived from its members | on file change; a run record only when its size or time changed |
@@ -63,6 +65,13 @@ no mark for it: `≈` on such a row says that the oldest hours of the span are a
 “Usage” means fresh input + cache write + output. Cache reads are listed separately because
 they would otherwise dominate the total by a factor of ~1000.
 
+**Cache hit rate** is cache reads over all the input a request read, and what *all the input* is depends on how the
+provider reports it: Claude Code counts cache reads beside fresh input, so its rate is cache read ÷ (input + cache
+read); Codex and Gemini CLI report them inside their input, so theirs is cache read ÷ input, and their fresh input is
+input less cache read. The Cache hit card's explanation says which applies to the providers it shows (*cache reads ÷
+all input — …*), and since 2.0 the rule is the provider's own in one place, so the card, the tables, the bar's
+tooltip and the API cost cannot disagree.
+
 Absence is never drawn as a number: a missing figure is `–`, never `0 %` or `$0.00`; a window
 without a stated length gets no pace and no forecast rather than an invented denominator; a
 day with no data has no row in an export rather than a row of zeros.
@@ -92,7 +101,7 @@ the status bar, the tooltip, the dashboard and the exports alike.
 
 | Term | What it means |
 |---|---|
-| **Window** | One quota bucket of a provider, with a length and a reset time: Claude's 5-hour session, its 7-day plan window, a model-scoped 7-day window, Codex's 5-hour and 7-day limits. Every figure belongs to a window; nothing is ever summed across two |
+| **Window** | One quota bucket of a provider, with a length and a reset time: Claude's 5-hour session, its 7-day plan window, a model-scoped 7-day window, Codex's 5-hour and 7-day limits — Gemini CLI has none. Every figure belongs to a window; nothing is ever summed across two |
 | **Pace** | Consumption compared with the share of the window that has **already elapsed**, not with a fixed threshold. `ratio = (used ÷ limit) ÷ (elapsed ÷ window)`; `1.0` is exactly on pace |
 | **Ahead of pace / spare** | The same relation as a difference of percentages (`used % − elapsed %`). Above the line it reads `5 % ahead of pace`, below it `36 % of the window still spare`. The unit is percentage points of the window, written `%` — the same sign as the figure above it |
 | **Elapsed marker** | The `┃` inside the bar, at the position the window's own clock has reached. Fill that has not reached it is spare, fill beyond it is ahead of pace. It is what makes the verdict readable without colour. The dashboard bar also paints the gap: fill beyond the marker is drawn in a darker shade of the level colour, and track between the end of the fill and the marker in a stronger grey than the rest of the track |

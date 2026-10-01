@@ -17,6 +17,10 @@ always shown, and a reading older than `staleAfterMinutes` is greyed out — the
 dashboard's quota card then says that Token Pace made no fetch of its own and
 where the figure comes from.
 
+Gemini CLI has no quota source: it keeps no quota on the machine, and its plans
+count requests, not tokens. Its card says so and, when it counted any, shows the
+tokens of the last five hours — never a percentage, a reset or a pace.
+
 ### What "poll" means
 
 Fetching the figures ourselves is a separate decision, asked once, in a dialog.

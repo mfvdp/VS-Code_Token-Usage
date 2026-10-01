@@ -302,6 +302,32 @@ of the dashboard sets (see [Languages](languages.md)). When it does not do what 
   as `auto`; or the installed build carries no translation file for it, or the file could not be
   read, and the texts are English. The log says which.
 
+## Gemini CLI's usage does not appear
+
+Gemini CLI writes its chat recordings itself, and Token Pace reads them where Gemini CLI keeps them
+([Counting](counting.md#gemini-cli)). When the Gemini CLI view stays empty — dashes in its tables, its card
+without a local estimate:
+
+* **Its directory is elsewhere.** Token Pace looks in `~/.gemini/tmp/`, or in `.gemini/tmp/` of the home
+  `GEMINI_CLI_HOME` names — only when that variable was set when **VS Code started**, not when it lives in a
+  shell profile alone. Set `tokenPace.geminiDir` to the `.gemini` directory (several are allowed) and run
+  **Reload Window**; the setting wins over the variable. *Copy Diagnostics* lists the roots it reads and the
+  recordings it found per provider (`gemini 0` when it found none).
+* **macOS sandbox.** Under Gemini CLI's macOS Seatbelt sandbox the recordings lie in `~/.cache/.gemini/tmp/`;
+  Token Pace adds that directory by itself when it exists and `tokenPace.geminiDir` is empty — with the setting
+  set, name it there too.
+* **The recordings are of the old format.** Before April 2026 Gemini CLI wrote a session as one
+  `session-*.json` document, rewritten whole; Token Pace does not read those. A session resumed with a newer
+  Gemini CLI is copied into a `.jsonl` recording, which it does read.
+* **They were deleted.** Gemini CLI deletes chat recordings after 30 days by default (its `sessionRetention`
+  setting); usage Token Pace had not read before then is not counted, and a re-read cannot bring it back.
+* **Gemini CLI runs on the other side of a remote** — see [Windows, WSL and remote
+  development](windows-wsl-remote.md) —, or inside a sandbox container that may keep its recordings to itself.
+
+The card never shows a percentage, a reset or a pace for Gemini CLI: it keeps no quota on the machine, and its
+plans count requests, not tokens ([Quota sources](quota-sources.md)). On Windows a folder can be two projects, one
+for Gemini CLI — see [Sessions and projects](sessions.md#how-a-project-is-found).
+
 ## Projects
 
 The `projects` and `sessions` sections and the filter bar's Projects row need `tokenPace.attribution` set to

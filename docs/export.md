@@ -130,8 +130,9 @@ prompt.* `schema_version` is `6` since 2.0, which adds no field and moves no col
 columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
 provider) and `tier` can be `long` (a Gemini response priced at its long-context rate) — and
 `pricing.sources` names Google's price page (`ai.google.dev`) beside the other two; a file of a machine
-without Gemini CLI differs from a 1.15 one in its number and that list only, and the CSV keeps every
-column where schema 5 had it. `5`, 1.14, added `project` to `buckets[]` and as the CSV's last
+without Gemini CLI differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names
+the eleven Gemini rows read after `as_of` on every machine, as it names every provider's rows — and the CSV of such a
+machine is a 1.15 one, every column where schema 5 had it. `5`, 1.14, added `project` to `buckets[]` and as the CSV's last
 column, and gave `sessions[]` the range's sessions named by the dashboard's label — `p:` and the key
 where 1.13 wrote the bare hash of another rule, so no pseudonym of 1.14 matches one of an earlier file
 (`4`, 1.11, added `listCostUsd`, `priceFrom` and `priceApproximate` to `buckets[]`, `listCostUsd` to
@@ -163,7 +164,10 @@ neither the switch nor the chips: the exports write every provider's and every p
 **Copy Diagnostics** builds a report from a field **allow-list**, not by dumping and redacting.
 An unknown field makes the builder throw, so a leak cannot be introduced silently. It contains:
 extension, VS Code, platform, arch, Node, remote name, extension kind, role, consent state,
-attribution mode; roots and file counts; snapshot size, bucket counts, coverage days, retention
+attribution mode; roots and file counts — since 2.0 the count per provider beside the sum (`Transcripts 412
+file(s) — claude 380 · codex 25 · gemini 7`), the Gemini roots among the roots, and a *Gemini reader* row with what
+its reader set aside, counts only (`0 total(s) short of input + output · 0 tool call(s) not counted · 0 id(s)
+forgotten · 0 file(s) at the cap of 20000 ids`); snapshot size, bucket counts, coverage days, retention
 and quota-history size; every quota source with its age or failure and the drift list, and per
 provider one line with the next attempt our own fetch wants — the end of a backoff included — and
 the kind and the time of our own last failed attempt,
@@ -202,7 +206,8 @@ Deleting `keepwarm.json` deletes the accounting and nothing else; no line depend
 returns the Prompts section to the three prompts Token Pace ships; the titles and texts you wrote are in no export, no
 report and no log, so the file is the only place they are. The confirmation says the part
 that matters: the snapshot is rebuilt from the transcripts that are still on disk, and Claude Code
-deletes those after 30 days, so older history is gone for good. Deleting the agent hook's mirror
+deletes those after 30 days, so older history is gone for good — and so does Gemini CLI by default, which the
+message does not name. Deleting the agent hook's mirror
 is safe — its script writes the file again on the next hook call, and the markers it reported go
 with it. The script itself, `agent-hook.js`, is not in the list, and the note under the mirror
 says so: it stays while the hook is installed — the entries in Claude Code's settings run it —

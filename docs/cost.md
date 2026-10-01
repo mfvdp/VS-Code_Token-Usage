@@ -24,8 +24,10 @@ Every rule carries the day it was read and names the page it was read from — `
 `platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
 so a rate never applies retroactively without saying so: a bucket from a day no rule covers is
 priced from the nearest known rule and marked `approximate`. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), gemini-3.8-flash (2026-10-01), gemini-3.7-flash (2026-10-01), gemini-3.6-flash (2026-10-01), gemini-3.5-flash (2026-10-01), gemini-3.5-flash-lite (2026-10-01), gemini-3.1-flash-lite (2026-10-01), gemini-3.1-pro-preview (2026-10-01), gemini-3-flash-preview (2026-10-01), gemini-2.5-pro (2026-10-01), gemini-2.5-flash (2026-10-01), gemini-2.5-flash-lite (2026-10-01).` —,
-under the provider switch's Codex view the table's alone and under its Gemini CLI view the Gemini rows', and the
+days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).`, where
+more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
+and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
+view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
 Models table's `list as of` date is the row's own.
 A footnote after it names the pages those prices were read from, by host name and as text, never as a link —
 *Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.*, under a provider view that

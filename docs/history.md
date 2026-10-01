@@ -13,6 +13,10 @@ reset time, origin and an account fingerprint. That series is what makes burn ra
 forecasts and the reset retrospective possible. Setting it to `0` disables the history, and with
 it the sparklines, the forecast line and the `history` section.
 
+Gemini CLI (2.0) keeps no quota, so it never leaves a sample: `quotaHistory.json` holds Claude's and Codex's
+readings only, and Gemini CLI's card has no sparkline, no forecast and no retrospective — its tokens are in the
+token snapshot like every provider's ([Quota sources](quota-sources.md)).
+
 * **Write guard.** Only an actual reading is stored — a poll answer, a push, or a file whose
   `fetchedAt` moved. A state replayed from memory (a redraw, a mode switch, a follower reloading
   the snapshot) is not a measurement and does not become a sample. A sample that repeats the

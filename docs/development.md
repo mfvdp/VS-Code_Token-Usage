@@ -74,6 +74,17 @@ have a test that names its bound: 250 synthetic projects, `PROJECT_CAP` + 50, fo
 totals exact — the fold's time held under two seconds —, and 2100 session records prune to `SESSION_CAP`, 2000, the
 newest kept.
 
+Since 2.0 Gemini CLI's reader has its own: `test/agg.gemini.test.ts` over the small hand-written recordings of
+`test/fixtures/gemini/` — synthetic ids and paths, written after Gemini CLI's own writer as its source has it, since
+no real recording was opened — holds the four kinds of line, a response written two to four times and counted once,
+a rewritten file, a rewind, a subagent's recording, the token mapping and the `total` check, a figure that is no
+number, the files never opened, a response on either side of midnight UTC, the roots with and without
+`GEMINI_CLI_HOME` and `tokenPace.geminiDir`, the long-context tier, `Snapshot.sources` and the downgrade, and the cap
+of counted ids — a recording of 20 100 responses, built in memory and written once into the test's own temporary
+directory, keeps 20 000 hashes and counts each response once. The leak tests put a synthetic marker under every field
+the reader never reads and find none in any output, and five rows of the read contract name what is read — a
+recording's line, a message record, a response's tokens, a tool call and the project marker.
+
 A handful of questions a fake host cannot answer run in a real editor: `npm run test:e2e` downloads
 VS Code stable into `.vscode-test/`, starts it with this extension in development mode, every other
 extension disabled, a user-data directory of its own and a fresh `HOME` — so the smoke test never
@@ -115,6 +126,43 @@ name different models, and the history tells which part came from which.
 
 The recipe itself — what to run in which order, the two secrets it needs and the publisher
 verification — is in [Releasing](release.md).
+
+## The provider registry (2.0)
+
+Every provider is one entry of `src/adapters/index.ts` — `ADAPTERS`, Claude Code, Codex and Gemini CLI in the order
+the views list them —, and the rest of the code asks the entry, never the provider's id. An adapter names itself
+(`id`, `title`, `name`, `shortLabel`), says where its files are and which of them are its own (`roots`, and
+`matches(name, file)`, which since 2.0 is given the path too: below `~/.gemini/tmp/` only a `.jsonl` in a `chats/`
+directory is a recording), reads a line (`ingest`), and states its facts as fields:
+
+* **The cache rule, in one place.** `cacheReadsInInput` (Codex and Gemini CLI report cache reads inside their input,
+  Claude Code beside it), `billsCacheWrite` (Claude only), `billsServerTools` (Claude's web search, priced per call)
+  and `cacheNote()`, the cache economy's sentence. `freshInput(b)` and `cacheHitParts(b)` are derived from them in
+  the registry, and the aggregator's billable figure, the bar's composition line, the statistics' hit rate and
+  `costWith`'s price all read those two — where until 2.0 four of them compared the id with `'codex'`.
+  `test/cacheRule.test.ts` holds the move to the four old copies on every bucket of the test worlds and a grid of edge
+  buckets, and `test/adapters.test.ts` gives a synthetic third rule to Claude's entry for one call and finds Codex's
+  figures in all four places.
+* **What a provider has.** `quota` (Gemini CLI has none: `QUOTA_SOURCES`, the providers with a quota, is what every
+  loop that polls, reads, persists or alerts iterates — a test pins that list of loops), `noQuotaNote()` and
+  `retentionNote()` (the Gemini CLI card's two sentences), `quotaSourceIds`, `readQuota`, `poll`, `pollVia` and
+  `fingerprintHint` (how a quota is had, if at all), `usagePageUrl` (`null` for Gemini CLI: no page on a new host),
+  `requestsAreEvents`, and the two Claude-only features by capability — `hasPromptCache` (the status line's prompt
+  cache, the cache watch, keep-warm) and `hasAgentTree` (the agent tables, journals and run records, the subagents'
+  share of a window).
+* **No pair left.** Every record keyed by provider is built from the list (`tableOf`), the quota manager's tables,
+  the roots, the scan worker's message, the watchers, the diagnostics and the split of the key figures included, so
+  a fourth entry is one more row everywhere.
+
+**The purity tests** hold that. One finds no title, name or short label spelled out again outside the registry,
+one no array literal of two ids, and since 2.0 a third every comparison of a provider id outside it — `=== '<id>'`,
+`!==`, `case '<id>':`, `.includes('<id>')`, `adapterFor('<id>')` — counted exactly per file against
+`SINGLE_ID_ALLOWED`: seven comparisons in four files, each with the reason of the feature it serves (Claude's own
+reader's placement of a transcript, the Codex card's last-turn cache line, the named predicates of one provider's
+files, the Prompts library's terminal kind). A variable that holds no provider — a terminal's kind, a shell, the
+app-server's limit id, a model name's parts, a recording's `type` — is excluded by name (`NOT_A_SOURCE`), and the
+test asks that each excluded name still exists. A new comparison fails with its file and its line, also in an
+allowed file.
 
 ## Translating
 
@@ -299,7 +347,7 @@ again. The 1.15.0 notes' test holds the literals of 1.15 (`RELEASED_1_15`: 25 en
 
 2.0's ledger started at the 1.15.0 release (`node scripts/l10n-rekey.mjs --start 45475e5`: 1325 `t()` keys — 285 in the
 dashboard part, 221 in host, 497 in model, 411 in text, a key in several parts counted in each —, 334 manifest keys)
-with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` is true
+with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` was true
 again until 2.0's join. The 1.15 pages' test had compared their 1.15 figures with the repository while the ledger was
 1.15's — its count, no list on disk, the frame's switch, the clock lists, `FIGURE_LABEL_KEYS` and the export's schema —;
 since that `--start 45475e5` it holds them as literals of 1.15.0. The ledger's own test pins `45475e5`'s counts. From
@@ -307,7 +355,26 @@ since that `--start 45475e5` it holds them as literals of 1.15.0. The ledger's o
 true a list on disk is the build branch's normal state, and once the join has set it false a list left on disk is a
 problem — the check exits 1 and names each one (`--strict` asks the same while it is still true); the release build
 keeps its own check that `l10n/pending` is gone. The packages that change the English or the German append the entries,
-numbered from 1. 1.15's 25 entries stay in the history at `45475e5`.
+numbered from 1. 1.15's 25 entries stay in the history at `45475e5`. The ledger closed at 43 entries when the English
+was frozen — *all providers*, the two sentences that name the three directory settings, the Gemini CLI card's
+sentence and its retention sentence, the cache note, the long-context lines, the digest's three-provider sentence,
+the folded price footnote, the Data quality lines of the Gemini CLI reader, the Requests and Cache hit explanations
+told per provider, the Projects note's *session data*, and seventeen settings sentences (the store name and
+description among them) —, which the twenty-seven worked through in one package, 40 keys and 1080 values; at the
+join `PENDING_ALLOWED` went back to false, 43 entries since `45475e5` and no list left, `l10n-rekey --check` exits 1
+for a list left on disk, and `node scripts/nls-sources.mjs --check --strict` is the gate again. The 2.0.0 notes' test
+holds the literals of 2.0 (`RELEASED_2_0`: 43 entries, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 6,
+`AGENT_TABLES_REVISION` 10) and reads no live figure, as `RELEASED_1_15` holds 1.15.0's.
+
+**The product names of 2.0.** *Gemini CLI* and *Gemini* stand in `SAME_IN_EVERY_LANGUAGE` beside *Claude Code* and
+*Codex*, so T9 takes them out of a text as it takes the other names. That alone would let a translated name pass, so
+the join added a test of its own: `PRODUCT_NAMES_2_0` lists the 23 keys whose English writes the third provider — 11
+`t()` keys of `src/adapters/index.ts`, `src/viewModel.ts` and `src/extension.ts` and 12 manifest keys —, a scan of the
+extracted keys and `package.nls.json` holds the list complete, and every language on disk writes each name whole at
+least as often as the English (a hyphen of a compound or a particle beside it counts; *GeminiCLI*, *Gemini-CLI* or a
+declined *Geminis* does not), the store name equal to the English in all twenty-eight. T10's own product-name clause
+covers `displayName` and `command.category` only (`PRODUCT_NAME_NLS_KEYS`); it is this test, not T10, that holds
+*Gemini CLI* in the other values.
 
 While lists exist (`PENDING_ALLOWED` in `test/l10n.languages.test.ts` is true), the frame reads them: T1
 and T2 let a key listed `translate` be absent, a manifest key on a list stays out of the rules that
@@ -442,7 +509,7 @@ a colon — 18 `[key, placeholder]` rows over 14 texts, each with its reason —
 listed placeholder a no-break space in whatever language the template is, before the arguments are filled in. A list,
 not a class rule (an uppercase word before a figure would glue a sentence's words too): the Records' *Peak day* is not
 on it, since glued to its date the name tore inside its word in a narrow card. The dashboard harness holds every such
-pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join.
+pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join — 693 since 2.0's.
 
 ## The price table
 

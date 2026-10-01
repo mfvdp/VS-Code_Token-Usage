@@ -19,7 +19,7 @@ power-user settings sit at the end of their group.
 | `windowSelect` | `worstPace` | Which quota windows appear: `worstPace` (one entry per tool — the window that needs attention), `all`, `leading`, `session`, `weekly`, `auto` |
 | `density` | `full` | `full`, `compact` (one item per provider), `minimal` (one item in total) |
 | `clickAction` | `dashboard` | What a click does: `dashboard`, `menu`, `refresh`, `openWebsite`. A problem state always performs its repair instead |
-| `usagePageLinks` | `true` | Make the tooltip title a link to the provider's official usage page and offer it in the menu. The extension never contacts those pages itself |
+| `usagePageLinks` | `true` | Make the tooltip title a link to the provider's official usage page and offer it in the menu. The extension never contacts those pages itself. Gemini CLI has no such page here (2.0): no Google host is ever opened, and the menu lists Claude Code and Codex only |
 | `alignment` | `left` | `left` or `right`. Right-aligned entries are hidden without notice when the window is narrow |
 | `staleAfterMinutes` | `20` | Age (1–1440) from which a reading counts as stale: greyed out, marked, and barred from raising alerts; under `quotaSource` `auto` or `cache` the quota card, the tooltip and the text views say beside it that Token Pace makes no fetch of its own (1.15). A stale entry whose reading a transient failure of our own fetch followed adds the next attempt, `· $(clock) retry 1h12m` |
 | `timezone` | `system` | `system`, `utc`, or an IANA name. Governs the status bar summary as well as the dashboard. Display only — nothing is re-counted; an unusable value falls back |
@@ -69,7 +69,7 @@ power-user settings sit at the end of their group.
 | `dashboard.modelRows` | `12` | Rows in the model table before the rest is folded into “… n more” (0–500); `0` shows every model |
 | `dashboard.topN` | `5` | Rows per table in the `records` and `tools` sections (1–20) — the top models, projects, sessions and tools, and since 1.11 the most expensive days, the longest and largest sessions and the hours with the most cache written. A cap on what is listed, never on what is counted |
 | `dashboard.mode` | `webview` | What *Open Dashboard* and a status bar click open: `webview`, `quickPick`, `markdown` |
-| `chart.modelStyle` | `pattern` | How the bands of one provider are told apart in the daily chart: `pattern` (solid, stripes, cross-hatch, lines, dots in the provider hue), `shade` (lightness steps of the hue) or `both`. With the chart's `subagents` chip pressed, a provider's main sessions take the style's first rank and its subagents the second |
+| `chart.modelStyle` | `pattern` | How the bands of one provider are told apart in the daily chart: `pattern` (solid, stripes, cross-hatch, lines, dots in the provider hue — Claude blue, Codex purple, Gemini CLI cyan), `shade` (lightness steps of the hue) or `both`. With the chart's `subagents` chip pressed, a provider's main sessions take the style's first rank and its subagents the second |
 | `startOfWeek` | `monday` | First day of the week for the heatmap, the weekday grid and `thisWeek` |
 | `planPriceUsd` | `{}` | What you pay per month, per tool, e.g. `{"claude": 100}`; the keys are `claude`, `codex` and `gemini` (your Google AI plan). Used only for the plan-factor line |
 | `calibration.show` | `false` | Show local tokens per quota percentage point, derived from your own history |
@@ -116,7 +116,7 @@ power-user settings sit at the end of their group.
 | Setting | Default | Meaning |
 |---|---|---|
 | `hourRetentionDays` | `45` | How long hour buckets are kept (1–3650) before they are folded into days. Irreversible |
-| `retentionDays` | `400` | How long day buckets are kept (60–36500) before they are folded into months |
+| `retentionDays` | `400` | How long day buckets are kept (60–36500) before they are folded into months. Claude Code and Gemini CLI delete their own transcripts after about 30 days by default, so what is older lives only in the snapshot |
 | `quotaHistoryDays` | `30` | How long quota readings are kept as a time series (0–90). `0` empties the `forecast` entry of `statusBar.show` and the `history` section of the dashboard, and leaves the quota cards without a sparkline or a forecast line |
 | `attribution` | `none` | `none`, `project` or `session` — `project` and `session` store and show the same: the per-project figures (a salted key per project folder, one for Claude Code, Codex and Gemini CLI alike, a worktree's agents included) and a record per session transcript. Switching it on reads the transcripts again; switching between `project` and `session` changes nothing, and back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again ([Sessions and projects](sessions.md#switching)) |
 | `showProjectNames` | `hash` | `hash` (a salted, stable pseudonym such as `p:8f31c0a4e2b1`, screen-share safe — the default since 1.14) or `basename` (the project folder's name, held to `A–Z`, `a–z`, `0–9` and `_ . : @ -`). Switching to `hash` drops the names at once; switching to `basename` reads the transcripts again, since a folder's name is read only while names are on |

@@ -37,7 +37,11 @@ session's `id`; of a Claude line the `sessionId`. `gitBranch` is never read.
 For a Gemini CLI recording (2.0) the folder is the one line of the project marker `.project_root`
 (`~/.gemini/tmp/<id>/.project_root`), which Gemini CLI writes beside its `chats/`, holding the folder's absolute path —, turned into the same directory
 name by the same rule, so a Gemini CLI session started in a folder shares the key of a Claude Code and a Codex
-session started there. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)
+session started there — **except on Windows**, where Gemini CLI writes the marker's path in lower case
+(`c:\users\u\token-pace`) while Claude Code's directory name and Codex's `cwd` keep the folder's case
+(`C:\Users\u\token-pace`): there a Gemini CLI session counts to a project of its own unless the folder's whole
+path is lower case already. Token Pace does not fold the case for the other two, since that would give every
+existing Windows project a new key. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)
 is never the key. The marker is read only with attribution on, once per project directory, at most 4096 bytes and
 never through a link; the path does not outlive the read. A recording without a marker is **(no project)**. Of the
 recording's header line the `sessionId` names the session, else the file's name; a subagent's recording, in a
@@ -56,7 +60,8 @@ digits and `_ . : @ -`: every other character becomes `_`, at most 64 characters
 `B_ro-App`, `Mein Projekt` as `Mein_Projekt`); a name left without a Latin letter or digit — a folder named in
 another script only — names nothing, and the project keeps its pseudonym. The first name read stays. A project
 none of whose main lines has been read yet shows its pseudonym, and so does one whose sessions all moved away
-from the folder. A Codex rollout names its project by its `cwd`'s last part, held to the same letters.
+from the folder. A Codex rollout names its project by its `cwd`'s last part, held to the same letters, and a Gemini
+CLI recording by the last part of its project marker's path (on Windows in the lower case Gemini CLI wrote).
 
 A name or a pseudonym is data: it is never translated, and in Arabic, Hebrew and Persian it stands as one
 left-to-right unit in the filter bar's chips, the Projects and Sessions tables and the records. `(no project)`
@@ -144,7 +149,7 @@ a project filter too. The session records are kept for
 count over a range that reaches further back is a lower bound, marked `⚠`.
 
 Where the rule does not join what you might think of as one project: a folder that is **renamed or moved** is
-a new project for both programs (Claude Code writes the new sessions into a new directory; the old project
+a new project for every program (Claude Code writes the new sessions into a new directory; the old project
 keeps its history, and its last activity stops); two folders whose paths differ only in characters the rule
 turns into `-` (`/a/b-c` and `/a/b/c`) share a key; and how Claude Code names the directory of a very long
 path (it may shorten it) is not traced — a Codex session and a Claude Code session in such a folder may then

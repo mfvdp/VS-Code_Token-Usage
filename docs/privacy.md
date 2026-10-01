@@ -225,8 +225,14 @@ times counts once, also after it rewrote the file. With attribution on, the **pr
 project directory and never through a link — gives the project key the folder's Claude Code and Codex sessions get
 too, and with `showProjectNames: basename` the folder's name; the path itself is never stored, logged, exported or
 shown ([Sessions and projects](sessions.md#how-a-project-is-found)). Since 2.0 the token snapshot also names the
-providers of the build that wrote it (`sources`); a provider it does not name is read again from its files, so a
-downgrade and back loses nothing still on disk. Gemini CLI writes no quota and Token Pace contacts no Google host.
+providers of the build that wrote it (`sources` — `claude`, `codex`, `gemini`, ids and nothing else; a snapshot
+without it counts as Claude Code's and Codex's); a provider it does not name is read again from its files, so a
+downgrade and back loses nothing still on disk ([Counting](counting.md)). These two fields, `sources` and
+`geminiSeen`, are the only ones 2.0 adds to `state.json`, and both are written there alone — never into an export,
+the diagnostics report (its *Gemini reader* row holds counts only), the log or the page. Gemini CLI writes no quota
+and Token Pace reads none, fetches none and contacts no Google host: `ai.google.dev` stands in the price table as the
+name of the page its rows were read from, a host name in a string that is never opened, and the network allow-list
+of `npm run check:privacy` is unchanged.
 
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),
 [Prompt cache](prompt-cache.md#what-is-read)) is written only while you have the opt-in
@@ -518,6 +524,11 @@ neither the folder's name, its parent, its directory's name, the worktree's name
 snapshot's values (its read positions' path keys aside), the view model, the page, the Quick Pick, the markdown
 document and summary, the exports, the status bar, the log or the diagnostics report; under `basename` the folder's
 name appears only where a project is shown, never beside its key, and the worktree's name nowhere.
+So do Gemini CLI's recordings (2.0): a recording whose message text, reasoning summaries, tool arguments and
+tool results each carry a synthetic marker, under a project marker whose path holds one in a folder above the
+project's, leaves no marker in the snapshot, the view model, the page, the markdown document and summary, the Quick
+Pick, the status bar, the CSV and JSON exports, *Copy Diagnostics* or the log — read by the scan worker and by the
+window itself, under `hash` and under `basename`, where the folder's own name may be shown and nothing above it.
 Before the 1.6.0 release a
 review ran one more:
 a synthetic world with prompts, descriptions, results, summaries, scripts, error texts and account
@@ -529,6 +540,13 @@ the JSON the price rows checked after the table's day and the pages the table wa
 (`pricing.checked_later`, `pricing.sources`) — dollar amounts, ISO days, `true` or empty, and host names
 from a constant in the code; never a path, a URL with a path, or a session or project name the export did
 not already carry ([Export and diagnostics](export.md)).
+
+**What an export adds in 2.0.** No field. Gemini CLI's buckets and tool rows are rows like the others, with
+`source` `gemini` and, for a response priced at its long-context rate, `tier` `long`; `pricing.sources` names
+`ai.google.dev` and `pricing.checked_later` the Gemini rows — host names and ISO days from the price table. Of a
+recording the export carries what the dashboard shows of it: the model's name, the counts, the tool names and, with
+attribution on, the project's label and a session's id — never a message, a thought, a tool's arguments or result,
+or the project marker's path.
 
 **What an export adds in 1.14.** Only with `tokenPace.attribution` on: per bucket its project — the CSV's last
 column `project`, `buckets[].project` in the JSON — and the same label on each row of `sessions[]`, which now holds

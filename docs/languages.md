@@ -472,6 +472,26 @@ left-to-right unit each on the page. A reading pass by two further AI agents (Cl
 all twenty-seven side by side, one over Arabic, Hebrew and Persian —, none of them a native speaker; it found nothing
 to change. No German text changed after 1.15's English was frozen.
 
+**In 2.0** the twenty-seven languages worked through 2.0's ledger of English changes (43 entries) in one package by
+an AI agent (Claude Opus 5.5): per language 40 keys — 23 texts (15 new: the Gemini CLI card's sentence and its
+retention sentence, the cache note, the long-context lines, the digest's three-provider sentence, the folded price
+footnote, the Data quality lines of the Gemini CLI reader with their singulars, and four parts of the Requests and
+Cache hit explanations; 8 reworded and translated anew:
+*all providers*, the two sentences that name the three directory settings, the Requests and Cache hit explanations,
+two Data quality lines and the Projects note's *session data*) and 17 settings sentences (4 new — `tokenPace.geminiDir`,
+the scope value `gemini` and the two `gemini` plan properties —, 12 read again and rewritten where the English
+changed, and the store name kept as the English writes it) —, 1080 values in all. *Gemini CLI* and *Gemini* are
+product names, never translated or inflected — Finnish, Turkish and Hungarian attach their endings to a noun after
+the name or join it with a hyphen (*Gemini CLI -sovellus*, *Gemini CLI-felvétel*) —, and a test holds every value
+of the 23 keys whose English names the product to write the name at least as often as the English (Japanese and
+Korean name it a second time where the English says *for it*); the store name, *Token Pace — Claude Code, Codex &
+Gemini CLI*, is the English in all twenty-eight. `tokenPace.geminiDir`, `GEMINI_CLI_HOME`, `.gemini`, `both` and
+`gemini` stand as written. The join left no pending list. A reading pass by two further AI agents (Claude Opus 5.5)
+followed — one over all twenty-seven side by side, one over Arabic, Hebrew and Persian —, none of them a native
+speaker; four Hebrew values were corrected after it, which had written תגובה for a response where the rest of the
+Hebrew texts write תשובה, and a Swedish settings sentence now uses the same word for a session's data as its two
+neighbours. No German text changed after 2.0's English was frozen.
+
 **Open questions.** Neither the questions the 1.10 readers left for native speakers nor those of 1.11 are answered in
 1.12 — one is closed by a fact: VS Code itself writes 受限模式 for Restricted Mode in Traditional Chinese —, and 1.12
 leaves questions of its own, per language family. In French, Spanish, Brazilian Portuguese, Italian and Romanian:
@@ -521,6 +541,14 @@ Hindi *पर* and Arabic *في*, Hebrew *ב-* and Persian *در* before a clock
 card's sentences read well without a verb and the question without *آیا*; in Hebrew, *ייגמר:* before the clock a
 window runs out at, and *מספרים* for the attribution setting's *figures*; and in Arabic, the agreement of *حُسب* in
 the local estimate. None of them is decided by an agent.
+
+2.0 answers none of them and leaves its own: the word each language chose for Gemini CLI's chat recordings (Hebrew
+*רישומי צ׳אט*, not the word for an audio recording); whether the case-free product name reads well in Finnish,
+Turkish and Hungarian; the words for the cyan of Gemini CLI's hue (Russian *голубой*, Ukrainian *блакитний*, Hebrew
+*תכלת*, Persian *فیروزه‌ای*, Arabic *سماوي*, Turkish *camgöbeği*); in Arabic and Hebrew the label forms with a second
+colon (the folded price footnote, the Data quality lines), and in Arabic, Hebrew and Persian the digit *1* before a
+noun in a running sentence; in Hebrew the gender of *one* in the Requests explanation; and in Persian the verb's
+number after *هر کدام*. None of them is decided by an agent.
 
 **Register.** Each language addresses you as its software does: Ukrainian *ви*, Hindi *आप*, Indonesian
 *Anda*, Greek the plural of politeness, Romanian the *dumneavoastră* forms, Hungarian the *Ön* forms

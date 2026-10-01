@@ -53,7 +53,9 @@ history sample. The tooltip of the bar's summary entry says the same sentence un
 preferred source never hides a current one. Fields are **never merged** across sources: two
 readings can belong to two accounts, and a spliced state would be a figure that never existed
 anywhere. The data-quality section lists every candidate with its age or its reason for failing
-— an absent source is a stated absence, not a gap.
+— an absent source is a stated absence, not a gap. It lists them for the providers that have quota sources:
+Gemini CLI has none to ask, so no line names it — no *Sources gemini: no source answered* on the page, no *Quota
+sources gemini: …* in the Quick Pick and the markdown document —; its card says why it shows no quota.
 
 ## The cache file
 

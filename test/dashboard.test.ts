@@ -7089,6 +7089,8 @@ test('a provider switch pushes the switch and exactly the sections whose fields 
   assert.deepEqual(push('provider').payload, { provider: 'codex', language: codex.language })
   assert.equal(push('agents').payload.claudeOnly, 'Claude Code only — not shown while Codex is selected.')
   assert.equal(push('context').payload.provider, 'codex')
+  // 2.0 fix pass (rw, F-RW-200-1): the quota section reads the view too (the page's noReadingYet), so its fragment carries it.
+  assert.equal(push('quota').payload.provider, 'codex')
   // Back to All 300 ms later: the Agents section is the reader's own click, answered at once —
   // its two seconds bound live data, not the switch — and it comes back as a fragment again.
   r.posted.length = 0
@@ -12858,6 +12860,91 @@ test('2.0 P7 (§3 B6, B4 rule 5): the page draws Gemini CLI\'s card as the view 
   const only = pageOf(vmOf({ ui: { providers: ['gemini'] }, quotas: [] }))
   assert.equal(only.includes('No quota reading yet.'), false, only)
   assert.deepEqual(cardsOf(only).map((c) => c.title), ['Gemini CLI'])
+})
+
+/**
+ * 2.0 fix pass (rw): a page context whose section bodies are real places to write into — `[data-body="<key>"]`
+ * answers with one body per key, made on first ask — fed by the host's messages as the webview gets them.
+ */
+function fragmentPage(): { feed: (messages: unknown[]) => void; body: (key: string) => string } {
+  const root = { innerHTML: '', dataset: {}, style: {} }
+  const bodies = new Map<string, { innerHTML: string; dataset: Record<string, string>; style: Record<string, string>; contains: () => boolean; querySelectorAll: () => unknown[] }>()
+  const bodyOf = (key: string): NonNullable<ReturnType<typeof bodies.get>> => {
+    let b = bodies.get(key)
+    if (!b) bodies.set(key, (b = { innerHTML: '', dataset: {}, style: {}, contains: () => false, querySelectorAll: () => [] }))
+    return b
+  }
+  const listeners: Array<(ev: unknown) => void> = []
+  const c = nodeVm.createContext({
+    acquireVsCodeApi: () => ({ postMessage: () => undefined }),
+    document: {
+      addEventListener: () => undefined, getElementById: () => root, querySelectorAll: () => [], activeElement: null,
+      querySelector: (sel: string) => { const m = /^\[data-body="([a-zA-Z]+)"\]$/.exec(sel); return m ? bodyOf(m[1]) : null },
+    },
+    window: {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => { if (type === 'message') listeners.push(fn) },
+      setInterval: () => 0,
+    },
+    console,
+  })
+  nodeVm.runInContext(SCRIPT, c)
+  return {
+    // Each message as the webview receives it: serialised by the editor, in the order the host posted it.
+    feed: (messages) => { for (const m of messages) for (const fn of listeners) fn({ origin: '', data: JSON.parse(JSON.stringify(m)) }) },
+    // A body a whole render wrote is in the root's markup; one a fragment rewrote is its own.
+    body: (key) => bodyOf(key).innerHTML,
+  }
+}
+
+test('2.0 fix pass (rw, F-RW-200-1): the switch into the Gemini CLI view, replayed fragment by fragment in the order the host posts them, draws the Gemini card and no invitation — the quota fragment carries the view; the way back to All draws the cards, and the invitation only while no provider with a quota has a reading', () => {
+  const INVITE = 'No quota reading yet.'
+  const agg = buildAgg()
+  addGeminiResponse(agg, NOW - 3_600_000, 'g-rw')
+  const cfg = makeConfig({ 'tokenPace.dashboard.sections': ['quota', 'summary'] })
+  for (const reading of [true, false]) {
+    const half = reading ? 'Claude Code and Codex with a reading' : 'no reading'
+    const built = (providers: ('claude' | 'codex' | 'gemini')[]): any =>
+      buildViewModel(makeInput({ agg, cfg, ui: { providers }, ...(reading ? {} : { quotas: [] }) }))
+    const r = throttleRig()
+    const page = fragmentPage()
+    r.p.update(built(['claude', 'codex', 'gemini']))
+    r.p.resolveWebviewView(r.view)
+    assert.deepEqual(r.posted.map((m) => m.type), ['data'], half)
+    page.feed(r.posted)
+    r.posted.length = 0
+    // The reader presses Gemini CLI; the host answers with fragments only.
+    r.advance(AG_NOW + 10_000)
+    r.p.update(built(['gemini']))
+    assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], `${half}: a whole page`)
+    const keys = r.sections()
+    assert.ok(keys.includes('quota') && keys.includes('provider'), `${half}: ${keys.join()}`)
+    // The real-window order: the quota fragment before the switch's own.
+    assert.ok(keys.indexOf('quota') < keys.indexOf('provider'), `${half}: ${keys.join()}`)
+    page.feed(r.posted)
+    const gemini = page.body('quota')
+    assert.deepEqual(cardsOf(gemini).map((q) => q.title), ['Gemini CLI'], `${half}: ${gemini}`)
+    for (const absent of [INVITE, 'Fetch quota now', 'Connect the status line', 'data-act="cmd"']) {
+      assert.equal(gemini.includes(absent), false, `${half}: "${absent}" under the Gemini CLI view: ${gemini}`)
+    }
+    assert.ok(page.body('provider').includes('data-src="gemini" aria-pressed="true"'), `${half}: ${page.body('provider')}`)
+    // Why: the quota fragment carries the view it was built for, so the order of the fragments no longer matters.
+    assert.equal(r.posted.find((m) => m.type === 'section' && m.key === 'quota').payload.provider, 'gemini', `${half}: the quota fragment carries no view`)
+    // The way back to All.
+    r.posted.length = 0
+    r.advance(AG_NOW + 20_000)
+    r.p.update(built(['claude', 'codex', 'gemini']))
+    assert.equal(r.posted.find((m) => m.type === 'section' && m.key === 'quota').payload.provider, 'all', half)
+    page.feed(r.posted)
+    const all = page.body('quota')
+    if (reading) {
+      assert.deepEqual(cardsOf(all).map((q) => q.title), ['Claude Code', 'Codex', 'Gemini CLI'], all)
+      assert.equal(all.includes(INVITE), false, all)
+    } else {
+      assert.ok(all.includes(INVITE) && all.includes('Fetch quota now') && all.includes('Connect the status line'), all)
+      assert.deepEqual(cardsOf(all).map((q) => q.title), ['Gemini CLI'], all)
+      assert.ok(all.indexOf(INVITE) < all.indexOf('<div class="card">'), all)
+    }
+  }
 })
 
 // ---------------------------------------------------------------------------

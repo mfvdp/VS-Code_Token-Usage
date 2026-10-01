@@ -116,6 +116,28 @@ test('2.0 P7 (§3 B6 rule 4): the Quick Pick, the markdown document and the copi
   assert.ok(summary.includes('\n' + RETENTION + '\n'), summary)
 })
 
+test('2.0 fix pass (rw, F-RW-200-1): the document follows the page\'s rule — "No quota reading." stands under All while no provider with a quota has a card, and with no card at all, never above the Gemini CLI view\'s card; the Quick Pick has no such line', () => {
+  const agg = geminiWorld(HOUR)
+  const quotaPart = (md: string): string => md.slice(md.indexOf('## Quota'), md.indexOf('\n## ', md.indexOf('## Quota') + 1))
+  for (const quotas of [undefined, []]) {
+    const what = quotas ? 'no quota state' : 'Claude Code and Codex with a reading'
+    const vm = buildViewModel(makeInput({ agg, ui: { providers: ['gemini'] }, ...(quotas ? { quotas } : {}) }))
+    assert.equal(vm.provider, 'gemini')
+    assert.deepEqual(vm.quotas.map((q) => q.source), ['gemini'], what)
+    const part = quotaPart(markdownDocument(vm))
+    assert.equal(part.includes('No quota reading'), false, `${what}: ${part}`)
+    assert.ok(part.includes('### Gemini CLI\n\n_' + NO_QUOTA + '_\n'), `${what}: ${part}`)
+    assert.equal(quickPickItems(vm).some((i) => /No quota reading/.test([i.label, i.description, i.detail].join(' '))), false, what)
+  }
+  // Under All with no card of a provider with a quota — the Gemini card alone —, the line stands above it, as the invitation does on the page.
+  const all = quotaPart(markdownDocument(buildViewModel(makeInput({ agg, quotas: [] }))))
+  assert.ok(all.startsWith('## Quota\n\n_No quota reading._\n\n### Gemini CLI\n'), all)
+  // The view of a provider with a quota and no card at all keeps it (the page: no card, the invitation).
+  const claude = buildViewModel(makeInput({ agg, ui: { providers: ['claude'] }, quotas: [] }))
+  assert.deepEqual(claude.quotas, [])
+  assert.ok(quotaPart(markdownDocument(claude)).startsWith('## Quota\n\n_No quota reading._\n'), quotaPart(markdownDocument(claude)))
+})
+
 test('2.0 P7 (§3 B6, §6): the card\'s two sentences in German, from the shipped bundle', () => {
   const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
   try {

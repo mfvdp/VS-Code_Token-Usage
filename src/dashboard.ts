@@ -47,7 +47,10 @@ type SectionField = keyof ViewModel | `ui.${keyof ViewModel['ui']}`
  */
 export const SECTION_FIELDS: Readonly<Record<string, SectionField[]>> = {
   summary: ['digest'],
-  quota: ['quotas', 'projectFilterIgnoredBy'],
+  // 2.0 fix pass (rw): and the provider switch — the page's noReadingYet() reads `provider` (the view of a provider
+  // without a quota draws its card, not the invitation, §3 B6), so the fragment carries the view it was built for; the
+  // provider fragment, posted after it, used to bring the view too late (F-RW-200-1).
+  quota: ['quotas', 'provider', 'projectFilterIgnoredBy'],
   // The running list and the tree, and the pieces of view state that decide what of it is open:
   // the nodes the reader opened, the node whose details are shown and under which of its rows
   // (1.6 N2), how many of an open node's children the reader asked to see (1.6 D3), and whether

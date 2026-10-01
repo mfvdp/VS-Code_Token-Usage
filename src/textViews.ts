@@ -1023,7 +1023,11 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
 
   L.push(`## ${t('Quota')}`, '')
   // 2.0 §3 B6: a card without a quota is no reading — the line stands while no provider with a quota has a card.
-  if (!vm.quotas.some((q) => q.noQuota === null)) L.push(`_${t('No quota reading.')}_`, '')
+  // 2.0 fix pass (rw): and under the page's rule (noReadingYet): with no card at all, or under All — never above the
+  // card of the one provider the view shows when that provider keeps no quota (the Gemini CLI view).
+  if (!vm.quotas.some((q) => q.noQuota === null) && (!vm.quotas.length || !vm.provider || vm.provider === 'all')) {
+    L.push(`_${t('No quota reading.')}_`, '')
+  }
   for (const q of vm.quotas) {
     const meta = [
       q.planText,

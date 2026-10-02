@@ -1209,3 +1209,78 @@ test('2.0 leak test (§0a.1–§0a.4): no store, view or export of the aggregato
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§0a.2): the re-key's one more read of a Codex rollout's session_meta — the aggregator's half of the leak test
+// (test/extension.test.ts has the host's: the log, the diagnostics report, the state file, the memento).
+// ---------------------------------------------------------------------------
+
+test('2.1 leak test (§0a.2): after the re-key no store, view or export of the aggregator, no map and no log line holds the rollout\'s cwd, its instructions or any other field of its session_meta — the map holds keys only', async () => {
+  const { Aggregator, buildRekeyMap } = require('../src/agg') as typeof import('../src/agg')
+  const { configureRoots } = require('../src/discover') as typeof import('../src/discover')
+  const { setKeyCase } = require('../src/project') as typeof import('../src/project')
+  const { scan } = require('../src/scan') as typeof import('../src/scan')
+  const { toCsv, toJson, toMarkdownSummary } = require('../src/exporter') as typeof import('../src/exporter')
+  const { buildViewModel } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { codexTaskStarted, codexTokenCount, codexTurnContext, iso } = require('./fixtures/helpers') as typeof import('./fixtures/helpers')
+  const { makeConfig, makeInput, timeConfig, NOW } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  const dir = mkdtempSync(join(tmpdir(), 'tp-rekey-leak-'))
+  const CWD = '/Users/TP-LEAK-cwd-above/TP-LEAK-cwd-App'
+  const salt = '00112233445566778899aabbccddeeff'
+  try {
+    configureRoots({ claude: [join(dir, 'claude')], codex: [join(dir, 'codex')], gemini: [join(dir, 'gemini')] })
+    const day = join(dir, 'codex', 'sessions', '2026', '09', '30')
+    mkdirSync(day, { recursive: true })
+    const T = NOW - 3_600_000
+    writeFileSync(join(day, 'rollout-2026-09-30T09-00-00-thread-leak.jsonl'), [
+      JSON.stringify({ timestamp: iso(T), type: 'session_meta', payload: {
+        id: 'thread-leak', originator: 'TP-LEAK-originator', cli_version: 'TP-LEAK-cli', cwd: CWD,
+        instructions: 'TP-LEAK-instructions-do-not-keep', git: { repository_url: 'https://example.invalid/TP-LEAK-git' },
+      } }),
+      codexTurnContext(T, 'gpt-5.4'), codexTaskStarted(T),
+      codexTokenCount({ ts: T + 1000, total: { input: 300, cached: 50, output: 30, total: 330 } }),
+    ].join('\n') + '\n')
+    for (const hashProjects of [false, true]) {
+      const ctx = { attribution: 'project' as const, projectSalt: salt, hashProjects }
+      // The 2.0.0 world (the case kept), then the 2.1 start on Windows: the re-key reads the first line once more.
+      setKeyCase('keep')
+      const old = new Aggregator()
+      await scan(old, { ctx })
+      assert.equal(old.all().reduce((n, b) => n + b.requests, 0), 1, 'the rollout was not read')
+      const stored = JSON.parse(JSON.stringify(old.toSnapshot()))
+      setKeyCase('fold')
+      const agg = Aggregator.fromSnapshot(stored, 'project', !hashProjects)
+      assert.equal(agg.needsKeyFold(), true)
+      const map = buildRekeyMap(agg.cursors, salt)
+      assert.equal(map.size, 1, 'the rollout was not re-keyed')
+      const r = agg.rekeyProjects(map)
+      assert.deepEqual(r, { merged: 1, into: 1, left: 0 })
+      const line = `Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no file on disk names them).`
+      const cfg = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': hashProjects ? 'hash' : 'basename',
+        'tokenPace.dashboard.sections': ['summary', 'tokens', 'projects', 'sessions', 'records'] })
+      const range = { from: '2026-09-01', to: '2026-12-31', label: 'Autumn', preset: 'custom' as const }
+      const vm = buildViewModel(makeInput({ agg, cfg, range }))
+      const outputs: Array<[string, string]> = [
+        ['the snapshot', JSON.stringify(agg.toSnapshot())],
+        ['the map', JSON.stringify([...map])],
+        ['the log line', line],
+        ['the view model', JSON.stringify(vm)],
+        ['the CSV', toCsv(agg, range, cfg, timeConfig(cfg))],
+        ['the JSON export', toJson(agg, range, cfg, timeConfig(cfg), NOW)],
+        ['the summary', toMarkdownSummary(vm)],
+      ]
+      for (const [what, text] of outputs) {
+        // The folder's base name under basename is the one part of the cwd kept (1.14 §0a.2) — never a segment above it.
+        const kept = hashProjects ? text : text.split('TP-LEAK-cwd-App').join('')
+        const at = kept.indexOf('TP-LEAK')
+        assert.equal(at, -1, `${hashProjects ? 'hash' : 'basename'}: ${what} holds a marker: …${kept.slice(Math.max(0, at - 60), at + 60)}…`)
+      }
+      assert.equal(JSON.stringify(agg.toSnapshot()).includes('TP-LEAK-cwd-App'), !hashProjects)
+      for (const k of [...map.keys(), ...map.values()]) assert.match(k, /^[0-9a-f]{12}$/)
+    }
+  } finally {
+    setKeyCase()
+    configureRoots()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -9,8 +9,9 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { Aggregator } from '../src/agg'
+import { foldedKeyPair, keySlug, projectKeyOf, setKeyCase, slugOf } from '../src/project'
 import type { TreeNode } from '../src/agentTree'
 import { AgentTreeInput, buildAgentTree } from '../src/agentTreeBuild'
 import { agentRows, agentsCsv, toCsv, toJson, toMarkdownSummary, toolsCsv } from '../src/exporter'
@@ -1266,5 +1267,87 @@ test('1.14 §3 A2 rule 6, A4 rule 1: with a project chip on, every bucket-built 
     // The chip did filter something: the whole world's figures are not the project's.
     assert.notDeepEqual(all.models, alone.models)
     assert.deepEqual((chip.projectFilterIgnoredBy as string[]), [...PROJECT_FILTER_IGNORED])
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§3 A3 rule 5): the re-key's invariant — what moves is the key, never a figure
+// ---------------------------------------------------------------------------
+
+after(() => { setKeyCase() })
+
+test('2.1 §3 A3 rule 5: the re-key keeps every sum — per hour, day and month and per provider the sum over projects before equals the sum after, and every bucket-built figure of the view model is unchanged but the project rows, which join', () => {
+  const SALT = 'salt-inv'
+  // Folders whose names differ only in case (one folder on Windows), each in Claude Code and in Codex, over 60 days.
+  const folders = ['/Users/U/App', '/users/u/app', '/USERS/U/APP', '/Users/U/Lib', '/users/u/tool']
+  const read = (): Aggregator => {
+    const agg = new Aggregator()
+    agg.attribution = 'project'
+    let n = 0
+    for (const [i, back] of [0, 0, 1, 3, 9, 33, 58].entries()) {
+      for (const [j, folder] of folders.entries()) {
+        const slug = slugOf(folder)
+        const ts = NOW - back * 86_400_000 - (i * 5 + j) * 600_000
+        agg.addClaudeLine(claudeLine({ id: `r-${++n}`, ts, final: true, cwd: folder, sessionId: `s${j}`, model: j % 2 ? 'claude-sonnet-4-6' : 'claude-opus-4-6',
+          usage: { input: 50 * (j + 1) + i, cacheWrite: 7 + j, cacheRead: 300 + i, output: 9 + j, thinking: 2 } }),
+        { isSub: false, file: path.join(CLAUDE_ROOT, slug, `s${j}.jsonl`), attribution: 'project', projectSalt: SALT, hashProjects: false })
+        const cur = { offset: 0, size: 0, ino: 9, dev: 1 }
+        const x = { isSub: false, file: path.join('/virtual', 'codex', 'sessions', `rollout-${i}-${j}.jsonl`), attribution: 'project' as const, projectSalt: SALT, hashProjects: false }
+        agg.addCodexLine(codexMeta({ ts, id: `thread-${i}-${j}`, cwd: folder }), cur, x)
+        agg.addCodexLine(codexTurnContext(ts, 'gpt-5.3-codex'), cur, x)
+        agg.addCodexLine(codexTokenCount({ ts: ts + 1000, total: { total: 300 + j, input: 200 + j, cached: 50, output: 100, reasoning: 5 } }), cur, x)
+      }
+    }
+    // Rolled up, so day and month buckets are re-keyed too.
+    agg.rollup(NOW, 7, 30, tcfg)
+    return agg
+  }
+  const byCoordinate = (snap: Snapshot): Record<string, number[]> => {
+    const out: Record<string, number[]> = {}
+    for (const b of snap.buckets) {
+      const k = `${b.source}|${b.res}|${b.res === 'h' ? b.hour : b.day}|${b.model}`
+      const row = out[k] ?? (out[k] = [0, 0, 0, 0, 0, 0, 0])
+      ;[b.input, b.cacheWrite, b.cacheRead, b.output, b.reasoning, b.requests, b.outputFinal].forEach((v, i) => { row[i] += v })
+    }
+    return out
+  }
+  try {
+    setKeyCase('keep')
+    const old = read()
+    const before = JSON.parse(JSON.stringify(old.toSnapshot())) as Snapshot
+    assert.equal(new Set(before.buckets.map((b) => b.project)).size, 5)
+    assert.ok(before.buckets.some((b) => b.res === 'd') && before.buckets.some((b) => b.res === 'm'), 'the world was not rolled up')
+    setKeyCase('fold')
+    const map = new Map(folders.map((f) => { const p = foldedKeyPair(SALT, slugOf(f)); return [p.old, p.folded] as [string, string] }))
+    const agg = Aggregator.fromSnapshot(before, 'project', true)
+    const r = agg.rekeyProjects(map)
+    assert.deepEqual(r, { merged: 3, into: 2, left: 0 })
+    const after = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+    assert.deepEqual(byCoordinate(after), byCoordinate(before))
+    assert.equal(new Set(after.buckets.map((b) => b.project)).size, 3)
+    assert.deepEqual(new Set(after.buckets.map((b) => b.project)), new Set(folders.map((f) => projectKeyOf(SALT, keySlug(slugOf(f))))))
+    // Fewer buckets, never more: the merged folder's buckets of one coordinate are one.
+    assert.ok(after.buckets.length < before.buckets.length)
+    // Every figure built from the buckets but the project rows: the same view model.
+    const strip = (vm: Record<string, unknown>): Record<string, unknown> => {
+      const out = { ...vm }
+      for (const k of ['projects', 'sessions', 'dataQuality', 'projectFilter', 'projectFilterText']) delete out[k]
+      return out
+    }
+    // What counts buckets moves by design (a merge shrinks the table): the hour profile's note of rolled-up buckets.
+    const vmOf = (a: Aggregator): Record<string, unknown> =>
+      strip(JSON.parse(JSON.stringify(buildViewModel(makeInput({ agg: a, cfg, ui: { range: '90d' } })))
+        .replace(/\d+ rolled-up buckets? in this range/g, 'N rolled-up buckets in this range')) as Record<string, unknown>)
+    assert.deepEqual(vmOf(agg), vmOf(Aggregator.fromSnapshot(before, 'project', true)))
+    // The project rows join: the five folders are three projects, their sum the same.
+    const cfgP = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename', 'tokenPace.dashboard.sections': ['summary', 'projects'] })
+    const rows = (a: Aggregator): Array<{ project: string }> =>
+      buildViewModel(makeInput({ agg: a, cfg: cfgP, ui: { range: '90d' } })).projects.rows
+    assert.equal(rows(Aggregator.fromSnapshot(before, 'project', true)).length, 5)
+    assert.equal(rows(agg).length, 3)
+    // Named by the cased name: App (and Lib) over the lower-case spelling.
+    assert.deepEqual(rows(agg).map((r) => r.project).sort(), ['App', 'Lib', 'tool'])
+  } finally {
+    setKeyCase()
   }
 })

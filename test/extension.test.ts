@@ -6578,3 +6578,174 @@ test('1.15 fix pass after Review 2 (F2): Fetch Quota Now under auto three times 
     g.fetch = savedFetch
   }
 })
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§3 A3 rules 4, 6, 7; §0a.1, §0a.2): the Windows project key — the host's one-time re-key
+// ---------------------------------------------------------------------------
+
+test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) a leader re-keys a 2.0.0 state once after the restore — the three providers of one folder on one key named App, the pressed chips mapped and stored once, one log line —; the next start does not; a 2.0.0 save over it is mapped in at the next start; a follower, attribution none and keep never re-key; no cwd, instruction or other session_meta field reaches the log, the diagnostics, the state or the memento (2.0.0 states made by the readers under keep; the main-thread scan)', async () => {
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const { configureRoots } = require('../src/discover') as typeof import('../src/discover')
+  const { projectKeyOf, setKeyCase } = require('../src/project') as typeof import('../src/project')
+  const { scan } = require('../src/scan') as typeof import('../src/scan')
+  const fx = makeFixture()
+  // Without dist/scanWorker.js: the scan runs in this thread, under the fold this test switched on.
+  const bare = tmpDir('tp-fold-noworker')
+  const SALT = '0f1e2d3c4b5a69788796a5b4c3d2e1f0'
+  const W = T - 2 * 3_600_000
+  const write = (file: string, lines: string[]): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, lines.join('\n') + '\n')
+  }
+  // One folder in all three programs: Claude Code's directory and Codex's cwd keep the case, Gemini CLI's marker is
+  // lower-cased (as on Windows). A second Codex folder carries the leak markers; a third folder's transcript is gone.
+  const claudeProject = path.join(fx.claudeDir, 'projects', '-Users-U-App')
+  write(path.join(claudeProject, 'sess-fold-1.jsonl'), [
+    claudeLine({ id: 'hf1', ts: W, cwd: '/Users/U/App', sessionId: 'sess-fold-1', usage: { input: 100, cacheRead: 40, output: 10 }, final: true }),
+  ])
+  const p2 = (n: number): string => String(n).padStart(2, '0')
+  const d = new Date(W)
+  const codexDay = path.join(fx.codexDir, 'sessions', String(d.getUTCFullYear()), p2(d.getUTCMonth() + 1), p2(d.getUTCDate()))
+  write(path.join(codexDay, 'rollout-2026-01-01T01-00-00-thread-fold.jsonl'), [
+    codexMeta({ ts: W, id: 'thread-fold', cwd: '/Users/U/App' }), codexTurnContext(W, 'gpt-5.4'), codexTaskStarted(W),
+    codexTokenCount({ ts: W + 1000, total: { input: 700, cached: 100, output: 70, total: 770 } }),
+  ])
+  write(path.join(codexDay, 'rollout-2026-01-01T02-00-00-thread-leak.jsonl'), [
+    JSON.stringify({ timestamp: iso(W), type: 'session_meta', payload: {
+      id: 'thread-leak', originator: 'TP-LEAK-originator-host', cli_version: 'TP-LEAK-cli-host', cwd: '/Users/TP-LEAK-cwd-host/Leak',
+      instructions: 'TP-LEAK-instructions-host', git: { repository_url: 'https://example.invalid/TP-LEAK-git-host' },
+    } }),
+    codexTurnContext(W, 'gpt-5.4'), codexTaskStarted(W), codexTokenCount({ ts: W + 2000, total: { input: 300, cached: 0, output: 30, total: 330 } }),
+  ])
+  const gone = path.join(fx.claudeDir, 'projects', '-Users-U-Gone', 'sess-gone.jsonl')
+  write(gone, [claudeLine({ id: 'hg1', ts: W, cwd: '/Users/U/Gone', sessionId: 'sess-gone', usage: { input: 9, output: 1 }, final: true })])
+  fs.cpSync(path.join(REPO, 'test', 'fixtures', 'gemini', 'gemini-dir'), fx.geminiDir, { recursive: true })
+  fs.writeFileSync(path.join(fx.geminiDir, 'tmp', 'app', '.project_root'), '/users/u/app\n')
+  const ctx = { attribution: 'project' as const, projectSalt: SALT, hashProjects: false }
+  const cased = projectKeyOf(SALT, '-Users-U-App')
+  const folded = projectKeyOf(SALT, '-users-u-app')
+  const goneKey = projectKeyOf(SALT, '-Users-U-Gone')
+  /** A 2.0.0 state: the readers under keep (2.0.0's rule), with the window's salt; `more` read on top of `from`. */
+  const v200 = async (from?: Snapshot, more?: string[]): Promise<Snapshot> => {
+    setKeyCase('keep')
+    configureRoots({ claude: [fx.claudeDir], codex: [fx.codexDir], gemini: [fx.geminiDir] })
+    try {
+      const agg = Aggregator.fromSnapshot(from, 'project', true)
+      await scan(agg, { ctx, files: more })
+      return JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+    } finally {
+      configureRoots()
+      setKeyCase('fold')
+    }
+  }
+  const first200 = await v200()
+  // The third folder's transcripts are gone, and with them its read position: no file on disk names its key.
+  fs.rmSync(path.dirname(gone), { recursive: true, force: true })
+  delete first200.cursors[gone]
+  assert.equal('projectKeyCase' in first200, false)
+  const keysOf = (s: Snapshot, source: string): string[] => [...new Set(s.buckets.filter((b) => b.source === source).map((b) => b.project ?? '-'))].sort()
+  assert.ok(keysOf(first200, 'claude').includes(cased) && keysOf(first200, 'codex').includes(cased))
+  assert.deepEqual(keysOf(first200, 'gemini'), [folded])
+  const sumsOf = (s: Snapshot): Record<string, number> => {
+    const out: Record<string, number> = {}
+    for (const b of s.buckets) out[`${b.source}|${b.res}|${b.hour ?? b.day}`] = (out[`${b.source}|${b.res}|${b.hour ?? b.day}`] ?? 0) + b.input + b.output + b.cacheRead + b.requests
+    return out
+  }
+  const before = sumsOf(first200)
+  /** The window's memento: the salt, and the pressed chips of both rows of the folder; writes of the UI state counted. */
+  class CountingMemento extends Map<string, unknown> {
+    uiWrites = 0
+    set(k: string, v: unknown): this { if (k === 'tokenPace.ui') this.uiWrites++; return super.set(k, v) }
+  }
+  const gs = new CountingMemento([['tokenPace.projectSalt', SALT], ['tokenPace.ui', { projects: [cased, folded, goneKey] }]])
+  gs.uiWrites = 0
+  const settings = { 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename' }
+  const WORDS = 'Project keys folded for Windows:'
+  const said = (): string[] => state.log.filter((l) => l.message.startsWith(WORDS)).map((l) => l.message)
+  const saved = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  fs.mkdirSync(fx.storage, { recursive: true })
+  try {
+    setKeyCase('fold')
+    // (1) The first 2.1 start: re-keyed once, before the scan's catch-up.
+    fs.writeFileSync(fx.stateFile, JSON.stringify(first200))
+    await activateHost(fx, bare, { settings, globalState: gs })
+    await waitOwnColdStart(state)
+    assert.deepEqual(said(), ['Project keys folded for Windows: 2 key(s) merged into 2; 1 left as stored (no file on disk names them).'])
+    await state.execute('tokenPace.copyDiagnostics')
+    const outputs: Array<[string, string]> = [['log', state.logText()], ['diagnostics', state.clipboard.join('\n')]]
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const s1 = saved()
+    outputs.push(['state', JSON.stringify(s1)], ['memento', JSON.stringify([...gs])])
+    for (const source of ['claude', 'codex', 'gemini']) assert.ok(keysOf(s1, source).includes(folded), source)
+    for (const source of ['claude', 'codex']) assert.equal(keysOf(s1, source).includes(cased), false, source)
+    // The gone folder's key is left as stored (its figures kept); the rest of the world read on from its cursors: equal.
+    assert.ok(keysOf(s1, 'claude').includes(goneKey))
+    assert.deepEqual(sumsOf(s1), before)
+    assert.equal(s1.projects?.[folded]?.name, 'App')
+    assert.equal(cased in (s1.projects ?? {}), false)
+    // The pressed chips: mapped, the duplicate gone, the unnamed key kept — written once.
+    assert.deepEqual((gs.get('tokenPace.ui') as { projects: string[] }).projects, [folded, goneKey])
+    assert.equal(gs.uiWrites, 1)
+    for (const [what, text] of outputs) {
+      const at = text.indexOf('TP-LEAK')
+      assert.equal(at, -1, `the ${what} holds a marker: …${text.slice(Math.max(0, at - 60), at + 60)}…`)
+      assert.equal(text.includes('/Users/U/'), false, `the ${what} holds a working directory`)
+    }
+    // (2) The next start: the field says it — no pass, the figures equal, the memento not written.
+    await activateHost(fx, bare, { settings, globalState: gs })
+    await waitOwnColdStart(state)
+    assert.deepEqual(said(), [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    assert.deepEqual(sumsOf(saved()), before)
+    assert.equal(gs.uiWrites, 1)
+    assert.equal(s1.projectKeyCase, 'folded')
+    // (3) A downgrade: 2.0.0 saves over it — the field dropped, a new session of the folder filed under the cased key.
+    const added = path.join(claudeProject, 'sess-fold-2.jsonl')
+    write(added, [claudeLine({ id: 'hf2', ts: W + 60_000, cwd: '/Users/U/App', sessionId: 'sess-fold-2', usage: { input: 7, output: 1 }, final: true })])
+    const second200 = await v200(saved(), [added])
+    assert.equal('projectKeyCase' in second200, false)
+    assert.ok(keysOf(second200, 'claude').includes(cased))
+    fs.writeFileSync(fx.stateFile, JSON.stringify(second200))
+    await activateHost(fx, bare, { settings, globalState: gs })
+    await waitOwnColdStart(state)
+    assert.deepEqual(said(), ['Project keys folded for Windows: 1 key(s) merged into 1; 1 left as stored (no file on disk names them).'])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const s3 = saved()
+    assert.equal(keysOf(s3, 'claude').includes(cased), false)
+    assert.deepEqual(sumsOf(s3), sumsOf(second200))
+    assert.equal(s3.projectKeyCase, 'folded')
+    // (4) A follower with the 2.0.0 state: no pass, nothing written — the state's bytes and the memento as they were.
+    const bytes = JSON.stringify(first200)
+    fs.writeFileSync(fx.stateFile, bytes)
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+    const writes = gs.uiWrites
+    await activateHost(fx, bare, { settings, globalState: gs })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(300)
+    assert.deepEqual(said(), [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), bytes)
+    assert.equal(gs.uiWrites, writes)
+    fs.rmSync(fx.leaderFile, { force: true })
+    // (5) Attribution none: no key, no pass — and the field written.
+    fs.writeFileSync(fx.stateFile, bytes)
+    await activateHost(fx, bare, { settings: { 'tokenPace.attribution': 'none' }, globalState: gs })
+    await waitOwnColdStart(state)
+    assert.deepEqual(said(), [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    assert.equal(saved().projectKeyCase, 'folded')
+    // (6) keep (linux and darwin): no pass, no field, the keys as 2.0.0 made them.
+    setKeyCase('keep')
+    fs.writeFileSync(fx.stateFile, bytes)
+    await activateHost(fx, bare, { settings, globalState: gs })
+    await waitOwnColdStart(state)
+    assert.deepEqual(said(), [])
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const kept = saved()
+    assert.equal('projectKeyCase' in kept, false)
+    assert.ok(keysOf(kept, 'claude').includes(cased))
+  } finally {
+    setKeyCase()
+    configureRoots()
+  }
+})

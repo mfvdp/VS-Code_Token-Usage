@@ -44,8 +44,8 @@ import {
 } from './agentHook'
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import {
-  AGENT_TABLES_REVISION, Aggregator, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges, needsNamesReread, needsProjectReread,
-  sourcesToReread,
+  AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges, needsNamesReread,
+  needsProjectReread, sourcesToReread,
 } from './agg'
 import { Alerts } from './alerts'
 import { isolate, itemAriaLabel } from './bidi'
@@ -80,6 +80,7 @@ import { httpsFetch } from './notifyChannels'
 import { notifyHostFor } from './notifyHost'
 import { smtpTransport } from './notifySmtp'
 import { effectivePace, paceVerdict, windowElapsed } from './pace'
+import { rekeyed } from './project'
 import { PROMPTS_MAX, PromptOp } from './prompts'
 import { PromptHostFacts, PROMPTS_FILE_NAME, PromptsHost, PromptStore } from './promptsHost'
 import { configureQuotaFiles, quotaFileFor } from './quota'
@@ -1523,6 +1524,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   // --------------------------------------------------------------- roles
+  /**
+   * 2.1 §3 A3 rule 4 (§0a.1, §0a.2): the one-time re-key of the stored projects on win32 — a leader's, after the restore
+   * and before the first scan's catch-up (every line read after it is filed under the folded key), only while attribution
+   * is on and the stored snapshot did not say its keys were folded (`needsKeyFold`). The map comes from disk
+   * (`buildRekeyMap`: Claude Code's directory names, each Codex rollout's first line once more — the `cwd` never kept),
+   * the figures move with it (`rekeyProjects`, sums exact), the pressed project chips follow (rule 6: mapped, duplicates
+   * removed, the memento written once), the log says it once, and the state is saved with `projectKeyCase`. A follower
+   * never gets here: it shows the leader's snapshot as written; a takeover runs it then.
+   */
+  function foldProjectKeysOnce(): void {
+    if (!agg.needsKeyFold()) return
+    const map = buildRekeyMap(agg.cursors, projectSalt())
+    const r = agg.rekeyProjects(map)
+    const chips = [...new Set(ui.projects.map((k) => rekeyed(map, k)))]
+    if (chips.length !== ui.projects.length || chips.some((k, i) => k !== ui.projects[i])) {
+      ui = { ...ui, projects: chips }
+      void context.globalState.update(UI_KEY, ui)
+    }
+    // §0b.6: English data, no key — counts only, never a key or a path.
+    log.info(`Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no file on disk names them).`)
+    dirty = true
+    void saveState()
+  }
+
   function becomeLeader(): void {
     stopSharedFileWatchers()
     // 1.15 fix pass after Review 2 (F4): the follower read a hash table under basename as it stood — the leader's rule
@@ -1538,6 +1563,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       if (unread.length > 0) log.info(unreadLine(unread))
       agg = restoreAgg(snapshot)
     }
+    foldProjectKeysOnce()
     watchTranscripts()
     ensureCredentialsWatcher()
     // Whatever arrived while another window led is read now, from the stored cursors.

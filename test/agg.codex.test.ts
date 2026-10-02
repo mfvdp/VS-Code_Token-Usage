@@ -2,15 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { strict as assert } from 'node:assert'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
+import * as fs from 'fs'
 import * as path from 'path'
-import { Aggregator, parseCodexRateLimits } from '../src/agg'
-import { projectKeyOf } from '../src/project'
+import { Aggregator, CODEX_META_LINE_MAX_BYTES, buildRekeyMap, parseCodexRateLimits } from '../src/agg'
+import { configureRoots } from '../src/discover'
+import { projectKeyOf, setKeyCase } from '../src/project'
 import { hourIndex } from '../src/time'
 import { Cursor, Snapshot } from '../src/types'
 import {
-  CODEX_FILE, CODEX_ROOT, camelRateLimits, codexMeta, codexTaskStarted, codexTokenCount, codexTurnContext, ctxFor,
-  snakeRateLimits,
+  CODEX_FILE, CODEX_ROOT, camelRateLimits, codexMeta, codexTaskStarted, codexTokenCount, codexTurnContext, ctxFor, iso,
+  snakeRateLimits, tmpDir,
 } from './fixtures/helpers'
 
 const T0 = Date.UTC(2026, 2, 10, 9, 0, 0)
@@ -454,4 +456,85 @@ test('codexLastTurn: a turn without its own time or without a model of the alpha
   // A 64-character model is still one.
   const long = 'g'.repeat(64)
   assert.equal(Aggregator.fromSnapshot({ ...snap, codexLast: { at: T0, model: long } }).codexLastTurn()?.model, long)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§0a.2, §3 A3 rule 4): a rollout's first line, read once more for the re-key — bounded, never through a link
+// ---------------------------------------------------------------------------
+
+after(() => { setKeyCase(); configureRoots() })
+
+test('2.1 §0a.2: the re-key reads a rollout\'s first line through the session_meta parse — the folded key of its cwd for the stored one; a first line of 2 MiB (past the 1 MiB bound), one that is no session_meta, one without a cwd, a cursor without a key and a link are left as stored; a long line inside the bound is read', () => {
+  const dir = tmpDir('tp-rekey-codex')
+  const SALT = 'salt-codex'
+  const cased = projectKeyOf(SALT, '-Users-U-App')
+  const folded = projectKeyOf(SALT, '-users-u-app')
+  try {
+    setKeyCase('fold')
+    const { codex } = configureRoots({ claude: [path.join(dir, 'claude')], codex: [path.join(dir, 'codex')], gemini: [path.join(dir, 'gemini')] })
+    const day = path.join(codex[0], '2026', '09', '30')
+    fs.mkdirSync(day, { recursive: true })
+    const meta = (cwd: string | null, extra: Record<string, unknown> = {}): string => {
+      const payload: Record<string, unknown> = { id: 'thread-x', originator: 'codex_cli_rs', cli_version: '0.0.0', ...extra }
+      if (cwd !== null) payload.cwd = cwd
+      return JSON.stringify({ timestamp: iso(T0), type: 'session_meta', payload })
+    }
+    const rollouts: Record<string, string> = {
+      plain: meta('/Users/U/App'),
+      // A session_meta line with the model's instructions: 2 MiB, past the bound — never read whole.
+      huge: meta('/Users/U/App', { instructions: 'x'.repeat(2 * 1024 * 1024) }),
+      // Inside the bound, longer than one read piece: read.
+      long: meta('/Users/U/App', { instructions: 'y'.repeat(CODEX_META_LINE_MAX_BYTES - 4096) }),
+      turn: codexTurnContext(T0, 'gpt-5.4'),
+      nocwd: meta(null),
+      notjson: '{"timestamp": "2026-09-30T09:00:00Z", "type": "session_meta", "payload": ',
+    }
+    const cursors = new Map<string, Cursor>()
+    for (const [name, first] of Object.entries(rollouts)) {
+      const file = path.join(day, `rollout-2026-09-30T09-00-00-${name}.jsonl`)
+      fs.writeFileSync(file, `${first}\n${codexTurnContext(T0, 'gpt-5.4')}\n`)
+      cursors.set(file, { offset: 0, size: 0, ino: 1, dev: 1, project: cased })
+    }
+    assert.ok(fs.statSync(path.join(day, 'rollout-2026-09-30T09-00-00-huge.jsonl')).size > 2 * 1024 * 1024)
+    // A cursor without a key (attribution was off, or the meta had no cwd): nothing to map, its file not opened.
+    const keyless = path.join(day, 'rollout-2026-09-30T09-00-00-keyless.jsonl')
+    fs.writeFileSync(keyless, `${meta('/Users/U/Other')}\n`)
+    cursors.set(keyless, { offset: 0, size: 0, ino: 1, dev: 1, project: '' })
+    // A link to a rollout: never followed (O_NOFOLLOW where the platform has it).
+    const link = path.join(day, 'rollout-2026-09-30T09-00-00-link.jsonl')
+    const target = path.join(dir, 'outside.jsonl')
+    fs.writeFileSync(target, `${meta('/Users/U/Linked')}\n`)
+    let linked = false
+    try { fs.symlinkSync(target, link); linked = true } catch { /* no links here (Windows without the right) */ }
+    if (linked) cursors.set(link, { offset: 0, size: 0, ino: 1, dev: 1, project: projectKeyOf(SALT, '-Users-U-Linked') })
+    // One rollout each, alone: which of them names the stored key's folded form.
+    const named = (name: string): boolean => {
+      const file = path.join(day, `rollout-2026-09-30T09-00-00-${name}.jsonl`)
+      return buildRekeyMap(new Map([[file, cursors.get(file)!]]), SALT).get(cased) === folded
+    }
+    assert.equal(named('plain'), true)
+    assert.equal(named('long'), true)
+    assert.equal(named('huge'), false, 'a first line past the bound was read')
+    assert.equal(named('turn'), false)
+    assert.equal(named('nocwd'), false)
+    assert.equal(named('notjson'), false)
+    assert.equal(buildRekeyMap(new Map([[keyless, cursors.get(keyless)!]]), SALT).size, 0)
+    if (linked) assert.equal(buildRekeyMap(new Map([[link, cursors.get(link)!]]), SALT).size, 0, 'a link was followed')
+    // The huge rollout alone: its stored key is left as stored by the re-key.
+    const agg = new Aggregator()
+    agg.attribution = 'project'
+    const hugeFile = path.join(day, 'rollout-2026-09-30T09-00-00-huge.jsonl')
+    agg.cursors.set(hugeFile, { ...cursors.get(hugeFile)! })
+    assert.deepEqual(agg.rekeyProjects(buildRekeyMap(agg.cursors, SALT)), { merged: 0, into: 0, left: 1 })
+    assert.equal(agg.cursors.get(hugeFile)?.project, cased)
+    // All of them together: one entry, and the map holds keys only — no path, no cwd, no instruction.
+    const map = buildRekeyMap(cursors, SALT)
+    assert.deepEqual([...map], [[cased, folded]])
+    assert.equal(JSON.stringify([...map]).includes('Users'), false)
+    // No salt (attribution none): no map at all.
+    assert.equal(buildRekeyMap(cursors, '').size, 0)
+  } finally {
+    setKeyCase()
+    configureRoots()
+  }
 })

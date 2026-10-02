@@ -21,10 +21,10 @@ import * as os from 'os'
 import * as path from 'path'
 import { adapterFor, cacheHitParts, freshInput, isGeminiChat } from '../src/adapters'
 import {
-  Aggregator, GEMINI_SEEN_CAP, IngestContext, billable, geminiIdHash, localDay, sourcesToReread, storedSources,
+  Aggregator, GEMINI_SEEN_CAP, IngestContext, billable, buildRekeyMap, geminiIdHash, localDay, sourcesToReread, storedSources,
 } from '../src/agg'
 import { allRoots, configureRoots, findTranscripts, rootsFor } from '../src/discover'
-import { projectKeyOf, slugOf, UNATTRIBUTED } from '../src/project'
+import { projectKeyOf, setKeyCase, slugOf, UNATTRIBUTED } from '../src/project'
 import { ScanContext, scan } from '../src/scan'
 import { compositionLine } from '../src/statusText'
 import { dayOfHour, SYSTEM_TIME_CONFIG } from '../src/time'
@@ -33,7 +33,7 @@ import { newCursor } from '../src/tail'
 import { claudeLine, codexMeta, codexTaskStarted, codexTokenCount, codexTurnContext, tmpDir } from './fixtures/helpers'
 
 /** Roots are module state; whatever a test sets, the next process step must not inherit. */
-after(() => { configureRoots() })
+after(() => { configureRoots(); setKeyCase() })
 
 const FIXTURE = path.join(__dirname, '..', 'test', 'fixtures', 'gemini', 'gemini-dir')
 const MAIN = path.join('tmp', 'app', 'chats', 'session-2026-09-30T12-00-00000000.jsonl')
@@ -777,4 +777,134 @@ test('2.0 §3 B3 rule 3: a response whose prompt exceeds its model\'s long-conte
   assert.equal(row('gemini-2.5-pro', 'standard')?.price, `$1.25 / $10.00 per 1M, list as of ${GEMINI_CHECKED}`)
   assert.deepEqual([row('gemini-2.5-flash', 'long')?.priced, row('gemini-2.5-flash', 'long')?.price], ['none', 'long-context rate unknown — no rate on file for this tier'])
   assert.equal(row('gemini-3-pro-preview', 'standard')?.price, 'no price on file')
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§3 A3 rules 4, 5, 7; §0a.1): the Windows project key — the three providers of one folder, re-keyed once
+// ---------------------------------------------------------------------------
+
+/**
+ * The fixture's world with one folder used by all three programs, as on Windows: a Claude Code directory and a Codex
+ * `cwd` that keep the folder's case (`/Users/U/App`), and Gemini CLI's marker lower-cased (`/users/u/app`), as Gemini
+ * CLI writes it there — POSIX paths with upper case, the fold switched on by `setKeyCase('fold')`.
+ */
+function foldWorld(): { gemini: string; claude: string; codex: string; claudeDir: string } {
+  const w = world()
+  fs.writeFileSync(path.join(w.gemini, 'tmp', 'app', '.project_root'), '/users/u/app\n')
+  const T = Date.UTC(2026, 8, 30, 9)
+  const claudeDir = path.join(w.claude, 'projects', '-Users-U-App')
+  fs.mkdirSync(claudeDir, { recursive: true })
+  fs.writeFileSync(path.join(claudeDir, 'sess-fold-1.jsonl'), [
+    claudeLine({ id: 'cf1', ts: T, cwd: '/Users/U/App', sessionId: 'sess-fold-1', usage: { input: 100, cacheRead: 40, output: 10 }, final: true }),
+    claudeLine({ id: 'cf2', ts: T + 3_600_000, cwd: '/Users/U/App', sessionId: 'sess-fold-1', usage: { input: 50, output: 5 }, final: true }),
+  ].join('\n') + '\n')
+  const rollout = path.join(w.codex, 'sessions', '2026', '09', '30', 'rollout-2026-09-30T09-00-00-thread-fold.jsonl')
+  fs.mkdirSync(path.dirname(rollout), { recursive: true })
+  fs.writeFileSync(rollout, [codexMeta({ ts: T, id: 'thread-fold', cwd: '/Users/U/App' }), codexTurnContext(T, 'gpt-5.4'), codexTaskStarted(T),
+    codexTokenCount({ ts: T + 1000, total: { input: 700, cached: 100, output: 70, total: 770 } })].join('\n') + '\n')
+  return { ...w, claudeDir }
+}
+
+/** Per provider, the project keys its buckets are kept under. */
+function keysBySource(s: Snapshot): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const b of s.buckets) (out[b.source] ??= []).includes(b.project ?? '-') || out[b.source].push(b.project ?? '-')
+  for (const k of Object.keys(out)) out[k].sort()
+  return out
+}
+
+/** §3 A3 rule 5's invariant: per hour (or day, or month) and provider, the sum over every project. */
+function sumsByHour(s: Snapshot): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const b of s.buckets) {
+    const k = `${b.source}|${b.res}|${b.res === 'h' ? b.hour : b.day}`
+    const row = out[k] ?? (out[k] = [0, 0, 0, 0, 0, 0])
+    const add = [b.input, b.cacheRead, b.cacheWrite, b.output, b.reasoning, b.requests]
+    add.forEach((v, i) => { row[i] += v })
+  }
+  return out
+}
+
+const roundTrip = (a: Aggregator): Snapshot => JSON.parse(JSON.stringify(a.toSnapshot())) as Snapshot
+
+test('2.1 §3 A3 rule 7: a 2.0.0 snapshot with a Claude Code, a Codex and a Gemini CLI bucket for one folder is re-keyed once into one key holding the three providers\' sum, named App; a second start passes no more; a 2.0.0 save over it is mapped in at the next start — the sums per hour and provider equal at every step (the fold by setKeyCase, POSIX paths with upper case)', async () => {
+  const w = foldWorld()
+  const on: ScanContext = { attribution: 'project', projectSalt: SALT, hashProjects: false }
+  const cased = projectKeyOf(SALT, '-Users-U-App')
+  const folded = projectKeyOf(SALT, '-users-u-app')
+  let passes = 0
+  const results: Array<{ merged: number; into: number; left: number }> = []
+  /** What the host does at a leader's start: the restore, and the re-key when it is due. */
+  const start = (snap: Snapshot): Aggregator => {
+    const a = Aggregator.fromSnapshot(snap, 'project', true)
+    if (a.needsKeyFold()) {
+      passes++
+      results.push(a.rekeyProjects(buildRekeyMap(a.cursors, SALT)))
+    }
+    return a
+  }
+  try {
+    // 2.0.0's world: its rule is `keep` — the case kept, no field. Two rows for one folder: Claude Code and Codex share
+    // the cased key, Gemini CLI's lower-cased marker gives another.
+    setKeyCase('keep')
+    const v200 = new Aggregator()
+    await scan(v200, { ctx: on })
+    const s200 = roundTrip(v200)
+    assert.equal('projectKeyCase' in s200, false)
+    assert.deepEqual(keysBySource(s200), { claude: [cased], codex: [cased], gemini: [folded] })
+    assert.deepEqual([s200.projects?.[cased]?.name, s200.projects?.[folded]?.name], ['App', 'app'])
+    const before = sumsByHour(s200)
+    const geminiBefore = totals(v200)
+    // A 2.1 start on Windows: the stored snapshot has no field — the re-key runs once.
+    setKeyCase('fold')
+    const a = start(s200)
+    assert.equal(passes, 1)
+    assert.deepEqual(results[0], { merged: 1, into: 1, left: 0 })
+    const s1 = roundTrip(a)
+    // A second start: the field says it — no pass, the figures equal (the mutation that drops the field: 2 passes).
+    const b = start(s1)
+    assert.equal(passes, 1, 'the second start re-keyed again')
+    assert.deepEqual(sumsByHour(roundTrip(b)), before)
+    assert.equal(s1.projectKeyCase, 'folded')
+    assert.deepEqual(keysBySource(s1), { claude: [folded], codex: [folded], gemini: [folded] })
+    assert.deepEqual(Object.keys(s1.projects ?? {}), [folded])
+    assert.equal(s1.projects?.[folded]?.name, 'App')
+    assert.deepEqual(sumsByHour(s1), before)
+    // Gemini CLI's key is folded already: before and after the pass the same key, the same figures.
+    assert.deepEqual(totals(a), geminiBefore)
+    for (const r of Object.values(s1.sessions)) assert.equal(r.project, folded, r.source)
+    for (const [file, c] of Object.entries(s1.cursors)) if (c.project !== undefined) assert.equal(c.project, folded, file)
+    // What a fresh read under the fold gives — the re-key is that, without reading a transcript again.
+    const fresh = new Aggregator()
+    await scan(fresh, { ctx: on })
+    assert.deepEqual(keysBySource(roundTrip(fresh)), keysBySource(s1))
+    assert.deepEqual(sumsByHour(roundTrip(fresh)), before)
+    // A downgrade: a 2.0.0 build saves over the folded snapshot (the field it does not know is dropped) and files a new
+    // Claude Code session of the folder under the cased key; its open read positions go on under the folded one.
+    setKeyCase('keep')
+    const c = Aggregator.fromSnapshot(s1, 'project', true)
+    const added = path.join(w.claudeDir, 'sess-fold-2.jsonl')
+    fs.writeFileSync(added, claudeLine({ id: 'cf3', ts: Date.UTC(2026, 8, 30, 11), cwd: '/Users/U/App', sessionId: 'sess-fold-2',
+      usage: { input: 7, output: 1 }, final: true }) + '\n')
+    await scan(c, { ctx: on, files: [added] })
+    const s2 = roundTrip(c)
+    assert.equal('projectKeyCase' in s2, false)
+    assert.deepEqual(keysBySource(s2).claude, [cased, folded].sort())
+    const downgraded = sumsByHour(s2)
+    assert.notDeepEqual(downgraded, before)
+    // Back on 2.1: the pass runs again, maps the new key in and leaves the folded ones as they are.
+    setKeyCase('fold')
+    const d = start(s2)
+    assert.equal(passes, 2)
+    assert.deepEqual(results[1], { merged: 1, into: 1, left: 0 })
+    const s3 = roundTrip(d)
+    assert.deepEqual(keysBySource(s3), { claude: [folded], codex: [folded], gemini: [folded] })
+    assert.deepEqual(sumsByHour(s3), downgraded)
+    assert.equal(s3.projects?.[folded]?.name, 'App')
+    assert.equal(s3.projectKeyCase, 'folded')
+    start(s3)
+    assert.equal(passes, 2)
+  } finally {
+    setKeyCase()
+  }
 })

@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { strict as assert } from 'node:assert'
-import { test } from 'node:test'
-import { AGENT_TABLES_REVISION, Aggregator, IngestContext, USER_LINE_TIME_RE, billable, localDay, needsNamesReread, needsProjectReread, userLineTimeOf } from '../src/agg'
+import { after, test } from 'node:test'
+import * as path from 'path'
+import {
+  AGENT_TABLES_REVISION, Aggregator, IngestContext, USER_LINE_TIME_RE, billable, buildRekeyMap, localDay, needsNamesReread, needsProjectReread,
+  userLineTimeOf,
+} from '../src/agg'
+import { configureRoots } from '../src/discover'
 import { freshInput } from '../src/stats'
 import { hourIndex, TimeConfig } from '../src/time'
 import { Bucket, MainRec, Snapshot, Source, ToolStat, bucketKey, STATE_VERSION } from '../src/types'
 import { buildViewModel } from '../src/viewModel'
-import { OTHER_PROJECTS, isProjectKey, projectKeyOf } from '../src/project'
+import { OTHER_PROJECTS, UNATTRIBUTED, isProjectKey, projectKeyOf, setKeyCase } from '../src/project'
 import {
   CLAUDE_MAIN, CLAUDE_SLUG, CLAUDE_SUB, agentResultLine, agentToolUseLine, claudeLine, compactSummaryLine, ctxFor, iso, promptLine, toolResultLine,
 } from './fixtures/helpers'
@@ -1159,4 +1164,138 @@ test('1.15 §3 A4 rules 2, 4, 5: a table built under hash read under basename (a
   assert.equal(next.projectNames, 'hash')
   // basename → basename: read on, the names kept.
   assert.equal(Aggregator.fromSnapshot(underBasename, 'project', true).projects()[projectKeyOf(P_SALT, '-home-u-a')].name, 'a')
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§0a.1, §3 A3 rules 4, 5, 7): the Windows project key — the snapshot's field and the re-key of the stored keys
+// ---------------------------------------------------------------------------
+
+/** 2.1 §3 A3: the fold and the roots are module state — restored for whatever runs after this file's tests. */
+after(() => { setKeyCase(); configureRoots() })
+
+/** Two Claude Code folders whose directories keep upper case, read with cursors under a configured root (no file read). */
+function casedWorld(attribution: 'project' | 'session' = 'project'): Aggregator {
+  configureRoots({ claude: ['/virtual/claude'], codex: ['/virtual/codex'], gemini: ['/virtual/gemini'] })
+  const agg = Aggregator.fromSnapshot(undefined, attribution, true)
+  for (const slug of ['-home-U-a', '-home-U-b']) agg.cursors.set(`/virtual/claude/projects/${slug}/sess.jsonl`, { offset: 0, size: 0, ino: 1, dev: 1 })
+  twoProjectLines(agg, (slug) => pctx(slug.replace('-home-u-', '-home-U-'), { attribution, hashProjects: false }))
+  return agg
+}
+
+test('2.1 §0a.1: Snapshot.projectKeyCase — written where the fold is the rule, under none too, never elsewhere; read as exactly "folded": absent, "FOLDED", 1, true are "not folded" and re-key again, losing no figure; present, nothing re-keyed; the re-key counted once per start that needs it', () => {
+  try {
+    setKeyCase('keep')
+    const s200 = JSON.parse(JSON.stringify(casedWorld().toSnapshot())) as Snapshot
+    assert.equal('projectKeyCase' in s200, false)
+    const cased = [projectKeyOf(P_SALT, '-home-U-a'), projectKeyOf(P_SALT, '-home-U-b')].sort()
+    const folded = [projectKeyOf(P_SALT, '-home-u-a'), projectKeyOf(P_SALT, '-home-u-b')].sort()
+    const keys = (a: Aggregator): string[] => [...new Set(a.all().map((b) => b.project ?? '-'))].sort()
+    assert.deepEqual(keys(Aggregator.fromSnapshot(s200, 'project', true)), cased)
+    // On linux and darwin: never written, never a reason to act — a stored 'folded' too.
+    for (const stored of [undefined, 'folded']) {
+      const a = Aggregator.fromSnapshot({ ...s200, projectKeyCase: stored } as Snapshot, 'project', true)
+      assert.equal(a.needsKeyFold(), false, String(stored))
+      assert.equal('projectKeyCase' in a.toSnapshot(), false, String(stored))
+    }
+    assert.equal('projectKeyCase' in Aggregator.fromSnapshot(undefined, 'project', true).toSnapshot(), false)
+    setKeyCase('fold')
+    // Where the fold is the rule: an aggregator that holds no stored key writes it at once — a re-read, under none too.
+    assert.equal(Aggregator.fromSnapshot(undefined, 'project', true).toSnapshot().projectKeyCase, 'folded')
+    assert.equal(Aggregator.fromSnapshot(undefined, 'none', false).toSnapshot().projectKeyCase, 'folded')
+    const off = Aggregator.fromSnapshot(s200, 'none', false)
+    assert.equal(off.needsKeyFold(), false)
+    assert.equal(off.toSnapshot().projectKeyCase, 'folded')
+    let passes = 0
+    const start = (snap: Snapshot): Aggregator => {
+      const a = Aggregator.fromSnapshot(snap, 'project', true)
+      if (a.needsKeyFold()) { passes++; a.rekeyProjects(buildRekeyMap(a.cursors, P_SALT)) }
+      return a
+    }
+    // Absent: re-keyed once, the field written; the next start re-keys nothing.
+    const once = start(s200)
+    assert.equal(passes, 1)
+    assert.deepEqual(keys(once), folded)
+    assert.deepEqual(sums(once.all()), sums(Aggregator.fromSnapshot(s200, 'project', true).all()))
+    const written = JSON.parse(JSON.stringify(once.toSnapshot())) as Snapshot
+    assert.equal(written.projectKeyCase, 'folded')
+    assert.deepEqual(keys(start(written)), folded)
+    assert.equal(passes, 1)
+    // Present on a snapshot whose keys are cased (a hand edit): believed — nothing re-keyed.
+    assert.deepEqual(keys(start({ ...s200, projectKeyCase: 'folded' })), cased)
+    assert.equal(passes, 1)
+    // Anything but the string is "not folded": the pass runs again, idempotent, and every figure stays.
+    for (const bad of ['FOLDED', 'Folded', 1, true, null, {}, ['folded']]) {
+      const n: number = passes
+      const a = start({ ...written, projectKeyCase: bad } as unknown as Snapshot)
+      assert.equal(passes, n + 1, JSON.stringify(bad))
+      assert.deepEqual(keys(a), folded, JSON.stringify(bad))
+      assert.deepEqual(sums(a.all()), sums(once.all()), JSON.stringify(bad))
+      assert.equal(a.toSnapshot().projectKeyCase, 'folded')
+    }
+    // Under session the same; under none there is no key to fold and no pass.
+    assert.equal(Aggregator.fromSnapshot(s200, 'session', true).needsKeyFold(), true)
+    assert.equal(Aggregator.fromSnapshot(s200, 'none', false).needsKeyFold(), false)
+    // A switch to none folds the keys out: nothing is left unfolded.
+    const cleared = Aggregator.fromSnapshot(s200, 'project', true)
+    cleared.clearSessions()
+    assert.equal(cleared.needsKeyFold(), false)
+    assert.equal(cleared.toSnapshot().projectKeyCase, 'folded')
+  } finally {
+    setKeyCase()
+    configureRoots()
+  }
+})
+
+test('2.1 §3 A3 rule 5: rekeyProjects moves buckets, session records, open messages, cursors and labels onto the new key — sums exact per hour, two buckets of one coordinate added up, the newest lastTs, App over app; the unattributed key and other projects never move though the map names them; a key the map does not name is left; an identity map changes nothing', () => {
+  const lowerKey = projectKeyOf(P_SALT, '-home-u-app')
+  const casedKey = projectKeyOf(P_SALT, '-home-U-App')
+  const otherKey = projectKeyOf(P_SALT, '-home-u-other')
+  const agg = Aggregator.fromSnapshot(undefined, 'project', true)
+  for (const slug of ['-home-u-app', '-home-U-App', '-home-u-other']) agg.cursors.set(`/virtual/claude/projects/${slug}/sess.jsonl`, { offset: 0, size: 0, ino: 1, dev: 1 })
+  // One hour, one model: the lower-case folder's line and the cased folder's line are two buckets until the re-key.
+  agg.addClaudeLine(claudeLine({ id: 'l1', ts: T0, cwd: '/home/u/app', usage: { input: 10, output: 1 }, final: true }), pctx('-home-u-app', { hashProjects: false }))
+  agg.addClaudeLine(claudeLine({ id: 'c1', ts: T0 + 60_000, cwd: '/home/U/App', usage: { input: 20, output: 2 }, final: true }), pctx('-home-U-App', { hashProjects: false }))
+  agg.addClaudeLine(claudeLine({ id: 'c2', ts: T0 + 2 * HOUR_MS, cwd: '/home/U/App', usage: { input: 5, output: 1 } }), pctx('-home-U-App', { hashProjects: false }))
+  agg.addClaudeLine(claudeLine({ id: 'o1', ts: T0 + 3 * HOUR_MS, cwd: '/home/u/other', usage: { input: 3 } }), pctx('-home-u-other', { hashProjects: false }))
+  const snap = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+  // Buckets of the unattributed key and of other projects, as a Codex rollout without cwd and the cap leave them.
+  const extra = (project: string, input: number): Bucket => ({ ...snap.buckets[0], project, input, output: 0, requests: 1 })
+  snap.buckets.push(extra(UNATTRIBUTED, 11), extra(OTHER_PROJECTS, 13))
+  snap.projects = { ...snap.projects, [UNATTRIBUTED]: { lastTs: T0 }, [OTHER_PROJECTS]: { lastTs: T0, folded: 2 } }
+  const restored = (): Aggregator => Aggregator.fromSnapshot(JSON.parse(JSON.stringify(snap)) as Snapshot, 'project', true)
+  const byHour = (a: Aggregator): Map<string, Record<string, number>> => withoutProjects(a.all())
+  const a = restored()
+  const before = byHour(a)
+  const r = a.rekeyProjects(new Map([[casedKey, lowerKey], [UNATTRIBUTED, lowerKey], [OTHER_PROJECTS, lowerKey], [lowerKey, lowerKey]]))
+  assert.deepEqual(r, { merged: 1, into: 1, left: 1 })
+  assert.deepEqual(byHour(a), before)
+  assert.deepEqual(sums(a.all()), sums(restored().all()))
+  // The two buckets of hour T0 are one now, their sum.
+  const t0 = a.all().filter((b) => b.project === lowerKey && b.hour === Math.floor(T0 / HOUR_MS))
+  assert.deepEqual(t0.map((b) => [b.input, b.output, b.requests]), [[30, 3, 2]])
+  assert.deepEqual([...new Set(a.all().map((b) => b.project))].sort(), [UNATTRIBUTED, OTHER_PROJECTS, lowerKey, otherKey].sort())
+  assert.equal(a.all().find((b) => b.project === UNATTRIBUTED)?.input, 11)
+  assert.equal(a.all().find((b) => b.project === OTHER_PROJECTS)?.input, 13)
+  const labels = a.projects()
+  assert.deepEqual(Object.keys(labels).sort(), [UNATTRIBUTED, OTHER_PROJECTS, lowerKey, otherKey].sort())
+  assert.deepEqual(labels[lowerKey], { lastTs: T0 + 2 * HOUR_MS, name: 'App' })
+  assert.deepEqual(labels[OTHER_PROJECTS], { lastTs: T0, folded: 2 })
+  for (const rec of a.sessions()) assert.notEqual(rec.project, casedKey)
+  assert.equal(a.sessions().filter((rec) => rec.project === lowerKey).length, 2)
+  const out = a.toSnapshot()
+  for (const p of Object.values(out.pending)) assert.notEqual(p.project, casedKey)
+  assert.equal(Object.values(out.pending).filter((p) => p.project === lowerKey).length, 3)
+  assert.deepEqual(Object.entries(out.cursors).map(([f, c]) => [path.basename(path.dirname(f)), c.project]),
+    [['-home-u-app', lowerKey], ['-home-U-App', lowerKey], ['-home-u-other', otherKey]])
+  // The restored snapshot is not touched: its records were copied, not changed in place.
+  assert.equal(Object.values(snap.cursors).filter((c) => c.project === casedKey).length, 1)
+  // Idempotent: a map of every key to itself — the folded keys' own — changes nothing, byte for byte.
+  const same = restored()
+  const json = JSON.stringify(same.toSnapshot())
+  assert.deepEqual(same.rekeyProjects(new Map([[lowerKey, lowerKey], [casedKey, casedKey], [otherKey, otherKey]])), { merged: 0, into: 0, left: 0 })
+  assert.equal(JSON.stringify(same.toSnapshot()), json)
+  // And the result re-keyed again by the same map: nothing more moves.
+  const again = JSON.stringify(a.toSnapshot())
+  assert.deepEqual(a.rekeyProjects(new Map([[casedKey, lowerKey]])), { merged: 0, into: 0, left: 1 })
+  assert.equal(JSON.stringify(a.toSnapshot()), again)
 })

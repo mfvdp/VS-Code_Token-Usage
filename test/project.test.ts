@@ -7,16 +7,21 @@
  */
 
 import { strict as assert } from 'node:assert'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
+import * as fs from 'fs'
 import * as path from 'path'
-import { Aggregator, IngestContext, claudePlacement } from '../src/agg'
+import { Aggregator, IngestContext, buildRekeyMap, claudePlacement } from '../src/agg'
 import { configureRoots } from '../src/discover'
 import {
-  OTHER_PROJECTS, PROJECT_CAP, PROJECT_KEY_RE, PROJECT_NAME_MAX_CHARS, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, isProjectKey,
-  projectKeyOf, projectLabel, slugOf,
+  OTHER_PROJECTS, PROJECT_CAP, PROJECT_KEY_RE, PROJECT_NAME_MAX_CHARS, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, foldedKeyPair,
+  isProjectKey, keyCaseFolds, keySlug, preferCasedName, projectKeyOf, projectLabel, rekeyed, setKeyCase, slugOf,
 } from '../src/project'
-import { Cursor } from '../src/types'
-import { CLAUDE_ROOT, claudeLine, codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
+import { scan } from '../src/scan'
+import { Cursor, Snapshot } from '../src/types'
+import { CLAUDE_ROOT, claudeLine, codexMeta, codexTaskStarted, codexTokenCount, codexTurnContext, ctxFor, tmpDir } from './fixtures/helpers'
+
+/** 2.1 §3 A3: the fold is module state, like the roots — whatever a test sets, the next test must not inherit. */
+after(() => { setKeyCase(); configureRoots() })
 
 const T0 = Date.UTC(2026, 8, 29, 9, 15, 0)
 const SALT = 'salt-1'
@@ -226,6 +231,217 @@ test('§0a.1 (Review 2 F2): a .jsonl three levels down in a project directory ke
     agg.addClaudeLine(claudeLine({ id: 'n3', ts: T0 + 2, cwd: '/home/u/proj', usage: { input: 1 } }), names)
     assert.equal(agg.projects()[key].name, 'proj')
   } finally {
+    configureRoots()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P4 (§3 A3 rules 1, 2, 5, 7; §0a.1): the Windows project key, folded once
+// ---------------------------------------------------------------------------
+
+test('2.1 §3 A3 rule 1: keySlug folds the case only where the fold is the rule — win32, or a test\'s setKeyCase(\'fold\'); the default is the platform\'s', () => {
+  try {
+    setKeyCase()
+    assert.equal(keyCaseFolds(), process.platform === 'win32')
+    setKeyCase('keep')
+    assert.equal(keySlug('-Users-U-App'), '-Users-U-App')
+    assert.equal(keyCaseFolds(), false)
+    setKeyCase('fold')
+    assert.equal(keySlug('-Users-U-App'), '-users-u-app')
+    assert.equal(keySlug('C--Users-U-App'), 'c--users-u-app')
+    // A slug is ASCII by construction: the fold leaves every character of slugOf's alphabet as lower case does, no locale.
+    assert.equal(keySlug(slugOf('/Users/İlker/Büro')), '-users--lker-b-ro')
+    assert.equal(keyCaseFolds(), true)
+    // The pair the re-key makes of a Claude Code directory: the 2.0.0 key and the folded one — equal for a lower-case one.
+    assert.deepEqual(foldedKeyPair(SALT, '-Users-U-App'), { old: projectKeyOf(SALT, '-Users-U-App'), folded: projectKeyOf(SALT, '-users-u-app') })
+    assert.deepEqual(foldedKeyPair(SALT, '-home-u-app'), { old: projectKeyOf(SALT, '-home-u-app'), folded: projectKeyOf(SALT, '-home-u-app') })
+    setKeyCase('keep')
+    assert.deepEqual(foldedKeyPair(SALT, '-Users-U-App'), { old: projectKeyOf(SALT, '-Users-U-App'), folded: projectKeyOf(SALT, '-Users-U-App') })
+  } finally {
+    setKeyCase()
+  }
+})
+
+test('2.1 §3 A3 rule 2: preferCasedName keeps the name with an upper-case letter over the same name in lower case — App over app, either order; else the first; a missing name gives way', () => {
+  assert.equal(preferCasedName('app', 'App'), 'App')
+  assert.equal(preferCasedName('App', 'app'), 'App')
+  assert.equal(preferCasedName('APP', 'App'), 'APP')
+  assert.equal(preferCasedName('app', 'app'), 'app')
+  assert.equal(preferCasedName('alpha', 'Beta'), 'alpha')
+  assert.equal(preferCasedName('B_ro-App', 'b_ro-app'), 'B_ro-App')
+  assert.equal(preferCasedName(null, 'app'), 'app')
+  assert.equal(preferCasedName('app', null), 'app')
+  assert.equal(preferCasedName(null, null), null)
+})
+
+test('2.1 §3 A3 rule 5: rekeyed moves a key the map names to a project key — never the unattributed key or other projects, never to anything else', () => {
+  const a = projectKeyOf(SALT, '-Users-U-App')
+  const b = projectKeyOf(SALT, '-users-u-app')
+  const map = new Map<string, string>([[a, b], [UNATTRIBUTED, b], [OTHER_PROJECTS, b], [b, b], ['0123456789ab', OTHER_PROJECTS], ['ba9876543210', 'not-a-key']])
+  assert.equal(rekeyed(map, a), b)
+  assert.equal(rekeyed(map, b), b)
+  assert.equal(rekeyed(map, UNATTRIBUTED), UNATTRIBUTED)
+  assert.equal(rekeyed(map, OTHER_PROJECTS), OTHER_PROJECTS)
+  assert.equal(rekeyed(map, '0123456789ab'), '0123456789ab')
+  assert.equal(rekeyed(map, 'ba9876543210'), 'ba9876543210')
+  assert.equal(rekeyed(map, 'fedcba987654'), 'fedcba987654')
+})
+
+/** The `projectKeyOf(` calls of one source text outside comment lines, each with its argument list as written. */
+function projectKeyCalls(src: string): Array<{ line: number; args: string[] }> {
+  const out: Array<{ line: number; args: string[] }> = []
+  const lines = src.split('\n')
+  for (const m of src.matchAll(/\bprojectKeyOf\(/g)) {
+    const line = src.slice(0, m.index).split('\n').length
+    const text = lines[line - 1].trimStart()
+    if (text.startsWith('//') || text.startsWith('*') || text.startsWith('/*')) continue
+    // The arguments up to the call's own closing parenthesis, split at the commas of its top level.
+    const args: string[] = []
+    let depth = 0
+    let cur = ''
+    for (let i = (m.index ?? 0) + m[0].length; i < src.length; i++) {
+      const c = src[i]
+      if (c === ')' && depth === 0) break
+      if (c === ',' && depth === 0) { args.push(cur.trim()); cur = ''; continue }
+      if (c === '(' || c === '[' || c === '{') depth++
+      if (c === ')' || c === ']' || c === '}') depth--
+      cur += c
+    }
+    args.push(cur.trim())
+    out.push({ line, args })
+  }
+  return out
+}
+
+/** Every `projectKeyOf(` call whose second argument is not `keySlug(…)` — a reader that would make an unfolded key on win32. */
+function unfoldedKeyCalls(files: Array<[string, string]>): string[] {
+  const out: string[] = []
+  for (const [file, src] of files) {
+    for (const c of projectKeyCalls(src)) if (!/^keySlug\(/.test(c.args[1] ?? '')) out.push(`${file}:${c.line}: projectKeyOf(${c.args.join(', ')})`)
+  }
+  return out
+}
+
+function srcFilesOf(dir: string): string[] {
+  const out: string[] = []
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) out.push(...srcFilesOf(p))
+    else if (e.name.endsWith('.ts')) out.push(p)
+  }
+  return out.sort()
+}
+
+test('2.1 §3 A3 rule 1: every projectKeyOf( call in src/ outside src/project.ts makes its key of keySlug(…) — Claude\'s directory, Codex\'s cwd, Gemini CLI\'s marker; a fourth reader cannot forget it', () => {
+  const root = path.join(__dirname, '..')
+  const files = srcFilesOf(path.join(root, 'src'))
+    .map((f) => [path.relative(root, f).split(path.sep).join('/'), fs.readFileSync(f, 'utf8')] as [string, string])
+    .filter(([rel]) => rel !== 'src/project.ts')
+  assert.deepEqual(unfoldedKeyCalls(files), [], 'a project key made of an unfolded slug')
+  // The three readers, measured: Claude's directory segment, Codex's cwd and Gemini CLI's marker, all in src/agg.ts.
+  const sites = files.flatMap(([rel, src]) => projectKeyCalls(src).map((c) => `${rel} ${c.args[1]}`))
+  assert.deepEqual(sites, ['src/agg.ts keySlug(place.slug)', 'src/agg.ts keySlug(slugOf(cwd))', 'src/agg.ts keySlug(slugOf(folder))'])
+  // The scan itself: a call without the fold is caught, whatever its first argument; a comment line is no call.
+  assert.deepEqual(unfoldedKeyCalls([['x.ts', 'const k = projectKeyOf(ctx.projectSalt, slugOf(cwd))\n']]), ['x.ts:1: projectKeyOf(ctx.projectSalt, slugOf(cwd))'])
+  assert.deepEqual(unfoldedKeyCalls([['x.ts', 'const k = projectKeyOf(f(a, b), keySlug(g(c, d)))\n']]), [])
+  assert.deepEqual(unfoldedKeyCalls([['x.ts', 'const k = projectKeyOf(salt, seg)\n']]).length, 1)
+  assert.deepEqual(unfoldedKeyCalls([['x.ts', ' * `projectKeyOf(salt, slugOf(cwd))` in a comment\n// projectKeyOf(a, b)\n']]), [])
+})
+
+test('2.1 §3 A3 rules 1, 2: under the fold a Claude Code directory and a Codex cwd with upper case give the folded key, and the name keeps the folder\'s case', () => {
+  try {
+    setKeyCase('fold')
+    const folded = projectKeyOf(SALT, '-users-u-app')
+    const agg = new Aggregator()
+    const main = claudeFile('-Users-U-App')
+    agg.addClaudeLine(claudeLine({ id: 'w1', ts: T0, cwd: '/Users/U/App', usage: { input: 10 } }), on({ file: main, hashProjects: false }))
+    const cur = cursor()
+    const codexCtx = on({ file: '/virtual/codex/sessions/2026/09/29/rollout-w.jsonl', hashProjects: false })
+    agg.addCodexLine(codexMeta({ ts: T0, id: 'thread-w', cwd: '/Users/U/App' }), cur, codexCtx)
+    agg.addCodexLine(codexTurnContext(T0, 'gpt-5.4'), cur, codexCtx)
+    agg.addCodexLine(codexTokenCount({ ts: T0 + 1000, total: { input: 20, total: 20 } }), cur, codexCtx)
+    assert.deepEqual([...new Set(agg.all().map((b) => b.project))], [folded])
+    assert.equal(cur.project, folded)
+    assert.deepEqual(agg.projects(), { [folded]: { lastTs: T0 + 1000, name: 'App' } })
+    // On win32 a session's cwd may name the folder in another case than Claude Code's directory: it still names the project.
+    const other = new Aggregator()
+    other.addClaudeLine(claudeLine({ id: 'w2', ts: T0, cwd: '/users/u/App', usage: { input: 1 } }), on({ file: main, hashProjects: false }))
+    assert.equal(other.projects()[folded].name, 'App')
+    // A later read of the same name in lower case (Gemini CLI's marker on Windows) does not take App's place; App takes app's.
+    const lower = new Aggregator()
+    lower.addCodexLine(codexMeta({ ts: T0, id: 'thread-l', cwd: '/users/u/app' }), cursor(), codexCtx)
+    assert.equal(lower.projects()[folded].name, 'app')
+    lower.addCodexLine(codexMeta({ ts: T0 + 1, id: 'thread-u', cwd: '/Users/U/App' }), cursor(), on({ file: '/virtual/codex/r2.jsonl', hashProjects: false }))
+    assert.equal(lower.projects()[folded].name, 'App')
+    setKeyCase('keep')
+    // Elsewhere nothing moves: the 2.0 key of the slug as written, and the first name kept.
+    const kept = new Aggregator()
+    kept.addClaudeLine(claudeLine({ id: 'w3', ts: T0, cwd: '/Users/U/App', usage: { input: 1 } }), on({ file: main, hashProjects: false }))
+    assert.deepEqual(Object.keys(kept.projects()), [projectKeyOf(SALT, '-Users-U-App')])
+  } finally {
+    setKeyCase()
+  }
+})
+
+/** Writes a file's lines, its directory made. */
+function writeFile(file: string, lines: string[]): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, lines.join('\n') + '\n')
+}
+
+test('2.1 §3 A3 rule 7 (win32 only — skipped elsewhere): real C:\\Users\\U\\App paths through the platform\'s own path — a Claude Code directory, a Codex cwd and Gemini CLI\'s lower-cased marker are one key, and a 2.0.0 snapshot of them is re-keyed into it once', { skip: process.platform !== 'win32' }, async () => {
+  const dir = tmpDir('tp-win32-fold')
+  try {
+    // The platform's own rule, no switch: win32 folds.
+    setKeyCase()
+    assert.equal(path.sep, '\\')
+    assert.equal(keyCaseFolds(), true)
+    const claudeHome = path.join(dir, 'claude-home')
+    const codexHome = path.join(dir, 'codex-home')
+    const geminiHome = path.join(dir, 'gemini-home')
+    configureRoots({ claude: [claudeHome], codex: [codexHome], gemini: [geminiHome] })
+    const T = Date.UTC(2026, 8, 30, 9)
+    const cwd = 'C:\\Users\\U\\App'
+    // Claude Code's directory for the folder (its rule: every character outside [A-Za-z0-9] → '-'), case kept.
+    writeFile(path.join(claudeHome, 'projects', slugOf(cwd), 'sess-w.jsonl'),
+      [claudeLine({ id: 'cw1', ts: T, cwd, sessionId: 'sess-w', usage: { input: 100, output: 10 }, final: true })])
+    writeFile(path.join(codexHome, 'sessions', '2026', '09', '30', 'rollout-2026-09-30T09-00-00-thread-w.jsonl'),
+      [codexMeta({ ts: T, id: 'thread-w', cwd }), codexTurnContext(T, 'gpt-5.4'), codexTaskStarted(T),
+        codexTokenCount({ ts: T + 1000, total: { input: 200, cached: 0, output: 20, total: 220 } })])
+    // Gemini CLI writes its marker lower-cased on Windows.
+    const geminiProject = path.join(geminiHome, 'tmp', 'app')
+    writeFile(path.join(geminiProject, '.project_root'), [cwd.toLowerCase()])
+    writeFile(path.join(geminiProject, 'chats', 'session-2026-09-30T09-00-0000000w.jsonl'), [
+      JSON.stringify({ sessionId: '00000000-0000-4000-8000-00000000000w', projectHash: 'x', startTime: new Date(T).toISOString(), lastUpdated: new Date(T).toISOString(), kind: 'main' }),
+      JSON.stringify({ id: 'g-w1', timestamp: new Date(T + 2000).toISOString(), type: 'gemini', model: 'gemini-2.5-pro',
+        tokens: { input: 300, output: 30, cached: 0, thoughts: 0, tool: 0, total: 330 } }),
+    ])
+    const ctx = { attribution: 'project' as const, projectSalt: SALT, hashProjects: false }
+    const folded = projectKeyOf(SALT, 'c--users-u-app')
+    const fresh = new Aggregator()
+    await scan(fresh, { ctx })
+    assert.deepEqual([...new Set(fresh.all().map((b) => b.project))], [folded])
+    assert.deepEqual(new Set(fresh.all().map((b) => b.source)), new Set(['claude', 'codex', 'gemini']))
+    assert.equal(fresh.projects()[folded].name, 'App')
+    assert.equal(fresh.toSnapshot().projectKeyCase, 'folded')
+    // A 2.0.0 snapshot of the same world: the case kept (keep is 2.0.0's rule), no field.
+    setKeyCase('keep')
+    const old = new Aggregator()
+    await scan(old, { ctx })
+    const stored = JSON.parse(JSON.stringify(old.toSnapshot())) as Snapshot
+    assert.equal(stored.projectKeyCase, undefined)
+    assert.equal(new Set(stored.buckets.map((b) => b.project)).size, 2)
+    setKeyCase()
+    const agg = Aggregator.fromSnapshot(stored, 'project', true)
+    assert.equal(agg.needsKeyFold(), true)
+    assert.deepEqual(agg.rekeyProjects(buildRekeyMap(agg.cursors, SALT)), { merged: 1, into: 1, left: 0 })
+    assert.deepEqual([...new Set(agg.all().map((b) => b.project))], [folded])
+    const sum = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input + b.output + b.cacheRead, 0)
+    assert.equal(sum(agg), sum(fresh))
+    assert.equal(agg.projects()[folded].name, 'App')
+    assert.equal(Aggregator.fromSnapshot(agg.toSnapshot(), 'project', true).needsKeyFold(), false)
+  } finally {
+    setKeyCase()
     configureRoots()
   }
 })

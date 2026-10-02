@@ -416,7 +416,9 @@ export const READ_CONTRACT = [
   { what: 'attribution: the Claude session id', source: '~/.claude/projects/', file: 'src/agg.ts', kind: 'fields', body: 'function claudeSessionOf(', variable: 'd',
     fields: ['sessionId'], pages: ATTRIBUTION_PAGES },
   // 1.14 §0a.3, §0a.4 (P4): a Codex rollout's `session_meta` — `forked_from_id` and `thread_source` for the counting since
-  // 1.2, and with attribution on its `id` and its `cwd` (the key, and under basename the folder's name).
+  // 1.2, and with attribution on its `id` and its `cwd` (the key, and under basename the folder's name). 2.1 §0a.2 (P4): and
+  // once more on Windows for the project re-key — the rollout's first line, at most CODEX_META_LINE_MAX_BYTES, through this
+  // same function (agg.ts `rekeyedCodexKey`); only the key comes back, the `cwd` does not outlive the call.
   { what: 'attribution: the Codex session_meta', source: '~/.codex/sessions/', file: 'src/agg.ts', kind: 'fields', body: 'function codexSessionMeta(', variable: 'p',
     fields: ['forked_from_id', 'thread_source', 'id', 'cwd'], pages: ATTRIBUTION_PAGES },
   // 2.0 §0a.1–§0a.3 (P5): a line of a Gemini CLI chat recording — told apart by `id` (a message record), and the header by

@@ -68,6 +68,64 @@ export function claudeProjectSegment(root: string, file: string): string {
   return parts.length >= 2 ? parts[0] : ''
 }
 
+/**
+ * 2.1 §3 A3 rule 1: whether a project key is made of a case-folded slug — Windows' rule (its paths compare without regard
+ * to case, and Gemini CLI writes its project marker lower-cased there), so a folder used with Gemini CLI and with Claude
+ * Code or Codex is one project on Windows too. Read once from the platform at load; `setKeyCase` is the tests' switch,
+ * beside `configureRoots`' pattern — no shipped caller passes another mode.
+ */
+let keyCase: 'fold' | 'keep' = process.platform === 'win32' ? 'fold' : 'keep'
+
+/** 2.1 §3 A3: the tests' switch of the fold — `'fold'` as on win32, `'keep'` as elsewhere; no argument: the platform's own. */
+export function setKeyCase(mode?: 'fold' | 'keep'): void {
+  keyCase = mode ?? (process.platform === 'win32' ? 'fold' : 'keep')
+}
+
+/** 2.1 §3 A3: whether this build folds the case of a project key's slug (win32, or a test's `setKeyCase('fold')`). */
+export function keyCaseFolds(): boolean {
+  return keyCase === 'fold'
+}
+
+/**
+ * 2.1 §3 A3 rule 1: the slug a project key is made of — lower-cased on win32, as it is elsewhere. A slug is ASCII by
+ * construction (`slugOf`'s alphabet; Claude Code's directory names the same), so no locale enters. Every reader's key
+ * goes through it — Claude's directory segment, Codex's `cwd`, Gemini CLI's marker (test/project.test.ts holds every
+ * `projectKeyOf(` call outside this file to it).
+ */
+export function keySlug(slug: string): string {
+  return keyCase === 'fold' ? slug.toLowerCase() : slug
+}
+
+/**
+ * 2.1 §3 A3 rule 4: the key a slug gave before the fold and the key it gives with it — the re-key's pair for one Claude
+ * Code directory (equal where the fold changes nothing: a lower-case directory, or `keep`).
+ */
+export function foldedKeyPair(salt: string, slug: string): { old: string; folded: string } {
+  return { old: projectKeyOf(salt, slug), folded: projectKeyOf(salt, keySlug(slug)) }
+}
+
+/**
+ * 2.1 §3 A3 rule 5: a key through the re-key's map — '' (unattributed) and `OTHER_PROJECTS` never move, nor does a key
+ * the map sends to anything but a project key.
+ */
+export function rekeyed(map: ReadonlyMap<string, string>, key: string): string {
+  if (key === UNATTRIBUTED || key === OTHER_PROJECTS) return key
+  const to = map.get(key)
+  return to === undefined || to === UNATTRIBUTED || to === OTHER_PROJECTS || !PROJECT_KEY_RE.test(to) ? key : to
+}
+
+/**
+ * 2.1 §3 A3 rule 2: of two names a merge or a later read meets for one key, the one with an upper-case letter (Claude
+ * Code's directory and Codex's `cwd` keep the folder's case) wins over the same name in lower case (Gemini CLI's marker
+ * on Windows) — `App` over `app`; else the first. A missing name gives way to the other.
+ */
+export function preferCasedName(a: string | null, b: string | null): string | null {
+  if (a === null) return b
+  if (b === null || a === b || a.toLowerCase() !== b.toLowerCase()) return a
+  const cased = (s: string): boolean => s !== s.toLowerCase()
+  return !cased(a) && cased(b) ? b : a
+}
+
 /** sha256("tp-project-1\0" + salt + "\0" + slug), the first twelve hex digits; '' for an empty salt or slug. */
 export function projectKeyOf(salt: string, slug: string): string {
   if (typeof salt !== 'string' || typeof slug !== 'string' || salt === '' || slug === '') return UNATTRIBUTED

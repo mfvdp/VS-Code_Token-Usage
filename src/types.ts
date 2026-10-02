@@ -676,6 +676,13 @@ export interface Snapshot {
    * load: exactly `'basename'` or `'hash'`, anything else is read as absent. A setting's value, never data about a project.
    */
   projectNames?: 'basename' | 'hash'
+  /**
+   * 2.1 §0a.1: on win32, the project keys of this snapshot were made from case-folded folder slugs (project.ts
+   * `keySlug`) — written by a leader there only, under none too; absent = not folded (every 2.0.0 and older snapshot),
+   * and then a leader on win32 re-keys the stored projects once (agg.ts `rekeyProjects`). Read once, at load: exactly
+   * `'folded'`, anything else is read as absent. Never written on another platform. `STATE_VERSION` stays 9.
+   */
+  projectKeyCase?: 'folded'
   /** Roll-up bookkeeping: last run (ms) and the retention the run used. */
   rollup: { lastRun: number; hourRetentionDays: number; retentionDays: number }
   /** First ingest (ms) — heatmap days before it are "outside coverage", not zero. */

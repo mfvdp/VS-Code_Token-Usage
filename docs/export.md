@@ -44,7 +44,11 @@ summing an hour's or a day's rows gives the figures a schema 4 file had in its o
 column is there and empty in every row — the header is the same for every file of schema 5, and the
 twenty-one columns before it keep their positions —, and the `TOTAL` row leaves it empty, the total
 being every project's of the range. The export follows no project filter: every project of the range
-is in the file, and the column is there to filter by in a spreadsheet.
+is in the file, and the column is there to filter by in a spreadsheet. On Windows the pseudonyms change their value
+once with 2.1, which folds the case of a project's folder there (a folder used with Gemini CLI and another program is
+one project — [Sessions and projects](sessions.md#how-a-project-is-found)): a file of 2.1 does not match an earlier
+file's pseudonyms of a folder whose path holds an upper-case letter. The schema does not change; on Linux and macOS
+nothing changes.
 
 The tool table cannot be a column on a bucket row — it is keyed by day and model, a bucket row
 by day, hour, model, tier and isSub, so any per-row tool number would be an invented split. It

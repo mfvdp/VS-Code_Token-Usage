@@ -11,7 +11,8 @@ import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 import { rootOf } from './discover'
 import { PricingOptions, costOfBucket, isCustomPricing, longContextAbove } from './prices'
 import {
-  OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, isProjectKey, projectKeyOf, projectLabel, slugOf,
+  OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, foldedKeyPair, isProjectKey, keyCaseFolds, keySlug,
+  preferCasedName, projectKeyOf, projectLabel, rekeyed, slugOf,
 } from './project'
 import { cleanRunRecord, cleanRunRecordStat } from './runRecord'
 import { SYSTEM_TIME_CONFIG, TimeConfig, Zone, addDays, dayOf, dayOfHour, hourIndex, monthOf } from './time'
@@ -187,22 +188,24 @@ function monthBounds(month: string): { first: string; last: string } {
  * agent alike (the session's directory) — and, Review 2 F2, for a file at any depth below that directory: the first
  * segment below the root, never an inner directory. So the key is known before the first line is parsed, the same
  * for every line of the file and for every file of a session — a worktree's agent counts to the folder its session
- * was started in. The segment goes into the hash and nowhere else. '' without a salt or a slug.
+ * was started in. The segment goes into the hash and nowhere else. '' without a salt or a slug. 2.1 §3 A3 rule 1: through
+ * `keySlug` — case-folded on win32.
  */
 function claudeProjectOf(place: ClaudePlacement, ctx: IngestContext): string {
-  return projectKeyOf(ctx.projectSalt, place.slug)
+  return projectKeyOf(ctx.projectSalt, keySlug(place.slug))
 }
 
 /**
  * §0a.2: a folder's name, of a main transcript's counted line — only under `showProjectNames: basename`, and only
  * when the line's `cwd` slugs to the transcript's directory: the working directory is the project folder itself, not
  * a worktree or a subdirectory a session moved to. Under hash, off, or for a subagent it returns before the line is
- * looked at. The `cwd` does not outlive the call.
+ * looked at. The `cwd` does not outlive the call. 2.1 §3 A3: the two slugs compared as the key compares them — without
+ * regard to case on win32, as Windows compares paths; the name keeps the case it was read with (rule 2).
  */
 function claudeProjectName(d: any, slug: string, ctx: IngestContext): string | null {
   if (ctx.attribution === 'none' || ctx.hashProjects || ctx.isSub) return null
   const cwd = str(d.cwd)
-  if (cwd === null || slugOf(cwd) !== slug) return null
+  if (cwd === null || keySlug(slugOf(cwd)) !== keySlug(slug)) return null
   return cleanProjectName(path.basename(cwd))
 }
 
@@ -225,7 +228,8 @@ interface CodexMetaFacts {
  * 1.2), and with attribution on `id` and `cwd`: the key is `projectKeyOf(salt, slugOf(cwd))`, so a Codex session
  * started in a folder and a Claude Code session started there share one key; under basename the folder's name too.
  * A payload without `cwd` is unattributed (key '') — never its day directory (§7a Q15). The `cwd` does not outlive
- * the call.
+ * the call. 2.1 §3 A3 rule 1: the slug through `keySlug` (case-folded on win32); 2.1 §0a.2: the re-key's one more read of
+ * a rollout's first line comes through here too (`rekeyedCodexKey`).
  */
 function codexSessionMeta(p: any, file: string, ctx: IngestContext): CodexMetaFacts {
   const forkedFrom = str(p.forked_from_id)
@@ -238,7 +242,7 @@ function codexSessionMeta(p: any, file: string, ctx: IngestContext): CodexMetaFa
     forked, forkedFrom,
     attributed: {
       sessionId,
-      key: projectKeyOf(ctx.projectSalt, slugOf(cwd)),
+      key: projectKeyOf(ctx.projectSalt, keySlug(slugOf(cwd))),
       name: ctx.hashProjects ? null : cleanProjectName(path.basename(cwd)),
     },
   }
@@ -1561,6 +1565,105 @@ export function readGeminiMarker(dir: string): string | null {
 }
 
 /**
+ * 2.1 §0a.2: a Codex rollout's first line is read for the re-key up to this many bytes — a `session_meta` line carries
+ * the model's instructions and can be long (the fixture world's longest is 181 bytes); a first line longer than this
+ * leaves the rollout's key as stored.
+ */
+export const CODEX_META_LINE_MAX_BYTES = 1024 * 1024
+/** The first line is looked for in pieces of this size, so a short line costs one small read. */
+const CODEX_META_READ_CHUNK = 64 * 1024
+
+/**
+ * 2.1 §0a.2: a file's first line — at most CODEX_META_LINE_MAX_BYTES, never through a link (`O_NOFOLLOW` where the
+ * platform has it), a regular file only; null when there is none or it does not end within the bound. A file shorter
+ * than the bound without a newline is its own first line.
+ */
+function readFirstLine(file: string): string | null {
+  let fd: number
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | NO_FOLLOW)
+  } catch {
+    return null
+  }
+  try {
+    const st = fs.fstatSync(fd)
+    if (!st.isFile() || st.size === 0) return null
+    const limit = Math.min(st.size, CODEX_META_LINE_MAX_BYTES)
+    const buf = Buffer.alloc(limit)
+    let have = 0
+    while (have < limit) {
+      const n = fs.readSync(fd, buf, have, Math.min(CODEX_META_READ_CHUNK, limit - have), have)
+      if (n <= 0) break
+      const nl = buf.subarray(have, have + n).indexOf(0x0a)
+      if (nl >= 0) return buf.subarray(0, have + nl).toString('utf8')
+      have += n
+    }
+    // No newline within the bound: the whole file only when it ends there; a longer line is not read past the bound.
+    return have === st.size ? buf.subarray(0, have).toString('utf8') : null
+  } catch {
+    return null
+  } finally {
+    try { fs.closeSync(fd) } catch { /* closed */ }
+  }
+}
+
+/**
+ * 2.1 §0a.2: a rollout's project key as this build makes it — its first line through the reader's own `session_meta`
+ * parse (`codexSessionMeta`, the fold applied there), so the `cwd` is read as it always is and does not outlive the
+ * call: only the key comes back. Null for a first line that is not a `session_meta` with a string `cwd`.
+ */
+function rekeyedCodexKey(file: string, salt: string): string | null {
+  const line = readFirstLine(file)
+  if (line === null) return null
+  let d: any
+  try { d = JSON.parse(line) } catch { return null }
+  if (d?.type !== 'session_meta' || !d.payload || typeof d.payload !== 'object') return null
+  const meta = codexSessionMeta(d.payload, file, { isSub: false, file, attribution: 'project', projectSalt: salt, hashProjects: true })
+  const key = meta.attributed?.key ?? UNATTRIBUTED
+  return key === UNATTRIBUTED ? null : key
+}
+
+/**
+ * 2.1 §3 A3 rule 4: how each provider's stored key is found again on disk — a registry table, so a provider is never
+ * chosen by its id. `old` the key the 2.0.0 build stored, `folded` the key this build makes; null: nothing on disk names
+ * it. Claude Code: the cursor's directory segment below its root, a path the walk already lists (no read). Codex: the
+ * cursor's stored key, and the rollout's first line read once more (§0a.2). Gemini CLI: its marker is lower-cased on
+ * Windows, so its stored key is folded already — it maps to itself (named, so the log does not count it as left).
+ */
+const REKEY_OF: Record<Source, (file: string, root: string, cur: Cursor, salt: string) => { old: string; folded: string } | null> = {
+  claude: (file, root, _cur, salt) => {
+    const seg = claudeProjectSegment(root, file)
+    return seg === '' ? null : foldedKeyPair(salt, seg)
+  },
+  codex: (file, _root, cur, salt) => {
+    if (cur.project === undefined || !isProjectKey(cur.project) || cur.project === UNATTRIBUTED || cur.project === OTHER_PROJECTS) return null
+    const folded = rekeyedCodexKey(file, salt)
+    return folded === null ? null : { old: cur.project, folded }
+  },
+  gemini: (_file, _root, cur) => (
+    cur.project === undefined || !isProjectKey(cur.project) || cur.project === UNATTRIBUTED || cur.project === OTHER_PROJECTS
+      ? null : { old: cur.project, folded: cur.project }),
+}
+
+/**
+ * 2.1 §3 A3 rule 4: the re-key's map `old → folded`, made from what is on disk, never from a guess — one entry per stored
+ * key a cursor under a configured root names (the first one met wins); '' and OTHER_PROJECTS never. A key no cursor
+ * names (its transcripts gone) is in no entry and stays as stored. Run once per snapshot, by a leader, on win32.
+ */
+export function buildRekeyMap(cursors: ReadonlyMap<string, Cursor>, salt: string): Map<string, string> {
+  const map = new Map<string, string>()
+  if (salt === '') return map
+  for (const [file, cur] of cursors) {
+    const r = rootOf(file)
+    if (r === null || !cur || typeof cur !== 'object') continue
+    const pair = REKEY_OF[r.source](file, r.root, cur, salt)
+    if (pair === null || pair.old === UNATTRIBUTED || pair.folded === UNATTRIBUTED) continue
+    if (!map.has(pair.old)) map.set(pair.old, pair.folded)
+  }
+  return map
+}
+
+/**
  * 2.0 §0a.5: the providers a snapshot says its build read — the stored list through its allow-list (strings this build
  * knows), and `['claude', 'codex']` when it is absent or names no provider this build knows (every 1.15 and older
  * snapshot; a hand-edited list can never make Claude's or Codex's history read again).
@@ -1686,6 +1789,12 @@ export class Aggregator {
    * `Snapshot.projectNames` only while attribution is on.
    */
   private projectNamesValue: 'basename' | 'hash' = 'hash'
+  /**
+   * 2.1 §0a.1: whether every project key of this aggregator was made from a case-folded slug — true for one that holds
+   * no stored key (a new aggregator, a re-read, attribution none), read from `Snapshot.projectKeyCase` at a restore, and
+   * true again after `rekeyProjects`; persisted as `projectKeyCase: 'folded'` only where the fold is the rule (win32).
+   */
+  private keysFoldedValue = true
   /** 1.6 L5: what was written since `takeChanges` was last asked. Not persisted. */
   private changes: IngestChanges = { buckets: false, agents: false }
   /**
@@ -1795,7 +1904,9 @@ export class Aggregator {
 
   /**
    * 1.14 §3 A2 rule 2: a line of project `key` — `lastTs` the newest, a name only when the table has none yet (the
-   * first name it gets is kept); '' and OTHER_PROJECTS never take a name.
+   * first name it gets is kept); '' and OTHER_PROJECTS never take a name. 2.1 §3 A3 rule 2: but a name with an
+   * upper-case letter takes the place of the same name in lower case (`preferCasedName` — on win32 Gemini CLI's marker
+   * is lower-cased, Claude Code's directory and Codex's `cwd` are not); elsewhere two names of one key never differ so.
    */
   private noteProject(key: string, ts: number | null, name: string | null): void {
     let label = this.projectMap.get(key)
@@ -1804,7 +1915,7 @@ export class Aggregator {
       this.projectMap.set(key, label)
     }
     if (ts !== null && Number.isFinite(ts) && ts > label.lastTs) label.lastTs = ts
-    if (name !== null && label.name === undefined && key !== UNATTRIBUTED && key !== OTHER_PROJECTS) label.name = name
+    if (name !== null && key !== UNATTRIBUTED && key !== OTHER_PROJECTS) label.name = preferCasedName(label.name ?? null, name) ?? undefined
     // 1.15 §0a.1: a name is read only under basename (`IngestContext.hashProjects` false) — the table is built so. The
     // host's aggregator already says so (fromSnapshot); one made with `new Aggregator()` learns it here.
     if (name !== null) this.projectNamesValue = 'basename'
@@ -1819,6 +1930,78 @@ export class Aggregator {
     const key = claudeProjectOf(place, ctx)
     if (cur) cur.project = key
     return key
+  }
+
+  /**
+   * 2.1 §3 A3 rule 4 (§0a.1): whether the one-time re-key is due — the fold is the rule here (win32), attribution is on,
+   * and the stored snapshot did not say its keys were folded (every 2.0.0 and older one, and one a 2.0.0 build saved
+   * over a folded one). The host asks it as a leader only.
+   */
+  needsKeyFold(): boolean {
+    return keyCaseFolds() && this.attribution !== 'none' && !this.keysFoldedValue
+  }
+
+  /**
+   * 2.1 §3 A3 rule 5 (§2.4): every stored project key through the re-key's map — buckets re-made under the new key (two
+   * of one coordinate added up, so every sum stays exact), session records', open messages' and cursors' `project`, and
+   * the label table (the newest `lastTs`, the name by `preferCasedName`). '' and OTHER_PROJECTS never move (`rekeyed`);
+   * an old key the map does not name is left as stored. Idempotent: a key mapped to itself changes nothing. Returns
+   * the log line's figures: how many keys moved, into how many, and how many keys no entry of the map names (no file on
+   * disk named them — the map names every key it read, a folded one too). After it the keys count as folded.
+   */
+  rekeyProjects(map: ReadonlyMap<string, string>): { merged: number; into: number; left: number } {
+    const stored = new Set<string>()
+    for (const b of this.buckets.values()) if (b.project !== undefined) stored.add(b.project)
+    for (const r of this.sessionMap.values()) stored.add(r.project)
+    for (const k of this.projectMap.keys()) stored.add(k)
+    for (const c of this.cursors.values()) if (c.project !== undefined) stored.add(c.project)
+    for (const p of this.pending.values()) if (p.project !== undefined) stored.add(p.project)
+    stored.delete(UNATTRIBUTED)
+    stored.delete(OTHER_PROJECTS)
+    const moved = [...stored].filter((k) => rekeyed(map, k) !== k)
+    const named = new Set<string>([...map.keys(), ...map.values()])
+    const left = [...stored].filter((k) => !named.has(k)).length
+    if (moved.length > 0) {
+      const buckets = new Map<string, Bucket>()
+      for (const b of this.buckets.values()) {
+        const to = b.project === undefined ? undefined : rekeyed(map, b.project)
+        // A bucket that moves is copied first: the stored one can be a live bucket of another aggregator.
+        const row = to === b.project ? b : { ...b, project: to }
+        const k = bucketKey(row)
+        const have = buckets.get(k)
+        if (!have) { buckets.set(k, row); continue }
+        const sum = { ...have }
+        mergeInto(sum, row)
+        buckets.set(k, sum)
+      }
+      this.buckets = buckets
+      // A record, a cursor or an open message that changes is copied too — a restored one can be another aggregator's.
+      for (const [k, r] of this.sessionMap) {
+        const to = rekeyed(map, r.project)
+        if (to !== r.project) this.sessionMap.set(k, { ...r, project: to })
+      }
+      for (const [k, c] of this.cursors) {
+        const to = c.project === undefined ? undefined : rekeyed(map, c.project)
+        if (to !== c.project) this.cursors.set(k, { ...c, project: to })
+      }
+      for (const [k, p] of this.pending) {
+        const to = p.project === undefined ? undefined : rekeyed(map, p.project)
+        if (to !== p.project) this.pending.set(k, { ...p, project: to })
+      }
+      const labels = new Map<string, ProjectLabel>()
+      for (const [k, label] of this.projectMap) {
+        const to = rekeyed(map, k)
+        const have = labels.get(to)
+        if (!have) { labels.set(to, { ...label }); continue }
+        if (label.lastTs > have.lastTs) have.lastTs = label.lastTs
+        const name = preferCasedName(have.name ?? null, label.name ?? null)
+        if (name !== null) have.name = name
+      }
+      this.projectMap = labels
+      this.changes.buckets = true
+    }
+    this.keysFoldedValue = true
+    return { merged: moved.length, into: new Set(moved.map((k) => rekeyed(map, k))).size, left }
   }
 
   /** 1.14 §0a.6: the label table, a copy — per project key the newest line and, with names on, the folder's name. */
@@ -3448,7 +3631,7 @@ export class Aggregator {
         const folder = readGeminiMarker(dir)
         if (folder !== null) {
           found = {
-            key: projectKeyOf(ctx.projectSalt, slugOf(folder)),
+            key: projectKeyOf(ctx.projectSalt, keySlug(slugOf(folder))),
             name: ctx.hashProjects ? null : cleanProjectName(path.basename(folder)),
           }
         }
@@ -3506,6 +3689,9 @@ export class Aggregator {
     if (this.attribution !== 'none') snap.projects = this.projects()
     // 1.15 §0a.1: the label mode beside the table, by the same rule — a none snapshot stays byte for byte 1.14's.
     if (this.attribution !== 'none') snap.projectNames = this.projectNamesValue
+    // 2.1 §0a.1: written only where the fold is the rule (win32) — under none too —, and only once the keys are folded;
+    // on linux and darwin never, so a snapshot there stays byte for byte 2.0's.
+    if (keyCaseFolds() && this.keysFoldedValue) snap.projectKeyCase = 'folded'
     return snap
   }
 
@@ -3539,6 +3725,9 @@ export class Aggregator {
     // 1.15 §3 A4: a table built under hash, read under basename — no name in it was ever read; only a re-read reads them.
     if (needsNamesReread(s, attribution, names)) return a
     const on = attribution !== 'none'
+    // 2.1 §0a.1's allow-list: exactly 'folded' — anything else, the key absent too, is "not folded". Under none no key is
+    // restored, so there is nothing to fold.
+    a.keysFoldedValue = !on || s.projectKeyCase === 'folded'
     // 2.0 §0a.5: a known provider the snapshot's build did not read is read again from its files — its cursors, buckets,
     // tool rows and session records go together, never the cursors alone (that would count every file twice). A build
     // that kept them and dropped the buckets (1.15 over a 2.0 file) loses nothing still on disk. The Claude reader's own
@@ -3714,6 +3903,8 @@ export class Aggregator {
   clearSessions(): void {
     this.sessionMap.clear()
     this.projectMap.clear()
+    // 2.1 §0a.1: no project key is left, so none is unfolded.
+    this.keysFoldedValue = true
     this.attribution = 'none'
     this.dropSessionFields()
     const folded = new Map<string, Bucket>()

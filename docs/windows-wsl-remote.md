@@ -54,8 +54,10 @@ path onto a Windows machine, and each takes effect after **Reload Window**. On a
 the remote's: the extension reads the directories of the side it runs on. Where it runs in the remote and finds no
 Claude Code, Codex or Gemini CLI transcripts at all, its message names the three settings.
 
-On Windows Gemini CLI writes a project's folder in lower case, so with attribution on a folder can count to a
-project of its own for Gemini CLI ([Sessions and projects](sessions.md#how-a-project-is-found)).
+On Windows Gemini CLI writes a project's folder in lower case; since 2.1 Token Pace compares a project's folder there
+without regard to case, so with attribution on a folder used with Gemini CLI and with Claude Code or Codex is one
+project, and the first 2.1 start moves the projects already stored onto the joined key once
+([Sessions and projects](sessions.md#how-a-project-is-found)).
 
 **The Claude Code version on Windows.** In `quotaSource: poll` the fetch names the Claude Code
 version in its user agent ([Quota sources](quota-sources.md#what-the-fetch-does)). On Windows,

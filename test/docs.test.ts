@@ -6212,14 +6212,21 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   // sessions.md and windows-wsl-remote.md: Review 2 F1 — the Windows key; the name; every program.
   assert.notEqual(slugOf('C:\\Users\\u\\token-pace'), slugOf('c:\\users\\u\\token-pace'), 'the slug folds the case now: docs/sessions.md\'s Windows sentence is wrong')
   const sessions = flatText(doc.sessions)
-  for (const claim of ['— **except on Windows**, where Gemini CLI writes the marker\'s path in lower case',
-    'there a Gemini CLI session counts to a project of its own unless the folder\'s whole path is lower case already',
+  // 2.1 P4 (pinned and changed: "— **except on Windows**, …" and "there a Gemini CLI session counts to a project of its
+  // own …" → 2.1 §3 A3 rule 9's sentence — the fold on Windows for all three programs, the one-time move, the folder with
+  // no transcript left, the downgrade; the reason not to fold is gone).
+  for (const claim of ['— **on Windows too, since 2.1**. There Gemini CLI writes the marker\'s path in lower case',
+    'Token Pace compares a project\'s folder path without regard to case on Windows, as Windows does',
+    'A folder none of whose transcripts is left keeps its old key', 'a downgrade to 2.0.0 and back loses nothing',
     'and a Gemini CLI recording by the last part of its project marker\'s path', 'is a new project for every program']) {
     assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
   }
+  assert.equal(sessions.includes('would give every existing Windows project a new key'), false, 'docs/sessions.md still gives the reason not to fold')
   const windows = flatText(doc.windows)
   for (const claim of ['and Gemini CLI\'s `~/.gemini` (2.0) to `%USERPROFILE%\\.gemini`', '`tokenPace.geminiDir` (2.0, the `.gemini` directory)',
-    '`GEMINI_CLI_HOME` (a home: its `.gemini` is read)', 'On Windows Gemini CLI writes a project\'s folder in lower case']) {
+    '`GEMINI_CLI_HOME` (a home: its `.gemini` is read)', 'On Windows Gemini CLI writes a project\'s folder in lower case',
+    // 2.1 P4: the fold's one line.
+    'a folder used with Gemini CLI and with Claude Code or Codex is one project']) {
     assert.ok(windows.includes(claim), `docs/windows-wsl-remote.md does not say: ${claim}`)
   }
   assert.ok(readDoc('src/extension.ts').includes('point tokenPace.claudeDir / tokenPace.codexDir / tokenPace.geminiDir at them.'))

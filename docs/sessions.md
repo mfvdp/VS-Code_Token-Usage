@@ -37,11 +37,17 @@ session's `id`; of a Claude line the `sessionId`. `gitBranch` is never read.
 For a Gemini CLI recording (2.0) the folder is the one line of the project marker `.project_root`
 (`~/.gemini/tmp/<id>/.project_root`), which Gemini CLI writes beside its `chats/`, holding the folder's absolute path —, turned into the same directory
 name by the same rule, so a Gemini CLI session started in a folder shares the key of a Claude Code and a Codex
-session started there — **except on Windows**, where Gemini CLI writes the marker's path in lower case
+session started there — **on Windows too, since 2.1**. There Gemini CLI writes the marker's path in lower case
 (`c:\users\u\token-pace`) while Claude Code's directory name and Codex's `cwd` keep the folder's case
-(`C:\Users\u\token-pace`): there a Gemini CLI session counts to a project of its own unless the folder's whole
-path is lower case already. Token Pace does not fold the case for the other two, since that would give every
-existing Windows project a new key. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)
+(`C:\Users\u\token-pace`), and Token Pace compares a project's folder path without regard to case on Windows, as
+Windows does: the directory name is lower-cased before it is hashed, for all three programs alike. On its first start
+on Windows 2.1 moves the figures already stored onto the joined key once, from the transcripts still on disk — Claude
+Code's directory names, and each Codex session's working directory, read once more from its rollout's first line (at
+most 1 MiB) and not kept; nothing is counted again and nothing is lost. A folder none of whose transcripts is left
+keeps its old key: its earlier figures and its later use are two rows then. The token snapshot records that its keys
+are folded (`projectKeyCase`), so the move runs once; a downgrade to 2.0.0 and back loses nothing — the next 2.1 start
+moves what 2.0.0 filed under the old key meanwhile. On Linux and macOS, where a path's case is part of its name,
+nothing changes. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)
 is never the key. The marker is read only with attribution on, once per project directory, at most 4096 bytes and
 never through a link; the path does not outlive the read. A recording without a marker is **(no project)**. Of the
 recording's header line the `sessionId` names the session, else the file's name; a subagent's recording, in a

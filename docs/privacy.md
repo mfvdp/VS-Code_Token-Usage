@@ -181,22 +181,29 @@ identifiers and counts, never content:
 * with `tokenPace.attribution` on — `project` or `session`; read since 1.0, under these rules since 1.14 ([Sessions
   and projects](sessions.md)) —, for the project figures: of where a Claude transcript lies, the one `slug` segment
   directly below `~/.claude/projects/` (or the other projects roots — the session's directory, the first below the
-  root however deep the file lies; never another segment, the file name or a line's field), hashed with a salt of
-  this installation into the project key; of a Claude line the `sessionId` (letters, digits, `_` and `-`, at most 64
-  characters, else the file's name) and — only with `showProjectNames: basename`, only of a main transcript's line,
-  and only when it names the project folder itself — the `cwd`, of which the folder's name is kept (letters, digits
-  and `_ . : @ -`, every other character a `_`, at most 64 characters); of a Codex rollout's `session_meta` line in
-  `~/.codex/sessions/` the `id` and the `cwd` (the key, and with `basename` the name), beside the `forked_from_id`
-  and `thread_source` read since 1.2 to skip a fork's copied history. Never the path itself, never `gitBranch`,
-  nothing else of these lines. The key goes on the hour, day and month figures of the token snapshot, into its label
-  table (with the time of the project's newest line, and since 1.15 beside it `projectNames`, the `showProjectNames`
-  value the table was built under — `basename` or `hash`, a setting's value, never a name) and on the session
-  records; the salt `tokenPace.projectSalt`, 16 random bytes, is kept in VS Code's global state, made the first time
-  Token Pace reads with attribution on and never under `none`, and deleted with the token snapshot by *Clear Stored
-  Data…*. The key, a name and the salt are never in the log, the diagnostics report, a notification or the status
-  bar. The pseudonym protects what Token Pace shows and exports, not its own storage: the snapshot has kept each
-  transcript's path as the key of its read position since 1.0, and a path holds the project's directory. With `none`
-  none of this is read, and the snapshot carries no key.
+  root however deep the file lies; never another segment, the file name or a line's field), hashed with a salt of this
+  installation into the project key (on Windows, since 2.1, of the segment in lower case); of a Claude line the
+  `sessionId` (letters, digits, `_` and `-`, at most 64 characters, else the file's name) and — only with
+  `showProjectNames: basename`, only of a main transcript's line, and only when it names the project folder itself —
+  the `cwd`, of which the folder's name is kept (letters, digits and `_ . : @ -`, every other character a `_`, at most
+  64 characters); of a Codex rollout's `session_meta` line in `~/.codex/sessions/` the `id` and the `cwd` (the key,
+  and with `basename` the name), beside the `forked_from_id` and `thread_source` read since 1.2 to skip a fork's
+  copied history. Never the path itself, never `gitBranch`, nothing else of these lines. On Windows only, since 2.1,
+  the `session_meta` line's `cwd` is read **once more** for the one-time re-key of the stored projects (when the token
+  snapshot does not say its keys are folded): of each rollout that has a read position with a project key, its first
+  line — at most 1 MiB, never through a link — through the same reader, which gives back the folded key only; the
+  `cwd` is not stored, logged, exported or shown, and the re-key's log line holds counts only. The key goes on the
+  hour, day and month figures of the token snapshot, into its label table (with the time of the project's newest line,
+  and since 1.15 beside it `projectNames`, the `showProjectNames` value the table was built under — `basename` or
+  `hash`, a setting's value, never a name) and on the session records; the salt `tokenPace.projectSalt`, 16 random
+  bytes, is kept in VS Code's global state, made the first time Token Pace reads with attribution on and never under
+  `none`, and deleted with the token snapshot by *Clear Stored Data…*. On Windows the snapshot also says, since 2.1,
+  that its keys were made of the folder's path in lower case: `projectKeyCase`, the word `folded` and nothing else —
+  written there alone (under `none` too), never on another platform, and read only to run the re-key once. The key, a
+  name and the salt are never in the log, the diagnostics report, a notification or the status bar. The pseudonym
+  protects what Token Pace shows and exports, not its own storage: the snapshot has kept each transcript's path as the
+  key of its read position since 1.0, and a path holds the project's directory. With `none` none of this is read,
+  and the snapshot carries no key.
 
 **Gemini CLI's chat recordings, since 2.0** ([Counting](counting.md#gemini-cli)). Of `~/.gemini/tmp/<id>/chats/` —
 and the `tmp/` of every `.gemini` directory `tokenPace.geminiDir` names, or of the `.gemini` in `GEMINI_CLI_HOME`

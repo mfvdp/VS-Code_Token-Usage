@@ -12508,10 +12508,9 @@ test('1.14 A5 rule 4 (§7a Q23, §3 A4 rule 7): while a project chip is pressed,
   assert.ok(SOURCE.includes("'<div data-body=\"' + esc(key) + '\">' + bodyHtml(key, render) + '</div></details></section>'"))
   assert.ok(SOURCE.includes('body.innerHTML = bodyHtml(key, render);'))
   assert.equal(/innerHTML = render\(\)/.test(SOURCE), false)
-  // And each such section is pushed again when the list comes or goes (SECTION_FIELDS), the bar when its chips change.
-  const { SECTION_FIELDS } = loadDashboard()
-  for (const key of [...ignored, 'tokens']) assert.ok((SECTION_FIELDS[key] as string[]).includes('projectFilterIgnoredBy'), key)
-  assert.ok((SECTION_FIELDS.controls as string[]).includes('projectFilter'))
+  // 2.1 P2 (pinned and moved: that each such section is pushed again when the list comes or goes — SECTION_FIELDS lists
+  // projectFilterIgnoredBy for every key of PROJECT_FILTER_IGNORED and for 'tokens' — and the bar when its chips change is
+  // now the guard's rule for the wrapper bodyHtml → filterNote, test/sectionFields.test.ts §3 G2 rule 1).
   // The page's words, each a key of the dashboard part.
   for (const w of ['projects ({0}) ▾', 'All projects — the project filter does not apply to this section.',
     'The project filter applies to this section — the range and the models of the filter bar do not.', 'Last activity']) {
@@ -13068,6 +13067,254 @@ test('2.0 fix pass (rw 2): a project chip pressed, replayed fragment by fragment
   const back = page.body('projects')
   assert.equal(back, wholeBody(none, 'projects'))
   assert.ok(back.endsWith('<div class="meta">' + FOLDED + '</div>'), back)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 §3 G6: the dynamic twin of test/sectionFields.test.ts — the replay of 49e7be7/6077bf4 generalised
+// ---------------------------------------------------------------------------
+
+/** The index of the `</div>` that closes the element whose content starts at `from` (the page writes no `<div` into a text). */
+function divEnd(html: string, from: number): number {
+  let depth = 1
+  const tags = /<div\b|<\/div>/g
+  tags.lastIndex = from
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    depth += m[0] === '</div>' ? -1 : 1
+    if (depth === 0) return m.index
+  }
+  throw new Error(`no </div> closes the element at ${from}`)
+}
+
+/** Every section body of a page's markup, in document order: `data-body="<key>"` → what stands inside it. */
+function bodiesOf(html: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const m of html.matchAll(/data-body="([A-Za-z]+)">/g)) {
+    const from = (m.index as number) + m[0].length
+    out.set(m[1], html.slice(from, divEnd(html, from)))
+  }
+  return out
+}
+
+/**
+ * 2.1 §3 G6: a page whose document is one string — the root's markup as the page wrote it: a whole render replaces it, a
+ * fragment rewrites one body in place, a Claude Code–only section is cut out of it or put back after its neighbour
+ * (`placeSection`: `closest('section')`, `removeChild`, `insertAdjacentHTML('afterend')`). Fed the host's messages
+ * serialised and in the posted order, as `fragmentPage()` is; what it holds at the end is what a reader would see, so it
+ * can be compared with a whole render of the same view model as strings (2.1 §0b.10 — never as fake DOM elements).
+ */
+function replayPage(): { feed: (messages: unknown[]) => void; html: () => string } {
+  let html = ''
+  const root = { get innerHTML(): string { return html }, set innerHTML(v: string) { html = String(v) }, dataset: {}, style: {} }
+  const sectionAt = (key: string): [number, number] | null => {
+    const at = html.indexOf('<section data-sec="' + key + '">')
+    return at < 0 ? null : [at, html.indexOf('</section>', at) + '</section>'.length]
+  }
+  const noticesAt = (): [number, number] | null => {
+    const at = html.indexOf('<div data-sec="notices"')
+    return at < 0 ? null : [at, divEnd(html, html.indexOf('>', at) + 1) + '</div>'.length]
+  }
+  const element = (range: () => [number, number] | null): object => ({
+    contains: () => false,
+    nextElementSibling: null,
+    parentNode: { removeChild: () => { const r = range(); if (r) html = html.slice(0, r[0]) + html.slice(r[1]) } },
+    insertAdjacentHTML: (where: string, h: string) => {
+      assert.equal(where, 'afterend')
+      const r = range()
+      if (r) html = html.slice(0, r[1]) + h + html.slice(r[1])
+    },
+  })
+  const body = (key: string): object => {
+    const at = (): [number, number] | null => {
+      const open = 'data-body="' + key + '">'
+      const i = html.indexOf(open)
+      return i < 0 ? null : [i + open.length, divEnd(html, i + open.length)]
+    }
+    return {
+      get innerHTML(): string { const r = at(); return r ? html.slice(r[0], r[1]) : '' },
+      set innerHTML(v: string) { const r = at(); if (r) html = html.slice(0, r[0]) + String(v) + html.slice(r[1]) },
+      dataset: {}, style: {}, contains: () => false, querySelectorAll: () => [],
+      closest: (sel: string) => (sel === 'section' && sectionAt(key) ? element(() => sectionAt(key)) : null),
+    }
+  }
+  const listeners: Array<(ev: unknown) => void> = []
+  const c = nodeVm.createContext({
+    acquireVsCodeApi: () => ({ postMessage: () => undefined }),
+    document: {
+      addEventListener: () => undefined, getElementById: () => root, querySelectorAll: () => [], activeElement: null,
+      querySelector: (sel: string) => {
+        const b = /^\[data-body="([a-zA-Z]+)"\]$/.exec(sel)
+        if (b) return html.includes('data-body="' + b[1] + '">') ? body(b[1]) : null
+        const s = /^\[data-sec="([a-zA-Z]+)"\]$/.exec(sel)
+        if (s && s[1] === 'notices') return noticesAt() ? element(noticesAt) : null
+        return null
+      },
+    },
+    window: {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => { if (type === 'message') listeners.push(fn) },
+      setInterval: () => 0, clearInterval: () => undefined, setTimeout: () => 0, clearTimeout: () => undefined,
+    },
+    // The page's own clock (the agents' "since" lines) stands still, so a whole render drawn a moment later draws the same.
+    Date: FixedDate,
+    console,
+  })
+  nodeVm.runInContext(SCRIPT, c)
+  return {
+    feed: (messages) => { for (const m of messages) for (const fn of listeners) fn({ origin: '', data: JSON.parse(JSON.stringify(m)) }) },
+    html: () => html,
+  }
+}
+
+/** A clock for a page context that stands at the view fixtures' NOW (a `new Date(x)` is the date it names). */
+class FixedDate extends Date {
+  constructor(...args: unknown[]) {
+    if (args.length) super(...(args as [number]))
+    else super(NOW)
+  }
+  static now(): number { return NOW }
+}
+
+/** Where two strings first differ, with a little of each around it — a bounded message, never a diff of two pages. */
+function firstDifference(a: string, b: string): string {
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  return `at ${i} of ${a.length}/${b.length}: fragment path …${a.slice(Math.max(0, i - 120), i + 200)}… | whole render …${b.slice(Math.max(0, i - 120), i + 200)}…`
+}
+
+/**
+ * 2.1 §3 G6 rule 1: the real provider on the throttle rig, every section listed; a first whole push, then each step's
+ * host-side change (a new view model) and its flush, every posted message fed to `replayPage()` in the posted order. After
+ * each step — once no fragment is held back (a held one is let go first: the rig's clock past its interval) — every
+ * section body but the prompts' equals the body a whole render of the same view model draws, a second page fed the one
+ * 'data' message a fresh provider posts; and the sections stand in the same order. The prompts section keeps the reader's
+ * open fields across a push by its own path, so a body comparison with a whole render says nothing while a field is open
+ * (held by 1.10's prompt tests). Returns the sections each step pushed; `compared` gathers the keys compared.
+ */
+function replayEqualsWhole(label: string, steps: ReadonlyArray<() => any>, gapMs = 10_000, compared?: Set<string>): string[][] {
+  assert.ok(steps.length >= 2, label)
+  const r = throttleRig()
+  const page = replayPage()
+  r.p.update(steps[0]())
+  r.p.resolveWebviewView(r.view)
+  assert.deepEqual(r.posted.map((m) => m.type), ['data'], label)
+  page.feed(r.posted)
+  r.posted.length = 0
+  let at = AG_NOW
+  const pushed: string[][] = []
+  for (let i = 1; i < steps.length; i++) {
+    at += gapMs
+    r.advance(at)
+    const vm = steps[i]()
+    r.p.update(vm)
+    // A section held back by its interval (SECTION_MIN_INTERVAL_MS) goes when its timer fires — the page is compared then.
+    if (r.live().length) { at = Math.max(...r.live().map((x) => x.at)); r.advance(at) }
+    assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], `${label}, step ${i}: a whole page`)
+    pushed.push(r.sections())
+    page.feed(r.posted)
+    r.posted.length = 0
+    const whole = throttleRig()
+    whole.p.update(vm)
+    whole.p.resolveWebviewView(whole.view)
+    const fresh = replayPage()
+    fresh.feed(whole.posted)
+    const got = bodiesOf(page.html()), want = bodiesOf(fresh.html())
+    assert.deepEqual([...got.keys()], [...want.keys()], `${label}, step ${i}: the sections on the page`)
+    for (const [key, b] of want) {
+      if (key === 'prompts') continue
+      compared?.add(key)
+      const g = got.get(key) as string
+      assert.ok(g === b, `${label}, step ${i} (pushed ${pushed[pushed.length - 1].join(',')}): the ${key} body ${firstDifference(g, b)}`)
+    }
+  }
+  return pushed
+}
+
+test('2.1 §3 G6 (the twin of test/sectionFields.test.ts): eight host-side changes replayed fragment by fragment through the real provider — the provider switch, the rates, a custom rate, a project chip, a range chip, a model chip, the cache switch, an agent node — draw after every step what a whole render of the same view model draws; bound: 8 scenarios × 22 sections, strings', (t) => {
+  const { DASHBOARD_SECTION_KEYS, applyMessage } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const { rangeFor } = require('../src/time') as typeof import('../src/time')
+  const { timeConfig, TODAY } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  const CONTEXT = { used: 128_000, size: 200_000, usedPct: 64, fetchedAt: Math.round((NOW - 120_000) / 1000) }
+  type Ui = Record<string, unknown>
+  // A world: an aggregator, its settings, its quota states; a step is the host's input after one change — a message
+  // folded into the UI state as the host folds it (applyMessage), or a setting.
+  const world = (agg: any, over: Record<string, unknown>, quotas?: unknown[]) => {
+    const cfgOf = (settings: Record<string, unknown> = {}) => makeConfig({ 'tokenPace.dashboard.sections': [...DASHBOARD_SECTION_KEYS], ...over, ...settings })
+    const built = (ui: Ui, settings: Record<string, unknown> = {}): any => {
+      const cfg = cfgOf(settings)
+      const preset = typeof ui.range === 'string' ? ui.range : '30d'
+      return buildViewModel({
+        ...makeInput({ agg, cfg, ui: ui as never, range: rangeFor(preset as never, NOW, timeConfig(cfg), agg.stats().oldestDay ?? TODAY), ...(quotas ? { quotas: quotas as never } : {}) }),
+        context: CONTEXT,
+      })
+    }
+    const fold = (ui: Ui, message: Record<string, unknown>): Ui => {
+      const m = parseWebviewMessage(message)
+      assert.ok(m, JSON.stringify(message))
+      return applyMessage({ ...built(ui).ui }, m as never, (over['tokenPace.attribution'] as never) ?? 'none') as unknown as Ui
+    }
+    return { built, fold, cfgOf }
+  }
+  // The view fixtures' world with Gemini CLI: the agent world (a session table, an agent tree with children) and one Gemini
+  // CLI response, under attribution `session` (the sessions table drawn), a drilled day.
+  const sessionAgg = agentWorld('session').agg
+  addGeminiResponse(sessionAgg, NOW - 3_600_000, 'g-twin')
+  const gem = world(sessionAgg, { 'tokenPace.attribution': 'session' })
+  // The same records with no quota state at all — the invitation's world (F-RW-200-1's second half).
+  const bare = world(sessionAgg, { 'tokenPace.attribution': 'session' }, [])
+  // A project world under attribution `project`: buildAgg's two projects and three folded into `*`.
+  const snap = buildAgg('project').toSnapshot()
+  snap.projects = { ...snap.projects, '*': { lastTs: NOW, folded: 3 } }
+  const proj = world(Aggregator.fromSnapshot(snap, 'project'), { 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename' })
+  const start: Ui = { drillDay: TODAY }
+  const pushedBy: Record<string, string[][]> = {}
+  const compared = new Set<string>()
+  // (i) The provider switch All → claude → codex → gemini → All, half a second apart — inside the agents section's own
+  // interval of 2 s, so its throttle is on (2.0's verify order): the agents and context sections go and come back by
+  // placeSection; with readings and without any quota state.
+  for (const [name, w] of [['gemini', gem], ['no quota state', bare]] as const) {
+    let ui = start
+    const views = ['claude', 'codex', 'gemini', 'all'].map((provider) => { ui = w.fold(ui, { type: 'setProvider', provider }); return ui })
+    pushedBy[`(i) ${name}`] = replayEqualsWhole(`(i) the provider switch, ${name}`, [() => w.built(start), ...views.map((v) => () => w.built(v))], 500, compared)
+  }
+  // (ii) tokenPace.pricing.multiplier 1 → 2 → 1.
+  pushedBy['(ii)'] = replayEqualsWhole('(ii) the rates ×2 and back', [() => gem.built(start), () => gem.built(start, { 'tokenPace.pricing.multiplier': 2 }), () => gem.built(start)], 10_000, compared)
+  // (iii) A custom rate of a model no record names: only `pricing.custom` flips — tools and sessions, the allow-listed rows, included.
+  pushedBy['(iii)'] = replayEqualsWhole('(iii) a custom rate for an unused model', [() => gem.built(start), () => gem.built(start, { 'tokenPace.customPrices': { 'claude-unused-9': { input: 1 } } }), () => gem.built(start)], 10_000, compared)
+  // (iv) A project chip pressed and released.
+  const none = proj.built(start)
+  const chip = none.projectFilter.chips[0]
+  assert.ok(chip && typeof chip.key === 'string', JSON.stringify(none.projectFilter))
+  const pressed = proj.fold(start, { type: 'setFilter', providers: none.ui.providers, models: [], projects: [chip.key] })
+  assert.deepEqual(pressed.projects, [chip.key])
+  pushedBy['(iv)'] = replayEqualsWhole('(iv) a project chip', [() => proj.built(start), () => proj.built(pressed), () => proj.built(start)], 10_000, compared)
+  // (v) A range chip: 7 days and back.
+  const week = gem.fold(start, { type: 'setRange', preset: '7d' })
+  pushedBy['(v)'] = replayEqualsWhole('(v) a range chip', [() => gem.built(start), () => gem.built(week), () => gem.built(gem.fold(week, { type: 'setRange', preset: '30d' }))], 10_000, compared)
+  // (vi) A model chip pressed and cleared.
+  const first = gem.built(start)
+  const model = (first.models.rows ?? [])[0]?.model
+  assert.ok(typeof model === 'string', JSON.stringify(first.models))
+  const chipped = gem.fold(start, { type: 'setFilter', providers: first.ui.providers, models: [model], projects: [] })
+  pushedBy['(vi)'] = replayEqualsWhole('(vi) a model chip', [() => gem.built(start), () => gem.built(chipped), () => gem.built(gem.fold(chipped, { type: 'setFilter', providers: first.ui.providers, models: [], projects: [] }))], 10_000, compared)
+  // (vii) The composition's cache switch.
+  const noCache = gem.fold(start, { type: 'setCompositionCache', mode: 'noCache' })
+  pushedBy['(vii)'] = replayEqualsWhole('(vii) the cache switch', [() => gem.built(start), () => gem.built(noCache), () => gem.built(gem.fold(noCache, { type: 'setCompositionCache', mode: 'all' }))], 10_000, compared)
+  // (viii) An agent node opened and closed.
+  const node = everyParent(sessionAgg, gem.cfgOf(), NOW)[0]
+  assert.ok(typeof node === 'string', 'the agent world has a node with children')
+  const opened = gem.fold(start, { type: 'agentToggle', key: node })
+  assert.deepEqual(opened.agentsExpanded, [node])
+  pushedBy['(viii)'] = replayEqualsWhole('(viii) an agent node', [() => gem.built(start), () => gem.built(opened), () => gem.built(gem.fold(opened, { type: 'agentToggle', key: node }))], 10_000, compared)
+  // Each scenario changed what it says it changes — a step that pushed nothing would compare a page with itself.
+  for (const [name, steps] of Object.entries(pushedBy)) for (const [i, keys] of steps.entries()) assert.ok(keys.length > 0, `${name}, step ${i + 1} pushed nothing`)
+  assert.ok(pushedBy['(i) gemini'][0].includes('provider') && pushedBy['(i) gemini'][1].includes('agents'), JSON.stringify(pushedBy['(i) gemini']))
+  for (const s of ['(ii)', '(iii)']) assert.ok(['tokens', 'models', 'records', 'projects', 'drill', 'footer'].every((k) => pushedBy[s][0].includes(k)), `${s}: ${pushedBy[s][0]}`)
+  assert.ok(pushedBy['(iv)'][0].includes('projects') && pushedBy['(iv)'][0].includes('controls'), String(pushedBy['(iv)'][0]))
+  assert.ok(pushedBy['(vii)'][0].includes('tokens'), String(pushedBy['(vii)'][0]))
+  assert.ok(pushedBy['(viii)'][0].includes('agents'), String(pushedBy['(viii)'][0]))
+  // The bound in the title: 22 compared sections — every body the page draws but the prompts'.
+  assert.equal(compared.size, 22, [...compared].join(','))
+  t.diagnostic(`pushed: ${Object.entries(pushedBy).map(([name, steps]) => `${name} ${steps.map((k) => k.length).join('/')}`).join(', ')}`)
 })
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 // Value import, and safe: `adapters` imports this module for types only, so the cycle is erased.
-import { SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
+import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf } from './discover'
@@ -3549,7 +3549,11 @@ export class Aggregator {
     const unreadFile = (file: string): boolean => {
       if (unread.size === 0) return false
       const r = rootOf(file)
-      return r !== null && unread.has(r.source)
+      if (r !== null) return unread.has(r.source)
+      // 2.1 §3 A1 (R-R2-200-cursor-drop-by-layout): a read position no configured root holds — its directory changed
+      // since the snapshot was written — is an unread provider's when that provider's layout alone says so (Gemini
+      // CLI's `tmp/<id>/chats/…`); it goes with that provider's figures. Without such a rule it is kept, as in 2.0.
+      return ADAPTERS.some((ad) => unread.has(ad.id) && ad.layoutOwns?.(file) === true)
     }
     for (const b of s.buckets ?? []) {
       // The source has to be a provider this build knows, not merely a non-empty string: the

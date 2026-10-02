@@ -6172,6 +6172,154 @@ test('2.0 fix pass (Review 3 F1, F2): an attribution switch at the first start\'
   }
 })
 
+// 2.1 §3 A2 (R-R3-200-progress-after-cancel): the first start's progress item follows the scan that is reading. A
+// scripted worker stands in for dist/scanWorker.js: it posts the messages the test hands it, one file per message, in
+// order — so which scan reports what, and when, is the test's. The first start's worker's first terminate() is held
+// back (its message posted before the cancel still arrives, as Node delivers it — 2.0 §3 C5's note). Every wait is
+// bounded at 10 s; every worker is terminated in the finally.
+async function progressFollowsTheNewestScan(language: 'en' | 'ar'): Promise<void> {
+  const i18n = require('../src/i18n') as typeof import('../src/i18n')
+  const bidi = require('../src/bidi') as typeof import('../src/bidi')
+  const fx = makeFixture()
+  const gate = tmpDir('tp-scripted-worker')
+  const wrapper = path.join(gate, 'scripted-worker.js')
+  fs.writeFileSync(wrapper, [
+    "const { parentPort, workerData } = require('worker_threads')",
+    "const fs = require('fs')",
+    "const path = require('path')",
+    'let k = 0',
+    'const wait = setInterval(() => {',
+    `  const file = path.join(${JSON.stringify(gate)}, 'msg-' + workerData.gateIndex + '-' + k)`,
+    '  if (!fs.existsSync(file)) return',
+    '  k++',
+    "  const m = JSON.parse(fs.readFileSync(file, 'utf8'))",
+    "  if (m.type !== 'answer') { parentPort.postMessage(m); return }",
+    '  clearInterval(wait)',
+    "  parentPort.postMessage({ type: 'done', snapshot: workerData.snapshot })",
+    '}, 5)',
+    '',
+  ].join('\n'))
+  const sent = new Map<number, number>()
+  /** Hands worker `i` its next message — written aside and renamed, so the worker never reads half a file. */
+  const send = (i: number, m: { type: 'progress'; done: number; total: number } | { type: 'answer' }): void => {
+    const k = sent.get(i) ?? 0
+    sent.set(i, k + 1)
+    const file = path.join(gate, `msg-${i}-${k}`)
+    fs.writeFileSync(`${file}.part`, JSON.stringify(m))
+    fs.renameSync(`${file}.part`, file)
+  }
+  type Threads = typeof import('worker_threads')
+  const threads = require('worker_threads') as Threads
+  const RealWorker = threads.Worker
+  interface Made { worker: InstanceType<Threads['Worker']>; terminated: number; got: Array<{ type?: unknown; done?: unknown }>; exited: boolean }
+  const made: Made[] = []
+  class ScriptedWorker extends RealWorker {
+    constructor(_file: string | URL, options?: import('worker_threads').WorkerOptions) {
+      const index = made.length
+      super(wrapper, { ...options, workerData: { ...(options?.workerData as object), gateIndex: index } })
+      const entry: Made = { worker: this, terminated: 0, got: [], exited: false }
+      made.push(entry)
+      // Before runWorker's own listener: once a message is recorded here, the host has handled it too.
+      this.on('message', (m: { type?: unknown; done?: unknown }) => { entry.got.push(m) })
+      this.on('exit', () => { entry.exited = true })
+    }
+
+    override terminate(): Promise<number> {
+      const entry = made.find((m) => m.worker === this)
+      if (entry) {
+        entry.terminated++
+        // The first start's worker: the cancel comes, its thread runs on a moment — the message it posts still arrives.
+        if (made.indexOf(entry) === 0 && entry.terminated === 1) return Promise.resolve(0)
+      }
+      return super.terminate()
+    }
+  }
+  const SCAN_ITEM = 'tokenPace.scan'
+  const scanSets = (): Array<(typeof state.itemSets)[number]> => state.itemSets.filter((x) => x.id === SCAN_ITEM)
+  const tips = (): string[] => scanSets().filter((x) => x.field === 'tooltip').map((x) => bidi.stripBidi(String(x.value)))
+  const lastTip = (): string | undefined => { const all = tips(); return all[all.length - 1] }
+  const tip = (done: number, total: number): string => i18n.t('{0} of {1} files', done, total)
+  const arrived = (i: number, done: number): boolean => made[i].got.some((m) => m.type === 'progress' && m.done === done)
+  const settings: Record<string, unknown> = language === 'ar' ? { 'tokenPace.language': 'ar' } : {}
+  ;(threads as { Worker: unknown }).Worker = ScriptedWorker
+  try {
+    await activateHost(fx, REPO, { settings })
+    assert.equal(i18n.dir(), language === 'ar' ? 'rtl' : 'ltr')
+    await waitFor('the first start\'s worker', () => made.length === 1, 10_000)
+    // The first start's scan: 3 of its 10 files.
+    send(0, { type: 'progress', done: 3, total: 10 })
+    await waitFor('"3 of 10 files"', () => lastTip() === tip(3, 10), 10_000)
+    // The attribution switch while it reads: a newer scan, every file from nothing, cancels it.
+    state.set('tokenPace.attribution', 'project')
+    state.fireConfigChange(['tokenPace.attribution'])
+    await waitFor('the switch\'s worker', () => made.length === 2, 10_000)
+    assert.equal(made[0].terminated, 1, 'the newer scan did not cancel the first start\'s')
+    send(1, { type: 'progress', done: 1, total: 12 })
+    await waitFor('the newer scan\'s "1 of 12 files" on the first start\'s item', () => lastTip() === tip(1, 12), 10_000)
+      .catch(() => assert.fail(`the item does not follow the newer scan: ${JSON.stringify(tips())}`))
+    // The cancelled worker's message, posted before its end, arrives after the newer scan's: dropped.
+    send(0, { type: 'progress', done: 4, total: 10 })
+    await waitFor('the cancelled worker\'s late message', () => arrived(0, 4), 10_000)
+    await sleep(50)
+    assert.equal(tips().includes(tip(4, 10)), false, `a cancelled scan wrote the item: ${JSON.stringify(tips())}`)
+    send(1, { type: 'progress', done: 6, total: 12 })
+    await waitFor('"6 of 12 files"', () => lastTip() === tip(6, 12), 10_000)
+    await RealWorker.prototype.terminate.call(made[0].worker)
+    await waitFor('the first start\'s worker to exit', () => made[0].exited, 10_000)
+    // The newer scan answers: bootstrap goes on, its item goes, it saves.
+    send(1, { type: 'answer' })
+    await waitFor('bootstrap\'s progress item disposed', () => state.textOf(SCAN_ITEM) === undefined, 10_000)
+    await waitFor('bootstrap\'s save', () => fs.existsSync(fx.stateFile), 10_000)
+    assert.deepEqual(tips(), [tip(3, 10), tip(1, 12), tip(6, 12)])
+    if (language === 'en') assert.deepEqual(tips(), ['3 of 10 files', '1 of 12 files', '6 of 12 files'])
+    // 1.13 A3 rules 1, 4, 6: the tooltip isolated in a right-to-left language, the accessible name without a mark.
+    const tooltips = scanSets().filter((x) => x.field === 'tooltip').map((x) => String(x.value))
+    const labels = scanSets().filter((x) => x.field === 'accessibilityInformation').map((x) => String((x.value as { label?: string })?.label ?? ''))
+    if (language === 'ar') {
+      assert.deepEqual(tooltips, [tip(3, 10), tip(1, 12), tip(6, 12)].map((s) => bidi.isolate(s)))
+      assert.equal(tooltips.every((s) => s.codePointAt(0) === 0x2067), true, JSON.stringify(tooltips))
+      const scanText = `$(sync~spin) ${i18n.t('Reading token history…')}`
+      assert.deepEqual(labels, [bidi.itemAriaLabel(scanText), ...[tip(3, 10), tip(1, 12), tip(6, 12)].map((s) => bidi.itemAriaLabel(scanText, s))])
+      for (const l of labels) assert.doesNotMatch(l, bidi.BIDI_CONTROLS)
+    } else {
+      assert.deepEqual(tooltips, ['3 of 10 files', '1 of 12 files', '6 of 12 files'])
+      assert.deepEqual(labels, [])
+    }
+    // After bootstrap's finally: a later switch's scan has no item to write to — nothing written, nothing thrown.
+    const setsBefore = scanSets().length
+    const cold = coldStartLines(state)
+    state.set('tokenPace.showProjectNames', 'basename')
+    state.fireConfigChange(['tokenPace.showProjectNames'])
+    await waitFor('the later switch\'s worker', () => made.length === 3, 10_000)
+    send(2, { type: 'progress', done: 2, total: 5 })
+    await waitFor('the later scan\'s message', () => arrived(2, 2), 10_000)
+    send(2, { type: 'answer' })
+    await waitColdStartLine(state, cold, 'the later switch\'s cold start')
+    assert.equal(scanSets().length, setsBefore, `a scan after bootstrap wrote the disposed item: ${JSON.stringify(scanSets().slice(setsBefore))}`)
+    const logged = state.log.map((l) => l.message)
+    assert.equal(logged.some((m) => /falling back to the main thread|Cold start in the worker failed|The fallback failed too/.test(m)), false, logged.join('\n'))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    (threads as { Worker: unknown }).Worker = RealWorker
+    for (const m of made) void RealWorker.prototype.terminate.call(m.worker)
+    if (language === 'ar') {
+      const { setBundle, setDir, setLang, setLocale } = i18n
+      setBundle(undefined)
+      setLocale(undefined)
+      setLang(undefined)
+      setDir(undefined)
+    }
+  }
+}
+
+test('2.1 §3 A2: while the first start waits, an attribution switch\'s scan reports to its progress item and the cancelled scan never does — the tooltip runs "3 of 10 files", "1 of 12 files", "6 of 12 files" and never shows the cancelled worker\'s late "4 of 10 files"; after bootstrap a later switch\'s scan writes to no item and nothing is thrown', async () => {
+  await progressFollowsTheNewestScan('en')
+})
+
+test('2.1 §3 A2 under ar (1.13 A3 rules 1, 4, 6): the newer scan\'s figures on the first start\'s item — the tooltip isolated, the accessible name without a mark — and none of the cancelled scan\'s', async () => {
+  await progressFollowsTheNewestScan('ar')
+})
+
 // 2.0 §3 C7 (R-FP-115-follower-1-14-line): `attribution` is a window's setting — a follower under project reads a leader's
 // table built under none (or a 1.13 one) as it stands, and the 1.14 line is the leader's to say.
 test('2.0 §3 C7: a follower under project restoring its leader\'s snapshot built under none — and a 1.13 one (version 8) — shows every bucket as the leader does, logs no 1.14 line and writes nothing; taking the lease over, it reads the transcripts again once and the new leader says the 1.14 line once', async () => {

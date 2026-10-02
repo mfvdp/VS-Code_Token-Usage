@@ -1051,9 +1051,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   let scanGeneration = 0
   /** The newest cold scan, so a superseded caller goes on only once the scan that replaced it is done. */
   let newestScan: Promise<void> | null = null
+  /**
+   * 2.1 §3 A2 (R-R3-200-progress-after-cancel): bootstrap's progress writer — its item's "{0} of {1} files" — while
+   * bootstrap waits for the first start's scan, null before and after. A scan started meanwhile without a writer of its
+   * own (an attribution or names switch) reports to it, so the item follows the scan that is reading.
+   */
+  let scanProgress: ((done: number, total: number) => void) | null = null
 
-  async function coldScan(onProgress: (done: number, total: number) => void = () => {}): Promise<void> {
-    const run = coldScanRun(onProgress)
+  /** `onProgress`: the caller's writer; without one the scan reports to `scanProgress` while there is one, else to none. */
+  async function coldScan(onProgress?: (done: number, total: number) => void): Promise<void> {
+    const run = coldScanRun(onProgress ?? null)
     newestScan = run
     let waited: Promise<void> = run
     await waited
@@ -1064,9 +1071,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
   }
 
-  async function coldScanRun(onProgress: (done: number, total: number) => void): Promise<void> {
+  async function coldScanRun(onProgress: ((done: number, total: number) => void) | null): Promise<void> {
     const generation = ++scanGeneration
     const newest = (): boolean => generation === scanGeneration
+    // 2.1 §3 A2: only the newest scan reports — a cancelled worker's message posted before its terminate() still
+    // arrives (Node delivers it) and is dropped. The writer is looked up per message: bootstrap's ends with its item.
+    const report = (done: number, total: number): void => {
+      if (!newest()) return
+      const write = onProgress ?? scanProgress
+      if (write) write(done, total)
+    }
     // 2.0 §3 C5: the cancel — the older scan's worker goes now; its answer, should one still arrive, is not applied.
     if (scanWorker) {
       const older = scanWorker
@@ -1082,7 +1096,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // marked so, and the replay runs only after a stored state that was read on from its cursors.
     const fromNothing = agg.cursors.size === 0
     try {
-      const { snapshot, gemini } = await runWorker(agg.toSnapshot(), onProgress)
+      const { snapshot, gemini } = await runWorker(agg.toSnapshot(), report)
       // 1.7 D-C: the worker's answer can arrive after `dispose` — Node still delivers a message
       // posted just before `terminate`. The exit save has stored what there was; an aggregator
       // swapped in now serves no window, and its "Cold start done" line would land in whatever
@@ -2501,13 +2515,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       progress.text = isolate(scanText)
       if (dir() === 'rtl') progress.accessibilityInformation = { label: itemAriaLabel(scanText) }
       progress.show()
+      const write = (done: number, total: number): void => {
+        const tip = t('{0} of {1} files', done, total)
+        progress.tooltip = isolate(tip)
+        if (dir() === 'rtl') progress.accessibilityInformation = { label: itemAriaLabel(scanText, tip) }
+      }
+      // 2.1 §3 A2: kept for a scan that replaces this one while bootstrap waits (an attribution switch) — its total is
+      // its own, every file from nothing —, and gone with the item.
+      scanProgress = write
       try {
-        await coldScan((done, total) => {
-          const tip = t('{0} of {1} files', done, total)
-          progress.tooltip = isolate(tip)
-          if (dir() === 'rtl') progress.accessibilityInformation = { label: itemAriaLabel(scanText, tip) }
-        })
+        await coldScan(write)
       } finally {
+        if (scanProgress === write) scanProgress = null
         progress.dispose()
       }
       // Disposed while the scan ran: the exit save has stored what there was, and the rest —

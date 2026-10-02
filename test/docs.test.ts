@@ -6111,6 +6111,33 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   assert.deepEqual([...new Set(entry.match(/\d{4}-\d{2}-\d{2}/g))].sort(), ['2026-09-06', '2026-09-24', '2026-10-01'])
 })
 
+// 2.1 P3 (§3 A1 rule 5, A2 rule 4): the first drafts of the two sentences, held to the code; P7 completes the pages.
+test('2.1 P3: counting.md says a Gemini CLI read position is recognised by its own path and names the hand-edited provider list as the case that remains; development.md says the newest cold scan alone reports to the first start\'s item — each held to the code', () => {
+  const adapters = require('../src/adapters') as typeof import('../src/adapters')
+  const path = require('path') as typeof import('path')
+  // §3 A1: the capability is Gemini CLI's alone (§7 Q6), by the path's own segments.
+  assert.deepEqual(adapters.ADAPTERS.filter((a) => typeof a.layoutOwns === 'function').map((a) => a.id), ['gemini'])
+  assert.equal(adapters.adapterFor('gemini').layoutOwns?.(path.join('/elsewhere', '.gemini', 'tmp', 'p1', 'chats', 'session-x.jsonl')), true)
+  assert.ok(readDoc('src/agg.ts').includes('return ADAPTERS.some((ad) => unread.has(ad.id) && ad.layoutOwns?.(file) === true)'), 'the drop no longer asks the layout')
+  const counting = flatText(doc.counting)
+  for (const claim of ['Since 2.1 this holds when the `.gemini` directory changed in between too',
+    'its read position is dropped with its figures and, once that directory is configured again, its history is read again in full',
+    'A provider list in `state.json` edited by hand remains the one case a Claude Code or Codex read position can outlive its figures',
+    'a transcript\'s or a rollout\'s path does not say whose it is without its root']) {
+    assert.ok(counting.includes(claim), `docs/counting.md does not say: ${claim}`)
+  }
+  // §3 A2: the writer bootstrap keeps while it waits, the newest() filter on every message.
+  const ext = readDoc('src/extension.ts')
+  assert.ok(ext.includes('const write = onProgress ?? scanProgress'), 'a scan without a writer no longer reports to bootstrap\'s item')
+  assert.ok(/const report = \(done: number, total: number\): void => \{\n\s+if \(!newest\(\)\) return/.test(ext), 'a superseded scan reports again')
+  const dev = flatText(doc.development)
+  for (const claim of ['It drops the answer of a cold scan a newer one replaced as well, and since 2.1 its progress',
+    'the scan an attribution or names switch started reports to the first start\'s *Reading token history…* item (*{0} of {1} files*, its own total)',
+    'a message the cancelled worker posted before its end is never shown']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+})
+
 test('the pages carry the sentences of the 2.0 documentation package, held to the code — Gemini CLI on every page a reader looks in (counting, quota sources, privacy, settings, dashboard, export, cost, sessions, numbers, history, notifications, troubleshooting, Windows, languages, development, the walkthrough, the README) — and the old claims are gone (2.0 P11)', () => {
   const adapters = require('../src/adapters') as typeof import('../src/adapters')
   const { GEMINI_SEEN_CAP, storedSources } = require('../src/agg') as typeof import('../src/agg')
@@ -6131,7 +6158,10 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
     'A response that names no model — Gemini CLI writes an empty answer without one — is counted under `unknown`, which no price row knows',
     `A recording that holds more than ${full(GEMINI_SEEN_CAP).replace(',', ' ')} counted ids keeps the newest ${full(GEMINI_SEEN_CAP).replace(',', ' ')}`,
     '**a downgrade to 1.15.0 and back loses nothing that is still on disk**', 'which a 1.15.0 export then lists with `"source": "gemini"`',
-    'One case is not covered: a read position is told to be Gemini CLI\'s by the roots configured when 2.0 starts',
+    // 2.1 P3 (pinned and changed: 2.0's "One case is not covered" sentence is gone — since 2.1 §3 A1 a Gemini CLI
+    // recording is recognised by its own path; the hand-edited provider list is the case that remains).
+    'a Gemini CLI recording is recognised by its own path (`tmp/<id>/chats/…`) wherever it lies',
+    'A provider list in `state.json` edited by hand remains the one case a Claude Code or Codex read position can outlive its figures',
     'A window that only displays another window\'s figures never drops or re-reads',
     'and Gemini CLI its chat recordings after 30 days by default']) {
     assert.ok(counting.includes(claim), `docs/counting.md does not say: ${claim}`)

@@ -151,11 +151,14 @@ read again as if new — never the read positions alone, which would count every
 to 1.15.0 and back loses nothing that is still on disk**: 1.15.0 drops the Gemini figures, keeps Gemini's read
 positions and, with attribution on, its session records and its project labels — which a 1.15.0 export then lists
 with `"source": "gemini"` —, and writes no `sources`; back on 2.0 those are dropped and the recordings read again.
-One case is not covered: a read position is told to be Gemini CLI's by the roots configured when 2.0 starts, so a
-recording read under a `.gemini` directory that is no longer configured then — `tokenPace.geminiDir` or
-`GEMINI_CLI_HOME` changed in between — keeps its old read position while its figures are gone, and if that directory
-comes back its file resumes from where it was, without its earlier responses; *Token Pace: Re-read Token History*
-reads it whole. A window that only displays another window's figures never drops or re-reads: it shows the snapshot
+Since 2.1 this holds when the `.gemini` directory changed in between too — `tokenPace.geminiDir` or `GEMINI_CLI_HOME`
+set to another one: a Gemini CLI recording is recognised by its own path (`tmp/<id>/chats/…`) wherever it lies, not
+only by the roots configured at the start, so its read position is dropped with its figures and, once that directory
+is configured again, its history is read again in full (2.0 kept the read position, and the file resumed from where
+it was, without its earlier responses). A provider list in `state.json` edited by hand remains the one case a Claude
+Code or Codex read position can outlive its figures: a transcript's or a rollout's path does not say whose it is
+without its root, so while that provider's directory is not configured its read position is kept, and when the
+directory comes back its file resumes from where it was; *Token Pace: Re-read Token History* reads it whole. A window that only displays another window's figures never drops or re-reads: it shows the snapshot
 as written, and the reading window does the work. Version 9
 lets a figure carry a [project](sessions.md#how-a-project-is-found) — with `tokenPace.attribution` on, two projects
 active in one hour are two buckets of that hour, whose sum is the one bucket of `none` —, and 1.13 would fold two

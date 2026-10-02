@@ -571,6 +571,108 @@ test('the snapshot names its providers, always; a provider it does not name is r
   assert.deepEqual(totals(reread), gem)
 })
 
+// 2.1 §3 A1 (R-R2-200-cursor-drop-by-layout): §0a.5's drop finds a Gemini CLI read position by its recording's own path
+// when no configured root holds it — `tokenPace.geminiDir` (or `GEMINI_CLI_HOME`) changed between the 1.15 build that
+// wrote the snapshot and the start that reads it. Five cases, each summed (§3 A1 rule 4).
+test('2.1 §3 A1: a read position no configured root holds goes with an unread provider\'s figures when that provider\'s layout alone says it is one of its transcripts — Gemini CLI\'s recordings (a main session\'s and a subagent\'s) dropped and later read whole, once; a 2.0 snapshot keeps them; a path of no recording layout is kept, and so is a Codex read position under a hand-edited list (no Codex layout rule, §7 Q6)', async () => {
+  const w = world()
+  addCodex(w)
+  const elsewhere = tmpDir('gemini-b')
+  const roots = (gemini: string, codex = w.codex): void => { configureRoots({ claude: [w.claude], codex: [codex], gemini: [gemini] }) }
+  const main = path.join(w.gemini, MAIN)
+  const sub = path.join(w.gemini, SUB)
+  // The capability itself: Gemini CLI's by the path's own segments, wherever it lies; Claude Code and Codex have none.
+  const gem = adapterFor('gemini')
+  assert.equal(gem.layoutOwns?.(main), true)
+  assert.equal(gem.layoutOwns?.(sub), true)
+  assert.equal(gem.layoutOwns?.(path.join(elsewhere, 'nowhere', 'tmp', 'p1', 'chats', 'session-x.jsonl')), true)
+  assert.equal(adapterFor('claude').layoutOwns, undefined)
+  assert.equal(adapterFor('codex').layoutOwns, undefined)
+
+  const first = new Aggregator()
+  await scan(first, { ctx: NONE })
+  const before = totals(first)
+  assert.equal(before.requests, 6, 'the fixture world counts six Gemini CLI requests')
+  const codexBefore = totals(first, 'codex')
+  assert.equal(codexBefore.requests, 1)
+  const written = JSON.parse(JSON.stringify(first.toSnapshot())) as Snapshot
+  assert.ok(written.cursors[main] && written.cursors[main].offset === fs.statSync(main).size, 'the main recording\'s read position is at its end')
+  assert.ok(written.cursors[sub])
+
+  // (a) and (c): a 1.15 file (no `sources`; the Gemini figures and tool rows dropped by 1.15, the read positions kept),
+  // read while `geminiDir` names another directory: no configured root holds the recordings, their layout says whose
+  // they are — the main session's and the subagent's read positions go with Gemini CLI's figures.
+  const downgraded = JSON.parse(JSON.stringify(written)) as Snapshot
+  delete downgraded.sources
+  downgraded.buckets = downgraded.buckets.filter((b) => b.source !== 'gemini')
+  downgraded.tools = (downgraded.tools ?? []).filter((t) => t.source !== 'gemini')
+  // (d): two paths of no recording layout beside them — `logs.json` below `tmp/<id>/`, and `chats/<name>.jsonl` with
+  // no `tmp` above it.
+  const logs = path.join(w.gemini, 'tmp', 'app', 'logs.json')
+  const noTmp = path.join(w.gemini, 'x', 'chats', 'a.jsonl')
+  for (const k of [logs, noTmp]) {
+    assert.equal(gem.layoutOwns?.(k), false, k)
+    downgraded.cursors[k] = JSON.parse(JSON.stringify(newCursor())) as Cursor
+  }
+  roots(elsewhere)
+  assert.deepEqual(sourcesToReread(downgraded), ['gemini'])
+  const dropped = Aggregator.fromSnapshot(downgraded, 'none')
+  assert.equal(dropped.cursors.has(main), false, '(a) the main recording\'s read position outlived its figures')
+  assert.equal(dropped.cursors.has(sub), false, '(c) the subagent\'s read position outlived its figures')
+  assert.equal([...dropped.cursors.keys()].some((k) => isGeminiChat(path.basename(k), k)), false)
+  assert.equal(totals(dropped).requests, 0)
+  assert.ok(dropped.cursors.has(logs) && dropped.cursors.has(noTmp), '(d) a path of no recording layout was dropped')
+  assert.deepEqual(totals(dropped, 'codex'), codexBefore, 'Codex, read by the build, keeps its figures')
+
+  // The recording grows meanwhile; the directory comes back: every recording is read whole, once — the sum equals a
+  // fresh read of the world as it now stands (the main session's earlier responses included).
+  const T = Date.UTC(2026, 8, 30, 16)
+  fs.appendFileSync(main, response({ id: 'a1-later', ts: T, tokens: { input: 900, output: 90, total: 990 } }) + '\n')
+  const saved = JSON.parse(JSON.stringify(dropped.toSnapshot())) as Snapshot
+  assert.deepEqual(saved.sources, ['claude', 'codex', 'gemini'])
+  roots(w.gemini)
+  const fresh = new Aggregator()
+  await scan(fresh, { ctx: NONE })
+  const whole = totals(fresh)
+  assert.equal(whole.requests, 7)
+  assert.equal(whole.input, before.input + 900)
+  const back = Aggregator.fromSnapshot(saved, 'none')
+  assert.deepEqual(sourcesToReread(saved), [])
+  await scan(back, { ctx: NONE })
+  assert.deepEqual(totals(back), whole, '(a)/(c) the recordings were not read whole: only past the old read position')
+  assert.equal(await scan(back, { ctx: NONE }), 0, 'read twice')
+  assert.deepEqual(totals(back), whole)
+  assert.deepEqual(totals(back, 'codex'), codexBefore)
+
+  // (b): a 2.0 snapshot (`sources` names Gemini CLI) under the other directory: nothing is unread, so nothing is
+  // dropped — the read positions and the figures kept; back home nothing is counted again.
+  roots(elsewhere)
+  const kept = Aggregator.fromSnapshot(JSON.parse(JSON.stringify(written)) as Snapshot, 'none')
+  assert.ok(kept.cursors.has(main) && kept.cursors.has(sub), '(b) a 2.0 snapshot lost its read positions')
+  assert.deepEqual(totals(kept), before)
+  roots(w.gemini)
+  await scan(kept, { ctx: NONE })
+  assert.deepEqual(totals(kept), whole, '(b) counted again or short')
+
+  // (e): a hand-edited `sources: ['claude']` with Codex's root moved: Codex is unread, its figures go, but its read
+  // position lies under no configured root and Codex's layout says nothing without one — kept, as in 2.0. The one
+  // case a Claude Code or Codex read position can outlive its figures (docs/counting.md "Upgrading" says so).
+  const edited = JSON.parse(JSON.stringify(written)) as Snapshot
+  edited.sources = ['claude']
+  const rollout = Object.keys(edited.cursors).find((k) => k.startsWith(w.codex))
+  assert.ok(rollout)
+  roots(w.gemini, elsewhere)
+  assert.deepEqual(sourcesToReread(edited), ['codex', 'gemini'])
+  const handEdited = Aggregator.fromSnapshot(edited, 'none')
+  assert.ok(handEdited.cursors.has(rollout), '(e) the Codex read position under no configured root was dropped')
+  assert.equal(totals(handEdited, 'codex').requests, 0, 'the Codex figures go with the unread provider')
+  roots(w.gemini)
+  await scan(handEdited, { ctx: NONE })
+  assert.equal(totals(handEdited, 'codex').requests, 0, '(e) the kept read position resumes at its end — the documented case')
+  assert.deepEqual(totals(handEdited), whole, 'Gemini CLI, under its configured root, is read whole')
+  configureRoots()
+})
+
 test('the counted ids come back with their cursor through their allow-list: twelve hex digits each, the newest GEMINI_SEEN_CAP, anything else dropped (2.0 §0a.6)', () => {
   const agg = new Aggregator()
   const good = geminiIdHash('m', 'g-1')

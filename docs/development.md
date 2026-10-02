@@ -36,7 +36,10 @@ focus no longer reaches it. Each test waits for its own activation's cold start 
 tokens entry on the fake status bar, which only a live activation draws — and never for a
 `Cold start done` line in the shared log, which an activation disposed a moment before could have
 written; the extension, for its part, drops a cold scan's answer that arrives after the window has
-gone.
+gone. It drops the answer of a cold scan a newer one replaced as well, and since 2.1 its progress: while the first
+start waits, the scan an attribution or names switch started reports to the first start's *Reading token history…*
+item (*{0} of {1} files*, its own total), and a message the cancelled worker posted before its end is never shown —
+the wiring test replays it with a scripted worker in place of `dist/scanWorker.js`, every wait bounded at 10 s.
 
 The version probe behind the quota fetch's user agent (`test/poller.test.ts`) has every edge
 injected — the platform, the `PATH`, the file check and the start of the process —, so its Windows

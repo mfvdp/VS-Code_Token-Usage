@@ -84,6 +84,13 @@ export interface ProviderAdapter {
    * events and by the scan of a file list alike, so no door lets in a file the walk would refuse.
    */
   matches(name: string, file: string): boolean
+  /**
+   * 2.1 §3 A1: whether a path is this provider's transcript by its layout alone, whatever roots are configured — the
+   * snapshot's drop of a provider its build did not read (2.0 §0a.5, `Aggregator.fromSnapshot`) asks it of a read
+   * position no configured root holds. Absent: the layout says nothing without a root (Claude Code's
+   * `projects/<slug>/…`, Codex's `sessions/…/rollout-*.jsonl`) — such a read position is kept, as in 2.0.
+   */
+  layoutOwns?: (file: string) => boolean
   /** Whether a transcript path belongs to a subagent rather than the main session. */
   isSub(file: string): boolean
   /** Feeds one transcript line to the aggregator; true when it changed anything — tokens or an agent's record. */
@@ -402,6 +409,8 @@ const GEMINI: ProviderAdapter = {
   usagePageUrl: null,
   roots: (dirs) => geminiRootsOf(dirs),
   matches: (name, file) => isGeminiChat(name, file),
+  // 2.1 §3 A1: a recording's own path says it is one (`tmp/<id>/chats/…`), below whichever `.gemini` directory it lies.
+  layoutOwns: (file) => isGeminiChat(path.basename(file), file),
   /** A subagent's recording lies in `chats/<parentSessionId>/`, a main session's directly in `chats/` (code fact 10). */
   isSub: (file) => path.basename(path.dirname(file)) !== 'chats',
   ingest: (line, cur, ctx, agg) => agg.addGeminiLine(line, cur, ctx),

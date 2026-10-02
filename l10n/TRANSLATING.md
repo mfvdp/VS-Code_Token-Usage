@@ -883,6 +883,57 @@ German.
    commit, the gates with their exit codes, per language the counts, each item's keys old → new, and anything in the
    English that looked wrong (reported, not changed).
 
+## 2.1: your pending list
+
+For the twenty-seven languages beyond English and German. 2.1's ledger started at the 2.0.0 release
+(`node scripts/l10n-rekey.mjs --start 386c50c`) with an empty list for each of you; 2.0's 43 entries are done and stay in
+the history. The entries of 2.1's English changes fill the list, and you work through it as
+[the 1.10 section](#working-through-your-pending-list-110) says — `node scripts/l10n-rekey.mjs --print <id>`, every
+`translate` key into the parts it names, every `review` key read against the English and its `why`, then
+`node scripts/merge-l10n.mjs` and the file deleted (the gates below, ending in `test ! -e l10n/pending/<id>.json`).
+2.1 changes no manifest value, so no `package.nls.<id>.json` and no record under `l10n/nls-sources/` changes. After
+2.1's join a list left on disk fails `node scripts/l10n-rekey.mjs --check`.
+
+**Claude Code**, **Codex** and **Gemini CLI** stay product names: never translated, inflected or declined, written in
+Latin letters in every language (the list [Never translated](#never-translated)). Take your words of 1.11–2.0 for
+everything around them — your word for transcript (Claude Code's files), 2.0's word for chat recording (Gemini CLI's
+files), your "by default" of 2.0's retention sentence, and the words of your two-way quota invitation. The first two
+items below are filled as the English changes; each names its keys whole, with their slots, and the German. The third
+is not on your list.
+
+1. **The warning before stored data is cleared** — *Clear Stored Data…* asks before it deletes the token snapshot, and
+   its warning becomes one sentence per line: first that the snapshot is rebuilt from the transcript files still on
+   disk (the first sentence of today's warning, **translate anew** — where your present value of the old warning has
+   that sentence standing alone, keep its words), then one sentence for each program that deletes its own files after
+   30 days by default — Claude Code its transcripts, Gemini CLI its chat recordings —, each saying that usage history
+   older than that is lost for good. Codex keeps its files, so no sentence names it.
+2. **The invitation with one way** — the quota card that waits for its first reading invites two ways today: fetch it
+   from the provider, or connect the Claude Code status line. Only Claude Code has a status line, so under a provider
+   view without one (Codex) the invitation offers the first way alone — one sentence, **translate**, in the words of
+   your two-way invitation (the same "fetch", "provider" and "network access").
+3. **Settled native-speaker values (O1 only)** — three questions a reader left for native speakers are settled by the
+   package's own rules (2.1 §3 B3), seven values in Arabic and Hebrew. They are not on any list: the language package
+   (O1) writes exactly these, old → new, into the part named, runs `node scripts/merge-l10n.mjs`, and names each in its
+   report; a value it thinks wrong beyond them is reported, never changed.
+   * **S1 (ar, `host` part)** — و is written joined to the Latin name that follows, as eleven Arabic values write it
+     and one did not: the key `Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures
+     are what Claude Code and Codex last wrote on this machine. …` — "… Claude Code و Codex …" → "… Claude Code وCodex …".
+   * **S2 (he, `model` part)** — "one" counts one request (בקשה, feminine): `one per recorded response` "אחד לכל תשובה
+     שנרשמה" → "אחת לכל תשובה שנרשמה", and `one per recorded response; a Codex token_count event is not necessarily one
+     turn` "אחד לכל …" → "אחת לכל …" (its "סבב אחד" stays — סבב is masculine).
+   * **S3 (ar and he, `model` part)** — a sentence that opens with its own label colon ("Since this VS Code window
+     opened:") puts its count in brackets, not after a second colon (the label or the bracket, 2.0's two forms):
+     `Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as
+     recorded.` ar "… محسوبة كما سُجلت: {0}." → "… محسوبة كما سُجلت ({0}).", he "… נספרו כפי שנרשמו: {0}." → "… נספרו
+     כפי שנרשמו ({0})."; `Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not
+     counted.` ar "… غير محسوبة: {0}." → "… غير محسوبة ({0}).", he "… לא נספרו: {0}." → "… לא נספרו ({0})."
+4. The questions 1.10's to 2.0's readers left for native speakers and 2.1 does not settle stay open: where a key of
+   your list is one of them, keep its meaning, change only what the item asks for, and name the question beside the
+   change.
+5. Your report opens with the line "Not a native speaker: the translations are an AI agent's." — then the branch and its
+   commit, the gates with their exit codes, per language the four values, the seven settled values old → new, and
+   anything in the English that looked wrong (reported, not changed).
+
 ## The gates
 
 ```

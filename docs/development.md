@@ -252,8 +252,8 @@ languages' files can follow it at once:
 * `l10n/rekey-base.json` — the tree the ledger starts from (1.10's was `e72057a`, the 1.9.0 release: 1123
   `t()` keys, 295 manifest keys; 1.11's was `b89ff43`, the 1.10.0 release: 1197 and 297; 1.12's was `d39c2df`, the
   1.11.0 release: 1240 and 309; 1.13's was `a09a405`, the 1.12.0 release: 1303 and 331; 1.14's was `c036c7c`, the 1.13.0
-  release: 1306 and 334; 1.15's was `1339323`, the 1.14.0 release: 1316 and 334; 2.0's is `45475e5`, the 1.15.0
-  release: 1325 and 334): every `t()` key
+  release: 1306 and 334; 1.15's was `1339323`, the 1.14.0 release: 1316 and 334; 2.0's was `45475e5`, the 1.15.0
+  release: 1325 and 334; 2.1's is `386c50c`, the 2.0.0 release: 1342 and 338): every `t()` key
   with the German parts it stands in, and the first 16 hex digits of the SHA-256 of every `package.nls.json`
   value.
 * `l10n/pending/<id>.json` — per language beyond English and German: how many entries are applied to its
@@ -295,7 +295,7 @@ records its manifest and deletes the list. The next version's first change of th
 ledger. `--start` writes the new base and an empty ledger: the entries of the version before are not
 carried over — each is applied, no list of theirs is left, and they stay in the history (1.10's 115 at
 `b89ff43`, 1.11's 67 at `d39c2df`, 1.12's 121 at `a09a405`, 1.13's 11 at `c036c7c`, 1.14's 67 at `1339323`, 1.15's 25
-at `45475e5`). 1.11's ledger started at `b89ff43`, before its first English change; 1.12's
+at `45475e5`, 2.0's 43 at `386c50c`). 1.11's ledger started at `b89ff43`, before its first English change; 1.12's
 at `d39c2df` (`node scripts/l10n-rekey.mjs --start d39c2df`), with a list at cursor 0 for each of the twenty-four
 languages beyond English and German — every one has its files since 1.11. It holds 121 entries: the code packages'
 English changes, each with its German, until the English was frozen; the twenty-four languages then worked through
@@ -365,6 +365,15 @@ join `PENDING_ALLOWED` went back to false, 43 entries since `45475e5` and no lis
 for a list left on disk, and `node scripts/nls-sources.mjs --check --strict` is the gate again. The 2.0.0 notes' test
 holds the literals of 2.0 (`RELEASED_2_0`: 43 entries, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 6,
 `AGENT_TABLES_REVISION` 10) and reads no live figure, as `RELEASED_1_15` holds 1.15.0's.
+
+2.1's ledger started at the 2.0.0 release (`node scripts/l10n-rekey.mjs --start 386c50c`: 1342 `t()` keys — 285 in the
+dashboard part, 221 in host, 513 in model, 412 in text, a key in several parts counted in each —, 338 manifest keys)
+with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` is true
+again until 2.1's join. 2.0's 43 entries stay in the history at `386c50c` (base `45475e5`). No test read 2.0's live
+ledger: the 2.0.0 notes' test and the 2.0 pages' test hold `RELEASED_2_0` since they were written, so the `--start`
+silenced no check; the ledger's own test pins `386c50c`'s counts. 2.1 changes no manifest key, so no `nls-*` entry
+stands in its ledger and no language's manifest translation changes; the packages that change the English or the
+German append the entries, numbered from 1.
 
 **The product names of 2.0.** *Gemini CLI* and *Gemini* stand in `SAME_IN_EVERY_LANGUAGE` beside *Claude Code* and
 *Codex*, so T9 takes them out of a text as it takes the other names. That alone would let a translated name pass, so

@@ -338,8 +338,12 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * no list is left, and every rule holds every key of all twenty-seven languages and German again — the 2.0 product names
  * (PRODUCT_NAMES_2_0) among them. `l10n-rekey.mjs --check` now exits 1 for a list left on disk, and
  * `nls-sources.mjs --check --strict` is the gate again.
+ * 2.1 P1: true again — `l10n-rekey.mjs --start 386c50c` (the 2.0.0 release) started 2.1's ledger with a list at cursor
+ * 0 for each of the twenty-seven languages beyond English and German; 2.0's 43 entries stay in the history at 386c50c
+ * (base 45475e5). 2.1's join (P6 (a)) sets it false. test/languages.test.ts's join test and `l10n-rekey.mjs --check`
+ * read this line.
  */
-export const PENDING_ALLOWED: boolean = false
+export const PENDING_ALLOWED: boolean = true
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -4255,6 +4259,55 @@ test('the brief\'s 2.0 section: your pending list — the ledger\'s start at the
   assert.ok(SAME_IN_EVERY_LANGUAGE.findIndex(([w]) => w === 'Gemini CLI') < SAME_IN_EVERY_LANGUAGE.findIndex(([w]) => w === 'Gemini'), 'Gemini CLI must come before Gemini')
 })
 
+/**
+ * 2.1 P1 (§4 P1 step 3, §3 B3): the seven native-speaker values 2.1 settles — [language, part, key, the value's present
+ * words, the settled words]. Not on any list: O1 writes them beside its lists (§3 E1 rule 2). The brief quotes both
+ * sides, and the part holds one of them — the old before O1, the new after it.
+ */
+const SETTLED_2_1: ReadonlyArray<readonly [string, string, string, string, string]> = [
+  ['ar', 'host', 'Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.',
+    'Claude Code و Codex', 'Claude Code وCodex'],
+  ['he', 'model', 'one per recorded response', 'אחד לכל תשובה שנרשמה', 'אחת לכל תשובה שנרשמה'],
+  ['he', 'model', 'one per recorded response; a Codex token_count event is not necessarily one turn', 'אחד לכל', 'אחת לכל'],
+  ['ar', 'model', 'Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', 'محسوبة كما سُجلت: {0}.', 'محسوبة كما سُجلت ({0}).'],
+  ['ar', 'model', 'Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.', 'غير محسوبة: {0}.', 'غير محسوبة ({0}).'],
+  ['he', 'model', 'Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.', 'נספרו כפי שנרשמו: {0}.', 'נספרו כפי שנרשמו ({0}).'],
+  ['he', 'model', 'Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.', 'לא נספרו: {0}.', 'לא נספרו ({0}).'],
+]
+
+test('the brief\'s 2.1 section: your pending list — the ledger\'s start at the 2.0.0 release, no manifest change, the product names never translated, the three items in order (the warning per program, the one-way invitation, the settled native-speaker values for O1 only — the seven values old → new, each held by its part), the report (2.1 P1, §3 B3)', () => {
+  const brief = readFileSync(join(ROOT, 'l10n', 'TRANSLATING.md'), 'utf8')
+  const flat = brief.replace(/\s+/g, ' ')
+  const before = flat.indexOf('## 2.0: your pending list')
+  const list = flat.indexOf('## 2.1: your pending list')
+  const gates = flat.indexOf('## The gates')
+  assert.ok(before >= 0 && before < list && list < gates, 'the brief lacks "2.1: your pending list" after 2.0\'s section, before the gates')
+  const a = flat.slice(list, gates)
+  for (const needed of [
+    'For the twenty-seven languages beyond English and German.', 'node scripts/l10n-rekey.mjs --start 386c50c', '2.0\'s 43 entries are done',
+    'node scripts/l10n-rekey.mjs --print <id>', 'node scripts/merge-l10n.mjs', 'test ! -e l10n/pending/<id>.json',
+    '2.1 changes no manifest value, so no `package.nls.<id>.json`', 'After 2.1\'s join a list left on disk fails `node scripts/l10n-rekey.mjs --check`.',
+    '**Claude Code**, **Codex** and **Gemini CLI** stay product names: never translated, inflected or declined',
+    'Codex keeps its files, so no sentence names it.', 'Only Claude Code has a status line',
+    'They are not on any list', 'a value it thinks wrong beyond them is reported, never changed',
+    'stay open', 'name the question beside the change', 'Not a native speaker: the translations are an AI agent\'s.',
+  ]) assert.ok(a.includes(needed), `the brief's "2.1: your pending list" does not say: ${needed}`)
+  const items = ['1. **The warning before stored data is cleared**', '2. **The invitation with one way**', '3. **Settled native-speaker values (O1 only)**']
+  const at = items.map((h) => a.indexOf(h))
+  assert.ok(at.every((i, k) => i > 0 && (k === 0 || i > at[k - 1])), `the brief's 2.1 items are not ${items.join(', ')} in order`)
+  for (const [n, id] of [['S1', 'ar'], ['S2', 'he'], ['S3', 'ar and he']]) assert.ok(a.includes(`**${n} (${id},`), `the brief's item 3 does not name ${n} (${id})`)
+  // The seven values: the brief quotes the present words and the settled ones; the part holds one of the two.
+  assert.equal(SETTLED_2_1.length, 7)
+  const item3 = a.slice(at[2])
+  for (const [id, part, key, old, settled] of SETTLED_2_1) {
+    assert.ok(item3.includes(old), `the brief does not quote ${id}'s ${J(old)}`)
+    assert.ok(item3.includes(settled), `the brief does not quote ${id}'s settled ${J(settled)}`)
+    const value = (JSON.parse(readFileSync(join(ROOT, 'l10n', 'parts', `${part}.${id}.json`), 'utf8')) as Record<string, string>)[key]
+    assert.equal(typeof value, 'string', `l10n/parts/${part}.${id}.json has no ${J(key)}`)
+    assert.ok(value.includes(old) || value.includes(settled), `l10n/parts/${part}.${id}.json ${J(key)} holds neither ${J(old)} nor ${J(settled)}: ${J(value)}`)
+  }
+})
+
 // ---------------------------------------------------------------------------
 // 1.15 P6 (a): the join — the six languages' one reset form (A7 rule 4) and the quota source's literals (Review 2 F6)
 // ---------------------------------------------------------------------------
@@ -4507,8 +4560,17 @@ test('the product names of 2.0: every key whose English names Gemini CLI or Gemi
   for (const name of PRODUCT_NAME_WORDS_2_0) assert.ok(SAME_IN_EVERY_LANGUAGE.some(([w]) => w === name), `SAME_IN_EVERY_LANGUAGE lacks ${name}`)
   assert.deepEqual([...PRODUCT_NAME_NLS_KEYS], ['displayName', 'command.category'])
   assert.equal(s.english.displayName, 'Token Pace — Claude Code, Codex & Gemini CLI')
-  // Every language on disk — German and the twenty-seven, no list left (the join).
-  assert.equal(PENDING_ALLOWED, false)
+  // Every language on disk — German and the twenty-seven, none with a key of the list left to do. 2.1 P1 (pinned and
+  // changed: `assert.equal(PENDING_ALLOWED, false)` — 2.0's join, read from the frame's live line; `l10n-rekey.mjs --start
+  // 386c50c` set it true again with 2.1's lists on disk): what it held — no language has one of the 23 keys left to do —
+  // is asked of the lists themselves: none names a key of PRODUCT_NAMES_2_0.
+  const pendingDir = join(ROOT, 'l10n', 'pending')
+  for (const f of existsSync(pendingDir) ? readdirSync(pendingDir).filter((n) => n.endsWith('.json')) : []) {
+    const list = JSON.parse(readFileSync(join(pendingDir, f), 'utf8')) as { bundle?: Record<string, unknown>; nls?: Record<string, unknown> }
+    for (const [where, key] of PRODUCT_NAMES_2_0) {
+      assert.equal(Object.prototype.hasOwnProperty.call((where === 'bundle' ? list.bundle : list.nls) ?? {}, key), false, `l10n/pending/${f} lists ${where} ${J(key)}`)
+    }
+  }
   assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
   const files = (id: string): [Record<string, string>, Record<string, string>] =>
     [readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`)), readTable(join(ROOT, `package.nls.${id}.json`))]

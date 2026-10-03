@@ -1525,13 +1525,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   // --------------------------------------------------------------- roles
   /**
-   * 2.1 §3 A3 rule 4 (§0a.1, §0a.2): the one-time re-key of the stored projects on win32 — a leader's, after the restore
-   * and before the first scan's catch-up (every line read after it is filed under the folded key), only while attribution
-   * is on and the stored snapshot did not say its keys were folded (`needsKeyFold`). The map comes from disk
-   * (`buildRekeyMap`: Claude Code's directory names, each Codex rollout's first line once more — the `cwd` never kept),
-   * the figures move with it (`rekeyProjects`, sums exact), the pressed project chips follow (rule 6: mapped, duplicates
-   * removed, the memento written once), the log says it once, and the state is saved with `projectKeyCase`. A follower
-   * never gets here: it shows the leader's snapshot as written; a takeover runs it then.
+   * 2.1 §3 A3 rule 4 (§0a.1, §0a.2): the one-time re-key of the stored projects on win32 — a leader's, after the
+   * restore and before the first scan's catch-up (every line read after it is filed under the folded key), only while
+   * attribution is on and the stored snapshot did not say its keys were folded (`needsKeyFold`). The map comes from the
+   * read positions (`buildRekeyMap`: Claude Code's directory names from their paths, each Codex rollout's first line
+   * once more — the `cwd` never kept), the figures move with it (`rekeyProjects`, sums exact), the pressed project
+   * chips follow (rule 6: mapped, duplicates removed, the memento written once), the log says it once, and the state is
+   * saved with `projectKeyCase`. A follower never gets here: it shows the leader's snapshot as written; a takeover runs
+   * it then.
    */
   function foldProjectKeysOnce(): void {
     if (!agg.needsKeyFold()) return
@@ -1542,8 +1543,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       ui = { ...ui, projects: chips }
       void context.globalState.update(UI_KEY, ui)
     }
-    // §0b.6: English data, no key — counts only, never a key or a path.
-    log.info(`Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no file on disk names them).`)
+    // §0b.6: English data, no key — counts only, never a key or a path. 2.1 fix pass (Review 1 F2): "left as stored"
+    // are the keys no read position under a configured directory names ("no file on disk" was wrong for Claude Code).
+    log.info(`Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no read position names them).`)
     dirty = true
     void saveState()
   }

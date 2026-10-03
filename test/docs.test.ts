@@ -6215,13 +6215,22 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   // 2.1 P4 (pinned and changed: "— **except on Windows**, …" and "there a Gemini CLI session counts to a project of its
   // own …" → 2.1 §3 A3 rule 9's sentence — the fold on Windows for all three programs, the one-time move, the folder with
   // no transcript left, the downgrade; the reason not to fold is gone).
+  // 2.1 fix pass (Review 1 F2) (pinned and changed: "from the transcripts still on disk" and "A folder none of whose
+  // transcripts is left keeps its old key" → the map from the read positions — Token Pace never deletes one, so a
+  // Claude Code folder with every transcript deleted is still joined; a key is left as stored only when no read
+  // position under a configured directory names it).
   for (const claim of ['— **on Windows too, since 2.1**. There Gemini CLI writes the marker\'s path in lower case',
     'Token Pace compares a project\'s folder path without regard to case on Windows, as Windows does',
-    'A folder none of whose transcripts is left keeps its old key', 'a downgrade to 2.0.0 and back loses nothing',
+    'from what Token Pace already knows — Claude Code\'s directory names, taken from the paths of its own read positions (no file is opened)',
+    'A project whose key no read position under a configured directory names any more — a Codex rollout deleted or moved, or `tokenPace.claudeDir` or `tokenPace.codexDir` changed since — keeps its old key',
+    'a downgrade to 2.0.0 and back loses nothing',
     'and a Gemini CLI recording by the last part of its project marker\'s path', 'is a new project for every program']) {
     assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
   }
   assert.equal(sessions.includes('would give every existing Windows project a new key'), false, 'docs/sessions.md still gives the reason not to fold')
+  for (const gone of ['from the transcripts still on disk', 'A folder none of whose transcripts is left']) {
+    assert.equal(sessions.includes(gone), false, `docs/sessions.md still says the map comes from the files on disk: ${gone}`)
+  }
   const windows = flatText(doc.windows)
   for (const claim of ['and Gemini CLI\'s `~/.gemini` (2.0) to `%USERPROFILE%\\.gemini`', '`tokenPace.geminiDir` (2.0, the `.gemini` directory)',
     '`GEMINI_CLI_HOME` (a home: its `.gemini` is read)', 'On Windows Gemini CLI writes a project\'s folder in lower case',

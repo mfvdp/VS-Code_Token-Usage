@@ -1255,7 +1255,8 @@ test('2.1 leak test (§0a.2): after the re-key no store, view or export of the a
       assert.equal(map.size, 1, 'the rollout was not re-keyed')
       const r = agg.rekeyProjects(map)
       assert.deepEqual(r, { merged: 1, into: 1, left: 0 })
-      const line = `Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no file on disk names them).`
+      // 2.1 fix pass (Review 1 F2) (pinned and changed: "(no file on disk names them)" → "(no read position names them)").
+      const line = `Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no read position names them).`
       const cfg = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': hashProjects ? 'hash' : 'basename',
         'tokenPace.dashboard.sections': ['summary', 'tokens', 'projects', 'sessions', 'records'] })
       const range = { from: '2026-09-01', to: '2026-12-31', label: 'Autumn', preset: 'custom' as const }

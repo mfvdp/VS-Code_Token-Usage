@@ -158,8 +158,9 @@ is configured again, its history is read again in full (2.0 kept the read positi
 it was, without its earlier responses). A provider list in `state.json` edited by hand remains the one case a Claude
 Code or Codex read position can outlive its figures: a transcript's or a rollout's path does not say whose it is
 without its root, so while that provider's directory is not configured its read position is kept, and when the
-directory comes back its file resumes from where it was; *Token Pace: Re-read Token History* reads it whole. A window that only displays another window's figures never drops or re-reads: it shows the snapshot
-as written, and the reading window does the work. Version 9
+directory comes back its file resumes from where it was; *Token Pace: Re-read Token History* reads it whole. A window
+that only displays another window's figures never drops or re-reads: it shows the snapshot as written, and the
+reading window does the work. Version 9
 lets a figure carry a [project](sessions.md#how-a-project-is-found) — with `tokenPace.attribution` on, two projects
 active in one hour are two buckets of that hour, whose sum is the one bucket of `none` —, and 1.13 would fold two
 projects' figures of an hour into one, so it does not read a version 9 snapshot and reads the transcripts instead. A

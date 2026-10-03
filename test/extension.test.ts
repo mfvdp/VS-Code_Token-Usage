@@ -6583,11 +6583,12 @@ test('1.15 fix pass after Review 2 (F2): Fetch Quota Now under auto three times 
 // 2.1 P4 (§3 A3 rules 4, 6, 7; §0a.1, §0a.2): the Windows project key — the host's one-time re-key
 // ---------------------------------------------------------------------------
 
-test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) a leader re-keys a 2.0.0 state once after the restore — the three providers of one folder on one key named App, the pressed chips mapped and stored once, one log line —; the next start does not; a 2.0.0 save over it is mapped in at the next start; a follower, attribution none and keep never re-key; no cwd, instruction or other session_meta field reaches the log, the diagnostics, the state or the memento (2.0.0 states made by the readers under keep; the main-thread scan)', async () => {
+test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) a leader re-keys a 2.0.0 state once after the restore — the three providers of one folder on one key named App, the pressed chips mapped and stored once, one log line —; the next start does not; a 2.0.0 save over it is mapped in at the next start; a follower never re-keys — taking the lease over it re-keys once (2.1 fix pass, Review 1 F1) —; attribution none and keep never re-key; no cwd, instruction or other session_meta field reaches the log, the diagnostics, the state or the memento (2.0.0 states made by the readers under keep; the main-thread scan)', async () => {
   const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
   const { configureRoots } = require('../src/discover') as typeof import('../src/discover')
   const { projectKeyOf, setKeyCase } = require('../src/project') as typeof import('../src/project')
   const { scan } = require('../src/scan') as typeof import('../src/scan')
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
   const fx = makeFixture()
   // Without dist/scanWorker.js: the scan runs in this thread, under the fold this test switched on.
   const bare = tmpDir('tp-fold-noworker')
@@ -6639,7 +6640,8 @@ test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) 
     }
   }
   const first200 = await v200()
-  // The third folder's transcripts are gone, and with them its read position: no file on disk names its key.
+  // The third folder's transcripts are gone, and its read position with it: no read position names its key (in the field
+  // Token Pace never deletes one — this is a Claude directory moved or a setting changed since; 2.1 fix pass, Review 1 F2).
   fs.rmSync(path.dirname(gone), { recursive: true, force: true })
   delete first200.cursors[gone]
   assert.equal('projectKeyCase' in first200, false)
@@ -6670,7 +6672,8 @@ test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) 
     fs.writeFileSync(fx.stateFile, JSON.stringify(first200))
     await activateHost(fx, bare, { settings, globalState: gs })
     await waitOwnColdStart(state)
-    assert.deepEqual(said(), ['Project keys folded for Windows: 2 key(s) merged into 2; 1 left as stored (no file on disk names them).'])
+    // 2.1 fix pass (Review 1 F2) (pinned and changed: "(no file on disk names them)" → "(no read position names them)").
+    assert.deepEqual(said(), ['Project keys folded for Windows: 2 key(s) merged into 2; 1 left as stored (no read position names them).'])
     await state.execute('tokenPace.copyDiagnostics')
     const outputs: Array<[string, string]> = [['log', state.logText()], ['diagnostics', state.clipboard.join('\n')]]
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
@@ -6708,23 +6711,49 @@ test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) 
     fs.writeFileSync(fx.stateFile, JSON.stringify(second200))
     await activateHost(fx, bare, { settings, globalState: gs })
     await waitOwnColdStart(state)
-    assert.deepEqual(said(), ['Project keys folded for Windows: 1 key(s) merged into 1; 1 left as stored (no file on disk names them).'])
+    // 2.1 fix pass (Review 1 F2) (pinned and changed: the log line's last clause, as in (1)).
+    assert.deepEqual(said(), ['Project keys folded for Windows: 1 key(s) merged into 1; 1 left as stored (no read position names them).'])
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
     const s3 = saved()
     assert.equal(keysOf(s3, 'claude').includes(cased), false)
     assert.deepEqual(sumsOf(s3), sumsOf(second200))
     assert.equal(s3.projectKeyCase, 'folded')
     // (4) A follower with the 2.0.0 state: no pass, nothing written — the state's bytes and the memento as they were.
+    // 2.1 fix pass (Review 1 F1): then the leader's window goes (its record expired) and this one takes the lease over —
+    // the re-key runs at the takeover (`becomeLeader`), once, as at a first start. The session (3) added is gone again,
+    // so what is on disk is first200's world and every sum is `before`.
+    fs.rmSync(added, { force: true })
     const bytes = JSON.stringify(first200)
     fs.writeFileSync(fx.stateFile, bytes)
     fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
     const writes = gs.uiWrites
-    await activateHost(fx, bare, { settings, globalState: gs })
-    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
-    await sleep(300)
-    assert.deepEqual(said(), [])
-    assert.deepEqual(disposeAll(LIVE.pop()!), [])
-    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), bytes)
+    const intervals = holdIntervals()
+    try {
+      await activateHost(fx, bare, { settings, globalState: gs })
+      await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+      await sleep(300)
+      assert.deepEqual(said(), [])
+      assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), bytes)
+      assert.equal(gs.uiWrites, writes)
+      fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+      const ingests = state.logText().split('Ingest:').length
+      intervals.fire(LEASE_RENEW_MS)
+      await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+      await waitFor('the takeover\'s ingest', () => state.logText().split('Ingest:').length > ingests)
+      assert.deepEqual(said(), ['Project keys folded for Windows: 2 key(s) merged into 2; 1 left as stored (no read position names them).'],
+        'the window that took the lease over did not re-key the 2.0.0 state once')
+      assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    } finally {
+      intervals.restore()
+    }
+    const s4 = saved()
+    assert.equal(s4.projectKeyCase, 'folded')
+    for (const source of ['claude', 'codex', 'gemini']) assert.ok(keysOf(s4, source).includes(folded), source)
+    for (const source of ['claude', 'codex']) assert.equal(keysOf(s4, source).includes(cased), false, source)
+    assert.equal(cased in (s4.projects ?? {}), false)
+    assert.ok(keysOf(s4, 'claude').includes(goneKey))
+    assert.deepEqual(sumsOf(s4), before)
+    // The pressed chips were folded at (1): nothing to map, nothing written.
     assert.equal(gs.uiWrites, writes)
     fs.rmSync(fx.leaderFile, { force: true })
     // (5) Attribution none: no key, no pass — and the field written.

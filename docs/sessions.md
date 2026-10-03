@@ -41,10 +41,12 @@ session started there — **on Windows too, since 2.1**. There Gemini CLI writes
 (`c:\users\u\token-pace`) while Claude Code's directory name and Codex's `cwd` keep the folder's case
 (`C:\Users\u\token-pace`), and Token Pace compares a project's folder path without regard to case on Windows, as
 Windows does: the directory name is lower-cased before it is hashed, for all three programs alike. On its first start
-on Windows 2.1 moves the figures already stored onto the joined key once, from the transcripts still on disk — Claude
-Code's directory names, and each Codex session's working directory, read once more from its rollout's first line (at
-most 1 MiB) and not kept; nothing is counted again and nothing is lost. A folder none of whose transcripts is left
-keeps its old key: its earlier figures and its later use are two rows then. The token snapshot records that its keys
+on Windows 2.1 moves the figures already stored onto the joined key once, from what Token Pace already knows — Claude
+Code's directory names, taken from the paths of its own read positions (no file is opened), and each Codex session's
+working directory, read once more from its rollout's first line (at most 1 MiB) and not kept; nothing is counted
+again and nothing is lost. A project whose key no read position under a configured directory names any more — a Codex
+rollout deleted or moved, or `tokenPace.claudeDir` or `tokenPace.codexDir` changed since — keeps its old key: its
+earlier figures and its later use are two rows then. The token snapshot records that its keys
 are folded (`projectKeyCase`), so the move runs once; a downgrade to 2.0.0 and back loses nothing — the next 2.1 start
 moves what 2.0.0 filed under the old key meanwhile. On Linux and macOS, where a path's case is part of its name,
 nothing changes. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)

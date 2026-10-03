@@ -1589,17 +1589,25 @@ function readFirstLine(file: string): string | null {
     const st = fs.fstatSync(fd)
     if (!st.isFile() || st.size === 0) return null
     const limit = Math.min(st.size, CODEX_META_LINE_MAX_BYTES)
-    const buf = Buffer.alloc(limit)
+    // 2.1 fix pass (Review 1 F3): the line grows piece by piece, and only while no newline is found — a short line
+    // costs one piece of at most 64 KiB, never a zero-filled buffer of the whole bound. Only the bytes a read returned
+    // are used.
+    const pieces: Buffer[] = []
     let have = 0
     while (have < limit) {
-      const n = fs.readSync(fd, buf, have, Math.min(CODEX_META_READ_CHUNK, limit - have), have)
+      const piece = Buffer.allocUnsafe(Math.min(CODEX_META_READ_CHUNK, limit - have))
+      const n = fs.readSync(fd, piece, 0, piece.length, have)
       if (n <= 0) break
-      const nl = buf.subarray(have, have + n).indexOf(0x0a)
-      if (nl >= 0) return buf.subarray(0, have + nl).toString('utf8')
+      const nl = piece.subarray(0, n).indexOf(0x0a)
+      if (nl >= 0) {
+        pieces.push(piece.subarray(0, nl))
+        return Buffer.concat(pieces, have + nl).toString('utf8')
+      }
+      pieces.push(piece.subarray(0, n))
       have += n
     }
     // No newline within the bound: the whole file only when it ends there; a longer line is not read past the bound.
-    return have === st.size ? buf.subarray(0, have).toString('utf8') : null
+    return have === st.size ? Buffer.concat(pieces, have).toString('utf8') : null
   } catch {
     return null
   } finally {
@@ -1624,11 +1632,13 @@ function rekeyedCodexKey(file: string, salt: string): string | null {
 }
 
 /**
- * 2.1 §3 A3 rule 4: how each provider's stored key is found again on disk — a registry table, so a provider is never
- * chosen by its id. `old` the key the 2.0.0 build stored, `folded` the key this build makes; null: nothing on disk names
- * it. Claude Code: the cursor's directory segment below its root, a path the walk already lists (no read). Codex: the
- * cursor's stored key, and the rollout's first line read once more (§0a.2). Gemini CLI: its marker is lower-cased on
- * Windows, so its stored key is folded already — it maps to itself (named, so the log does not count it as left).
+ * 2.1 §3 A3 rule 4: how each provider's stored key is found again from its read position — a registry table, so a
+ * provider is never chosen by its id. `old` the key the 2.0.0 build stored, `folded` the key this build makes; null:
+ * the read position names no key (2.1 fix pass, Review 1 F2: a Claude Code read position names its folder by its path
+ * alone, whether or not the transcript is still on disk). Claude Code: the cursor's directory segment below its root, a
+ * path the walk already lists (no read). Codex: the cursor's stored key, and the rollout's first line read once more
+ * (§0a.2). Gemini CLI: its marker is lower-cased on Windows, so its stored key is folded already — it maps to itself
+ * (named, so the log does not count it as left).
  */
 const REKEY_OF: Record<Source, (file: string, root: string, cur: Cursor, salt: string) => { old: string; folded: string } | null> = {
   claude: (file, root, _cur, salt) => {
@@ -1646,9 +1656,10 @@ const REKEY_OF: Record<Source, (file: string, root: string, cur: Cursor, salt: s
 }
 
 /**
- * 2.1 §3 A3 rule 4: the re-key's map `old → folded`, made from what is on disk, never from a guess — one entry per stored
- * key a cursor under a configured root names (the first one met wins); '' and OTHER_PROJECTS never. A key no cursor
- * names (its transcripts gone) is in no entry and stays as stored. Run once per snapshot, by a leader, on win32.
+ * 2.1 §3 A3 rule 4: the re-key's map `old → folded`, made from the read positions, never from a guess — one entry per
+ * stored key a cursor under a configured root names (the first one met wins); '' and OTHER_PROJECTS never. A key no
+ * cursor under a configured root names (a Codex rollout deleted or moved, a directory setting changed since — Token
+ * Pace never deletes a read position) is in no entry and stays as stored. Run once per snapshot, by a leader, on win32.
  */
 export function buildRekeyMap(cursors: ReadonlyMap<string, Cursor>, salt: string): Map<string, string> {
   const map = new Map<string, string>()

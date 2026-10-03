@@ -342,8 +342,13 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * 0 for each of the twenty-seven languages beyond English and German; 2.0's 43 entries stay in the history at 386c50c
  * (base 45475e5). 2.1's join (P6 (a)) sets it false. test/languages.test.ts's join test and `l10n-rekey.mjs --check`
  * read this line.
+ * 2.1 P6 (a): false — O1 worked the twenty-seven lists to the ledger's end (4 entries, base 386c50c) and deleted them;
+ * no list is left, and every rule holds every key of all twenty-seven languages and German again — the 2.1 product names
+ * (PRODUCT_NAMES_2_1: Claude Code in the ledger's n=2, Gemini CLI in n=3) and the seven settled values (SETTLED_2_1)
+ * among them. `l10n-rekey.mjs --check` exits 1 for a list left on disk, and `nls-sources.mjs --check --strict` is the
+ * gate again.
  */
-export const PENDING_ALLOWED: boolean = true
+export const PENDING_ALLOWED: boolean = false
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -4304,7 +4309,66 @@ test('the brief\'s 2.1 section: your pending list — the ledger\'s start at the
     assert.ok(item3.includes(settled), `the brief does not quote ${id}'s settled ${J(settled)}`)
     const value = (JSON.parse(readFileSync(join(ROOT, 'l10n', 'parts', `${part}.${id}.json`), 'utf8')) as Record<string, string>)[key]
     assert.equal(typeof value, 'string', `l10n/parts/${part}.${id}.json has no ${J(key)}`)
-    assert.ok(value.includes(old) || value.includes(settled), `l10n/parts/${part}.${id}.json ${J(key)} holds neither ${J(old)} nor ${J(settled)}: ${J(value)}`)
+    // 2.1 P6 (a) (pinned and changed: the old words or the settled ones → at the join the settled words, and the old ones
+    // gone — O1 wrote the seven, §3 E1 rule 2; while PENDING_ALLOWED either is accepted, as P1 wrote it).
+    if (PENDING_ALLOWED) assert.ok(value.includes(old) || value.includes(settled), `l10n/parts/${part}.${id}.json ${J(key)} holds neither ${J(old)} nor ${J(settled)}: ${J(value)}`)
+    else {
+      assert.ok(value.includes(settled), `l10n/parts/${part}.${id}.json ${J(key)} does not hold the settled ${J(settled)} at the join: ${J(value)}`)
+      assert.equal(value.includes(old), false, `l10n/parts/${part}.${id}.json ${J(key)} still holds ${J(old)} at the join: ${J(value)}`)
+    }
+  }
+})
+
+/**
+ * 2.1 P6 (a) (§3 B3 S3, §3 E2 (a)): a page regular expression of 1.14 B5 as src/webview/main.ts declares it — `const <name> =
+ * /…/<flags>;` on one line, read from the source as a string (the frame renders no page). LABEL_GLUE_RE glues a figure to
+ * the label's colon before it, BRACKET_GLUE_RE a bracketed figure to the word before it.
+ */
+function pageGlueRe(name: 'LABEL_GLUE_RE' | 'BRACKET_GLUE_RE'): RegExp {
+  const m = new RegExp(`^const ${name} = /(.+)/([a-z]*);$`, 'm').exec(readFileSync(join(ROOT, 'src', 'webview', 'main.ts'), 'utf8'))
+  assert.ok(m, `src/webview/main.ts no longer declares ${name} on one line`)
+  return new RegExp(m[1], m[2])
+}
+
+/**
+ * 2.1 P6 (a) (§3 B3 S3): the form a value gives the count in `slot` — 'label' when the page's LABEL_GLUE_RE glues the figure
+ * to a label's colon, 'bracket' when BRACKET_GLUE_RE glues the bracketed figure to the word before it, 'neither' else. The
+ * slot is filled with a figure ("1,234") first, as the page gets the text.
+ */
+function countForm(value: string, slot: string, label: RegExp, bracket: RegExp): 'label' | 'bracket' | 'neither' {
+  const filled = value.split(slot).join('1,234')
+  if (filled.replace(label, '$1\u00a0').includes('\u00a01,234')) return 'label'
+  if (filled.replace(bracket, '$1\u00a0').includes('\u00a0(1,234')) return 'bracket'
+  return 'neither'
+}
+
+test('the settled S3 values at the join: Arabic\'s and Hebrew\'s two plural Gemini CLI Data quality lines take the bracket form for the count after the sentence\'s own "Since this VS Code window opened:" — the page\'s BRACKET_GLUE_RE glues "(1,234)" to the word before it, as LABEL_GLUE_RE glued the old second colon; both forms are legal, a bare figure after a word is neither and is caught; the English and the German keep the label form after their one colon (2.1 §3 B3 S3, §3 E2 (a))', () => {
+  const label = pageGlueRe('LABEL_GLUE_RE')
+  const bracket = pageGlueRe('BRACKET_GLUE_RE')
+  const s3 = SETTLED_2_1.filter(([, , , , settled]) => settled.includes('({0})'))
+  assert.deepEqual(s3.map(([id]) => id), ['ar', 'ar', 'he', 'he'])
+  for (const [id, , key, old, settled] of s3) {
+    // What the page gets: the merged bundle's value, the settled words in it and the bracket form.
+    const value = readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`))[key]
+    assert.equal(typeof value, 'string', `${id}: the bundle has no ${J(key)}`)
+    assert.ok(value.includes(settled), `${id}: ${J(key)} does not hold ${J(settled)}: ${J(value)}`)
+    assert.equal(countForm(value, '{0}', label, bracket), 'bracket', `${id}: ${J(value)}`)
+    // The value's own label colon (the sentence's "Since this VS Code window opened:") opens on a word, not on the figure.
+    assert.equal(value.split('{0}').length, 2, `${id}: ${J(value)} writes {0} more than once`)
+    // The old second colon was the label form — legal too, so S3's bracket removed again is no failure of the rule.
+    assert.equal(countForm(value.replace(settled, old), '{0}', label, bracket), 'label', `${id}: the old value`)
+    // A figure after a bare word (neither the colon nor the bracket) is neither, and is caught.
+    const bare = value.replace(settled, settled.replace(' ({0})', ' {0}'))
+    assert.notEqual(bare, value)
+    assert.equal(countForm(bare, '{0}', label, bracket), 'neither', `${id}: ${J(bare)}`)
+  }
+  // The German, as the English, puts the count right after the sentence's one colon: the label form, one colon in the value
+  // — S3 is ar's and he's alone, whose values name the count at the sentence's end.
+  const de = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
+  for (const [, , key] of s3) {
+    assert.equal(countForm(key, '{0}', label, bracket), 'label', `en: ${J(key)}`)
+    assert.equal(countForm(de[key], '{0}', label, bracket), 'label', `de: ${J(de[key])}`)
+    assert.equal(de[key].split(':').length, 2, `de: ${J(de[key])} writes more than one colon`)
   }
 })
 
@@ -4523,12 +4587,21 @@ const PRODUCT_NAME_WORDS_2_0 = ['Gemini CLI', 'Gemini'] as const
  * pending list (`translate`): the language's bundle has no value for it and t() shows the English, which the value
  * check accepts for a key the language's own list names, and for no other. P6 (a) confirms or extends the list after
  * the join (§3 E2 (a)).
+ * 2.1 P6 (a) (Review 2's recommendation, the lead's routing): and the ledger's n=2, Clear Stored Data's Claude Code line —
+ * the line's whole point is to name the program, so "Claude Code" stays whole in it in every language, as "Gemini CLI" in
+ * n=3. The two are the 2.1 ledger's provider-naming keys (n=1 and n=4 name none). The completeness scan's needle stays
+ * "Gemini" (a key whose English writes Claude Code is no product-name key by that alone — 2.0's list names none for it);
+ * a row naming Claude Code is held to its key's English by name instead.
  */
 export const PRODUCT_NAMES_2_1: ReadonlyArray<readonly ['bundle' | 'nls', string, ReadonlyArray<string>]> = [
   ...PRODUCT_NAMES_2_0,
+  // src/adapters/index.ts — Clear Stored Data's line for Claude Code (2.1 §3 B1, ledger n=2; 2.1 P6 (a)).
+  ['bundle', 'Claude Code deletes its transcripts after 30 days by default, so usage history older than that is lost for good.', ['Claude Code']],
   // src/adapters/index.ts — Clear Stored Data's line for Gemini CLI (2.1 §3 B1, ledger n=3).
   ['bundle', 'Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.', ['Gemini CLI']],
 ]
+/** 2.1 P6 (a): the 2.1 keys of PRODUCT_NAMES_2_1, in the ledger's order (n=2, n=3). */
+const PRODUCT_NAMES_2_1_ONLY = PRODUCT_NAMES_2_1.slice(PRODUCT_NAMES_2_0.length)
 
 /** The bundle keys a language's pending list still names (l10n/pending/<id>.json) — none once the language is done. */
 function pendingBundleKeys(id: string): Set<string> {
@@ -4549,17 +4622,19 @@ function productNameCount(value: string, name: string): number {
 /**
  * The PRODUCT_NAMES_2_1 keys whose value writes a product name fewer times than the English, or has no value. 2.1 P5
  * (pinned and changed: PRODUCT_NAMES_2_0 → PRODUCT_NAMES_2_1, and `pending` — the bundle keys the language's own list
- * names, which have no value until O1 and show the English): such a key without a value is no problem.
+ * names, which have no value until O1 and show the English): such a key without a value is no problem. 2.1 P6 (a)
+ * (pinned and changed: the names counted are 2.0's two and the row's own — "Claude Code" in n=2's row; a 2.0 row's own
+ * names are among 2.0's two, so its check is 2.0's).
  */
 function productNameProblems(id: string, bundle: Record<string, string>, nls: Record<string, string>, english: Record<string, string>,
   pending: ReadonlySet<string> = new Set()): string[] {
   const out: string[] = []
-  for (const [where, key] of PRODUCT_NAMES_2_1) {
+  for (const [where, key, names] of PRODUCT_NAMES_2_1) {
     const en = where === 'bundle' ? key : english[key]
     const value = where === 'bundle' ? bundle[key] : nls[key]
     if (typeof value !== 'string' && where === 'bundle' && pending.has(key)) continue
     if (typeof value !== 'string') { out.push(`${id}: ${where} ${J(key)} has no value`); continue }
-    for (const name of PRODUCT_NAME_WORDS_2_0) {
+    for (const name of new Set([...names, ...PRODUCT_NAME_WORDS_2_0])) {
       const want = productNameCount(en, name)
       const got = productNameCount(value, name)
       if (got < want) out.push(`${id}: ${where} ${J(key)} writes ${name} ${got} time(s), the English ${want}: ${J(value)}`)
@@ -4568,7 +4643,7 @@ function productNameProblems(id: string, bundle: Record<string, string>, nls: Re
   return out
 }
 
-test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI or Gemini — eleven t() keys and twelve manifest keys of 2.0, PRODUCT_NAMES_2_0, and 2.1\'s one t() key, PRODUCT_NAMES_2_1 (a key still on a language\'s own pending list shows the English until O1) — keeps each name whole in every language, German and the twenty-seven, at least as often as the English; the store name is the English in all twenty-eight; a name translated, declined or dropped is caught (2.0 §3 E2 (a), T10)', () => {
+test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI or Gemini — eleven t() keys and twelve manifest keys of 2.0, PRODUCT_NAMES_2_0 — and 2.1\'s two t() keys, Clear Stored Data\'s Claude Code and Gemini CLI lines (the ledger\'s n=2 and n=3), PRODUCT_NAMES_2_1, keep each name whole in every language, German and the twenty-seven, at least as often as the English; the store name is the English in all twenty-eight; a name translated, declined or dropped is caught (2.0 §3 E2 (a), T10; 2.1 §3 E2 (a))', () => {
   const s = src()
   // The list is the English: every t() key and every manifest value that writes "Gemini", each with the names it writes.
   const namesOf = (en: string): string[] => [
@@ -4581,11 +4656,23 @@ test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI
   ]
   // 2.1 P5 (pinned and changed: the scan against PRODUCT_NAMES_2_0 and [11, 12] → PRODUCT_NAMES_2_1 and [12, 12] — the ledger's
   // n=3 names Gemini CLI; 2.0's list stays its 23 keys).
+  // 2.1 P6 (a) (pinned and changed: [12, 12] → [13, 12] — the ledger's n=2 joins with Claude Code): the scan's needle stays
+  // "Gemini", and the rows that name Claude Code alone are held apart — each a t() key of src/ whose English writes the
+  // name, with its names as the English writes them; the rest of the list is the scan.
   const listed = PRODUCT_NAMES_2_1.map(([where, key, names]) => [where, key, [...names]])
+  const claudeRows = listed.filter(([, , names]) => (names as string[]).includes('Claude Code'))
+  assert.deepEqual(claudeRows.map(([where, key]) => [where, key]), [['bundle', PRODUCT_NAMES_2_1_ONLY[0][1]]])
+  for (const [where, key, names] of claudeRows) {
+    assert.ok(where === 'bundle' && s.keys.includes(key as string), `${J(key)} is no t() key of src/`)
+    assert.deepEqual(names, ['Claude Code'])
+    assert.equal(productNameCount(key as string, 'Claude Code'), 1, J(key))
+    assert.equal(productNameCount(key as string, 'Gemini'), 0, J(key))
+  }
   const byKey = (a: unknown[], b: unknown[]): number => (J(a) < J(b) ? -1 : 1)
-  assert.deepEqual([...listed].sort(byKey), [...scan].sort(byKey))
+  assert.deepEqual(listed.filter((row) => !claudeRows.includes(row)).sort(byKey), [...scan].sort(byKey))
   assert.deepEqual([PRODUCT_NAMES_2_0.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_0.filter(([w]) => w === 'nls').length], [11, 12])
-  assert.deepEqual([PRODUCT_NAMES_2_1.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_1.filter(([w]) => w === 'nls').length], [12, 12])
+  assert.deepEqual([PRODUCT_NAMES_2_1.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_1.filter(([w]) => w === 'nls').length], [13, 12])
+  assert.deepEqual(PRODUCT_NAMES_2_1_ONLY.map(([, , names]) => [...names]), [['Claude Code'], ['Gemini CLI']])
   // The names are T9's and the brief's, "Gemini CLI" before "Gemini"; the store name keys stay P7's two.
   for (const name of PRODUCT_NAME_WORDS_2_0) assert.ok(SAME_IN_EVERY_LANGUAGE.some(([w]) => w === name), `SAME_IN_EVERY_LANGUAGE lacks ${name}`)
   assert.deepEqual([...PRODUCT_NAME_NLS_KEYS], ['displayName', 'command.category'])
@@ -4606,21 +4693,35 @@ test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI
     [readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`)), readTable(join(ROOT, `package.nls.${id}.json`))]
   // 2.1 P5: a 2.1 key a language's list still names is skipped, and only there — German has every key, and a key on no list
   // without a value is a problem as before.
+  // 2.1 P6 (a) (pinned and changed: the skip read the lists whatever PENDING_ALLOWED said → only while it is true): at the
+  // join no list is on disk, and none may excuse a missing value — every key of the list is asked of every language.
   const skipped: string[] = []
   for (const id of ON_DISK) {
     const [bundle, nls] = files(id)
-    const pending = pendingBundleKeys(id)
+    const pending: ReadonlySet<string> = PENDING_ALLOWED ? pendingBundleKeys(id) : new Set<string>()
     for (const [where, key] of PRODUCT_NAMES_2_1) if (where === 'bundle' && pending.has(key) && typeof bundle[key] !== 'string') skipped.push(`${id}: ${key}`)
     assert.deepEqual(productNameProblems(id, bundle, nls, s.english, pending), [], id)
     assert.equal(nls.displayName, s.english.displayName, `${id}: the store name is not the English`)
   }
   assert.equal(pendingBundleKeys('de').size, 0)
   assert.equal(skipped.some((x) => x.startsWith('de: ')), false, skipped.join('\n'))
+  if (!PENDING_ALLOWED) assert.deepEqual(skipped, [], 'at the join no language skips a key')
   const [deB, deN] = files('de')
-  const newKey = PRODUCT_NAMES_2_1[PRODUCT_NAMES_2_1.length - 1][1]
-  const noNew = { ...deB }
-  delete noNew[newKey]
-  assert.deepEqual(productNameProblems('de', noNew, deN, s.english), [`de: bundle ${J(newKey)} has no value`], 'a 2.1 key without a value on no list is caught')
+  // 2.1 P6 (a) (pinned and changed: the last row → each of the two 2.1 rows).
+  for (const [, newKey] of PRODUCT_NAMES_2_1_ONLY) {
+    const noNew = { ...deB }
+    delete noNew[newKey]
+    assert.deepEqual(productNameProblems('de', noNew, deN, s.english), [`de: bundle ${J(newKey)} has no value`], 'a 2.1 key without a value on no list is caught')
+  }
+  // 2.1 P6 (a): the n=2 line's program translated (ru, transliterated) or dropped for a pronoun (ja) — caught by key and name.
+  const claudeLine = PRODUCT_NAMES_2_1_ONLY[0][1]
+  for (const [id, to] of [['ru', 'Клод Код'], ['ja', 'それ']] as const) {
+    const [b, n] = files(id)
+    assert.equal(productNameCount(b[claudeLine], 'Claude Code'), 1, `${id}: ${J(b[claudeLine])}`)
+    const changed = b[claudeLine].split('Claude Code').join(to)
+    assert.deepEqual(productNameProblems(id, { ...b, [claudeLine]: changed }, n, s.english),
+      [`${id}: bundle ${J(claudeLine)} writes Claude Code 0 time(s), the English 1: ${J(changed)}`])
+  }
   // A compound's hyphen and a particle of another script beside the name count; a name joined into a word does not.
   assert.equal(productNameCount('1 Gemini CLI-felvétel {0}', 'Gemini CLI'), 1)
   assert.equal(productNameCount('Gemini CLI는', 'Gemini CLI'), 1)

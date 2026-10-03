@@ -21,6 +21,13 @@
  * `vm.<field>`, `vm.ui.<field>`, a bare `vm.ui`, and `<x>.<field>` through an alias made exactly `const <x> = vm.ui` or
  * `= vm.ui || {}`. A template literal stops the scan with its line — the guard grows, it never goes blind.
  *
+ * What the scan sees, forbids and cannot see (2.1 fix pass 2, the verify pass's gap 2): it sees those reads through every
+ * call and every function passed as a value; it forbids every other way of taking a field from the model — a computed
+ * read `vm[…]`, an optional read `vm?.…`, a destructuring `{ … } = vm`, an alias `= vm`, the model passed to a function
+ * `VM_ARGUMENT_STOPS` does not list, the model as a value any other way (`unseenForms`) —; it cannot see a call through a
+ * function stored in an object or a call a block-level declaration hides from its name, which the dynamic twin catches
+ * only when one of its eight scenarios changes the field read (R-VR-210-guard-blind-spots).
+ *
  * Bound (2.1 §0b.10): the two sources are read once, as strings, when the file loads; the scan is string work — no DOM, no
  * build, no child process; the closures are walks over at most the page's 250 functions.
  */
@@ -280,6 +287,129 @@ function readsOf(closure: Map<string, string[]>, scan: Scan = PAGE): Map<string,
   return out
 }
 
+/**
+ * 2.1 fix pass 2 (the verify pass's gap 2; Review 1 F5 (a)–(c)): where a function passes the whole model on, and to which
+ * argument — a row per call the page makes, each with why the callee reads no field of it, checked: a row no call matches
+ * any more fails ("no longer needed"). Measured at `2986aa1`: one call passes `vm` itself, the 'message' listener's
+ * `Object.assign(vm, msg.payload)` — the page's one writer of a fragment; every other bare `vm` of the page is a test
+ * (`!vm`, `vm &&`, `vm ?`, `if (vm)`), the declaration or the 'data' message's assignment.
+ */
+const VM_ARGUMENT_STOPS: ReadonlyArray<{ callee: string; index: number; where: string; reason: string }> = [
+  {
+    callee: 'Object.assign', index: 0, where: "the 'message' listener",
+    reason: "the 'section' message writes the fragment into the model — the page's one writer of it, no read of a field",
+  },
+]
+
+/** The comparisons — a `vm` beside one is tested, not read. */
+const COMPARE = ['===', '!==', '==', '!=']
+
+/** The words before a `(` that open no call: a condition, a loop's head, a grouping after a keyword. */
+const NOT_A_CALL = new Set(['if', 'while', 'for', 'switch', 'return', 'typeof', 'catch', 'in', 'of', 'case', 'void', 'delete', 'throw', 'new', 'await', ''])
+
+/**
+ * 2.1 fix pass 2 (the verify pass's gap 2): the rule "the forms the scanner cannot see are not written". Over the page's
+ * source as the scanner reads it (comments removed, strings emptied — §3 G1 rule 2), every `vm` and every `vm.ui` not
+ * followed by a member read the scan sees (`vm.<f>`, `vm.ui.<g>`) must be one of the forms that read no field: a test
+ * (`!vm`, `vm &&`, `vm ? … : …`, the whole condition of an `if`/`while`), the declaration, an assignment to it, the one
+ * UI alias of §3 G1 rule 6 (`const|let <x> = vm.ui;` or `= vm.ui || {};`), or an argument `VM_ARGUMENT_STOPS` lists.
+ * Anything else fails with a line naming the function (or the listener) and the form — a computed read `vm[…]`, an
+ * optional read `vm?.…`, a read split from `vm` by a space, a destructuring `{ … } = vm`, an alias `= vm`, the model
+ * passed to an unlisted function, or the model as a value any other way (`return vm`, `{ m: vm }`, `x || vm`).
+ */
+function unseenForms(src: string, file = 'main.ts'): { failures: string[]; stopsUsed: Set<number>; tokens: number } {
+  const s = normalise(src, file)
+  const lines = s.split('\n')
+  const named = normalise(src, file, true).split('\n')
+  const lineAt = (at: number): number => s.slice(0, at).split('\n').length
+  // The top-level statement a line belongs to: the nearest line above it that starts at column 0 with a word (the page's
+  // top-level statements all do — §3 G1 rule 3 relies on the same).
+  const whereAt = (line: number): string => {
+    for (let k = line - 1; k >= 0; k--) {
+      if (!/^[A-Za-z]/.test(lines[k])) continue
+      const fn = /^(?:async )?function ([A-Za-z_$][\w$]*)/.exec(lines[k])?.[1]
+      if (fn) return fn
+      const decl = /^(?:const|let|var) ([A-Za-z_$][\w$]*)/.exec(lines[k])?.[1]
+      if (decl) return /^const [A-Za-z_$][\w$]* = (?:\([^)]*\)|[A-Za-z_$][\w$]*)(?:\s*:\s*[^=;]+?)?\s*=>/.test(lines[k]) ? decl : `the top-level ${decl}`
+      const type = /^(?:document|window)\.addEventListener\('([a-z]+)'/.exec(named[k])?.[1]
+      if (type) return `the '${type}' listener at ${file}:${k + 1}`
+      return `the top-level statement at ${file}:${k + 1}`
+    }
+    return 'the top level'
+  }
+  // The innermost bracket open around `at`: its index and its character.
+  const openAround = (at: number): { open: number; ch: string } => {
+    const depth: Record<string, number> = { '(': 0, '[': 0, '{': 0 }
+    const closes: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
+    for (let k = at - 1; k >= 0; k--) {
+      const ch = s[k]
+      if (ch in closes) depth[closes[ch]]++
+      else if (ch in depth) {
+        if (depth[ch] === 0) return { open: k, ch }
+        depth[ch]--
+      }
+    }
+    return { open: -1, ch: '' }
+  }
+  const failures: string[] = []
+  const stopsUsed = new Set<number>()
+  let tokens = 0
+  for (const m of s.matchAll(/(?<![.\w$])vm(\.ui)?(?![\w$])/g)) {
+    const at = m.index as number
+    const end = at + m[0].length
+    if (s[end] === '.') continue // vm.<f>, vm.ui.<g>: a read the scan sees
+    tokens++
+    const what = m[0]
+    const before = s.slice(0, at).replace(/\s+$/, '')
+    const after = s.slice(end)
+    const prev = /[\w$]$/.test(before)
+      ? (/([\w$]+)$/.exec(before) as RegExpExecArray)[1]
+      : /(=>|&&|\|\||\?\?|===|!==|==|!=|<=|>=|\.\.\.|[^\w\s$])$/.exec(before)?.[1] ?? ''
+    const next = /^\s*(\?\.\[|\?\.|\?\?|&&|\|\||===|!==|==|=>|[^\w\s$]|$)/.exec(after)?.[1] ?? ''
+    const line = lineAt(at)
+    const where = whereAt(line)
+    let form: string | null = null
+    if (next === '[' || next === '?.[') form = `a computed read of the view model (${what}[…])`
+    else if (next === '?.') form = `an optional read of the view model (${what}?.…)`
+    else if (next === '.') form = `a read split from ${what} by a space or a line break (${what} .…)`
+    else if (!m[1] && /^(?:let|var|const)$/.test(prev)) form = null // the declaration (§3 G1 rule 2: no function declares one)
+    else if (next === '=') form = null // an assignment to it — a write, no read
+    else if (prev === '!' || next === '&&' || next === '?' || COMPARE.includes(next) || COMPARE.includes(prev)) {
+      form = null // a test: !vm, vm && …, vm ? … : …, vm === null — `const p = vm && vm.f` too (null or the field)
+    } else if (prev === '=') {
+      const legalUiAlias = m[1] !== undefined && new RegExp(`\\b(?:const|let)\\s+${IDENT}\\s*=$`).test(before)
+        && /^\s*(?:\|\|\s*\{\s*\})?\s*;/.test(after)
+      if (legalUiAlias) form = null
+      else if (/(?:\b(?:const|let|var)\s+|[;{}(,]\s*|^\s*)[{[][^;=]*[}\]]\s*=$/.test(before)) form = `a destructuring of the view model ({ … } = ${what})`
+      else form = `an alias of the whole model (= ${what})`
+    } else {
+      const { open, ch } = openAround(at)
+      const callee = ch === '(' ? /([\w$.]*)\s*$/.exec(s.slice(0, open))?.[1] ?? '' : null
+      if (callee !== null && /^(?:if|while)$/.test(callee) && ['(', '&&', '||'].includes(prev) && [')', '&&', '||'].includes(next)) {
+        form = null // the condition of an if or a while
+      } else if (callee !== null && !NOT_A_CALL.has(callee) && ['(', ','].includes(prev) && [')', ','].includes(next)) {
+        let index = 0
+        let depth = 0
+        for (let k = open + 1; k < at; k++) {
+          if ('([{'.includes(s[k])) depth++
+          else if (')]}'.includes(s[k])) depth--
+          else if (s[k] === ',' && depth === 0) index++
+        }
+        const row = VM_ARGUMENT_STOPS.findIndex((r) => !m[1] && r.callee === callee && r.index === index && where.startsWith(r.where))
+        if (row >= 0) { stopsUsed.add(row); form = null }
+        else form = `the whole model passed to ${callee}() as its argument ${index + 1}, which no row of VM_ARGUMENT_STOPS lists`
+      } else {
+        form = `the whole model as a value (${prev} ${what} ${next})`
+      }
+    }
+    if (form) {
+      failures.push(`${where}: ${form} at ${file}:${line} — the static scan reads vm.<field> and vm.ui.<field> only, so it cannot`
+        + ' see which field this takes; write the read as vm.<field>')
+    }
+  }
+  return { failures, stopsUsed, tokens }
+}
+
 // ---------------------------------------------------------------------------
 // The page and the host, as their sources say
 // ---------------------------------------------------------------------------
@@ -536,6 +666,19 @@ test('2.1 §3 G1 rule 11: the live tick — startLive and everything it calls �
   for (const fn of live.keys()) assert.deepEqual([...PAGE.reads(fn)], [], `${fn} (via ${live.get(fn)?.join(' → ')})`)
 })
 
+test('2.1 fix pass 2 (the verify pass\'s gap 2): the forms the scanner cannot see are not written — no computed read vm[…], no destructuring { … } = vm, no alias of the whole model, the model passed only to the functions VM_ARGUMENT_STOPS lists (each row checked); the one UI alias of §3 G1 rule 6 stays legal', (t) => {
+  const { failures, stopsUsed, tokens } = unseenForms(MAIN_TS)
+  t.diagnostic(`main.ts: ${tokens} bare vm / vm.ui, none of them a form the scan cannot see`)
+  assert.deepEqual(failures, [])
+  assert.ok(tokens >= 20, String(tokens))
+  VM_ARGUMENT_STOPS.forEach((row, i) => {
+    assert.ok(stopsUsed.has(i), `VM_ARGUMENT_STOPS row ${row.callee}() in ${row.where}: no call passes vm there any more — remove it`)
+  })
+  // The one legal UI alias is still written — sAgents' `const ui = vm.ui || {};` — and the scan reads through it.
+  assert.match(PAGE.functions.get('sAgents')?.body ?? '', /\bconst ui = vm\.ui \|\| \{\};/)
+  assert.ok([...PAGE.reads('sAgents')].some((r) => r.startsWith('ui.')), 'sAgents reads ui.<g> through its alias')
+})
+
 // ---------------------------------------------------------------------------
 // G2 — the fragment path's shared wrappers
 // ---------------------------------------------------------------------------
@@ -626,7 +769,7 @@ test('2.1 §3 G3: the three 2.0 holes put back into a copy of SECTION_FIELDS giv
 // G4 — the scanner's self-test
 // ---------------------------------------------------------------------------
 
-test('2.1 §3 G4: the scanner on a synthetic page — a call, a call\'s argument, a shadowed name, a name inside a string, a comment, the UI alias, a function passed as a value — reads exactly what it should', () => {
+test('2.1 §3 G4: the scanner on a synthetic page — a call, a call\'s argument, a shadowed name, a name inside a string, a comment, the UI alias, a function passed as a value — reads exactly what it should; the forms it cannot see fail by name (2.1 fix pass 2)', () => {
   const src = [
     'function sA() { return h1() }',
     'function h1() { return h2(vm.alpha) }',
@@ -659,4 +802,34 @@ test('2.1 §3 G4: the scanner on a synthetic page — a call, a call\'s argument
   const shadow = scanPage('function sH(h1, h2) { return h1() + [2].map(h2) + vm.kappa }\nfunction h1() { return vm.alpha }\nfunction h2() { return vm.beta }\n')
   assert.deepEqual([...shadow.calls('sH')], [])
   assert.deepEqual([...readsOf(closureOf(['sH'], new Set(), shadow), shadow).keys()], ['kappa'])
+  // 2.1 fix pass 2 (the verify pass's gap 2): the forms the scanner cannot see fail by name, each with its line — and the
+  // forms that read no field (the tests, the declaration, the assignment, the UI alias, the listed argument) do not.
+  const tail = ' — the static scan reads vm.<field> and vm.ui.<field> only, so it cannot see which field this takes; write the read as vm.<field>'
+  const forms = unseenForms([
+    'let vm = null;',
+    "function sI() { return vm['alpha'] }",
+    'function sJ() { const { alpha } = vm; return alpha }',
+    'function sK() { const v = vm; return v.alpha }',
+    'function sL() { return h3(vm) }',
+    'function sM() { return vm?.alpha }',
+    'function sN() { const { eps } = vm.ui; return eps }',
+    'function sO() { const u = vm.ui, w = 1; return u.eps + w }',
+    'function sP() { return { model: vm } }',
+    'function h3(x) { return x }',
+    'function sQ() { if (!vm || vm === null) return \'\'; const ui = vm.ui || {}; return (vm && vm.ui ? ui.eps : vm ? 1 : 0) + h3(vm.beta) }',
+    'function sR() { const ui = vm.ui; if (vm) return ui.eps }',
+    "document.addEventListener('message', (ev) => { vm = ev.data; Object.assign(vm, ev.data) })",
+    '',
+  ].join('\n'), 'synthetic.ts')
+  assert.deepEqual(forms.failures, [
+    'sI: a computed read of the view model (vm[…]) at synthetic.ts:2' + tail,
+    'sJ: a destructuring of the view model ({ … } = vm) at synthetic.ts:3' + tail,
+    'sK: an alias of the whole model (= vm) at synthetic.ts:4' + tail,
+    'sL: the whole model passed to h3() as its argument 1, which no row of VM_ARGUMENT_STOPS lists at synthetic.ts:5' + tail,
+    'sM: an optional read of the view model (vm?.…) at synthetic.ts:6' + tail,
+    'sN: a destructuring of the view model ({ … } = vm.ui) at synthetic.ts:7' + tail,
+    'sO: an alias of the whole model (= vm.ui) at synthetic.ts:8' + tail,
+    'sP: the whole model as a value (: vm }) at synthetic.ts:9' + tail,
+  ])
+  assert.deepEqual([...forms.stopsUsed], [0])
 })

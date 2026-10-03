@@ -1957,8 +1957,9 @@ export class Aggregator {
    * of one coordinate added up, so every sum stays exact), session records', open messages' and cursors' `project`, and
    * the label table (the newest `lastTs`, the name by `preferCasedName`). '' and OTHER_PROJECTS never move (`rekeyed`);
    * an old key the map does not name is left as stored. Idempotent: a key mapped to itself changes nothing. Returns
-   * the log line's figures: how many keys moved, into how many, and how many keys no entry of the map names (no file on
-   * disk named them — the map names every key it read, a folded one too). After it the keys count as folded.
+   * the log line's figures: how many keys moved, into how many, and how many keys no entry of the map names (a key no
+   * read position under a configured directory names any more — the map names every key it read, a folded one too).
+   * After it the keys count as folded.
    */
   rekeyProjects(map: ReadonlyMap<string, string>): { merged: number; into: number; left: number } {
     const stored = new Set<string>()

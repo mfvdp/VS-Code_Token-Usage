@@ -5970,17 +5970,20 @@ const GEMINI_TOTALS_SHORT = 'Since this VS Code window opened: {0} Gemini CLI re
 const LONG_UNPRICED = '{0} long-context tokens have no published long-context rate and are left out.'
 const PROJECTS_NOTE_2_0 = 'at least — session data older than {0} days are not kept'
 
-test('the 2.0.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, Gemini CLI as the third provider — its recordings, card, prices, settings and lines —, the accent, the switch, the words, schema 6, the start-up races, what is read and never read, the versions and the ledger as 2.0.0 ships them, nothing unverified (2.0 P11)', () => {
+test('the 2.0.0 release notes: the newest entry, its date set at publish, Added, Changed, Fixed, Privacy and Internal in order, Gemini CLI as the third provider — its recordings, card, prices, settings and lines —, the accent, the switch, the words, schema 6, the start-up races, what is read and never read, the versions and the ledger as 2.0.0 ships them, nothing unverified (2.0 P11; 2.1 P7: found by its heading, the 2.1.0 entry above it)', () => {
   const adapters = require('../src/adapters') as typeof import('../src/adapters')
   const { GEMINI_SEEN_CAP } = require('../src/agg') as typeof import('../src/agg')
   const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
   const { laterChecksText } = require('../src/viewModel') as typeof import('../src/viewModel')
   const log = readDoc('CHANGELOG.md')
-  const first = log.indexOf('\n## ')
+  // 2.1 P7 (pinned and changed: the entry was the newest — `log.indexOf('\n## ')` — and is found by its heading now, the
+  // 2.1.0 entry above it; the rest of the test unchanged).
+  const first = log.indexOf('\n## 2.0.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
+  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.1.0 — <date set at publish>\n'), 'the 2.1.0 entry does not stand above the 2.0.0 entry, undated')
   // The release cadence: the date is set at publish; 1.15.0 below it, undated, as every entry since 1.11.0.
-  assert.match(entry, /^\n## 2\.0\.0 — <date set at publish>\n\n\*\*Gemini CLI is the third provider\.\*\*/, 'the newest CHANGELOG entry is not 2.0.0 with its date left for the publish, or does not open with its summary')
+  assert.match(entry, /^\n## 2\.0\.0 — <date set at publish>\n\n\*\*Gemini CLI is the third provider\.\*\*/, 'the 2.0.0 CHANGELOG entry is not dated at publish, or does not open with its summary')
   assert.ok(log.slice(second).startsWith('\n## 1.15.0 — <date set at publish>\n'), 'the 1.15.0 entry does not follow, undated')
   for (const v of ['1.14.0', '1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
@@ -6229,7 +6232,9 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   for (const claim of ['— **on Windows too, since 2.1**. There Gemini CLI writes the marker\'s path in lower case',
     'Token Pace compares a project\'s folder path without regard to case on Windows, as Windows does',
     'from what Token Pace already knows — Claude Code\'s directory names, taken from the paths of its own read positions (no file is opened)',
-    'A project whose key no read position under a configured directory names any more — a Codex rollout deleted or moved, or `tokenPace.claudeDir` or `tokenPace.codexDir` changed since — keeps its old key',
+    // 2.1 P7 (pinned and changed: "— a Codex rollout deleted or moved, or `tokenPace.claudeDir` or `tokenPace.codexDir`
+    // changed since — keeps its old key" → the verify pass's gap 3: every case the move leaves as stored, the lost salt).
+    'A project whose joined key no read position under a configured directory gives any more keeps its old key — `tokenPace.claudeDir` or `tokenPace.codexDir` changed since, or a Codex rollout deleted or moved, one that is a link, or one whose first line is longer than 1 MiB or is no `session_meta` line —',
     'a downgrade to 2.0.0 and back loses nothing',
     'and a Gemini CLI recording by the last part of its project marker\'s path', 'is a new project for every program']) {
     assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
@@ -6365,4 +6370,263 @@ test('2.1 P5 (§3 B1 rule 5, B2 rule 7): the pages say what the two changed mess
   const storage = readDoc('src/storage.ts')
   assert.ok(storage.includes('ADAPTERS.map((a) => a.clearDataNote())'), 'the warning\'s provider lines no longer come from the registry')
   assert.ok(flatText(doc.export).includes('(Codex keeps its rollouts and has no line)'), 'docs/export.md does not say why no line names Codex')
+})
+
+/**
+ * 2.1 P7 (§4 P7, §0b.4): the figures 2.1.0 ships, as literals — the notes test reads no live constant and no live
+ * ledger, so the next version's `--start` and a later bump of a version leave this test as it is (RELEASED_2_0's rule).
+ * At this commit each literal equals the code: `STATE_VERSION` 9 (`src/types.ts`), `EXPORT_SCHEMA_VERSION` 6
+ * (`src/exporter.ts`), `AGENT_TABLES_REVISION` 10 (`src/agg.ts`), and the ledger's 4 entries on base 386c50c (the 2.0.0
+ * release) with no pending list — the gates' `l10n-rekey --check` said so when this test was written.
+ */
+const RELEASED_2_1 = { STATE_VERSION: 9, EXPORT_SCHEMA_VERSION: 6, AGENT_TABLES_REVISION: 10, LEDGER: 4 } as const
+const SNAPSHOT_LINE_2_1 = 'The token snapshot is rebuilt from the transcript files that are still on disk.'
+const CLAUDE_CLEAR_2_1 = 'Claude Code deletes its transcripts after 30 days by default, so usage history older than that is lost for good.'
+const GEMINI_CLEAR_2_1 = 'Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.'
+const ONE_WAY_2_1 = 'No quota reading yet. You can fetch it from the provider, which asks for network access first.'
+const TWO_WAY_2_0 = 'No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.'
+
+test('the 2.1.0 release notes: the newest entry, its date set at publish, Changed, Fixed, Languages and Internal in order, the confirmation\'s line per program and the Codex view\'s box as the code draws them, the Windows projects, the Gemini CLI read position, the progress tooltip, the four sentences and three corrections, the versions and the ledger as 2.1.0 ships them, nothing unverified (2.1 P7)', () => {
+  const adapters = require('../src/adapters') as typeof import('../src/adapters')
+  const { deleteWarning } = require('../src/storage') as typeof import('../src/storage')
+  const { keySlug, setKeyCase } = require('../src/project') as typeof import('../src/project')
+  const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
+  const path = require('path') as typeof import('path')
+  const log = readDoc('CHANGELOG.md')
+  const first = log.indexOf('\n## ')
+  const second = log.indexOf('\n## ', first + 4)
+  const entry = log.slice(first, second)
+  // The release cadence: the date is set at publish; 2.0.0 below it, undated.
+  assert.match(entry, /^\n## 2\.1\.0 — <date set at publish>\n\n\*\*Projects on Windows join up, and two messages say only what applies\.\*\*/, 'the newest CHANGELOG entry is not 2.1.0 with its date left for the publish, or does not open with its summary')
+  assert.ok(log.slice(second).startsWith('\n## 2.0.0 — <date set at publish>\n'), 'the 2.0.0 entry does not follow, undated')
+  const flat = flatText(entry)
+  const heads = ['### Changed', '### Fixed', '### Languages', '### Internal']
+  const order = heads.map((h) => flat.indexOf(h))
+  assert.ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'the 2.1.0 entry\'s sections are missing or out of order')
+  assert.deepEqual((entry.match(/^### .+$/gm) ?? []), heads, 'the 2.1.0 entry has a section beyond Changed, Fixed, Languages and Internal')
+  const section = (h: string): string => { const at = heads.indexOf(h); return flat.slice(order[at], at + 1 < heads.length ? order[at + 1] : undefined) }
+
+  // Changed: the confirmation's lines — the snapshot sentence, then each program's line from the registry, Codex none —,
+  // and the quota box under the Codex view — the one-way sentence, the fetch alone — by the registry's status-line rule.
+  const lines = underLocale(undefined, () => deleteWarning()).split('\n')
+  assert.deepEqual(lines, [SNAPSHOT_LINE_2_1, CLAUDE_CLEAR_2_1, GEMINI_CLEAR_2_1])
+  assert.deepEqual(adapters.ADAPTERS.map((a) => a.id), ['claude', 'codex', 'gemini'])
+  assert.equal(adapters.adapterFor('codex').clearDataNote(), null)
+  assert.deepEqual(adapters.SOURCES.map((s) => adapters.hasStatusLineSource(s)), [true, false, false])
+  const main = readDoc('src/webview/main.ts')
+  assert.ok(main.includes(`tr('${ONE_WAY_2_1}')`) && main.includes(`tr('${TWO_WAY_2_0}')`), 'the page no longer draws the invitation\'s two forms')
+  assert.ok(/statusLine\s*\n?\s*\? ' <button data-act="cmd" data-id="tokenPace\.connectStatusLine">'/.test(main), 'the status line\'s button is no longer drawn only beside a waiting card with a status line')
+  const changed = section('### Changed')
+  for (const claim of ['**Clear Stored Data names each program that deletes its own files.**',
+    `*${SNAPSHOT_LINE_2_1.replace(/^T/, 't').replace(/\.$/, '')}*`, `*${CLAUDE_CLEAR_2_1}*`, `*${GEMINI_CLEAR_2_1}*`, 'Codex keeps its rollouts and has no line.',
+    '**The quota box under the Codex view offers only the fetch.**', `*${ONE_WAY_2_1}*`, '*Fetch quota now* button alone',
+    'it no longer offers the Claude Code status line', 'Under the Claude Code view, and under *All* while Claude Code\'s card waits, both ways stand as before.']) {
+    assert.ok(changed.includes(claim), `the 2.1.0 entry does not say: ${claim}`)
+  }
+
+  // Fixed: the Windows projects (the fold, the one-time move), the Gemini CLI read position by its layout, the progress.
+  try {
+    setKeyCase('fold')
+    assert.equal(keySlug('C--Users-U-App'), 'c--users-u-app')
+    setKeyCase('keep')
+    assert.equal(keySlug('C--Users-U-App'), 'C--Users-U-App')
+  } finally {
+    setKeyCase()
+  }
+  const agg = readDoc('src/agg.ts')
+  assert.ok(agg.includes("if (keyCaseFolds() && this.keysFoldedValue) snap.projectKeyCase = 'folded'"), 'the snapshot no longer says its keys are folded, on Windows alone')
+  assert.ok(readDoc('src/extension.ts').includes('log.info(`Project keys folded for Windows: ${r.merged} key(s) merged into ${r.into}; ${r.left} left as stored (no read position names them).`)'))
+  assert.deepEqual(adapters.ADAPTERS.filter((a) => typeof a.layoutOwns === 'function').map((a) => a.id), ['gemini'])
+  assert.equal(adapters.adapterFor('gemini').layoutOwns?.(path.join('/moved', '.gemini', 'tmp', 'p1', 'chats', 'session-x.jsonl')), true)
+  assert.ok(readDoc('src/extension.ts').includes('const write = onProgress ?? scanProgress'), 'the newer scan no longer reports to the first start\'s item')
+  const fixed = section('### Fixed')
+  for (const claim of ['**On Windows, a folder used with Gemini CLI and with Claude Code or Codex is one project.**',
+    'Token Pace now compares a folder\'s path without regard to case on Windows, as Windows does',
+    'moves the figures already stored onto the joined project once', 'read once more from its rollout\'s first line and not kept',
+    'no history is read again and nothing is lost', 'keeps its old key. On Linux and macOS nothing changes.',
+    '**Gemini CLI\'s history is read again in full after a change of its directory.**', 'Back from a downgrade to 1.15.0',
+    'a Gemini CLI recording is now known by its own path wherever it lies', '`tokenPace.geminiDir` or `GEMINI_CLI_HOME`',
+    '**The progress tooltip follows the scan that is reading.**', '*Reading token history…*', '(*6 of 12 files*)',
+    'until 2.1 the item stood at the stopped reading\'s count']) {
+    assert.ok(fixed.includes(claim), `the 2.1.0 entry does not say: ${claim}`)
+  }
+  assert.ok(readDoc('src/extension.ts').includes("t('{0} of {1} files'"), 'the progress item\'s words changed: say so in the notes')
+
+  // Languages: the four keys in the twenty-seven, the names whole; the three corrections as the files hold them.
+  const ar = JSON.parse(readDoc('l10n/bundle.l10n.ar.json')) as Record<string, string>
+  const he = JSON.parse(readDoc('l10n/bundle.l10n.he.json')) as Record<string, string>
+  assert.ok(ar['Token Pace makes no fetch of its own while tokenPace.quotaSource is “auto”: the figures are what Claude Code and Codex last wrote on this machine. Fetch them from the provider from now on? That uses your Claude Code access token.'].includes('Claude Code وCodex'))
+  assert.ok(he['one per recorded response'].startsWith('אחת '))
+  for (const bundle of [ar, he]) {
+    for (const key of ['Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.',
+      'Since this VS Code window opened: {0} Gemini CLI tool calls without a usable name or id, not counted.']) {
+      assert.ok(bundle[key].endsWith(' ({0}).') && (bundle[key].match(/:/g) ?? []).length === 1, `the settled bracket form is gone: ${bundle[key]}`)
+    }
+  }
+  const languages = section('### Languages')
+  for (const claim of ['**The four new sentences in all twenty-nine languages.**', 'translated by an AI agent and read again by further AI agents, not by native speakers',
+    '*Claude Code* and *Gemini CLI* are written whole in every language', '**Three corrections in Arabic and Hebrew.**', 'Arabic joins *و* to *Codex*',
+    'Hebrew counts a request as feminine (*אחת*)', 'in brackets after the sentence\'s own colon instead of a second colon',
+    'The questions only a native speaker can answer stay open']) {
+    assert.ok(languages.includes(claim), `the 2.1.0 entry does not say: ${claim}`)
+  }
+  assert.equal(LANGUAGE_IDS.length, 29)
+
+  // Internal: the versions and the ledger as 2.1.0 ships them (RELEASED_2_1's literals), the field, the guard, the harness.
+  assert.ok(READABLE_STATE_VERSIONS.includes(RELEASED_2_1.STATE_VERSION))
+  assert.ok(readDoc('src/types.ts').includes("projectKeyCase?: 'folded'"))
+  assert.ok(existsSync(join(ROOT, 'test/sectionFields.test.ts')), 'the section-fields guard is gone')
+  assert.ok(readDoc('test/dashboard.test.ts').includes('bound: 8 scenarios × 22 sections, strings'), 'the replay of eight changes is gone')
+  const internal = section('### Internal')
+  for (const claim of [
+    `\`STATE_VERSION\` ${RELEASED_2_1.STATE_VERSION}, \`AGENT_TABLES_REVISION\` ${RELEASED_2_1.AGENT_TABLES_REVISION} and \`EXPORT_SCHEMA_VERSION\` ${RELEASED_2_1.EXPORT_SCHEMA_VERSION}`,
+    'one optional field, `projectKeyCase` — the word `folded`, written on Windows alone —', 'a 2.0.0 build ignores it',
+    'On Windows the project pseudonyms of an export change their value once; the schema does not.',
+    '**A test holds every dashboard section to the fields it is sent with.**', 'a replay of eight changes',
+    `2.1's holds ${RELEASED_2_1.LEDGER} entries since the 2.0.0 release (\`l10n/rekey.json\`)`, '108 values',
+    '702 probe files', 'the smoke test in a real window keeps its ten checks']) {
+    assert.ok(internal.includes(claim), `the 2.1.0 entry does not say: ${claim}`)
+  }
+  // 108 values: the twenty-seven × the ledger's four keys; the e2e's ten checks unchanged since 2.0.
+  assert.equal(27 * RELEASED_2_1.LEDGER, 108)
+  assert.ok(flatText(doc.release).includes('ten checks, ending in *10/10 checks passed*'))
+
+  // Claims the notes must not make: nothing beyond an AI agent's reading, no path, file, package, review, sha or date.
+  for (const never of [/professional/i, /native[- ]quality/i, /proofread/i, /certified/i, /fluent/i, /\breview/i, /tested on (macOS|Windows)/i,
+    /both providers/i, /which the message does not name/]) {
+    assert.equal(never.test(entry), false, `the 2.1.0 entry says ${never}`)
+  }
+  for (const never of [/\/home\//, /plan-\d\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/,
+    /Review [123L]\b/, /\bP[1-9]\d?\b/, /\bO1\b/, /\b386c50c\b/, /\b[0-9a-f]{7}\b/, /\d{4}-\d{2}-\d{2}/, /sectionFields/, /SECTION_FIELDS/]) {
+    assert.equal(never.test(entry), false, `the 2.1.0 entry mentions ${never}`)
+  }
+})
+
+test('the pages carry the sentences of the 2.1 documentation package, held to the code — the warning per program, the invitation per view, the Windows key and its one-time move, the Gemini CLI read position, the guard, the ledger and the languages — and the old claims are gone (2.1 P7)', () => {
+  const adapters = require('../src/adapters') as typeof import('../src/adapters')
+  const { PROJECT_FILTER_IGNORED } = require('../src/viewModel') as typeof import('../src/viewModel')
+
+  // export.md: the confirmation's line per program; the pseudonyms on Windows (§3 B1 rule 5, A3 rule 9).
+  const exp = flatText(doc.export)
+  for (const claim of ['and Claude Code and Gemini CLI delete theirs after 30 days by default, so older history is gone for good — one line each since 2.1',
+    '(Codex keeps its rollouts and has no line)', 'On Windows the pseudonyms change their value once with 2.1, which folds the case of a project\'s folder there',
+    'The schema does not change; on Linux and macOS nothing changes.']) {
+    assert.ok(exp.includes(claim), `docs/export.md does not say: ${claim}`)
+  }
+  assert.deepEqual(adapters.ADAPTERS.filter((a) => underLocale(undefined, () => a.clearDataNote()) !== null).map((a) => a.title), ['Claude Code', 'Gemini CLI'])
+
+  // dashboard.md and quota-sources.md: the invitation's two forms, by the registry's status-line rule (§3 B2 rule 7).
+  assert.deepEqual(adapters.SOURCES.filter((s) => adapters.hasStatusLineSource(s)), ['claude'])
+  const dash = flatText(doc.dashboard)
+  for (const claim of ['under the Claude Code view, and under `All` while Claude Code\'s card waits, it names two ways',
+    `under the Codex view, which has no status line, since 2.1 only the first (*${ONE_WAY_2_1}* and the one button)`,
+    'the card says whether its provider can be read from the status line, so the box never offers one to a provider without it']) {
+    assert.ok(dash.includes(claim), `docs/dashboard.md does not say: ${claim}`)
+  }
+  assert.ok(flatText(doc.quotaSources).includes(`The status line is a quota source of Claude Code alone, so under the Codex view the box offers the fetch alone (2.1): *${ONE_WAY_2_1}*, with the one button.`))
+
+  // sessions.md, windows-wsl-remote.md, privacy.md: the fold, the one-time move, what is left as stored, the field, the use.
+  const sessions = flatText(doc.sessions)
+  for (const claim of ['Token Pace compares a project\'s folder path without regard to case on Windows, as Windows does: the directory name is lower-cased before it is hashed, for all three programs alike',
+    'On its first start on Windows 2.1 moves the figures already stored onto the joined key once',
+    'one that is a link, or one whose first line is longer than 1 MiB or is no `session_meta` line',
+    'A salt gone from VS Code\'s global state is a case of its own, on every platform: a new salt gives every project a new key.',
+    'The token snapshot records that its keys are folded (`projectKeyCase`), so the move runs once', 'On Linux and macOS, where a path\'s case is part of its name, nothing changes.']) {
+    assert.ok(sessions.includes(claim), `docs/sessions.md does not say: ${claim}`)
+  }
+  // The read position the move can follow, as the code has it: no salt → no entry; the Codex first line's bound.
+  const { buildRekeyMap, CODEX_META_LINE_MAX_BYTES } = require('../src/agg') as typeof import('../src/agg')
+  assert.equal(buildRekeyMap(new Map(), '').size, 0)
+  assert.equal(CODEX_META_LINE_MAX_BYTES, 1024 * 1024)
+  assert.ok(flatText(doc.windows).includes('since 2.1 Token Pace compares a project\'s folder there without regard to case, so with attribution on a folder used with Gemini CLI and with Claude Code or Codex is one project, and the first 2.1 start moves the projects already stored onto the joined key once'))
+  const privacy = flatText(doc.privacy)
+  for (const claim of ['On Windows only, since 2.1, the `session_meta` line\'s `cwd` is read **once more** for the one-time re-key of the stored projects',
+    'at most 1 MiB, never through a link', '`projectKeyCase`, the word `folded` and nothing else',
+    'So does the one-time re-key of 2.1 on Windows: a rollout whose `session_meta` carries a synthetic marker in its `cwd`, in a folder above it and in its `instructions` leaves none',
+    '**What an export adds in 2.1.** No field. On Windows the pseudonym of a project whose folder\'s path holds an upper-case letter changes its value once']) {
+    assert.ok(privacy.includes(claim), `docs/privacy.md does not say: ${claim}`)
+  }
+  assert.ok(readDoc('test/privacy.test.ts').includes("const CWD = '/Users/TP-LEAK-cwd-above/TP-LEAK-cwd-App'") && readDoc('test/privacy.test.ts').includes("instructions: 'TP-LEAK-instructions-do-not-keep'"), 'the 2.1 leak test\'s markers changed: say so in docs/privacy.md')
+
+  // development.md: the registry's 2.1 capabilities, the guard's rules, the ledger closed, the product names, the harness.
+  const dev = flatText(doc.development)
+  for (const claim of ['Since 2.1 also `clearDataNote()`', '`layoutOwns?(file)` (Gemini CLI\'s alone', '`hasStatusLineSource(source)`, derived from `quotaSourceIds`',
+    'The scan reads `src/webview/main.ts` as text', 'follows each of the 23 renderers through every function it calls or passes as a value unless a name of its own shadows it',
+    'every section that may carry the project filter\'s note lists `projectFilterIgnoredBy`',
+    'The forms of reading the model the scan cannot follow are forbidden by name', 'a function stored in an object and a name a block-level declaration hides, are left to the replay',
+    '8 scenarios × 22 sections, compared as strings',
+    'The ledger closed at 4 entries when the English was frozen', '4 keys and 108 values',
+    `(\`RELEASED_2_1\`: ${RELEASED_2_1.LEDGER} entries, \`STATE_VERSION\` ${RELEASED_2_1.STATE_VERSION}, \`EXPORT_SCHEMA_VERSION\` ${RELEASED_2_1.EXPORT_SCHEMA_VERSION}, \`AGENT_TABLES_REVISION\` ${RELEASED_2_1.AGENT_TABLES_REVISION})`,
+    '**The product names of 2.1.** `PRODUCT_NAMES_2_1` is 2.0\'s 23 keys and 2.1\'s two lines', '13 `t()` keys and 12 manifest keys',
+    '`LABEL_GLUE_RE` and `BRACKET_GLUE_RE`', 'so a return to the old second colon fails the frame although the glue would take it',
+    'The frame file holds 554 tests at the join.', '693 since 2.0\'s, 702 since 2.1\'s.']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+  assert.ok(Object.keys(PROJECT_FILTER_IGNORED).length > 0)
+  const frame = readDoc('test/l10n.languages.test.ts')
+  assert.ok(/export const PENDING_ALLOWED: boolean = false\b/.test(frame), 'the frame\'s switch is not false: the join\'s sentences are wrong')
+  const names21 = frame.slice(frame.indexOf('export const PRODUCT_NAMES_2_1'), frame.indexOf('\n]', frame.indexOf('export const PRODUCT_NAMES_2_1')))
+  assert.ok(names21.includes('...PRODUCT_NAMES_2_0') && (names21.match(/^\s+\['bundle', /gm) ?? []).length === 2, 'PRODUCT_NAMES_2_1 is no longer 2.0\'s list and two 2.1 rows')
+  const page = readDoc('src/webview/main.ts')
+  assert.ok(/const LABEL_GLUE_RE = /.test(page) && /const BRACKET_GLUE_RE = /.test(page), 'the page\'s two glue rules are gone')
+  const sf = readDoc('test/sectionFields.test.ts')
+  for (const name of ['ALLOWED_UNLISTED', 'VM_ARGUMENT_STOPS', 'unseenForms', "key: 'tools', field: 'pricing'", "key: 'sessions', field: 'pricing'"]) {
+    assert.ok(sf.includes(name), `test/sectionFields.test.ts no longer has ${name}`)
+  }
+
+  // counting.md: the Gemini CLI read position by its own path (P3's sentence stands).
+  const counting = flatText(doc.counting)
+  assert.ok(counting.includes('a Gemini CLI recording is recognised by its own path (`tmp/<id>/chats/…`) wherever it lies'))
+
+  // languages.md: In 2.1 — the four keys, 108 values, S1–S3 with old and new, the glue, K1–K6 closed, the open ones open.
+  const languages = flatText(doc.languages)
+  for (const claim of ['**In 2.1** the twenty-seven languages worked through 2.1\'s ledger of English changes (4 entries) in one package by an AI agent (Claude Opus 5.5): per language 4 texts, 108 values in all',
+    `(*${SNAPSHOT_LINE_2_1}*)`, `(*${ONE_WAY_2_1}*)`, '*Claude Code* and *Gemini CLI* stand whole in every value',
+    '*Claude Code و Codex* became *Claude Code وCodex*', '*אחד לכל תשובה שנרשמה* became *אחת לכל תשובה שנרשמה*',
+    '*… محسوبة كما سُجلت: {0}.* became *… محسوبة كما سُجلت ({0}).*', 'The page\'s glue rules take either form',
+    'the test of the languages holds the settled values from the join on, so the old second colon fails it now',
+    'No German text changed after 2.1\'s English was frozen.',
+    '2.1 settles three of the questions of 1.15 and 2.0 (above) and closes six by a fact or a rule.', '*Gemini CLI* stays free of case endings in Finnish, Turkish and Hungarian',
+    '(16 of 20 in Arabic and in Hebrew, 20 of 20 in Persian)', 'a native speaker may change it for the whole language, not text by text',
+    'Open, for native speakers — 2.1\'s own and those of 1.15 and 2.0 it neither settles nor closes:',
+    'in Turkish and Hungarian the case endings that texts of earlier versions attach to *Claude Code*, *Codex* and *Token Pace*', 'None of them is decided by an agent.']) {
+    assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
+  }
+  // The settled values stand in the files as the page quotes them.
+  const ar = JSON.parse(readDoc('l10n/bundle.l10n.ar.json')) as Record<string, string>
+  assert.ok(ar['Since this VS Code window opened: {0} Gemini CLI responses with a recorded total below input + output, counted as recorded.'].endsWith('محسوبة كما سُجلت ({0}).'))
+  for (const id of LANGUAGE_IDS.filter((l) => l !== 'en')) {
+    const bundle = JSON.parse(readDoc(`l10n/bundle.l10n.${id}.json`)) as Record<string, string>
+    assert.ok(bundle[CLAUDE_CLEAR_2_1]?.includes('Claude Code') && bundle[GEMINI_CLEAR_2_1]?.includes('Gemini CLI') && typeof bundle[SNAPSHOT_LINE_2_1] === 'string' && typeof bundle[ONE_WAY_2_1] === 'string', `${id} lacks one of 2.1's four values`)
+  }
+
+  // The old claims stand nowhere a reader looks: the pages, the README, the walkthrough, the 2.1.0 notes.
+  const log = readDoc('CHANGELOG.md')
+  const entry = log.slice(log.indexOf('\n## 2.1.0'), log.indexOf('\n## 2.0.0'))
+  const pages: Array<[string, string]> = [['CHANGELOG.md 2.1.0', entry], ['README.md', README],
+    ...readdirSync(join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f): [string, string] => [`docs/${f}`, readDoc(`docs/${f}`)]),
+    ...readdirSync(join(ROOT, 'media/walkthrough')).map((f): [string, string] => [`media/walkthrough/${f}`, readDoc(`media/walkthrough/${f}`)])]
+  for (const [pageName, text] of pages) {
+    const t = flatText(text)
+    for (const stale of ['which the message does not name', 'Token Pace does not fold the case', 'the one case not covered', 'One case is not covered',
+      'is true again until 2.1\'s join', 'would give every existing Windows project a new key', 'except on Windows**',
+      'no file on disk names them', 'Claude Code deletes those after 30 days']) {
+      assert.equal(t.includes(stale), false, `${pageName} still says: ${stale}`)
+    }
+  }
+  // §4 P7: export.md says nothing the confirmation does not name any more (2.0's clause, 2.1 P5's draft removed it).
+  assert.equal(exp.includes('does not name'), false, 'docs/export.md still says the confirmation does not name a program')
+  assert.ok(README.split('\n').length <= 200, 'README.md is longer than 200 lines')
+})
+
+test('the German pass: every interface text the 2.1 pages and notes quote has the German counterpart the glossary names (2.1 P7, §6)', () => {
+  assert.deepEqual([GERMAN[SNAPSHOT_LINE_2_1], GERMAN[CLAUDE_CLEAR_2_1], GERMAN[GEMINI_CLEAR_2_1], GERMAN[ONE_WAY_2_1]], [
+    'Der Token-Snapshot wird aus den Transkriptdateien neu aufgebaut, die noch auf der Platte liegen.',
+    'Claude Code löscht seine Transkripte standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+    'Gemini CLI löscht seine Chat-Aufzeichnungen standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+    'Noch kein Kontingent-Messwert. Sie können ihn beim Anbieter abrufen, wobei zuerst nach dem Netzwerkzugriff gefragt wird.'])
+  // The words the notes quote beside them, unchanged since 2.0: the button, the item's figure, the two-way sentence's start.
+  assert.equal(GERMAN['Fetch quota now'], 'Kontingent jetzt abrufen')
+  assert.ok(GERMAN[TWO_WAY_2_0].startsWith('Noch kein Kontingent-Messwert.'))
+  assert.equal(typeof GERMAN['{0} of {1} files'], 'string')
 })

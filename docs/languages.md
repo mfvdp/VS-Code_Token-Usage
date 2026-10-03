@@ -492,6 +492,34 @@ speaker; four Hebrew values were corrected after it, which had written תגוב�
 Hebrew texts write תשובה, and a Swedish settings sentence now uses the same word for a session's data as its two
 neighbours. No German text changed after 2.0's English was frozen.
 
+**In 2.1** the twenty-seven languages worked through 2.1's ledger of English changes (4 entries) in one package by an
+AI agent (Claude Opus 5.5): per language 4 texts, 108 values in all — the first sentence of *Clear Stored Data…*'s
+warning, now a text of its own (*The token snapshot is rebuilt from the transcript files that are still on disk.*),
+which every language took word for word from its own earlier warning; the lines that say Claude Code deletes its
+transcripts and Gemini CLI its chat recordings after 30 days by default, in each language's own word for a
+transcript, its 2.0 word for a chat recording and the *by default* of its 2.0 retention sentence; and the quota box's
+one-way sentence under the Codex view (*No quota reading yet. You can fetch it from the provider, which asks for
+network access first.*), which opens with the two-way sentence's first sentence and keeps its words for fetching, the
+provider and network access. *Claude Code* and *Gemini CLI* stand whole in every value, and the test of the product
+names holds the two new lines as it holds 2.0's 23 texts and settings sentences. Beside the ledger the same package
+wrote seven values in Arabic and Hebrew that settle three questions of earlier versions by a rule the translations
+already follow — a native speaker may still overrule them:
+
+* Arabic joins *و* to the Latin name after it, as eleven of its texts did and one did not: in the question of *Fetch
+  Quota Now* under `auto`, *Claude Code و Codex* became *Claude Code وCodex*.
+* Hebrew counts a request as feminine in the Requests explanation's two texts, since *one* there is one request
+  (*בקשה*): *אחד לכל תשובה שנרשמה* became *אחת לכל תשובה שנרשמה* (the second text's *סבב אחד*, a turn, stays).
+* Arabic and Hebrew put the count of the two Data quality lines of the Gemini CLI reader — responses with a recorded
+  total below input + output, tool calls not counted — in brackets at the end, after the sentence's own colon,
+  where a second colon stood: *… محسوبة كما سُجلت: {0}.* became *… محسوبة كما سُجلت ({0}).*, and so on in both
+  languages. The page's glue rules take either form — a figure after a label's colon or in brackets stays with its
+  words (`LABEL_GLUE_RE`, `BRACKET_GLUE_RE`, 1.14), a bare figure after a word does not —, and the test of the
+  languages holds the settled values from the join on, so the old second colon fails it now.
+
+The join left no pending list. A reading pass by two further AI agents (Claude Opus 5.5) followed — one over all
+twenty-seven side by side, one over Arabic, Hebrew and Persian —, none of them a native speaker; it found nothing to
+change. No German text changed after 2.1's English was frozen.
+
 **Open questions.** Neither the questions the 1.10 readers left for native speakers nor those of 1.11 are answered in
 1.12 — one is closed by a fact: VS Code itself writes 受限模式 for Restricted Mode in Traditional Chinese —, and 1.12
 leaves questions of its own, per language family. In French, Spanish, Brazilian Portuguese, Italian and Romanian:
@@ -549,6 +577,30 @@ Turkish and Hungarian; the words for the cyan of Gemini CLI's hue (Russian *го
 colon (the folded price footnote, the Data quality lines), and in Arabic, Hebrew and Persian the digit *1* before a
 noun in a running sentence; in Hebrew the gender of *one* in the Requests explanation; and in Persian the verb's
 number after *هر کدام*. None of them is decided by an agent.
+
+2.1 settles three of the questions of 1.15 and 2.0 (above) and closes six by a fact or a rule. *Gemini CLI* stays
+free of case endings in Finnish, Turkish and Hungarian, as a product name is. The digit *1* before a noun stays in
+Arabic, Hebrew and Persian, as most of each language's singular texts write it (16 of 20 in Arabic and in Hebrew, 20
+of 20 in Persian) — a native speaker may change it for the whole language, not text by text. Hebrew keeps *מספרים*
+for the attribution's *figures* beside *הנתונים* for its *data*: the English has two words there too. In Persian the
+plural verb after *هر کدام* stays — the verb agrees with its plural subject —, and so does the question without
+*آیا*, which a written question does without. And the punctuation before the clock a window runs out at stays each
+language's own in French, Italian, Polish, Brazilian Portuguese, Dutch and Vietnamese — a label or brackets: both
+pass the rule.
+
+Open, for native speakers — 2.1's own and those of 1.15 and 2.0 it neither settles nor closes: the word each language
+chose for Gemini CLI's chat recordings; the words for the cyan of Gemini CLI's hue, and Polish *cyjanowa* beside
+Czech *azurová* and Korean *청록색*; whether *counted beside fresh input* in the Cache hit explanation reads as *beside*
+or as *apart from*; in Arabic and Hebrew the second colon inside the price footnote's fold (*checked later: 11 Gemini
+models*), and whether the fetch's *asks for network access* reads as Token Pace asking you or the fetch needing it —
+in the two-way sentence and in 2.1's one-way sentence alike; in Hebrew *ייגמר:*, a verb before the clock a window
+runs out at, beside a noun; in Persian the quota card's sentences without a verb, and in the one-way sentence whether
+the clause after *دریافت کنید،* reads as being about the fetch or about the provider; in Arabic the agreement of
+*حُسب* in the local estimate; Polish *Oba*, Brazilian Portuguese *renovação:*, French *réinit. :* and Norwegian *uten
+prosjekt*; Romanian *la*, Indonesian *pada*, Hindi *पर*, Arabic *في*, Hebrew *ב-*, Persian *در* and Hungarian *-kor*
+before a clock that may hold a date; and in Turkish and Hungarian the case endings that texts of earlier versions
+attach to *Claude Code*, *Codex* and *Token Pace* with an apostrophe or a hyphen (*Claude Code'un*, *Claude
+Code-nak*), where *Gemini CLI* takes none. None of them is decided by an agent.
 
 **Register.** Each language addresses you as its software does: Ukrainian *ви*, Hindi *आप*, Indonesian
 *Anda*, Greek the plural of politeness, Romanian the *dumneavoastră* forms, Hungarian the *Ön* forms

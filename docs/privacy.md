@@ -536,6 +536,10 @@ tool results each carry a synthetic marker, under a project marker whose path ho
 project's, leaves no marker in the snapshot, the view model, the page, the markdown document and summary, the Quick
 Pick, the status bar, the CSV and JSON exports, *Copy Diagnostics* or the log — read by the scan worker and by the
 window itself, under `hash` and under `basename`, where the folder's own name may be shown and nothing above it.
+So does the one-time re-key of 2.1 on Windows: a rollout whose `session_meta` carries a synthetic marker in its `cwd`,
+in a folder above it and in its `instructions` leaves none in the snapshot, the re-key's map (keys only), its log
+line, the view model, the CSV and JSON exports or the summary — under `basename` the folder's own name is the one part
+of the `cwd` kept, as before.
 Before the 1.6.0 release a
 review ran one more:
 a synthetic world with prompts, descriptions, results, summaries, scripts, error texts and account
@@ -554,6 +558,10 @@ not already carry ([Export and diagnostics](export.md)).
 recording the export carries what the dashboard shows of it: the model's name, the counts, the tool names and, with
 attribution on, the project's label and a session's id — never a message, a thought, a tool's arguments or result,
 or the project marker's path.
+
+**What an export adds in 2.1.** No field. On Windows the pseudonym of a project whose folder's path holds an
+upper-case letter changes its value once, since the key is made of the path in lower case there ([Export and
+diagnostics](export.md)); on Linux and macOS nothing changes.
 
 **What an export adds in 1.14.** Only with `tokenPace.attribution` on: per bucket its project — the CSV's last
 column `project`, `buckets[].project` in the JSON — and the same label on each row of `sessions[]`, which now holds

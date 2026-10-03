@@ -44,9 +44,11 @@ Windows does: the directory name is lower-cased before it is hashed, for all thr
 on Windows 2.1 moves the figures already stored onto the joined key once, from what Token Pace already knows — Claude
 Code's directory names, taken from the paths of its own read positions (no file is opened), and each Codex session's
 working directory, read once more from its rollout's first line (at most 1 MiB) and not kept; nothing is counted
-again and nothing is lost. A project whose key no read position under a configured directory names any more — a Codex
-rollout deleted or moved, or `tokenPace.claudeDir` or `tokenPace.codexDir` changed since — keeps its old key: its
-earlier figures and its later use are two rows then. The token snapshot records that its keys
+again and nothing is lost. A project whose joined key no read position under a configured directory gives any more
+keeps its old key — `tokenPace.claudeDir` or `tokenPace.codexDir` changed since, or a Codex rollout deleted or moved,
+one that is a link, or one whose first line is longer than 1 MiB or is no `session_meta` line —: its earlier figures
+and its later use are two rows then. A salt gone from VS Code's global state is a case of its own, on every platform:
+a new salt gives every project a new key. The token snapshot records that its keys
 are folded (`projectKeyCase`), so the move runs once; a downgrade to 2.0.0 and back loses nothing — the next 2.1 start
 moves what 2.0.0 filed under the old key meanwhile. On Linux and macOS, where a path's case is part of its name,
 nothing changes. The `<id>` directory itself (a slug of the folder's base name, or for older installs a hash)

@@ -3,6 +3,73 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.0 — <date set at publish>
+
+**Projects on Windows join up, and two messages say only what applies.** On Windows, a folder used with Gemini CLI
+and with Claude Code or Codex is now one project, not two. *Clear Stored Data…* says which programs delete their own
+files after 30 days by default — Claude Code and now Gemini CLI —, and under the Codex view the quota box offers only
+what helps Codex. Beside them two smaller fixes, a test that keeps every section of the dashboard from drawing a word
+it was not sent, and the four new sentences in every language. Every setting, snapshot, export column and keybinding
+of 2.0 keeps working.
+
+### Changed
+
+* **Clear Stored Data names each program that deletes its own files.** The confirmation says first that *the token
+  snapshot is rebuilt from the transcript files that are still on disk*, then one line for each program that deletes
+  its files by its own default: *Claude Code deletes its transcripts after 30 days by default, so usage history older
+  than that is lost for good.* and *Gemini CLI deletes its chat recordings after 30 days by default, so usage history
+  older than that is lost for good.* Codex keeps its rollouts and has no line.
+* **The quota box under the Codex view offers only the fetch.** While no card has a reading yet, the Codex view's box
+  says *No quota reading yet. You can fetch it from the provider, which asks for network access first.* and has the
+  *Fetch quota now* button alone — it no longer offers the Claude Code status line, which gives Codex no reading.
+  Under the Claude Code view, and under *All* while Claude Code's card waits, both ways stand as before.
+
+### Fixed
+
+* **On Windows, a folder used with Gemini CLI and with Claude Code or Codex is one project.** Gemini CLI writes a
+  folder's path in lower case there while Claude Code and Codex keep its case, so with `tokenPace.attribution` on
+  such a folder counted as two projects. Token Pace now compares a folder's path without regard to case on Windows,
+  as Windows does, and on its first start moves the figures already stored onto the joined project once — from the
+  paths of its own read positions and, for Codex, each session's working directory, read once more from its rollout's
+  first line and not kept —: no history is read again and nothing is lost. A project whose key cannot be joined that way
+  — a Codex rollout gone, a directory setting changed since — keeps its old key. On Linux and macOS nothing changes.
+* **Gemini CLI's history is read again in full after a change of its directory.** Back from a downgrade to 1.15.0, a
+  Gemini CLI recording is now known by its own path wherever it lies, so when `tokenPace.geminiDir` or
+  `GEMINI_CLI_HOME` changed in between its history is read again in full — until 2.1 the file resumed half-way,
+  without its earlier responses.
+* **The progress tooltip follows the scan that is reading.** When an attribution or names switch restarts the reading
+  of the transcripts during the first start, the *Reading token history…* item counts the new reading's files (*6 of
+  12 files*), and a late message of the stopped reading no longer shows; until 2.1 the item stood at the stopped
+  reading's count.
+
+### Languages
+
+* **The four new sentences in all twenty-nine languages.** The twenty-seven languages beyond English and German carry
+  the confirmation's first sentence, the lines for Claude Code and Gemini CLI and the Codex view's quota sentence,
+  translated by an AI agent and read again by further AI agents, not by native speakers; *Claude Code* and *Gemini
+  CLI* are written whole in every language.
+* **Three corrections in Arabic and Hebrew.** Arabic joins *و* to *Codex* in the question of *Fetch Quota Now*;
+  Hebrew counts a request as feminine (*אחת*) in the Requests explanation; Arabic and Hebrew put the count of two
+  Data quality lines in brackets after the sentence's own colon instead of a second colon. The questions only a
+  native speaker can answer stay open and are listed on the languages page.
+
+### Internal
+
+* **Versions unchanged**: `STATE_VERSION` 9, `AGENT_TABLES_REVISION` 10 and `EXPORT_SCHEMA_VERSION` 6. The token
+  snapshot gains one optional field, `projectKeyCase` — the word `folded`, written on Windows alone —, so the move of
+  the projects runs once; a 2.0.0 build ignores it, and the next 2.1 start moves what 2.0.0 filed under the old key
+  meanwhile. On Windows the project pseudonyms of an export change their value once; the schema does not.
+* **A test holds every dashboard section to the fields it is sent with.** It reads the page's source, follows each
+  section's drawing through every helper it calls, and fails when the section's fields lack one it reads — the kind
+  of fault 2.0 fixed three times, where a section drew an old word until the dashboard was next drawn whole —; the
+  ways of reading it cannot follow are not allowed, and a replay of eight changes holds every section drawn piece by
+  piece to the same section drawn whole.
+* **The re-key ledger.** 2.1's holds 4 entries since the 2.0.0 release (`l10n/rekey.json`), which the twenty-seven
+  languages beyond English and German worked through in one package, 108 values; a test holds *Claude Code* and
+  *Gemini CLI* in every value of the two lines that name them.
+* **The dashboard harness** draws the Codex view's quota box at the narrowest sidebar and right to left — 702 probe
+  files; the smoke test in a real window keeps its ten checks.
+
 ## 2.0.0 — <date set at publish>
 
 **Gemini CLI is the third provider.** If you run Google's Gemini CLI on this machine, Token Pace now counts its tokens

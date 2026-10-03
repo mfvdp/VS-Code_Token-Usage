@@ -152,7 +152,14 @@ directory is a recording), reads a line (`ingest`), and states its facts as fiel
   `fingerprintHint` (how a quota is had, if at all), `usagePageUrl` (`null` for Gemini CLI: no page on a new host),
   `requestsAreEvents`, and the two Claude-only features by capability — `hasPromptCache` (the status line's prompt
   cache, the cache watch, keep-warm) and `hasAgentTree` (the agent tables, journals and run records, the subagents'
-  share of a window).
+  share of a window). Since 2.1 also `clearDataNote()` (*Clear Stored Data…*'s line about the files a program deletes
+  by its own default — Claude Code's and Gemini CLI's, `null` for Codex, which keeps its rollouts; `deleteWarning()`
+  lists them in the registry's order), `layoutOwns?(file)` (Gemini CLI's alone: whether a path is one of its recordings
+  by the path's own layout, whatever directories are configured — the snapshot's drop of a provider its build did not
+  read asks it for a read position no configured directory holds; Claude Code's and Codex's paths say whose they are
+  only with their root) and `hasStatusLineSource(source)`, derived from `quotaSourceIds` (whether the provider's quota
+  can come from the Claude Code status line — the quota card's `statusLine`, which decides whether the dashboard's
+  invitation names the status line).
 * **No pair left.** Every record keyed by provider is built from the list (`tableOf`), the quota manager's tables,
   the roots, the scan worker's message, the watchers, the diagnostics and the split of the key figures included, so
   a fourth entry is one more row everywhere.
@@ -373,12 +380,21 @@ holds the literals of 2.0 (`RELEASED_2_0`: 43 entries, `STATE_VERSION` 9, `EXPOR
 
 2.1's ledger started at the 2.0.0 release (`node scripts/l10n-rekey.mjs --start 386c50c`: 1342 `t()` keys — 285 in the
 dashboard part, 221 in host, 513 in model, 412 in text, a key in several parts counted in each —, 338 manifest keys)
-with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` is true
+with a list at cursor 0 for each of the twenty-seven languages beyond English and German, and `PENDING_ALLOWED` was true
 again until 2.1's join. 2.0's 43 entries stay in the history at `386c50c` (base `45475e5`). No test read 2.0's live
 ledger: the 2.0.0 notes' test and the 2.0 pages' test hold `RELEASED_2_0` since they were written, so the `--start`
 silenced no check; the ledger's own test pins `386c50c`'s counts. 2.1 changes no manifest key, so no `nls-*` entry
 stands in its ledger and no language's manifest translation changes; the packages that change the English or the
-German append the entries, numbered from 1.
+German append the entries, numbered from 1. The ledger closed at 4 entries when the English was frozen — *Clear Stored
+Data…*'s warning reworded to its first sentence (*The token snapshot is rebuilt from the transcript files that are still
+on disk.*, translated anew), Claude Code's and Gemini CLI's lines after it, and the quota invitation's one-way sentence
+—, which the twenty-seven worked through in one package, 4 keys and 108 values; beside them the same package wrote
+seven settled values in Arabic and Hebrew, outside the ledger, which the brief listed with their old and new words
+([Languages](languages.md#how-the-translations-were-made)). At the join `PENDING_ALLOWED` went back to false, 4 entries
+since `386c50c` and no list left, `l10n-rekey --check` exits 1 for a list left on disk, and
+`node scripts/nls-sources.mjs --check --strict` is the gate again. The 2.1.0 notes' test holds the literals of 2.1
+(`RELEASED_2_1`: 4 entries, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 6, `AGENT_TABLES_REVISION` 10) and reads no live
+figure, as `RELEASED_2_0` holds 2.0.0's.
 
 **The product names of 2.0.** *Gemini CLI* and *Gemini* stand in `SAME_IN_EVERY_LANGUAGE` beside *Claude Code* and
 *Codex*, so T9 takes them out of a text as it takes the other names. That alone would let a translated name pass, so
@@ -389,6 +405,17 @@ least as often as the English (a hyphen of a compound or a particle beside it co
 declined *Geminis* does not), the store name equal to the English in all twenty-eight. T10's own product-name clause
 covers `displayName` and `command.category` only (`PRODUCT_NAME_NLS_KEYS`); it is this test, not T10, that holds
 *Gemini CLI* in the other values.
+
+**The product names of 2.1.** `PRODUCT_NAMES_2_1` is 2.0's 23 keys and 2.1's two lines of *Clear Stored Data…* that name
+a program — the ledger's second entry with *Claude Code*, its third with *Gemini CLI* —: 13 `t()` keys and 12 manifest
+keys, each language holding every name at least as often as the English (`PRODUCT_NAMES_2_0` stays as 2.0 left it, 11
+and 12). The scan for completeness still looks for *Gemini*; a row that names *Claude Code* alone is held to its key
+instead — a `t()` key whose English writes *Claude Code* once and no *Gemini* —, since a key is no product-name key for
+naming Claude Code by that alone. At the join a test reads the settled bracket form of the two Arabic and two Hebrew
+Data quality lines through the page's own glue rules — `LABEL_GLUE_RE` and `BRACKET_GLUE_RE`, read from
+`src/webview/main.ts`, with `1,234` for `{0}` —: either form keeps the figure with its words on the page (a bare figure
+after a word neither), and the brief's table pins the settled values, so a return to the old second colon fails the
+frame although the glue would take it. The frame file holds 554 tests at the join.
 
 While lists exist (`PENDING_ALLOWED` in `test/l10n.languages.test.ts` is true), the frame reads them: T1
 and T2 let a key listed `translate` be absent, a manifest key on a list stays out of the rules that
@@ -523,7 +550,7 @@ a colon — 18 `[key, placeholder]` rows over 14 texts, each with its reason —
 listed placeholder a no-break space in whatever language the template is, before the arguments are filled in. A list,
 not a class rule (an uppercase word before a figure would glue a sentence's words too): the Records' *Peak day* is not
 on it, since glued to its date the name tore inside its word in a narrow card. The dashboard harness holds every such
-pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join — 693 since 2.0's.
+pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join — 693 since 2.0's, 702 since 2.1's.
 
 ## The price table
 
@@ -555,7 +582,21 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   reads — through every helper it calls — and fails when `SECTION_FIELDS` does not list it; `tools` and
   `sessions` are its two documented exceptions, and a replay of eight host-side changes holds the fragment
   path to a whole render (`test/dashboard.test.ts`, every section but Prompts, which keeps the reader's open
-  fields across a push by its own path).
+  fields across a push by its own path). The scan reads `src/webview/main.ts` as text — comments removed, the
+  contents of every string emptied, so a word of a sentence is never read as a call —, follows each of the 23
+  renderers through every function it calls or passes as a value unless a name of its own shadows it, and counts
+  `vm.<field>`, `vm.ui.<field>` and the one alias of the reader's page state, `const ui = vm.ui || {}`; a
+  `ui.<field>` is satisfied by `ui` or by that field. The shared wrappers that draw every section have rules of
+  their own — every section that may carry the project filter's note lists `projectFilterIgnoredBy`, the Claude
+  Code–only sections list `provider` and `claudeOnly`, the accent's `provider` is always pushed —, no renderer may
+  reach the click handler or a host-only field, and the live tick reads none. The two exceptions are rows with a
+  condition the test checks: `tools` and `sessions` call `columnWords()` for its usage, request or share words, so
+  they need no `pricing` while neither draws its cost word. The forms of reading the model the scan cannot follow
+  are forbidden by name — a computed read `vm[…]`, `vm?.…`, a destructuring of the model, an alias of the whole
+  model, the model passed to a function not listed —; two it cannot see, a function stored in an object and a name a
+  block-level declaration hides, are left to the replay, which catches them only when one of its eight changes (the
+  provider switch, the rate multiplier, a custom rate, a project chip, a range chip, a model chip, the cache switch,
+  an agent node opened) touches the field read — 8 scenarios × 22 sections, compared as strings.
 * **Nothing for a section the page has taken out.** While the provider switch shows Codex, the page
   leaves the Agents and Context sections out, and the host still builds them whole — the agent poll and
   the status bar's `agents` entry read the tree. The fragment that takes each section off the page goes;

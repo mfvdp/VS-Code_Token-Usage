@@ -505,7 +505,10 @@ test('docs/development.md says how an English change reaches the languages: the 
     // 2.1 P1 (§0b.8): the 2.1 ledger, 2.0's entries in the history, the base's counts and part memberships.
     '2.1\'s is `386c50c`, the 2.0.0 release: 1342 and 338', '2.0\'s 43 at `386c50c`',
     '(`node scripts/l10n-rekey.mjs --start 386c50c`: 1342 `t()` keys — 285 in the dashboard part, 221 in host, 513 in model, 412 in text',
-    'and `PENDING_ALLOWED` is true again until 2.1\'s join', '2.0\'s 43 entries stay in the history at `386c50c` (base `45475e5`).',
+    // 2.1 P7 (pinned and changed: "is true again until 2.1's join" — the join set it false; the page says it in the past,
+    // and the ledger's close at 4 entries with RELEASED_2_1).
+    'and `PENDING_ALLOWED` was true again until 2.1\'s join', '2.0\'s 43 entries stay in the history at `386c50c` (base `45475e5`).',
+    'The ledger closed at 4 entries when the English was frozen', 'the join `PENDING_ALLOWED` went back to false, 4 entries since `386c50c` and no list left',
     'no manifest key, so no `nls-*` entry',
   ]) assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   // The eight kinds, each with its fields, as the script's ENTRY_FIELDS has them.

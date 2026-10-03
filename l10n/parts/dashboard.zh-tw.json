@@ -84,6 +84,7 @@
   "No model data in this range.": "此範圍內沒有模型資料。",
   "No project data yet.": "尚無專案資料。",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "尚無配額讀數。取得的方式有兩種：向供應商擷取（會先詢問是否允許網路存取），或連接 Claude Code 狀態行（它會同步 Claude Code 在這台電腦上已有的數值）。",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "尚無配額讀數。可向供應商擷取（會先詢問是否允許網路存取）。",
   "No records yet.": "尚無最高紀錄。",
   "No session data yet.": "尚無工作階段資料。",
   "No tool call counted in this range.": "此範圍內未計入任何工具呼叫。",

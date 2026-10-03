@@ -84,6 +84,7 @@
   "No model data in this range.": "Inga modelldata i det här intervallet.",
   "No project data yet.": "Inga projektdata än.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Ingen kvotavläsning än. Det finns två sätt att få en: hämta den från leverantören, som först ber om nätverksåtkomst, eller anslut statusraden i Claude Code, som speglar de siffror som Claude Code redan har på den här datorn.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Ingen kvotavläsning än. Du kan hämta den från leverantören, som först ber om nätverksåtkomst.",
   "No records yet.": "Inga rekord än.",
   "No session data yet.": "Inga sessionsdata än.",
   "No tool call counted in this range.": "Inget verktygsanrop räknat i det här intervallet.",

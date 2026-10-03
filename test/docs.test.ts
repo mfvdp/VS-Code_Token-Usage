@@ -6133,9 +6133,13 @@ test('2.1 P3: counting.md says a Gemini CLI read position is recognised by its o
   const dev = flatText(doc.development)
   for (const claim of ['It drops the answer of a cold scan a newer one replaced as well, and since 2.1 its progress',
     'the scan an attribution or names switch started reports to the first start\'s *Reading token history…* item (*{0} of {1} files*, its own total)',
-    'a message the cancelled worker posted before its end is never shown']) {
+    'a message the cancelled worker posted before its end is never shown',
+    // 2.1 fix pass after Review 2 (F1): the comparison count walks the registry's folder; the other two skip it.
+    'Since 2.1 the comparison count walks the registry\'s own folder, `src/adapters/`, too, and allows none there',
+    'The two other tests skip that folder, where the names and the URLs are written once.']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   }
+  assert.ok(readDoc('test/adapters.test.ts').includes("for (const file of srcFiles(join(ROOT, 'src'), true)) {"), 'the comparison count no longer walks src/adapters/')
 })
 
 test('the pages carry the sentences of the 2.0 documentation package, held to the code — Gemini CLI on every page a reader looks in (counting, quota sources, privacy, settings, dashboard, export, cost, sessions, numbers, history, notifications, troubleshooting, Windows, languages, development, the walkthrough, the README) — and the old claims are gone (2.0 P11)', () => {

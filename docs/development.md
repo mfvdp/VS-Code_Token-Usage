@@ -165,7 +165,9 @@ reader's placement of a transcript, the Codex card's last-turn cache line, the n
 files, the Prompts library's terminal kind). A variable that holds no provider — a terminal's kind, a shell, the
 app-server's limit id, a model name's parts, a recording's `type` — is excluded by name (`NOT_A_SOURCE`), and the
 test asks that each excluded name still exists. A new comparison fails with its file and its line, also in an
-allowed file.
+allowed file. Since 2.1 the comparison count walks the registry's own folder, `src/adapters/`, too, and allows none
+there: a function of the registry asks a field of the adapter, never the id. The two other tests skip that folder,
+where the names and the URLs are written once.
 
 ## Translating
 

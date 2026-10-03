@@ -275,13 +275,17 @@ test('the quota source ids match the manifest enums', () => {
   assert.equal(Object.keys(props).some((k) => /gemini.*QuotaSources/i.test(k)), false)
 })
 
-/** Every `.ts` file the extension ships, so the scan below cannot miss a new module. */
-function srcFiles(dir: string): string[] {
+/**
+ * Every `.ts` file the extension ships, so the scan below cannot miss a new module. The registry's folder is skipped
+ * unless `withRegistry` asks for it: the name-spelling and URL tests must skip it (the names and URLs live there), the
+ * comparison count walks it (2.1 fix pass after Review 2 (F1)).
+ */
+function srcFiles(dir: string, withRegistry = false): string[] {
   const out: string[] = []
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
     // The registry is the one place a provider may be spelled out.
-    if (e.isDirectory()) { if (e.name !== 'adapters') out.push(...srcFiles(p)) } else if (e.name.endsWith('.ts')) out.push(p)
+    if (e.isDirectory()) { if (withRegistry || e.name !== 'adapters') out.push(...srcFiles(p, withRegistry)) } else if (e.name.endsWith('.ts')) out.push(p)
   }
   return out.sort()
 }
@@ -423,10 +427,13 @@ function sourceComparisons(line: string): number {
   return comparedOperands(line).filter((op) => !NOT_A_SOURCE.has(lastPart(op))).length
 }
 
-test('every single-id provider comparison outside the registry is on the allow-list, counted exactly per file (2.0 §3 A2)', () => {
+test('every single-id provider comparison outside the registry is on the allow-list, counted exactly per file (2.0 §3 A2) — 2.1 fix pass after Review 2 (F1): the registry\'s own folder walked by the comparison count — none there', () => {
   const found = new Map<string, string[]>()
   const notSource = new Set<string>()
-  for (const file of srcFiles(join(ROOT, 'src'))) {
+  // 2.1 fix pass after Review 2 (F1): the registry's own folder walked by the comparison count — none there. A free
+  // function of the registry (hasStatusLineSource, sourceHasPromptCache, …) asks a field of its adapter, never the id;
+  // src/adapters/index.ts has no row, so its allow-list is 0 and one comparison there fails with its line.
+  for (const file of srcFiles(join(ROOT, 'src'), true)) {
     const rel = file.slice(ROOT.length + 1).split(sep).join('/')
     readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
       for (const op of comparedOperands(line)) {

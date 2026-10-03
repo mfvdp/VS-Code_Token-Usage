@@ -84,6 +84,7 @@
   "No model data in this range.": "Нет данных по моделям в этом диапазоне.",
   "No project data yet.": "Данных по проектам пока нет.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Показаний квоты пока нет. Есть два способа: получить их у провайдера (сначала будет запрошено разрешение на доступ к сети) или подключить статусную строку Claude Code, которая зеркалирует значения, уже имеющиеся у Claude Code на этом компьютере.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Показаний квоты пока нет. Их можно получить у провайдера (сначала будет запрошено разрешение на доступ к сети).",
   "No records yet.": "Рекордов пока нет.",
   "No session data yet.": "Данных по сеансам пока нет.",
   "No tool call counted in this range.": "В этом диапазоне не учтено ни одного вызова инструментов.",

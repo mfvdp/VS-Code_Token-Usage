@@ -84,6 +84,7 @@
   "No model data in this range.": "אין נתוני מודלים בטווח הזה.",
   "No project data yet.": "עדיין אין נתוני פרויקטים.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "עדיין אין מדידה של המכסה. יש שתי דרכים לקבל אחת: לאחזר אותה מהספק, מה שמבקש קודם גישה לרשת, או לחבר את שורת המצב של Claude Code, המשקפת את הנתונים שכבר יש ל-Claude Code במחשב הזה.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "עדיין אין מדידה של המכסה. אפשר לאחזר אותה מהספק, מה שמבקש קודם גישה לרשת.",
   "No records yet.": "עדיין אין שיאים.",
   "No session data yet.": "עדיין אין נתוני סשנים.",
   "No tool call counted in this range.": "לא נספרה קריאה לכלי בטווח הזה.",

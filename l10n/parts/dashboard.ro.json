@@ -84,6 +84,7 @@
   "No model data in this range.": "Nu există date despre modele în acest interval.",
   "No project data yet.": "Încă nu există date despre proiecte.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Încă nicio măsurătoare a cotei. Există două moduri de a obține una: preluarea de la furnizor, care cere mai întâi acces la rețea, sau conectarea liniei de stare Claude Code, care reflectă valorile pe care Claude Code le are deja pe acest computer.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Încă nicio măsurătoare a cotei. O puteți prelua de la furnizor, ceea ce cere mai întâi acces la rețea.",
   "No records yet.": "Încă nu există recorduri.",
   "No session data yet.": "Încă nu există date despre sesiuni.",
   "No tool call counted in this range.": "Niciun apel de instrument numărat în acest interval.",

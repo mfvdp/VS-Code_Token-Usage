@@ -84,6 +84,7 @@
   "No model data in this range.": "Không có dữ liệu mô hình trong khoảng này.",
   "No project data yet.": "Chưa có dữ liệu dự án.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Chưa có số đo hạn mức. Có hai cách để có: lấy từ nhà cung cấp, việc này trước tiên sẽ hỏi quyền truy cập mạng, hoặc kết nối dòng trạng thái của Claude Code, dòng này phản chiếu các số liệu Claude Code đã có trên máy này.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Chưa có số đo hạn mức. Có thể lấy số đo từ nhà cung cấp, việc này trước tiên sẽ hỏi quyền truy cập mạng.",
   "No records yet.": "Chưa có kỷ lục nào.",
   "No session data yet.": "Chưa có dữ liệu phiên.",
   "No tool call counted in this range.": "Không có lượt gọi công cụ nào được đếm trong khoảng này.",

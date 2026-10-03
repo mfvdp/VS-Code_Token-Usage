@@ -84,6 +84,7 @@
   "No model data in this range.": "Δεν υπάρχουν δεδομένα μοντέλων σε αυτό το εύρος.",
   "No project data yet.": "Δεν υπάρχουν ακόμη δεδομένα έργων.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Δεν υπάρχει ακόμη ένδειξη ποσόστωσης. Υπάρχουν δύο τρόποι να λάβετε μία: λήψη από τον πάροχο, η οποία ζητά πρώτα πρόσβαση στο δίκτυο, ή σύνδεση της σειράς κατάστασης του Claude Code, η οποία αντικατοπτρίζει τα στοιχεία που έχει ήδη το Claude Code σε αυτόν τον υπολογιστή.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Δεν υπάρχει ακόμη ένδειξη ποσόστωσης. Μπορείτε να τη λάβετε από τον πάροχο, κάτι που ζητά πρώτα πρόσβαση στο δίκτυο.",
   "No records yet.": "Δεν υπάρχουν ακόμη ρεκόρ.",
   "No session data yet.": "Δεν υπάρχουν ακόμη δεδομένα συνεδριών.",
   "No tool call counted in this range.": "Δεν καταμετρήθηκε καμία κλήση εργαλείου σε αυτό το εύρος.",

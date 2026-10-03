@@ -84,6 +84,7 @@
   "No model data in this range.": "در این بازه دادهٔ مدلی نیست.",
   "No project data yet.": "هنوز دادهٔ پروژه‌ای نیست.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "هنوز خوانشی از سهمیه نیست. دو راه برای به دست آوردن آن هست: دریافت از ارائه‌دهنده، که ابتدا برای دسترسی به شبکه اجازه می‌خواهد، یا اتصال خط وضعیت Claude Code، که ارقامی را بازتاب می‌دهد که Claude Code از قبل روی همین رایانه دارد.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "هنوز خوانشی از سهمیه نیست. می‌توانید آن را از ارائه‌دهنده دریافت کنید، که ابتدا برای دسترسی به شبکه اجازه می‌خواهد.",
   "No records yet.": "هنوز رکوردی نیست.",
   "No session data yet.": "هنوز دادهٔ جلسه‌ای نیست.",
   "No tool call counted in this range.": "در این بازه هیچ فراخوانی ابزاری شمرده نشده است.",

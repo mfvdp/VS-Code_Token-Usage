@@ -84,6 +84,7 @@
   "No model data in this range.": "Ebben az időtartományban nincs modelladat.",
   "No project data yet.": "Még nincs projektadat.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Még nincs mért kvótaérték. Kétféleképpen lehet hozzájutni: lekérhető a szolgáltatótól, ami előbb hálózati hozzáférést kér, vagy csatlakoztatható a Claude Code státuszsora, amely tükrözi azokat az értékeket, amelyek a Claude Code-nak ezen a gépen már megvannak.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Még nincs mért kvótaérték. Lekérhető a szolgáltatótól, ami előbb hálózati hozzáférést kér.",
   "No records yet.": "Még nincsenek rekordok.",
   "No session data yet.": "Még nincs munkamenetadat.",
   "No tool call counted in this range.": "Ebben az időtartományban nem volt számolt eszközhívás.",

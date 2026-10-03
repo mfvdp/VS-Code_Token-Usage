@@ -84,6 +84,7 @@
   "No model data in this range.": "Tällä aikavälillä ei ole mallitietoja.",
   "No project data yet.": "Projektitietoja ei vielä ole.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Kiintiölukemaa ei vielä ole. Sen voi saada kahdella tavalla: hakemalla sen palveluntarjoajalta, jolloin verkkoyhteydelle pyydetään ensin lupa, tai yhdistämällä Claude Coden tilarivin, joka peilaa luvut, jotka Claude Codella on jo tällä koneella.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Kiintiölukemaa ei vielä ole. Sen voi hakea palveluntarjoajalta, jolloin verkkoyhteydelle pyydetään ensin lupa.",
   "No records yet.": "Ennätyksiä ei vielä ole.",
   "No session data yet.": "Istuntotietoja ei vielä ole.",
   "No tool call counted in this range.": "Tällä aikavälillä ei laskettu työkalukutsuja.",

@@ -84,6 +84,7 @@
   "No model data in this range.": "この期間のモデルデータはありません。",
   "No project data yet.": "プロジェクトのデータはまだありません。",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "クォータの測定値はまだありません。取得する方法は 2 つあります。プロバイダーから取得する方法（最初にネットワークアクセスの許可を求めます）と、Claude Code のステータスラインを接続する方法（Claude Code がこのマシンですでに持っている数値をミラーします）です。",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "クォータの測定値はまだありません。プロバイダーから取得できます（最初にネットワークアクセスの許可を求めます）。",
   "No records yet.": "記録はまだありません。",
   "No session data yet.": "セッションのデータはまだありません。",
   "No tool call counted in this range.": "この期間に集計されたツール呼び出しはありません。",

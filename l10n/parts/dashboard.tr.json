@@ -84,6 +84,7 @@
   "No model data in this range.": "Bu aralıkta model verisi yok.",
   "No project data yet.": "Henüz proje verisi yok.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Henüz kota ölçümü yok. Bir ölçüm almanın iki yolu var: ölçümü sağlayıcıdan getirmek (önce ağ erişimi için onayınız istenir) ya da Claude Code durum satırını bağlamak (Claude Code'un bu makinede zaten sahip olduğu değerleri yansıtır).",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Henüz kota ölçümü yok. Ölçümü sağlayıcıdan getirebilirsiniz (önce ağ erişimi için onayınız istenir).",
   "No records yet.": "Henüz rekor yok.",
   "No session data yet.": "Henüz oturum verisi yok.",
   "No tool call counted in this range.": "Bu aralıkta sayılmış araç çağrısı yok.",

@@ -84,6 +84,7 @@
   "No model data in this range.": "لا بيانات نماذج في هذا النطاق.",
   "No project data yet.": "لا بيانات مشاريع بعد.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "لا قراءة للحصة بعد. هناك طريقتان للحصول عليها: جلبها من المزود، وهو ما يطلب الوصول إلى الشبكة أولًا، أو توصيل سطر حالة Claude Code، الذي يعكس الأرقام الموجودة لدى Claude Code على هذا الجهاز أصلًا.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "لا قراءة للحصة بعد. يمكن جلبها من المزود، وهو ما يطلب الوصول إلى الشبكة أولًا.",
   "No records yet.": "لا أرقام قياسية بعد.",
   "No session data yet.": "لا بيانات جلسات بعد.",
   "No tool call counted in this range.": "لم يُحسب أي استدعاء أداة في هذا النطاق.",

@@ -84,6 +84,7 @@
   "No model data in this range.": "V tomto rozsahu nejsou žádná data modelů.",
   "No project data yet.": "Zatím žádná data projektů.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Zatím žádný údaj o kvótě. Lze ho získat dvěma způsoby: načíst ho od poskytovatele, což si nejprve vyžádá přístup k síti, nebo připojit stavový řádek Claude Code, který zrcadlí hodnoty, jež Claude Code na tomto počítači už má.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Zatím žádný údaj o kvótě. Lze ho načíst od poskytovatele, což si nejprve vyžádá přístup k síti.",
   "No records yet.": "Zatím žádné rekordy.",
   "No session data yet.": "Zatím žádná data relací.",
   "No tool call counted in this range.": "V tomto rozsahu nebylo započítáno žádné volání nástroje.",

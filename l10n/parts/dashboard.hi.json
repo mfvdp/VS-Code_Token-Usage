@@ -84,6 +84,7 @@
   "No model data in this range.": "इस अवधि में कोई मॉडल डेटा नहीं।",
   "No project data yet.": "अभी तक कोई प्रोजेक्ट डेटा नहीं।",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "अभी तक कोटा का कोई माप नहीं। इसे पाने के दो तरीके हैं: इसे प्रदाता से प्राप्त करें, जिसके लिए पहले नेटवर्क एक्सेस की अनुमति माँगी जाती है, या Claude Code की स्टेटस लाइन कनेक्ट करें, जो वही आँकड़े दिखाती है जो Claude Code के पास इस मशीन पर पहले से हैं।",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "अभी तक कोटा का कोई माप नहीं। आप इसे प्रदाता से प्राप्त कर सकते हैं, जिसके लिए पहले नेटवर्क एक्सेस की अनुमति माँगी जाती है।",
   "No records yet.": "अभी तक कोई रिकॉर्ड नहीं।",
   "No session data yet.": "अभी तक कोई सत्र डेटा नहीं।",
   "No tool call counted in this range.": "इस अवधि में कोई टूल कॉल नहीं गिनी गई।",

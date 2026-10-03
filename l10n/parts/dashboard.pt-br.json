@@ -84,6 +84,7 @@
   "No model data in this range.": "Sem dados de modelos neste período.",
   "No project data yet.": "Ainda não há dados de projetos.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Ainda não há leitura de cota. Há duas formas de obter uma: buscá-la no provedor, o que antes pede acesso à rede, ou conectar a linha de status do Claude Code, que espelha os números que o Claude Code já tem nesta máquina.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Ainda não há leitura de cota. Você pode buscá-la no provedor, o que antes pede acesso à rede.",
   "No records yet.": "Ainda não há recordes.",
   "No session data yet.": "Ainda não há dados de sessões.",
   "No tool call counted in this range.": "Nenhuma chamada de ferramenta contabilizada neste período.",

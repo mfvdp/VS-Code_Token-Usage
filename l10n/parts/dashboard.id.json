@@ -84,6 +84,7 @@
   "No model data in this range.": "Tidak ada data model dalam rentang ini.",
   "No project data yet.": "Belum ada data proyek.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Belum ada pembacaan kuota. Ada dua cara untuk mendapatkannya: ambil dari penyedia, yang terlebih dahulu meminta akses jaringan, atau hubungkan baris status Claude Code, yang mencerminkan angka yang sudah dimiliki Claude Code di mesin ini.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Belum ada pembacaan kuota. Anda dapat mengambilnya dari penyedia, yang terlebih dahulu meminta akses jaringan.",
   "No records yet.": "Belum ada rekor.",
   "No session data yet.": "Belum ada data sesi.",
   "No tool call counted in this range.": "Tidak ada panggilan alat yang terhitung dalam rentang ini.",

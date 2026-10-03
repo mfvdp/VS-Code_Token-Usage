@@ -84,6 +84,7 @@
   "No model data in this range.": "Geen modelgegevens in dit bereik.",
   "No project data yet.": "Nog geen projectgegevens.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Nog geen quotummeting. Je kunt er op twee manieren een krijgen: ophalen bij de aanbieder, waarbij eerst om netwerktoegang wordt gevraagd, of de statusregel van Claude Code koppelen, die de cijfers spiegelt die Claude Code op deze computer al heeft.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Nog geen quotummeting. Je kunt die ophalen bij de aanbieder, waarbij eerst om netwerktoegang wordt gevraagd.",
   "No records yet.": "Nog geen records.",
   "No session data yet.": "Nog geen sessiegegevens.",
   "No tool call counted in this range.": "Geen toolaanroep geteld in dit bereik.",

@@ -195,6 +195,7 @@
   "The source answered, but carried no window this build can read.": "来源已响应，但其中没有此版本能读取的窗口。",
   "The stored credentials are past their expiry. This extension never refreshes a token.": "已存储的凭据已过期。此扩展从不刷新令牌。",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "令牌只会被读取、从不刷新，也不会出现在任何日志行或错误消息中。\n目标地址是硬编码的，无法配置。不会向其他任何地方发送任何内容，\n此扩展也不收集任何使用数据。",
+  "The token snapshot is rebuilt from the transcript files that are still on disk.": "Token 快照根据磁盘上仍存在的对话记录文件重建。",
   "The usage view could not be built: {0}": "无法构建用量视图：{0}",
   "The {0} largest agents": "最大的 {0} 个代理",
   "They contain the provider's quota response — percentages, reset times, plan type. They\nnever contain your access token. An existing file whose fetch time is newer than ours is\nnever overwritten, and the write is atomic (temp file plus rename), so a reader never\nsees half a file.": "这些文件包含提供商的配额响应——百分比、重置时间、套餐类型。\n它们从不包含访问令牌。如果现有文件的获取时间比本扩展的新，\n则绝不会覆盖它；写入是原子操作（临时文件加重命名），\n因此读取方永远不会看到半个文件。",

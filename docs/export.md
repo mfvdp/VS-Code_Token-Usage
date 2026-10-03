@@ -210,8 +210,9 @@ Deleting `keepwarm.json` deletes the accounting and nothing else; no line depend
 returns the Prompts section to the three prompts Token Pace ships; the titles and texts you wrote are in no export, no
 report and no log, so the file is the only place they are. The confirmation says the part
 that matters: the snapshot is rebuilt from the transcripts that are still on disk, and Claude Code
-deletes those after 30 days, so older history is gone for good — and so does Gemini CLI by default, which the
-message does not name. Deleting the agent hook's mirror
+and Gemini CLI delete theirs after 30 days by default, so older history is gone for good — one line
+each since 2.1, from what each program does by its own default (Codex keeps its rollouts and has no
+line). Deleting the agent hook's mirror
 is safe — its script writes the file again on the next hook call, and the markers it reported go
 with it. The script itself, `agent-hook.js`, is not in the list, and the note under the mirror
 says so: it stays while the hook is installed — the entries in Claude Code's settings run it —

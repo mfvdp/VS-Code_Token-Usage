@@ -634,7 +634,6 @@
   "The text is empty.": "Text je prázdný.",
   "The title is empty.": "Název je prázdný.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Token se jen čte, nikdy neobnovuje a neobjevuje se v žádném řádku protokolu ani chybové zprávě.\nCílová adresa je pevně daná a nelze ji nastavit. Nic se neodesílá nikam jinam a toto\nrozšíření nesbírá žádná data o používání.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Snímek tokenů se znovu sestaví ze souborů přepisů, které jsou ještě na disku. Claude Code je po 30 dnech maže, takže jakákoli starší historie spotřeby je nenávratně ztracena.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "Oba se liší už z principu: záznam agenta zahrnuje celého agenta, přihrádka hodinu každé odpovědi.",
   "The usage view could not be built: {0}": "Zobrazení spotřeby nelze sestavit: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Hodnota hlavičky {0}. Uchovává se v zabezpečeném úložišti VS Code.",

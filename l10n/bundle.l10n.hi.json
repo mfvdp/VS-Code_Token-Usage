@@ -634,7 +634,6 @@
   "The text is empty.": "पाठ खाली है।",
   "The title is empty.": "शीर्षक खाली है।",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "टोकन केवल पढ़ा जाता है, कभी नवीनीकृत नहीं किया जाता, और किसी लॉग पंक्ति या त्रुटि संदेश में नहीं दिखता।\nलक्ष्य पता हार्ड-कोड किया गया है और कॉन्फ़िगर नहीं किया जा सकता। कहीं और कुछ नहीं भेजा जाता, और\nयह एक्सटेंशन कोई उपयोग डेटा एकत्र नहीं करता।",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "टोकन स्नैपशॉट उन ट्रांसक्रिप्ट फ़ाइलों से फिर से बनाया जाता है जो अभी भी डिस्क पर हैं। Claude Code उन्हें 30 दिनों के बाद हटा देता है, इसलिए उससे पुराना कोई भी उपयोग इतिहास हमेशा के लिए खो जाता है।",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "दोनों अपनी बनावट के कारण भिन्न हैं: एक एजेंट प्रविष्टि पूरे एजेंट को रखती है, एक बकेट हर उत्तर का घंटा।",
   "The usage view could not be built: {0}": "उपयोग दृश्य नहीं बनाया जा सका: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "हेडर {0} का मान। यह VS Code के सुरक्षित स्टोरेज में रखा जाता है।",

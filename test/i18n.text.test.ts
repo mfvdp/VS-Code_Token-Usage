@@ -72,8 +72,15 @@ const DE: Record<string, string> = {
   'What changes:': 'Was sich ändert:',
   'Token snapshot (state.json)': 'Token-Snapshot (state.json)',
   'Consent decisions': 'Zustimmungsentscheidungen',
-  'The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.':
-    'Der Token-Snapshot wird aus den Transkriptdateien neu aufgebaut, die noch auf der Platte liegen. Claude Code löscht diese nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+  // 2.1 P5 (pinned and changed: the one warning key 'The token snapshot is rebuilt … Claude Code deletes those after 30 days, so
+  // any usage history older than that is lost for good.' → its first sentence, and one sentence per provider that deletes
+  // its own files — §3 B1, ledger n=1–3).
+  'The token snapshot is rebuilt from the transcript files that are still on disk.':
+    'Der Token-Snapshot wird aus den Transkriptdateien neu aufgebaut, die noch auf der Platte liegen.',
+  'Claude Code deletes its transcripts after 30 days by default, so usage history older than that is lost for good.':
+    'Claude Code löscht seine Transkripte standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+  'Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.':
+    'Gemini CLI löscht seine Chat-Aufzeichnungen standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
   'Run "Token Pace: Disconnect Claude Status Line" first — clearing files here does not restore Claude Code\'s settings.json.':
     'Führen Sie zuerst „Token Pace: Claude-Statuszeile trennen“ aus — das Löschen von Dateien hier stellt die settings.json von Claude Code nicht wieder her.',
   'Tokens — {0}': 'Token — {0}',
@@ -315,6 +322,8 @@ test('the write disclosure and the stored-data labels follow the bundle', () => 
 
   const warnings = german(() => [deleteWarning(), bridgeBlocksDelete()])
   assert.match(warnings[0], /^Der Token-Snapshot wird aus den Transkriptdateien/)
+  // 2.1 P5: one line per sentence — the snapshot's, then Claude Code's and Gemini CLI's in German.
+  assert.deepEqual(warnings[0].split('\n').map((l) => l.split(' ').slice(0, 2).join(' ')), ['Der Token-Snapshot', 'Claude Code', 'Gemini CLI'])
   assert.match(warnings[1], /Claude-Statuszeile trennen/)
   assert.match(deleteWarning(), /^The token snapshot is rebuilt/)
 })

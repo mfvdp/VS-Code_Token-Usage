@@ -1827,6 +1827,8 @@ function webviewWords(): Record<string, string> {
     'No project data yet.': t('No project data yet.'),
     'No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.':
       t('No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.'),
+    'No quota reading yet. You can fetch it from the provider, which asks for network access first.':
+      t('No quota reading yet. You can fetch it from the provider, which asks for network access first.'),
     'No records yet.': t('No records yet.'),
     'No session data yet.': t('No session data yet.'),
     'No tool call counted in this range.': t('No tool call counted in this range.'),

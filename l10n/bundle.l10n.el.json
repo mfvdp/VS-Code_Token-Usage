@@ -634,7 +634,6 @@
   "The text is empty.": "Το κείμενο είναι κενό.",
   "The title is empty.": "Ο τίτλος είναι κενός.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Το διακριτικό μόνο διαβάζεται, δεν ανανεώνεται ποτέ και δεν εμφανίζεται σε καμία γραμμή καταγραφής ή\nμήνυμα σφάλματος. Η διεύθυνση προορισμού είναι ενσωματωμένη και δεν ρυθμίζεται. Τίποτα δεν στέλνεται\nπουθενά αλλού και αυτή η επέκταση δεν συλλέγει δεδομένα χρήσης.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Το στιγμιότυπο tokens ανακατασκευάζεται από τα αρχεία συνομιλιών που βρίσκονται ακόμη στον δίσκο. Το Claude Code τα διαγράφει μετά από 30 ημέρες, οπότε κάθε παλαιότερο ιστορικό χρήσης χάνεται οριστικά.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "Τα δύο διαφέρουν εκ κατασκευής: μια καταχώριση πράκτορα περιέχει έναν ολόκληρο πράκτορα, ένας κάδος την ώρα κάθε απάντησης.",
   "The usage view could not be built: {0}": "Δεν ήταν δυνατή η δημιουργία της προβολής χρήσης: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Η τιμή της κεφαλίδας {0}. Φυλάσσεται στον ασφαλή χώρο αποθήκευσης του VS Code.",

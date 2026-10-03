@@ -906,11 +906,27 @@ is not on your list.
    disk (the first sentence of today's warning, **translate anew** — where your present value of the old warning has
    that sentence standing alone, keep its words), then one sentence for each program that deletes its own files after
    30 days by default — Claude Code its transcripts, Gemini CLI its chat recordings —, each saying that usage history
-   older than that is lost for good. Codex keeps its files, so no sentence names it.
+   older than that is lost for good. Codex keeps its files, so no sentence names it. The ledger's n=1–3:
+   * n=1, `reword` without carry — **translate anew**, `text` part: `The token snapshot is rebuilt from the transcript
+     files that are still on disk.` (no slot; it was the whole warning, `… Claude Code deletes those after 30 days, so any
+     usage history older than that is lost for good.`). Your old value is gone from your part. German „Der Token-Snapshot
+     wird aus den Transkriptdateien neu aufgebaut, die noch auf der Platte liegen."
+   * n=2, `add` — **translate**, `model` part: `Claude Code deletes its transcripts after 30 days by default, so usage
+     history older than that is lost for good.` (no slot) — your word for transcript, your "by default" of 2.0's retention
+     sentence and the end of your old warning. German „Claude Code löscht seine Transkripte standardmäßig nach 30 Tagen,
+     sodass jeder ältere Verbrauchsverlauf endgültig verloren ist."
+   * n=3, `add` — **translate**, `model` part: `Gemini CLI deletes its chat recordings after 30 days by default, so usage
+     history older than that is lost for good.` (no slot) — n=2's form with your word for chat recording of 2.0. German
+     „Gemini CLI löscht seine Chat-Aufzeichnungen standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf
+     endgültig verloren ist."
 2. **The invitation with one way** — the quota card that waits for its first reading invites two ways today: fetch it
    from the provider, or connect the Claude Code status line. Only Claude Code has a status line, so under a provider
    view without one (Codex) the invitation offers the first way alone — one sentence, **translate**, in the words of
-   your two-way invitation (the same "fetch", "provider" and "network access").
+   your two-way invitation (the same "fetch", "provider" and "network access"), and the *Fetch quota now* button alone
+   below it. The ledger's n=4, `add`, `dashboard` part: `No quota reading yet. You can fetch it from the provider, which
+   asks for network access first.` (no slot; "it" is the quota reading). Your two-way invitation and its two buttons are
+   unchanged. German „Noch kein Kontingent-Messwert. Sie können ihn beim Anbieter abrufen, wobei zuerst nach dem
+   Netzwerkzugriff gefragt wird."
 3. **Settled native-speaker values (O1 only)** — three questions a reader left for native speakers are settled by the
    package's own rules (2.1 §3 B3), seven values in Arabic and Hebrew. They are not on any list: the language package
    (O1) writes exactly these, old → new, into the part named, runs `node scripts/merge-l10n.mjs`, and names each in its

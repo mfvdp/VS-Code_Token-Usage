@@ -634,7 +634,6 @@
   "The text is empty.": "文本为空。",
   "The title is empty.": "标题为空。",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "令牌只会被读取、从不刷新，也不会出现在任何日志行或错误消息中。\n目标地址是硬编码的，无法配置。不会向其他任何地方发送任何内容，\n此扩展也不收集任何使用数据。",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Token 快照根据磁盘上仍存在的对话记录文件重建。Claude Code 会在 30 天后删除这些文件，因此更早的用量历史将永久丢失。",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "两者的差异源于构造方式：一个代理条目保存整个代理，一个桶保存每次回复所在的小时。",
   "The usage view could not be built: {0}": "无法构建用量视图：{0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "标头 {0} 的值。它保存在 VS Code 的安全存储中。",

@@ -30,6 +30,14 @@ dialog the command says how to be asked again instead. Under `cache` the command
 reached from the Quick Pick's *Fetch quota now*, it says how to fetch and asks nothing (*Open Settings*). A reading of
 our own from a time the setting was `poll` gets no sentence: it names no file or program that holds a figure.
 
+**No reading yet.** While no card of a provider with a quota has a reading — network access not granted yet, the setting
+on `cache` without a cache file, quota reading switched off — the dashboard's quota section is one box that says how to
+get one. Under the Claude Code view, and under `All` while Claude Code's card waits, it names two ways: fetch the reading
+from the provider, which asks for network access first (*Fetch quota now*), or connect the Claude Code status line, which
+mirrors the figures Claude Code already has (*Connect the status line*). The status line is a quota source of Claude Code
+alone, so under the Codex view the box offers the fetch alone (2.1): *No quota reading yet. You can fetch it from the
+provider, which asks for network access first.*, with the one button.
+
 Within that, `tokenPace.claudeQuotaSources` and `tokenPace.codexQuotaSources` list which
 sources may be consulted:
 

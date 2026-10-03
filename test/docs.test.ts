@@ -6203,9 +6203,12 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 11)
   for (const claim of ['differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names the eleven Gemini rows read after `as_of` on every machine',
     'the CSV of such a machine is a 1.15 one', 'a *Gemini reader* row with what its reader set aside, counts only',
-    `0 file(s) at the cap of ${GEMINI_SEEN_CAP} ids`, 'and so does Gemini CLI by default, which the message does not name']) {
+    // 2.1 P5 (pinned and changed: "and so does Gemini CLI by default, which the message does not name" → the confirmation
+    // names both programs since 2.1, §3 B1 rule 5).
+    `0 file(s) at the cap of ${GEMINI_SEEN_CAP} ids`, 'and Claude Code and Gemini CLI delete theirs after 30 days by default, so older history is gone for good — one line each since 2.1']) {
     assert.ok(exp.includes(claim), `docs/export.md does not say: ${claim}`)
   }
+  assert.equal(exp.includes('which the message does not name'), false, 'docs/export.md still says the confirmation does not name Gemini CLI')
   assert.equal(exp.includes('in its number and that list only'), false, 'docs/export.md still says the export differs in its number and that list only')
   assert.ok(readDoc('src/diagnostics.ts').includes("lines.push(row('Gemini reader', `${countOf(gemini.totalsShort)} total(s) short of input + output · `"))
 
@@ -6344,4 +6347,18 @@ test('the German pass: every interface text the 2.0 pages and notes quote has th
   assert.deepEqual([nlsDe['config.planName.gemini.description'], nlsDe['config.planPriceUsd.gemini.description']],
     ['Tarifname, der neben dem Titel von Gemini CLI steht, z. B. "AI Pro".', 'Monatspreis Ihres Google-AI-Tarifs in USD.'])
   assert.ok(nlsDe['config.geminiDir.description'].startsWith('Das Verzeichnis von Gemini CLI'), 'the German geminiDir description no longer follows the claudeDir value\'s form')
+})
+
+test('2.1 P5 (§3 B1 rule 5, B2 rule 7): the pages say what the two changed messages say — export.md the confirmation\'s line per program, dashboard.md\'s quota row and quota-sources.md the invitation\'s two forms, the one-way sentence quoted as the page draws it', () => {
+  const oneWay = 'No quota reading yet. You can fetch it from the provider, which asks for network access first.'
+  const page = readDoc('src/webview/main.ts')
+  assert.ok(page.includes(`tr('${oneWay}')`), 'the page no longer draws the one-way invitation')
+  for (const [name, text] of [['dashboard.md', flatText(doc.dashboard)], ['quota-sources.md', flatText(doc.quotaSources)]] as const) {
+    assert.ok(text.includes(`*${oneWay}*`), `docs/${name} does not quote the one-way invitation`)
+    assert.ok(text.includes('under the Codex view'), `docs/${name} does not say which view offers the fetch alone`)
+    assert.ok(text.includes('*Connect the status line*'), `docs/${name} does not name the second way`)
+  }
+  const storage = readDoc('src/storage.ts')
+  assert.ok(storage.includes('ADAPTERS.map((a) => a.clearDataNote())'), 'the warning\'s provider lines no longer come from the registry')
+  assert.ok(flatText(doc.export).includes('(Codex keeps its rollouts and has no line)'), 'docs/export.md does not say why no line names Codex')
 })

@@ -634,7 +634,6 @@
   "The text is empty.": "Teksten er tom.",
   "The title is empty.": "Tittelen er tom.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Tokenet leses bare, fornyes aldri og vises ikke i noen logglinje eller\nfeilmelding. Måladressen er hardkodet og kan ikke konfigureres. Ingenting sendes noe annet sted, og\ndenne utvidelsen samler ikke inn bruksdata.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Token-øyeblikksbildet bygges opp på nytt fra transkripsjonsfilene som fortsatt ligger på disken. Claude Code sletter dem etter 30 dager, så all forbrukshistorikk som er eldre enn det, er tapt for godt.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "De to skiller seg av konstruksjon: en agentoppføring holder en hel agent, en bøtte timen for hvert svar.",
   "The usage view could not be built: {0}": "Forbruksvisningen kunne ikke bygges: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Verdien til headeren {0}. Den lagres i den sikre lagringen i VS Code.",

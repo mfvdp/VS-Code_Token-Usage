@@ -634,7 +634,6 @@
   "The text is empty.": "النص فارغ.",
   "The title is empty.": "العنوان فارغ.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "الرمز يُقرأ فقط ولا يُجدد أبدًا، ولا يظهر في أي سطر سجل أو رسالة خطأ. العنوان الهدف\nمضمّن في الكود ولا يمكن ضبطه. لا يُرسل شيء إلى أي مكان آخر، ولا يجمع هذا الملحق أي\nبيانات استخدام.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "يُعاد بناء لقطة الرموز من ملفات نصوص المحادثات التي لا تزال على القرص. يحذف Claude Code تلك الملفات بعد 30 يومًا، لذا يُفقد أي سجل استخدام أقدم من ذلك نهائيًا.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "يختلف الاثنان بحكم البناء: مُدخَل الوكيل يحفظ وكيلًا كاملًا، والحاوية ساعة كل رد.",
   "The usage view could not be built: {0}": "تعذّر بناء عرض الاستخدام: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "قيمة الترويسة {0}. تُحفظ في مخزن أسرار VS Code.",

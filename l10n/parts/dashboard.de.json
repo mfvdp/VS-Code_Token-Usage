@@ -84,6 +84,7 @@
   "No model data in this range.": "Keine Modelldaten in diesem Zeitraum.",
   "No project data yet.": "Noch keine Projektdaten.",
   "No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.": "Noch kein Kontingent-Messwert. Es gibt zwei Wege zu einem: beim Anbieter abrufen, wobei zuerst nach dem Netzwerkzugriff gefragt wird, oder die Claude-Code-Statuszeile verbinden, die die Werte spiegelt, die Claude Code auf diesem Rechner bereits hat.",
+  "No quota reading yet. You can fetch it from the provider, which asks for network access first.": "Noch kein Kontingent-Messwert. Sie können ihn beim Anbieter abrufen, wobei zuerst nach dem Netzwerkzugriff gefragt wird.",
   "No records yet.": "Noch keine Rekorde.",
   "No session data yet.": "Noch keine Sitzungsdaten.",
   "No tool call counted in this range.": "In diesem Zeitraum wurde kein Tool-Aufruf gezählt.",

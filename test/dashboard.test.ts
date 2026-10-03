@@ -24,6 +24,7 @@ import { test } from 'node:test'
 import { EARLIER_KEY, MAX_GROUP_CHILDREN, MAX_MORE_PAGES, SILENT_AFTER_MS, TreeNode } from '../src/agentTree'
 import { tallySpoken, tallyText } from '../src/agentTreeBuild'
 import { setBundle, setDir, setLang, setLocale, t } from '../src/i18n'
+import { hasStatusLineSource } from '../src/adapters'
 import { agentTreeFor, buildViewModel, parseWebviewMessage } from '../src/viewModel'
 import { AGENT_WORLD, agentNode as agentNodeOf, agentWorld, everyParent, treeNodes } from './fixtures/agentWorld'
 import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
@@ -186,7 +187,10 @@ function card(over: Record<string, unknown> = {}): Record<string, unknown> {
       lastCheck: '2 min ago', lastData: '2 min ago', lastEvent: '1 min ago',
       nextRefresh: 'in 3 min', snapshotAge: '1 min ago',
     },
-    windows: [win()], extra: null, usagePageUrl: null, localBlock: null, ...over,
+    windows: [win()], extra: null, usagePageUrl: null, localBlock: null,
+    // 2.1 P5 (§3 B2; pinned and changed: the card carries the registry's `statusLine` as buildViewModel's cards do — Claude
+    // Code's true, every other provider's from its adapter): a card a test builds for Codex says what a real Codex card says.
+    statusLine: hasStatusLineSource((typeof over.source === 'string' ? over.source : 'claude') as never), ...over,
   }
 }
 
@@ -3015,10 +3019,17 @@ test('the prompt-cache line carries its own age, and an old reading is marked as
 test('with no quota card at all the section says how to get one, and invents nothing', () => {
   const h = render('sQuota()', { quotas: [] })
   assert.equal(/\d ?%/.test(h), false, h)
-  // Both ways out, each as a button the webview is allowed to send.
+  // 2.1 P5 (§3 B2 rule 2; pinned and changed: "both ways out" with no card at all → the fetch alone — no waiting card's
+  // provider has a status line, so none is named; the two ways stand while a waiting Claude Code card says it has one).
   assert.ok(h.indexOf('data-id="tokenPace.refreshQuota"') >= 0, h)
-  assert.ok(h.indexOf('data-id="tokenPace.connectStatusLine"') >= 0, h)
-  assert.ok(h.indexOf('status line') >= 0, h)
+  assert.equal(h.indexOf('data-id="tokenPace.connectStatusLine"') >= 0, false, h)
+  assert.equal(h.indexOf('status line') >= 0, false, h)
+  const claude = render('sQuota()', { quotas: [card({ problem: 'network access not granted yet', problemKind: 'consentPending', windows: [],
+    problemAction: { label: 'Fetch quota now', command: 'tokenPace.refreshQuota' } })] })
+  // Both ways out, each as a button the webview is allowed to send.
+  assert.ok(claude.indexOf('data-id="tokenPace.refreshQuota"') >= 0, claude)
+  assert.ok(claude.indexOf('data-id="tokenPace.connectStatusLine"') >= 0, claude)
+  assert.ok(claude.indexOf('status line') >= 0, claude)
   // A card that exists but cannot be read keeps its own problem box instead.
   const broken = render('sQuota()', {
     quotas: [card({ problem: 'offline', problemKind: 'offline', windows: [],
@@ -3052,6 +3063,94 @@ test('a card per provider with nothing in it is the same state as no card at all
       card({ source: 'codex', title: 'Codex', problem: 'offline', problemKind: 'offline', windows: [] })],
   })
   assert.equal(offline.indexOf('No quota reading yet.') >= 0, false, offline)
+})
+
+// 2.1 P5 (§3 B2): the invitation per provider view — the status line only where a waiting card's provider has one.
+const INVITE_ONE_WAY = 'No quota reading yet. You can fetch it from the provider, which asks for network access first.'
+const INVITE_TWO_WAYS = 'No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.'
+/** A quota state waiting for the reader's consent to our own fetch, as the quota manager builds it before the first answer. */
+function consentState(source: 'claude' | 'codex'): Record<string, unknown> {
+  return { source, ok: false, fetchedAt: null, planType: null, windows: [], problem: 'network access not granted yet', problemKind: 'consentPending' }
+}
+/** The commands of the page's command buttons, in reading order. */
+function cmdButtons(h: string): string[] {
+  return [...h.matchAll(/<button data-act="cmd" data-id="([^"]+)"/g)].map((m) => m[1])
+}
+
+test('2.1 P5 (§3 B2 rules 2, 4, 5): the quota invitation per provider view — under the Codex view the fetch alone (one sentence, one button, no status line), under the Claude Code view and under All while Claude Code\'s card waits both ways, under All with Codex\'s card alone the fetch alone; the why line as before; the box a status region with its button in reading order', () => {
+  const quotaOf = (providers: string[] | null, quotas: unknown[]): { vm: any; h: string } => {
+    const vm = JSON.parse(JSON.stringify(buildViewModel(makeInput({
+      cfg: makeConfig({ 'tokenPace.dashboard.sections': ['quota'] }), quotas: quotas as never, ...(providers ? { ui: { providers: providers as never } } : {}),
+    })))) as any
+    return { vm, h: render('sQuota()', { quotas: vm.quotas, provider: vm.provider }) }
+  }
+  const both = [consentState('claude'), consentState('codex')]
+  // The Codex view: the one-way sentence and Fetch quota now alone, nowhere a status line.
+  const codex = quotaOf(['codex'], both)
+  assert.deepEqual(codex.vm.quotas.map((q: any) => [q.source, q.statusLine]), [['codex', false]])
+  assert.ok(codex.h.includes(INVITE_ONE_WAY), codex.h)
+  assert.equal(codex.h.includes('There are two ways'), false, codex.h)
+  assert.deepEqual(cmdButtons(codex.h), ['tokenPace.refreshQuota'])
+  assert.equal(codex.h.includes('tokenPace.connectStatusLine'), false, codex.h)
+  assert.equal(/status line/i.test(codex.h), false, codex.h)
+  // Rule 5: the box a status region, its one button right after the sentence — a Tab stop in reading order — and the why line.
+  assert.ok(codex.h.startsWith('<div class="box info" role="status">' + INVITE_ONE_WAY
+    + '<br><button data-act="cmd" data-id="tokenPace.refreshQuota">Fetch quota now</button><div class="meta">Codex: network access not granted yet</div></div>'), codex.h)
+  // The Claude Code view: both ways, both buttons.
+  const claude = quotaOf(['claude'], both)
+  assert.ok(claude.h.includes(INVITE_TWO_WAYS), claude.h)
+  assert.equal(claude.h.includes(INVITE_ONE_WAY), false, claude.h)
+  assert.deepEqual(cmdButtons(claude.h), ['tokenPace.refreshQuota', 'tokenPace.connectStatusLine'])
+  assert.ok(claude.h.includes('<div class="meta">Claude Code: network access not granted yet</div>'), claude.h)
+  // All with both waiting: both ways (Claude Code's card waits); the why line names both.
+  const all = quotaOf(null, both)
+  assert.ok(all.h.includes(INVITE_TWO_WAYS), all.h)
+  assert.deepEqual(cmdButtons(all.h), ['tokenPace.refreshQuota', 'tokenPace.connectStatusLine'])
+  assert.ok(all.h.includes('Claude Code: network access not granted yet · Codex: network access not granted yet'), all.h)
+  // All with Codex's card alone (no Claude Code card — 2.0 verify's world (c2)): the fetch alone.
+  const onlyCodex = quotaOf(null, [consentState('codex')])
+  assert.ok(onlyCodex.h.includes(INVITE_ONE_WAY), onlyCodex.h)
+  assert.deepEqual(cmdButtons(onlyCodex.h), ['tokenPace.refreshQuota'])
+  assert.equal(/status line/i.test(onlyCodex.h), false, onlyCodex.h)
+  // A waiting card decides, not a card with a reading: Claude Code's reading shown, Codex waiting → the cards, no invitation.
+  const half = quotaOf(null, [{ ...consentState('codex') }, { source: 'claude', ok: true, origin: 'poll', fetchedAt: Math.round((NOW - 300_000) / 1000), planType: 'max20', windows: [{ id: 'session:300', kind: 'session', label: '5 h', shortLabel: '5h', percent: 40, resetsAt: NOW + 3_600_000, windowMinutes: 300 }] }])
+  assert.equal(half.h.includes('No quota reading yet.'), false, half.h)
+  // The Gemini CLI view: its card alone (2.0's F-RW-200-1 rule, unchanged).
+  const gemini = quotaOf(['gemini'], both)
+  assert.equal(gemini.h.includes('No quota reading yet.'), false, gemini.h)
+  assert.deepEqual(cmdButtons(gemini.h), [])
+})
+
+test('2.1 P5 (§3 B2 rule 4): the switch Claude Code → Codex in a consent world, replayed fragment by fragment in the order the host posts them, draws the one-way invitation — the quota fragment carries the cards that decide the form; back to Claude Code both ways', () => {
+  const cfg = makeConfig({ 'tokenPace.dashboard.sections': ['quota', 'summary'] })
+  const quotas = [consentState('claude'), consentState('codex')]
+  const built = (provider: 'claude' | 'codex'): any => buildViewModel(makeInput({ cfg, ui: { providers: [provider] }, quotas: quotas as never }))
+  const r = throttleRig()
+  const page = fragmentPage()
+  r.p.update(built('claude'))
+  r.p.resolveWebviewView(r.view)
+  assert.deepEqual(r.posted.map((m) => m.type), ['data'])
+  page.feed(r.posted)
+  r.posted.length = 0
+  r.advance(AG_NOW + 10_000)
+  r.p.update(built('codex'))
+  assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], 'a whole page')
+  const keys = r.sections()
+  assert.ok(keys.includes('quota') && keys.includes('provider'), keys.join())
+  page.feed(r.posted)
+  const codex = page.body('quota')
+  assert.ok(codex.includes(INVITE_ONE_WAY), codex)
+  assert.deepEqual(cmdButtons(codex), ['tokenPace.refreshQuota'])
+  assert.equal(/status line/i.test(codex), false, codex)
+  // Why: the quota fragment's cards carry the capability the form follows.
+  assert.deepEqual(r.posted.find((m) => m.type === 'section' && m.key === 'quota').payload.quotas.map((q: any) => q.statusLine), [false])
+  r.posted.length = 0
+  r.advance(AG_NOW + 20_000)
+  r.p.update(built('claude'))
+  page.feed(r.posted)
+  const claude = page.body('quota')
+  assert.ok(claude.includes(INVITE_TWO_WAYS), claude)
+  assert.deepEqual(cmdButtons(claude), ['tokenPace.refreshQuota', 'tokenPace.connectStatusLine'])
 })
 
 test('the model row is one chip until it is asked for, once there are more than four', () => {
@@ -12942,7 +13041,9 @@ test('2.0 fix pass (rw, F-RW-200-1): the switch into the Gemini CLI view, replay
       assert.deepEqual(cardsOf(all).map((q) => q.title), ['Claude Code', 'Codex', 'Gemini CLI'], all)
       assert.equal(all.includes(INVITE), false, all)
     } else {
-      assert.ok(all.includes(INVITE) && all.includes('Fetch quota now') && all.includes('Connect the status line'), all)
+      // 2.1 P5 (§3 B2 rule 2; pinned and changed: "… && all.includes('Connect the status line')" → the fetch alone: this world
+      // has no quota state at all, so no waiting card's provider has a status line to name).
+      assert.ok(all.includes(INVITE) && all.includes('Fetch quota now') && !all.includes('Connect the status line'), all)
       assert.deepEqual(cardsOf(all).map((q) => q.title), ['Gemini CLI'], all)
       assert.ok(all.indexOf(INVITE) < all.indexOf('<div class="card">'), all)
     }
@@ -13261,6 +13362,9 @@ test('2.1 §3 G6 (the twin of test/sectionFields.test.ts): eight host-side chang
   const gem = world(sessionAgg, { 'tokenPace.attribution': 'session' })
   // The same records with no quota state at all — the invitation's world (F-RW-200-1's second half).
   const bare = world(sessionAgg, { 'tokenPace.attribution': 'session' }, [])
+  // 2.1 P5 (§3 B2 rule 4, §3.0 (d)): the same records with both quota cards waiting for consent — the invitation's two forms
+  // (both ways under All and Claude Code, the fetch alone under Codex).
+  const waiting = world(sessionAgg, { 'tokenPace.attribution': 'session' }, [consentState('claude'), consentState('codex')])
   // A project world under attribution `project`: buildAgg's two projects and three folded into `*`.
   const snap = buildAgg('project').toSnapshot()
   snap.projects = { ...snap.projects, '*': { lastTs: NOW, folded: 3 } }
@@ -13270,8 +13374,9 @@ test('2.1 §3 G6 (the twin of test/sectionFields.test.ts): eight host-side chang
   const compared = new Set<string>()
   // (i) The provider switch All → claude → codex → gemini → All, half a second apart — inside the agents section's own
   // interval of 2 s, so its throttle is on (2.0's verify order): the agents and context sections go and come back by
-  // placeSection; with readings and without any quota state.
-  for (const [name, w] of [['gemini', gem], ['no quota state', bare]] as const) {
+  // placeSection; with readings, without any quota state and (2.1 P5) with both cards waiting for consent.
+  // 2.1 P5 (pinned and changed: two worlds → three — the consent world added, §3 B2 rule 4).
+  for (const [name, w] of [['gemini', gem], ['no quota state', bare], ['consent', waiting]] as const) {
     let ui = start
     const views = ['claude', 'codex', 'gemini', 'all'].map((provider) => { ui = w.fold(ui, { type: 'setProvider', provider }); return ui })
     pushedBy[`(i) ${name}`] = replayEqualsWhole(`(i) the provider switch, ${name}`, [() => w.built(start), ...views.map((v) => () => w.built(v))], 500, compared)

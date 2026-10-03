@@ -634,7 +634,6 @@
   "The text is empty.": "A szöveg üres.",
   "The title is empty.": "A cím üres.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "A tokent csak olvassa, soha nem frissíti, és semmilyen naplósorban vagy hibaüzenetben nem\njelenik meg. A célcím rögzített, nem konfigurálható. Máshová semmi sem kerül elküldésre, és\nez a bővítmény nem gyűjt használati adatokat.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "A token-pillanatkép a lemezen még meglévő átiratfájlokból épül újra. A Claude Code 30 nap után törli ezeket, így az ennél régebbi felhasználási előzmények véglegesen elvesznek.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "A kettő felépítéséből adódóan eltér: egy ügynökbejegyzés egy teljes ügynököt tartalmaz, egy gyűjtő pedig minden válasz óráját.",
   "The usage view could not be built: {0}": "A felhasználási nézet nem hozható létre: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "A(z) {0} fejléc értéke. A VS Code biztonságos tárolójában marad.",

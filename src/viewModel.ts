@@ -13,7 +13,7 @@
  * so the whole model is reproducible in a test.
  */
 
-import { QUOTA_SOURCES, SOURCES, USAGE_PAGE, adapterFor } from './adapters'
+import { QUOTA_SOURCES, SOURCES, USAGE_PAGE, adapterFor, hasStatusLineSource } from './adapters'
 import { AGENT_RETENTION_DAYS, AgentTreeVm, HookEntry, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import { buildAgentTree, sessionShortName, spanText } from './agentTreeBuild'
 import { Aggregator, GEMINI_SEEN_CAP, GeminiQuality, HourQuery, Metric, billable } from './agg'
@@ -781,6 +781,12 @@ export interface QuotaCard {
   noQuota: string | null
   /** 2.0 §3 B4 rule 5: the provider's own deletion of its transcripts (`retentionNote`), said on its card; null where none. */
   retention: string | null
+  /**
+   * 2.1 §3 B2: the provider's quota can come from the Claude Code status line (`hasStatusLineSource` — its quota sources list
+   * `statusline`; Claude Code's card alone today). The page's invitation offers the status line only while a waiting card
+   * says so: the page cannot ask the registry, and asks no provider's id.
+   */
+  statusLine: boolean
 }
 
 /** 1.8 A5: one watched session as the views print it — its state line and its cost line. */
@@ -1911,6 +1917,7 @@ function quotaCard(
     ...cacheParts(q, input, ctx, tcfg, watched),
     noQuota: null,
     retention: adapterFor(q.source).retentionNote(),
+    statusLine: hasStatusLineSource(q.source),
   }
 }
 
@@ -1950,6 +1957,7 @@ function noQuotaCard(source: Source, input: VmInput, ctx: StatsCtx): QuotaCard {
     codexCache: null,
     noQuota: adapter.noQuotaNote(),
     retention: adapter.retentionNote(),
+    statusLine: hasStatusLineSource(source),
   }
 }
 

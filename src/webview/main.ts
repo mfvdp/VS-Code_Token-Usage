@@ -1391,17 +1391,26 @@ function noReadingYet(): boolean {
  * A state with two exits, and naming them is the whole point: nothing here invents a
  * percentage, it says how one could be read. What each provider is waiting for is kept as a
  * line below, so the reason is not lost with the cards it replaces.
+ *
+ * 2.1 §3 B2: the second exit — the Claude Code status line — only while a waiting card's provider can
+ * be read from it (`statusLine`, the registry's capability on the card; the Claude Code view, and All
+ * while Claude Code's card waits). Under a view without one (Codex) the invitation offers the fetch
+ * alone, in a sentence of its own: a provider without a status line never names one.
  */
 function quotaInvitation(): string {
   const why = vm.quotas.map(function (q: Payload) {
     return q.problem ? esc(q.title) + ': ' + esc(q.problem) : '';
   }).filter(Boolean).join(' · ');
-  // One key, not three lines added together: a translator needs the whole sentence.
+  const statusLine = vm.quotas.some(function (q: Payload) { return !q.noQuota && q.statusLine === true; });
+  // One key per form, not lines added together: a translator needs the whole sentence.
   return '<div class="box info" role="status">'
-    + tr('No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.')
-    + '<br><button data-act="cmd" data-id="tokenPace.refreshQuota">' + tr('Fetch quota now') + '</button> '
-    + '<button data-act="cmd" data-id="tokenPace.connectStatusLine">' + tr('Connect the status line')
-    + '</button>'
+    + (statusLine
+      ? tr('No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.')
+      : tr('No quota reading yet. You can fetch it from the provider, which asks for network access first.'))
+    + '<br><button data-act="cmd" data-id="tokenPace.refreshQuota">' + tr('Fetch quota now') + '</button>'
+    + (statusLine
+      ? ' <button data-act="cmd" data-id="tokenPace.connectStatusLine">' + tr('Connect the status line') + '</button>'
+      : '')
     + (why ? '<div class="meta">' + why + '</div>' : '')
     + '</div>';
 }

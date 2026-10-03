@@ -634,7 +634,6 @@
   "The text is empty.": "テキストが空です。",
   "The title is empty.": "タイトルが空です。",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "トークンは読み取るだけで更新はせず、ログの行やエラーメッセージに現れることもありません。\n送信先のアドレスは固定されており、設定で変更することはできません。\nそれ以外の場所には何も送信されず、この拡張機能が使用状況データを収集することもありません。",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "トークンのスナップショットは、ディスク上に残っているトランスクリプトファイルから再構築されます。Claude Code はそれらを 30 日後に削除するため、それより古い使用履歴は完全に失われます。",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "両者は仕組み上異なります: エージェントのエントリはエージェント全体を保持し、バケットは各返信の時間帯を保持します。",
   "The usage view could not be built: {0}": "使用量ビューを作成できませんでした: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "ヘッダー {0} の値。VS Code の保護されたストレージに保管されます。",

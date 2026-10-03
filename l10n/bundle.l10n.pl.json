@@ -634,7 +634,6 @@
   "The text is empty.": "Tekst jest pusty.",
   "The title is empty.": "Tytuł jest pusty.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Token jest tylko odczytywany, nigdy odświeżany, i nie pojawia się w żadnym wierszu dziennika ani\nkomunikacie o błędzie. Adres docelowy jest wbudowany na stałe i nie da się go skonfigurować. Nic\nnie jest wysyłane nigdzie indziej, a to rozszerzenie nie zbiera żadnych danych o użytkowaniu.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Migawka tokenów jest odbudowywana z plików transkrypcji, które nadal są na dysku. Claude Code usuwa je po 30 dniach, więc starsza historia zużycia zostaje utracona na zawsze.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "Te dwie wartości różnią się z założenia: wpis agenta obejmuje całego agenta, a przedział — godzinę każdej odpowiedzi.",
   "The usage view could not be built: {0}": "Nie można zbudować widoku zużycia: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Wartość nagłówka {0}. Jest przechowywana w bezpiecznym magazynie VS Code.",

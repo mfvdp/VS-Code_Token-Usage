@@ -634,7 +634,6 @@
   "The text is empty.": "Văn bản đang trống.",
   "The title is empty.": "Tiêu đề đang trống.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Token chỉ được đọc, không bao giờ được làm mới, và không xuất hiện trong dòng nhật ký hay thông báo\nlỗi nào. Địa chỉ đích được mã hóa cứng và không thể cấu hình. Không có gì được gửi đi nơi khác, và\ntiện ích này không thu thập dữ liệu sử dụng nào.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Ảnh chụp token được dựng lại từ các tệp bản ghi hội thoại còn trên đĩa. Claude Code xóa chúng sau 30 ngày, nên mọi lịch sử sử dụng cũ hơn thế sẽ mất vĩnh viễn.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "Hai số này khác nhau do cách xây dựng: một mục tác nhân giữ trọn một tác nhân, một ngăn giữ giờ của từng câu trả lời.",
   "The usage view could not be built: {0}": "Không thể tạo chế độ xem mức sử dụng: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Giá trị của header {0}. Giá trị này được giữ trong bộ lưu trữ an toàn của VS Code.",

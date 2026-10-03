@@ -634,7 +634,6 @@
   "The text is empty.": "De tekst is leeg.",
   "The title is empty.": "De titel is leeg.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Het token wordt alleen gelezen, nooit vernieuwd, en verschijnt in geen enkele logregel of\nfoutmelding. Het doeladres is vast ingebouwd en kan niet worden ingesteld. Er wordt niets ergens\nanders heen gestuurd, en deze extensie verzamelt geen gebruiksgegevens.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "De tokenmomentopname wordt opnieuw opgebouwd uit de transcriptbestanden die nog op schijf staan. Claude Code verwijdert die na 30 dagen, dus alle oudere verbruiksgeschiedenis gaat definitief verloren.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "De twee verschillen door hun opzet: een agentvermelding bevat een hele agent, een bucket het uur van elk antwoord.",
   "The usage view could not be built: {0}": "De verbruiksweergave kon niet worden opgebouwd: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "De waarde van de header {0}. Die blijft in de beveiligde opslag van VS Code.",

@@ -634,7 +634,6 @@
   "The text is empty.": "文字為空白。",
   "The title is empty.": "標題為空白。",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "存取權杖只會被讀取、絕不會被更新，也不會出現在任何記錄行或錯誤訊息中。\n目標位址是寫死的，無法設定。不會傳送任何內容到其他地方，\n此延伸模組也不收集任何使用資料。",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "權杖快照會從仍在磁碟上的對話記錄檔案重建。Claude Code 會在 30 天後刪除這些檔案，因此更早的用量歷程將永久遺失。",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "兩者本質上就不同：一個代理程式條目保存整個代理程式，一個資料桶則保存每則回覆所在的小時。",
   "The usage view could not be built: {0}": "無法建立用量檢視：{0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "標頭 {0} 的值。它會保存在 VS Code 的安全儲存空間中。",

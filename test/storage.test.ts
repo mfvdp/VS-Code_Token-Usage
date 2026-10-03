@@ -12,11 +12,12 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
 import {
-  bridgeBlocksDelete, deleteItems, deleteWarningExternal, formatBytes, hookMirrorNote, inventory, MementoLike, PROJECT_SALT_KEY, STORED_MEMENTO_KEYS,
+  bridgeBlocksDelete, deleteItems, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory, MementoLike, PROJECT_SALT_KEY, STORED_MEMENTO_KEYS,
   StoredPaths, storedFile, storedFiles,
 } from '../src/storage'
 import { scratchDir } from './fixtures/helpers'
-import { setLocale } from '../src/i18n'
+import { setBundle, setLocale } from '../src/i18n'
+import { ADAPTERS, adapterFor } from '../src/adapters'
 
 
 class FakeMemento implements MementoLike {
@@ -349,6 +350,60 @@ test('the two extra warnings say what deleting cannot undo', () => {
   assert.match(deleteWarningExternal(), /other tools/)
   assert.match(bridgeBlocksDelete(), /Disconnect Claude Status Line/)
   assert.match(bridgeBlocksDelete(), /settings\.json/)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1 P5 (§3 B1): Clear Stored Data names every provider that deletes its own files — from the registry
+// ---------------------------------------------------------------------------
+
+const SNAPSHOT_LINE = 'The token snapshot is rebuilt from the transcript files that are still on disk.'
+const CLAUDE_LINE = 'Claude Code deletes its transcripts after 30 days by default, so usage history older than that is lost for good.'
+const GEMINI_LINE = 'Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.'
+
+test('2.1 §3 B1 rules 1–3: the token snapshot\'s warning is one sentence per line — the snapshot sentence, then Claude Code\'s and Gemini CLI\'s in registry order, no line naming Codex; the shared cache\'s sentence after a blank line as before; German the same three lines in German', () => {
+  const lines = deleteWarning().split('\n')
+  assert.deepEqual(lines, [SNAPSHOT_LINE, CLAUDE_LINE, GEMINI_LINE])
+  assert.equal(lines.some((l) => l.includes('Codex')), false, lines.join('\n'))
+  // The caller (extension.ts) is unchanged: the external sentence after a blank line, the snapshot's own lines before it.
+  const extension = fs.readFileSync(path.join(__dirname, '..', 'src', 'extension.ts'), 'utf8')
+  assert.ok(extension.includes('? `${deleteWarning()}\\n\\n${deleteWarningExternal()}`'), 'extension.ts joins the two warnings otherwise now')
+  // The German bundle as the extension installs it: the three German lines, in the same order.
+  const de = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
+  let german: string[] = []
+  try {
+    setBundle(de)
+    setLocale('de')
+    german = deleteWarning().split('\n')
+  } finally {
+    setBundle(undefined)
+    setLocale(undefined)
+  }
+  assert.deepEqual(german, [
+    'Der Token-Snapshot wird aus den Transkriptdateien neu aufgebaut, die noch auf der Platte liegen.',
+    'Claude Code löscht seine Transkripte standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+    'Gemini CLI löscht seine Chat-Aufzeichnungen standardmäßig nach 30 Tagen, sodass jeder ältere Verbrauchsverlauf endgültig verloren ist.',
+  ])
+  assert.deepEqual([SNAPSHOT_LINE, CLAUDE_LINE, GEMINI_LINE].map((key) => de[key]), german, 'each line is the bundle\'s value of its key')
+})
+
+test('2.1 §3 B1 rule 3: the registry is the source of the warning\'s provider lines — Codex given a sentence for one call stands between Claude Code\'s and Gemini CLI\'s, Claude Code without one drops out; restored after', () => {
+  const claude = adapterFor('claude'), codex = adapterFor('codex')
+  const saved = { claude: claude.clearDataNote, codex: codex.clearDataNote }
+  try {
+    Object.assign(codex, { clearDataNote: () => 'Codex deletes its rollouts in this test.' })
+    assert.deepEqual(deleteWarning().split('\n'), [SNAPSHOT_LINE, CLAUDE_LINE, 'Codex deletes its rollouts in this test.', GEMINI_LINE])
+    Object.assign(claude, { clearDataNote: () => null })
+    assert.deepEqual(deleteWarning().split('\n'), [SNAPSHOT_LINE, 'Codex deletes its rollouts in this test.', GEMINI_LINE])
+  } finally {
+    Object.assign(claude, { clearDataNote: saved.claude })
+    Object.assign(codex, { clearDataNote: saved.codex })
+  }
+  assert.deepEqual(deleteWarning().split('\n'), [SNAPSHOT_LINE, CLAUDE_LINE, GEMINI_LINE])
+  // Every provider answers the question — a sentence of its own or null, never an empty line.
+  for (const a of ADAPTERS) {
+    const note = a.clearDataNote()
+    assert.ok(note === null || (typeof note === 'string' && note.trim().length > 0 && !note.includes('\n')), `${a.id}: ${JSON.stringify(note)}`)
+  }
 })
 
 test('the keep-warm accounting is in the list by its file name, and deleting it deletes it and its temp sibling alone (1.8 §0a.7)', async () => {

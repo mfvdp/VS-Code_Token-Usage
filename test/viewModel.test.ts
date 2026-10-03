@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { Aggregator } from '../src/agg'
 import { DEFAULT_FORECAST_CONFIG } from '../src/forecast'
 import { dayOf, rangeFor } from '../src/time'
-import { QUOTA_SOURCES, SOURCES } from '../src/adapters'
+import { QUOTA_SOURCES, SOURCES, adapterFor, hasStatusLineSource } from '../src/adapters'
 import { budgetRows } from '../src/budget'
 import { StatsCtx, cacheEconomy, calendar, composition, planFactors, totalsFor } from '../src/stats'
 import { AgentLaunch, AgentRec, MainRec, ProblemKind, QuotaSample, QuotaState, QuotaWindow, Source, TOOL_NAME_CAP, emptyBucket } from '../src/types'
@@ -24,7 +24,7 @@ import {
 import { projectKeyOf, slugOf } from '../src/project'
 import { setBundle } from '../src/i18n'
 import {
-  CLAUDE_FILE, FINGERPRINT, NOW, SHARE_AGENTS, TODAY, addCacheSession, agentShareAgg, buildAgg, daysAgo, fillHistory, makeConfig,
+  CLAUDE_FILE, FINGERPRINT, NOW, SHARE_AGENTS, TODAY, addCacheSession, addGeminiResponse, agentShareAgg, buildAgg, daysAgo, fillHistory, makeConfig,
   makeHistory, makeInput, state, timeConfig, win,
 } from './fixtures/viewFixtures'
 import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
@@ -3743,4 +3743,26 @@ test('1.15 A5: the quota card\'s note beside a stale reading under auto (with th
   } finally {
     setBundle(undefined)
   }
+})
+
+test('2.1 P5 (§3 B2 rule 1): every quota card says whether its provider can be read from the Claude Code status line — Claude Code\'s yes, Codex\'s and Gemini CLI\'s no — from the registry (`hasStatusLineSource`, the quota sources listing `statusline`), never from the id', () => {
+  const agg = buildAgg()
+  addGeminiResponse(agg, NOW - 3_600_000, 'g-status-line')
+  const consent = (source: Source): QuotaState => ({ source, ok: false, fetchedAt: null, planType: null, windows: [], problem: 'network access not granted yet', problemKind: 'consentPending' })
+  const cardsOf = (quotas: QuotaState[]): Array<[Source, boolean]> => buildViewModel(makeInput({ agg, quotas })).quotas.map((q) => [q.source, q.statusLine])
+  // With readings and while waiting alike: the card of a provider with a quota and the card of one without.
+  for (const quotas of [[state('claude'), state('codex')], [consent('claude'), consent('codex')]]) {
+    assert.deepEqual(cardsOf(quotas), [['claude', true], ['codex', false], ['gemini', false]])
+  }
+  for (const s of SOURCES) assert.equal(hasStatusLineSource(s), adapterFor(s).quotaSourceIds.includes('statusline'), s)
+  // The registry is the source: Codex given the status line among its quota sources for one call says so on its card.
+  const codex = adapterFor('codex')
+  const saved = codex.quotaSourceIds
+  try {
+    Object.assign(codex, { quotaSourceIds: [...saved, 'statusline'] })
+    assert.deepEqual(cardsOf([consent('claude'), consent('codex')]), [['claude', true], ['codex', true], ['gemini', false]])
+  } finally {
+    Object.assign(codex, { quotaSourceIds: saved })
+  }
+  assert.deepEqual(cardsOf([consent('claude'), consent('codex')]), [['claude', true], ['codex', false], ['gemini', false]])
 })

@@ -634,7 +634,6 @@
   "The text is empty.": "Textul este gol.",
   "The title is empty.": "Titlul este gol.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Tokenul este doar citit, niciodată reîmprospătat, și nu apare în nicio linie de jurnal sau mesaj de\neroare. Adresa țintă este fixată în cod și nu poate fi configurată. Nimic nu este trimis în altă\nparte, iar această extensie nu colectează date de utilizare.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Instantaneul de tokenuri este reconstruit din fișierele de transcriere aflate încă pe disc. Claude Code le șterge după 30 de zile, deci orice istoric de utilizare mai vechi se pierde definitiv.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "Cele două diferă prin construcție: o intrare de agent cuprinde un agent întreg, un compartiment ora fiecărui răspuns.",
   "The usage view could not be built: {0}": "Vizualizarea utilizării nu a putut fi construită: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "Valoarea antetului {0}. Este păstrată în spațiul de stocare securizat al VS Code.",

@@ -4517,6 +4517,27 @@ export const PRODUCT_NAMES_2_0: ReadonlyArray<readonly ['bundle' | 'nls', string
 const PRODUCT_NAME_WORDS_2_0 = ['Gemini CLI', 'Gemini'] as const
 
 /**
+ * 2.1 P5 (the lead's routing of 2.1 P1's watch item): 2.0's list stays as history (its 23 keys, the 2.0 pin); 2.1's is
+ * that list and the 2.1 keys whose English names Gemini CLI — the ledger's n=3, Clear Stored Data's Gemini CLI line —,
+ * so the completeness scan below compares the English with the union. Until O1 such a key stands on every language's
+ * pending list (`translate`): the language's bundle has no value for it and t() shows the English, which the value
+ * check accepts for a key the language's own list names, and for no other. P6 (a) confirms or extends the list after
+ * the join (§3 E2 (a)).
+ */
+export const PRODUCT_NAMES_2_1: ReadonlyArray<readonly ['bundle' | 'nls', string, ReadonlyArray<string>]> = [
+  ...PRODUCT_NAMES_2_0,
+  // src/adapters/index.ts — Clear Stored Data's line for Gemini CLI (2.1 §3 B1, ledger n=3).
+  ['bundle', 'Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.', ['Gemini CLI']],
+]
+
+/** The bundle keys a language's pending list still names (l10n/pending/<id>.json) — none once the language is done. */
+function pendingBundleKeys(id: string): Set<string> {
+  const file = join(ROOT, 'l10n', 'pending', `${id}.json`)
+  if (!existsSync(file)) return new Set()
+  return new Set(Object.keys((JSON.parse(readFileSync(file, 'utf8')) as { bundle?: Record<string, unknown> }).bundle ?? {}))
+}
+
+/**
  * How often a value writes a product name whole: no ASCII letter, digit or `_` on either side — a compound's hyphen
  * (Hungarian „Gemini CLI-felvétel", Finnish „Gemini CLI -sovellus"), a particle of another script (Korean „Gemini CLI는"),
  * a quotation mark or a bracket may stand beside it. "Gemini" counts inside "Gemini CLI" too.
@@ -4525,12 +4546,18 @@ function productNameCount(value: string, name: string): number {
   return [...value.matchAll(new RegExp(`(?<![A-Za-z0-9_])${reEsc(name)}(?![A-Za-z0-9_])`, 'g'))].length
 }
 
-/** The PRODUCT_NAMES_2_0 keys whose value writes a product name fewer times than the English, or has no value. */
-function productNameProblems(id: string, bundle: Record<string, string>, nls: Record<string, string>, english: Record<string, string>): string[] {
+/**
+ * The PRODUCT_NAMES_2_1 keys whose value writes a product name fewer times than the English, or has no value. 2.1 P5
+ * (pinned and changed: PRODUCT_NAMES_2_0 → PRODUCT_NAMES_2_1, and `pending` — the bundle keys the language's own list
+ * names, which have no value until O1 and show the English): such a key without a value is no problem.
+ */
+function productNameProblems(id: string, bundle: Record<string, string>, nls: Record<string, string>, english: Record<string, string>,
+  pending: ReadonlySet<string> = new Set()): string[] {
   const out: string[] = []
-  for (const [where, key] of PRODUCT_NAMES_2_0) {
+  for (const [where, key] of PRODUCT_NAMES_2_1) {
     const en = where === 'bundle' ? key : english[key]
     const value = where === 'bundle' ? bundle[key] : nls[key]
+    if (typeof value !== 'string' && where === 'bundle' && pending.has(key)) continue
     if (typeof value !== 'string') { out.push(`${id}: ${where} ${J(key)} has no value`); continue }
     for (const name of PRODUCT_NAME_WORDS_2_0) {
       const want = productNameCount(en, name)
@@ -4541,7 +4568,7 @@ function productNameProblems(id: string, bundle: Record<string, string>, nls: Re
   return out
 }
 
-test('the product names of 2.0: every key whose English names Gemini CLI or Gemini — eleven t() keys, twelve manifest keys, PRODUCT_NAMES_2_0 — keeps each name whole in every language, German and the twenty-seven, at least as often as the English; the store name is the English in all twenty-eight; a name translated, declined or dropped is caught (2.0 §3 E2 (a), T10)', () => {
+test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI or Gemini — eleven t() keys and twelve manifest keys of 2.0, PRODUCT_NAMES_2_0, and 2.1\'s one t() key, PRODUCT_NAMES_2_1 (a key still on a language\'s own pending list shows the English until O1) — keeps each name whole in every language, German and the twenty-seven, at least as often as the English; the store name is the English in all twenty-eight; a name translated, declined or dropped is caught (2.0 §3 E2 (a), T10)', () => {
   const s = src()
   // The list is the English: every t() key and every manifest value that writes "Gemini", each with the names it writes.
   const namesOf = (en: string): string[] => [
@@ -4552,10 +4579,13 @@ test('the product names of 2.0: every key whose English names Gemini CLI or Gemi
     ...s.keys.filter((k) => k.includes('Gemini')).map((k) => ['bundle', k, namesOf(k)]),
     ...Object.entries(s.english).filter(([, en]) => en.includes('Gemini')).map(([k, en]) => ['nls', k, namesOf(en)]),
   ]
-  const listed = PRODUCT_NAMES_2_0.map(([where, key, names]) => [where, key, [...names]])
+  // 2.1 P5 (pinned and changed: the scan against PRODUCT_NAMES_2_0 and [11, 12] → PRODUCT_NAMES_2_1 and [12, 12] — the ledger's
+  // n=3 names Gemini CLI; 2.0's list stays its 23 keys).
+  const listed = PRODUCT_NAMES_2_1.map(([where, key, names]) => [where, key, [...names]])
   const byKey = (a: unknown[], b: unknown[]): number => (J(a) < J(b) ? -1 : 1)
   assert.deepEqual([...listed].sort(byKey), [...scan].sort(byKey))
   assert.deepEqual([PRODUCT_NAMES_2_0.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_0.filter(([w]) => w === 'nls').length], [11, 12])
+  assert.deepEqual([PRODUCT_NAMES_2_1.filter(([w]) => w === 'bundle').length, PRODUCT_NAMES_2_1.filter(([w]) => w === 'nls').length], [12, 12])
   // The names are T9's and the brief's, "Gemini CLI" before "Gemini"; the store name keys stay P7's two.
   for (const name of PRODUCT_NAME_WORDS_2_0) assert.ok(SAME_IN_EVERY_LANGUAGE.some(([w]) => w === name), `SAME_IN_EVERY_LANGUAGE lacks ${name}`)
   assert.deepEqual([...PRODUCT_NAME_NLS_KEYS], ['displayName', 'command.category'])
@@ -4574,11 +4604,23 @@ test('the product names of 2.0: every key whose English names Gemini CLI or Gemi
   assert.equal(ON_DISK.length, LANGUAGE_IDS.length - 1)
   const files = (id: string): [Record<string, string>, Record<string, string>] =>
     [readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`)), readTable(join(ROOT, `package.nls.${id}.json`))]
+  // 2.1 P5: a 2.1 key a language's list still names is skipped, and only there — German has every key, and a key on no list
+  // without a value is a problem as before.
+  const skipped: string[] = []
   for (const id of ON_DISK) {
     const [bundle, nls] = files(id)
-    assert.deepEqual(productNameProblems(id, bundle, nls, s.english), [], id)
+    const pending = pendingBundleKeys(id)
+    for (const [where, key] of PRODUCT_NAMES_2_1) if (where === 'bundle' && pending.has(key) && typeof bundle[key] !== 'string') skipped.push(`${id}: ${key}`)
+    assert.deepEqual(productNameProblems(id, bundle, nls, s.english, pending), [], id)
     assert.equal(nls.displayName, s.english.displayName, `${id}: the store name is not the English`)
   }
+  assert.equal(pendingBundleKeys('de').size, 0)
+  assert.equal(skipped.some((x) => x.startsWith('de: ')), false, skipped.join('\n'))
+  const [deB, deN] = files('de')
+  const newKey = PRODUCT_NAMES_2_1[PRODUCT_NAMES_2_1.length - 1][1]
+  const noNew = { ...deB }
+  delete noNew[newKey]
+  assert.deepEqual(productNameProblems('de', noNew, deN, s.english), [`de: bundle ${J(newKey)} has no value`], 'a 2.1 key without a value on no list is caught')
   // A compound's hyphen and a particle of another script beside the name count; a name joined into a word does not.
   assert.equal(productNameCount('1 Gemini CLI-felvétel {0}', 'Gemini CLI'), 1)
   assert.equal(productNameCount('Gemini CLI는', 'Gemini CLI'), 1)
@@ -4589,13 +4631,13 @@ test('the product names of 2.0: every key whose English names Gemini CLI or Gemi
   const card = PRODUCT_NAMES_2_0[0][1]
   const [ruBundle, ruNls] = files('ru')
   const ruCard = ruBundle[card].split('Gemini CLI').join('Джемини CLI')
-  assert.deepEqual(productNameProblems('ru', { ...ruBundle, [card]: ruCard }, ruNls, s.english),
+  assert.deepEqual(productNameProblems('ru', { ...ruBundle, [card]: ruCard }, ruNls, s.english, pendingBundleKeys('ru')),
     ['Gemini CLI', 'Gemini'].map((name) => `ru: bundle ${J(card)} writes ${name} 0 time(s), the English 1: ${J(ruCard)}`))
   const cacheNote = 'counterfactual: cache reads at the input rate (Gemini bills no cache write)'
   const [jaBundle, jaNls] = files('ja')
   assert.ok(jaBundle[cacheNote].includes('Gemini'), 'ja writes the cache note without Gemini')
   const jaNote = jaBundle[cacheNote].split('Gemini').join('ジェミニ')
-  assert.deepEqual(productNameProblems('ja', { ...jaBundle, [cacheNote]: jaNote }, jaNls, s.english),
+  assert.deepEqual(productNameProblems('ja', { ...jaBundle, [cacheNote]: jaNote }, jaNls, s.english, pendingBundleKeys('ja')),
     [`ja: bundle ${J(cacheNote)} writes Gemini 0 time(s), the English 1: ${J(jaNote)}`])
   const [deBundle, deNls] = files('de')
   const declined = deNls['config.geminiDir.description'].replace('Gemini CLI', 'Geminis')

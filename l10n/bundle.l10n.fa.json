@@ -634,7 +634,6 @@
   "The text is empty.": "متن خالی است.",
   "The title is empty.": "عنوان خالی است.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "توکن فقط خوانده می‌شود، هرگز تازه نمی‌شود، و در هیچ خط گزارش یا پیام خطایی نمی‌آید.\nنشانی مقصد در کد ثابت است و پیکربندی‌پذیر نیست. هیچ چیز به جای دیگری فرستاده نمی‌شود، و\nاین افزونه هیچ دادهٔ مصرفی گردآوری نمی‌کند.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "تصویر لحظه‌ای توکن از فایل‌های رونوشتی که هنوز روی دیسک هستند بازسازی می‌شود. Claude Code آن‌ها را پس از 30 روز پاک می‌کند، بنابراین هر تاریخچهٔ مصرف قدیمی‌تر از آن برای همیشه از دست می‌رود.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "این دو به‌خاطر ساختارشان با هم فرق دارند: یک مدخل عامل کل یک عامل را نگه می‌دارد، و یک دسته ساعت هر پاسخ را.",
   "The usage view could not be built: {0}": "نمای مصرف ساخته نشد: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "مقدار سرآیند {0}. در ذخیره‌گاه رازهای VS Code نگه داشته می‌شود.",

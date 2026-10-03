@@ -634,7 +634,6 @@
   "The text is empty.": "הטקסט ריק.",
   "The title is empty.": "הכותרת ריקה.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "האסימון רק נקרא, לעולם לא מחודש, ואינו מופיע בשום שורת יומן או הודעת שגיאה. כתובת\nהיעד קבועה בקוד ואי אפשר להגדיר אותה. שום דבר לא נשלח לשום מקום אחר, והתוסף\nהזה לא אוסף נתוני שימוש.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "תמונת המצב של הטוקנים נבנית מחדש מקובצי התמלילים שעדיין נמצאים בדיסק. Claude Code מוחק אותם אחרי 30 ימים, כך שכל היסטוריית שימוש ישנה מזה אובדת לצמיתות.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "השניים שונים מעצם בנייתם: רשומת סוכן מכילה סוכן שלם, סל — את השעה של כל תשובה.",
   "The usage view could not be built: {0}": "לא ניתן היה לבנות את תצוגת השימוש: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "הערך של הכותרת {0}. הוא נשמר באחסון המאובטח של VS Code.",

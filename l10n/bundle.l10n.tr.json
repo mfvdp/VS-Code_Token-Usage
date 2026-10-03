@@ -634,7 +634,6 @@
   "The text is empty.": "Metin boş.",
   "The title is empty.": "Başlık boş.",
   "The token is only read, never refreshed, and appears in no log line or error message. The\ntarget address is hard-coded and cannot be configured. Nothing is sent anywhere else, and\nno usage data is collected by this extension.": "Belirteç yalnızca okunur, asla yenilenmez ve hiçbir günlük satırında ya da hata iletisinde\ngörünmez. Hedef adres koda gömülüdür ve yapılandırılamaz. Başka hiçbir yere bir şey\ngönderilmez ve bu uzantı hiçbir kullanım verisi toplamaz.",
-  "The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.": "Token anlık görüntüsü, diskte hâlâ duran transkript dosyalarından yeniden oluşturulur. Claude Code bunları 30 gün sonra siler, bu yüzden bundan eski kullanım geçmişi kalıcı olarak kaybolur.",
   "The two differ by construction: an agent entry keeps a whole agent, a bucket the hour of each reply.": "İkisi yapı gereği farklıdır: bir ajan girdisi bütün bir ajanı, bir kova ise her yanıtın saatini tutar.",
   "The usage view could not be built: {0}": "Kullanım görünümü oluşturulamadı: {0}",
   "The value of the header {0}. It is kept in VS Code's secret storage.": "{0} üst bilgisinin değeri. VS Code'un güvenli depolama alanında saklanır.",

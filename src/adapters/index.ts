@@ -130,6 +130,12 @@ export interface ProviderAdapter {
    * usage that rule keeps from Token Pace; null where no such sentence is stated.
    */
   retentionNote(): string | null
+  /**
+   * 2.1 §3 B1: Clear Stored Data's sentence about this provider deleting its own files by default — a key of its own, one
+   * line of the warning (`storage.deleteWarning`, in registry order); null when the provider keeps them (Codex keeps its
+   * rollouts). "By default": the provider's own setting may keep them longer, and Token Pace reads no such setting (§0a.3).
+   */
+  clearDataNote(): string | null
   /** The quota sources this provider can be read from, in the manifest's default order. */
   quotaSourceIds: readonly SourceId[]
   /** One reading of one source. Never merges sources — that rule lives in `quotaSources`. */
@@ -336,6 +342,8 @@ const CLAUDE: ProviderAdapter = {
   quota: true,
   noQuotaNote: () => null,
   retentionNote: () => null,
+  // 2.1 §3 B1: Claude Code's own `cleanupPeriodDays` (30 by default) deletes its transcripts — never read here (§0a.3).
+  clearDataNote: () => t('Claude Code deletes its transcripts after 30 days by default, so usage history older than that is lost for good.'),
   quotaSourceIds: ['cacheFile', 'statusline', 'claudeJson', 'poll'],
   readQuota: (id, inputs, now) => readClaude(id as ClaudeSourceId, inputs, now),
   poll: (failCount, opts) => pollClaude(failCount, opts),
@@ -385,6 +393,8 @@ const CODEX: ProviderAdapter = {
   quota: true,
   noQuotaNote: () => null,
   retentionNote: () => null,
+  // 2.1 §3 B1: Codex keeps its rollouts — no line of Clear Stored Data's warning names it.
+  clearDataNote: () => null,
   quotaSourceIds: ['cacheFile', 'transcript', 'poll'],
   readQuota: (id, inputs, now) => readCodex(id as CodexSourceId, inputs, now),
   poll: (failCount, opts) => pollCodex(failCount, { binary: opts.codexBinary, connection: opts.codexConnection ?? null }),
@@ -428,6 +438,8 @@ const GEMINI: ProviderAdapter = {
   noQuotaNote: () => t('Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'),
   // 2.0 §3 B4 rule 5: Gemini CLI's own `sessionRetention` setting (on, `maxAge` 30 days, by default) deletes its recordings.
   retentionNote: () => t('Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'),
+  // 2.1 §3 B1: the same `sessionRetention`, said where stored data is cleared — what is lost, not what is counted.
+  clearDataNote: () => t('Gemini CLI deletes its chat recordings after 30 days by default, so usage history older than that is lost for good.'),
   quotaSourceIds: [],
   readQuota: () => { throw new Error('Gemini CLI has no quota source') },
   pollVia: null,
@@ -526,6 +538,15 @@ export const QUOTA_SOURCES: readonly Source[] = SOURCES.filter((s) => adapterFor
  */
 export function sourceHasAgentTree(source: unknown): boolean {
   return typeof source === 'string' && maybeAdapterFor(source)?.hasAgentTree === true
+}
+
+/**
+ * 2.1 §3 B2: whether a provider's quota can come from the Claude Code status line — its quota sources list `statusline`
+ * (Claude Code's alone today). The quota card says it (`QuotaCard.statusLine`), so the page offers the status line only
+ * where it can help, and asks no provider's id.
+ */
+export function hasStatusLineSource(source: Source): boolean {
+  return adapterFor(source).quotaSourceIds.includes('statusline')
 }
 
 /** 2.0 §3 A3 rule 11: whether a source — a known id, or one read back off disk — has the status-line bridge's prompt cache. */

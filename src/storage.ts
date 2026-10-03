@@ -17,6 +17,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
+import { ADAPTERS } from './adapters'
 import { t } from './i18n'
 import { decimalText } from './render'
 
@@ -324,16 +325,17 @@ export async function deleteItems(
 }
 
 /**
- * The sentence the confirmation dialog must show for the token snapshot.
+ * The words the confirmation dialog must show for the token snapshot, one sentence per line.
  *
- * "It is rebuilt from the transcripts" is only half true, and the other half is
- * the part that matters: Claude Code deletes its own transcripts after 30 days,
- * so everything older than that is gone for good.
+ * "It is rebuilt from the transcripts" is only half true, and the other half is the part that
+ * matters: a program that deletes its own files deletes the history with them. 2.1 §3 B1: after
+ * the first sentence, one line for each provider that deletes its files by default — its adapter's
+ * `clearDataNote`, in registry order (Claude Code's, Gemini CLI's; Codex keeps its rollouts and adds
+ * none). Each sentence is a key of its own: no list of names joined by code, no agreement across one.
  */
 export function deleteWarning(): string {
-  // One literal, however long: `scripts/l10n-extract.mjs` reads the source, and a concatenation
-  // is not a key it can find.
-  return t('The token snapshot is rebuilt from the transcript files that are still on disk. Claude Code deletes those after 30 days, so any usage history older than that is lost for good.')
+  const notes = ADAPTERS.map((a) => a.clearDataNote()).filter((s): s is string => typeof s === 'string' && s.length > 0)
+  return [t('The token snapshot is rebuilt from the transcript files that are still on disk.'), ...notes].join('\n')
 }
 
 /**

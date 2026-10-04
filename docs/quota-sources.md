@@ -386,7 +386,11 @@ extension can do, because it edits a file that belongs to another program. The r
   caret before every `&`, `|`, `<`, `>` and `^`, so a pipe or a `&&` chain of it did not work. A status line
   connected before 2.1.2 keeps its command in `settings.json`: the updated script, which every start puts in
   place, reads that older form and on Windows takes the carets off again; *Disconnect* and *Connect* write the
-  new form.
+  new form. The script hands the chained command to `/bin/sh -c` on macOS and Linux and, on Windows, to
+  `cmd.exe /d /s /c "<command>"` exactly as Node's own `shell` option does — before 2.1.2 the command was passed
+  there with every `"` escaped in a way `cmd.exe` does not undo, so a command with a quoted path
+  (`"C:\Program Files\…"`) did not run; the updated script fixes that for every connected status line from the
+  next start of VS Code, without connecting again.
 * **Token Pace: Disconnect Claude Status Line** restores the previous entry exactly — but only
   while the installed command is still the one we wrote. If something else has taken the slot
   since, it refuses rather than overwrite a third party's configuration.

@@ -27,9 +27,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   stay and a message says to run the command in that window.
 * **On Windows, a status line chained behind the Claude Code status-line bridge runs as written again.** Token Pace
   passed the previous command with a caret before every `&`, `|`, `<`, `>` and `^`, which reached it unchanged, so a
-  pipe or a `&&` chain broke. A status line already connected keeps its command; the updated bridge script reads it
-  correctly from the next VS Code start. Connecting again writes the new form, in which no shell can change the
-  chained command, and a `$` or a backtick in a storage path is no longer expanded on macOS and Linux.
+  pipe or a `&&` chain broke, and a chained command with a double quote in it (a quoted `C:\Program Files\…` path)
+  reached `cmd.exe` altered. A status line already connected keeps its command; the updated bridge script reads it
+  and runs it as written from the next VS Code start. Connecting again writes the new form, in which no shell can
+  change the chained command, and a `$` or a backtick in a storage path is no longer expanded on macOS and Linux.
 * **Fetch Quota Now says why a provider is not fetched** when its list of quota sources (`tokenPace.claudeQuotaSources`,
   `tokenPace.codexQuotaSources`) leaves out `poll` — since 2.1.1 nothing is fetched for it, and only the log said so.
 
@@ -71,6 +72,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C3, R-3): tests for the carry branches no test held — the timed save while a takeover's re-read waits
   writes the stored snapshot, a window that loses the lease mid-re-read drops its carry, the worker-failure fallback
   carries at once, and the `before` rule's cut of the tool rows.
+* Audit round 2 (C3, L-3): `shellFor` in src/statuslineBridge.ts returns Node's `shell: true` form on win32
+  (`/d /s /c "<command>"`, `verbatim`), and the bridge spawns with `windowsVerbatimArguments` (`spawnOptionsFor`).
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 * Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's

@@ -13,7 +13,7 @@ import * as path from 'node:path'
 import { test } from 'node:test'
 import { claudeStateFromStatusline, readStatuslineMirror } from '../src/quota'
 import {
-  BRIDGE_SCRIPT_NAME, BridgeIo, bridgeMain, MIRROR_KEEP, minimalLine, narrowPayload, shellFor, SpawnResult, writeMirror,
+  BRIDGE_SCRIPT_NAME, BridgeIo, bridgeMain, MIRROR_KEEP, minimalLine, narrowPayload, shellFor, SpawnResult, spawnOptionsFor, writeMirror,
 } from '../src/statuslineBridge'
 import { LEAK_SESSION_ID, LEAK_STATUS_SECRETS, leakyStatusPayload, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 
@@ -29,13 +29,13 @@ const PAYLOAD = {
 interface Recorder extends BridgeIo {
   out: Buffer[]
   err: Buffer[]
-  spawned: Array<{ command: string; args: string[]; stdin: Buffer }>
+  spawned: Array<{ command: string; args: string[]; stdin: Buffer; verbatim?: boolean }>
 }
 
 function recorder(result: SpawnResult | Error = { code: 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }): Recorder {
   const out: Buffer[] = []
   const err: Buffer[] = []
-  const spawned: Array<{ command: string; args: string[]; stdin: Buffer }> = []
+  const spawned: Array<{ command: string; args: string[]; stdin: Buffer; verbatim?: boolean }> = []
   return {
     out,
     err,
@@ -43,8 +43,8 @@ function recorder(result: SpawnResult | Error = { code: 0, stdout: Buffer.alloc(
     write(stream, chunk) {
       (stream === 'stdout' ? out : err).push(chunk)
     },
-    spawn(command, args, stdin) {
-      spawned.push({ command, args, stdin })
+    spawn(command, args, stdin, opts) {
+      spawned.push({ command, args, stdin, verbatim: opts?.verbatim })
       return result instanceof Error ? Promise.reject(result) : Promise.resolve(result)
     },
   }
@@ -103,9 +103,49 @@ test('the previous command is handed to a shell as the one string it always was'
   assert.deepEqual(shellFor('ccstatus --color | tee /tmp/x', 'linux'), {
     command: '/bin/sh',
     args: ['-c', 'ccstatus --color | tee /tmp/x'],
+    verbatim: false,
   })
   const win = shellFor('ccstatus --color', 'win32')
-  assert.deepEqual(win.args, ['/d', '/s', '/c', 'ccstatus --color'])
+  // 2.1.2 C3 (audit L-3, pinned and changed): Node's own `shell: true` form on Windows — the command in one pair of
+  // double quotes, which `/s` strips, passed verbatim (no MSVCRT quoting cmd.exe would not undo).
+  assert.deepEqual(win.args, ['/d', '/s', '/c', '"ccstatus --color"'])
+  assert.equal(win.verbatim, true)
+})
+
+// 2.1.2 C3 (audit L-3): the bridge ran the chained previous command through `cmd.exe /d /s /c <command>` without
+// windowsVerbatimArguments — Node quoted the argument MSVCRT-style (`\"` for every quote), which cmd.exe does not undo,
+// so a chained command with a double quote (a quoted `C:\Program Files\…` path) arrived altered.
+test('2.1.2 C3 (audit L-3): on Windows the previous command goes to cmd.exe in Node\'s shell:true form — /d /s /c "<command>" with windowsVerbatimArguments, every quote of it unchanged; on macOS and Linux /bin/sh -c as before, not verbatim', async () => {
+  const quoted = '"C:\\Program Files\\ccstatus\\ccstatus.exe" --style "compact box" | findstr "Opus"'
+  const saved = process.env.ComSpec
+  try {
+    process.env.ComSpec = 'C:\\Windows\\system32\\cmd.exe'
+    const win = shellFor(quoted, 'win32')
+    assert.deepEqual(win, { command: 'C:\\Windows\\system32\\cmd.exe', args: ['/d', '/s', '/c', `"${quoted}"`], verbatim: true })
+    delete process.env.ComSpec
+    assert.equal(shellFor(quoted, 'win32').command, 'cmd.exe')
+  } finally {
+    if (saved === undefined) delete process.env.ComSpec
+    else process.env.ComSpec = saved
+  }
+  for (const platform of ['linux', 'darwin']) {
+    const sh = shellFor(quoted, platform)
+    assert.deepEqual(sh, { command: '/bin/sh', args: ['-c', quoted], verbatim: false }, platform)
+  }
+  // The spawn options: the flag reaches the child process exactly as shellFor says.
+  assert.equal(spawnOptionsFor(true).windowsVerbatimArguments, true)
+  assert.equal(spawnOptionsFor(false).windowsVerbatimArguments, false)
+  assert.deepEqual(spawnOptionsFor(false).stdio, ['pipe', 'pipe', 'pipe'])
+  // And bridgeMain hands it on.
+  const dir = scratchDir('bridgewin')
+  for (const [platform, verbatim] of [['win32', true], ['linux', false]] as const) {
+    const io = recorder()
+    await bridgeMain(['node', 'bridge.js', path.join(dir, 'm.json'), '--', '--b64', Buffer.from(quoted, 'utf8').toString('base64')],
+      Buffer.from(JSON.stringify(PAYLOAD)), io, platform)
+    assert.equal(io.spawned.length, 1, platform)
+    assert.equal(io.spawned[0].verbatim, verbatim, platform)
+    assert.equal(io.spawned[0].args[io.spawned[0].args.length - 1], verbatim ? `"${quoted}"` : quoted, platform)
+  }
 })
 
 test('the previous command reaches the second shell byte for byte', async () => {

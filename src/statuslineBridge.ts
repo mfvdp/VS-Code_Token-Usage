@@ -129,7 +129,8 @@ export interface SpawnResult {
 /** The two effects the script has, injected so the logic can be tested. */
 export interface BridgeIo {
   write(stream: 'stdout' | 'stderr', chunk: Buffer): void
-  spawn(command: string, args: string[], stdin: Buffer): Promise<SpawnResult>
+  /** `verbatim`: the arguments go to the child as written (Windows, `windowsVerbatimArguments`; see `shellFor`). */
+  spawn(command: string, args: string[], stdin: Buffer, opts?: { verbatim?: boolean }): Promise<SpawnResult>
 }
 
 /**
@@ -195,12 +196,21 @@ export function minimalLine(payload: unknown): string {
  * argv and re-joining it with spaces would lose exactly what the user wrote:
  * `--style "compact box"` would become two arguments, and a `;` or `$(…)` that
  * was safely inside quotes would turn into live syntax in this second shell.
+ *
+ * 2.1.2 C3 (audit L-3): on Windows the form Node's own `shell: true` uses — `/d /s /c "<command>"`, passed verbatim. Without
+ * `verbatim` Node quotes the argument the MSVCRT way (`\"` for every `"`), which cmd.exe does not undo, so a command with a
+ * double quote in it arrived altered; `/s` takes off exactly the outer pair, and the command reaches cmd.exe as written.
  */
-export function shellFor(command: string, platform: string = process.platform): { command: string; args: string[] } {
+export function shellFor(command: string, platform: string = process.platform): { command: string; args: string[]; verbatim: boolean } {
   if (platform === 'win32') {
-    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] }
+    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${command}"`], verbatim: true }
   }
-  return { command: '/bin/sh', args: ['-c', command] }
+  return { command: '/bin/sh', args: ['-c', command], verbatim: false }
+}
+
+/** 2.1.2 C3 (audit L-3): the options the bridge spawns the previous command with — three pipes, verbatim as `shellFor` says. */
+export function spawnOptionsFor(verbatim: boolean): { stdio: ['pipe', 'pipe', 'pipe']; windowsVerbatimArguments: boolean } {
+  return { stdio: ['pipe', 'pipe', 'pipe'], windowsVerbatimArguments: verbatim }
 }
 
 /**
@@ -254,8 +264,8 @@ export async function bridgeMain(argv: string[], stdin: Buffer, io: BridgeIo, pl
 
   if (previous !== null) {
     try {
-      const { command, args } = shellFor(previous, platform)
-      const result = await io.spawn(command, args, stdin)
+      const { command, args, verbatim } = shellFor(previous, platform)
+      const result = await io.spawn(command, args, stdin, { verbatim })
       if (result.stdout.length > 0) io.write('stdout', result.stdout)
       if (result.stderr.length > 0) io.write('stderr', result.stderr)
       return Number.isInteger(result.code) ? result.code : 0
@@ -294,12 +304,12 @@ const processIo: BridgeIo = {
     if (stream === 'stdout') process.stdout.write(chunk)
     else process.stderr.write(chunk)
   },
-  spawn(command, args, stdin) {
+  spawn(command, args, stdin, opts) {
     return new Promise<SpawnResult>((resolve) => {
       const out: Buffer[] = []
       const err: Buffer[] = []
       const done = (code: number) => resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err) })
-      const child = nodeSpawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
+      const child = nodeSpawn(command, args, spawnOptionsFor(opts?.verbatim === true))
       child.stdout?.on('data', (c: Buffer) => out.push(c))
       child.stderr?.on('data', (c: Buffer) => err.push(c))
       // A command that cannot be started is reported as success: the user's

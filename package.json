@@ -55,8 +55,15 @@
   ],
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true,
-      "description": "%capabilities.untrustedWorkspaces%"
+      "supported": "limited",
+      "description": "%capabilities.untrustedWorkspaces%",
+      "restrictedConfigurations": [
+        "tokenPace.attribution",
+        "tokenPace.showProjectNames",
+        "tokenPace.hourRetentionDays",
+        "tokenPace.retentionDays",
+        "tokenPace.leaderElection"
+      ]
     },
     "virtualWorkspaces": {
       "supported": true,
@@ -1382,6 +1389,7 @@
           },
           "tokenPace.leaderElection": {
             "type": "boolean",
+            "scope": "machine",
             "order": 93,
             "default": true,
             "markdownDescription": "%config.leaderElection.description%"
@@ -1441,6 +1449,7 @@
         "properties": {
           "tokenPace.hourRetentionDays": {
             "type": "number",
+            "scope": "machine",
             "order": 1,
             "default": 45,
             "minimum": 1,
@@ -1449,6 +1458,7 @@
           },
           "tokenPace.retentionDays": {
             "type": "number",
+            "scope": "machine",
             "order": 2,
             "default": 400,
             "minimum": 60,
@@ -1465,6 +1475,7 @@
           },
           "tokenPace.attribution": {
             "type": "string",
+            "scope": "machine",
             "order": 4,
             "enum": [
               "none",
@@ -1481,6 +1492,7 @@
           },
           "tokenPace.showProjectNames": {
             "type": "string",
+            "scope": "machine",
             "order": 5,
             "enum": [
               "basename",

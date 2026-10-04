@@ -283,7 +283,15 @@ function unlinkWithTemps(file: string): void {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
     throw e
   }
-  for (const name of entries) if (isTempSiblingOf(name, base)) unlinkIfPresent(path.join(dir, name))
+  for (const name of entries) if (isTempSiblingOf(name, base) || isKeptCopyOf(name, base)) unlinkIfPresent(path.join(dir, name))
+}
+
+/**
+ * 2.1.1 audit A3-5: a copy the host kept of a snapshot it could not use, `<file>.unreadable-<ms>` — deleted with the file,
+ * so a deletion still deletes everything of it.
+ */
+export function isKeptCopyOf(name: string, base: string): boolean {
+  return name.startsWith(`${base}.unreadable-`) && /^\d+$/.test(name.slice(base.length + '.unreadable-'.length))
 }
 
 /**

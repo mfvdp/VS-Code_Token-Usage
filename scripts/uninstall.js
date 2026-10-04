@@ -6,9 +6,15 @@
  *
  * VS Code runs this only when the extension is uninstalled through the Extensions view (not
  * when the directory is deleted by hand, and not on an update), and it gives the script no
- * context at all: no extension id, no storage path, no API. So the locations are derived
- * from the well-known user-data roots of the editors this extension runs in, and nothing is
- * deleted unless the path ends in exactly `User/globalStorage/frederik.token-pace`.
+ * context at all: no extension id, no storage path, no API. So the location is derived from
+ * the well-known user-data root of the editor this extension runs in, and nothing is deleted
+ * unless the path ends in exactly `User/globalStorage/frederik.token-pace`.
+ *
+ * 2.1.1 audit A3-6: only the editor the copy being removed belongs to — the one whose extensions folder
+ * holds this script (`~/.vscode/extensions/…` is VS Code's, `~/.cursor/extensions/…` Cursor's). Every
+ * editor's storage was removed before, so uninstalling from one deleted another editor's snapshot, its only
+ * copy of the usage older than the transcripts. An extensions folder of no known editor (a portable
+ * install, `--extensions-dir`) removes nothing: storage left behind is the safe failure.
  *
  * It never throws and never touches anything else — a failed cleanup must not turn into a
  * failed uninstall.
@@ -20,21 +26,41 @@ const path = require('path')
 
 const EXTENSION_ID = 'frederik.token-pace'
 
-/** Editors that share VS Code's user-data layout. */
-const APP_DIRS = ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf']
+/** Editors that share VS Code's user-data layout, by the folder their extensions live in (`~/<folder>/extensions`). */
+const APP_DIR_BY_EXTENSIONS_FOLDER = {
+  '.vscode': 'Code',
+  '.vscode-insiders': 'Code - Insiders',
+  '.vscode-oss': 'VSCodium',
+  '.cursor': 'Cursor',
+  '.windsurf': 'Windsurf',
+}
 
-function userDataRoots() {
+/**
+ * The editor whose extensions folder holds `scriptDir`: the user-data folder name of the nearest
+ * `<.folder>/extensions/<this extension's folder>` above it, or null for an extensions folder of no known editor.
+ */
+function appDirOf(scriptDir) {
+  const parts = path.resolve(scriptDir).split(path.sep)
+  for (let i = parts.length - 2; i >= 1; i--) {
+    if (parts[i] !== 'extensions' || !parts[i + 1].startsWith(`${EXTENSION_ID}-`)) continue
+    const app = APP_DIR_BY_EXTENSIONS_FOLDER[parts[i - 1]]
+    return typeof app === 'string' ? app : null
+  }
+  return null
+}
+
+function userDataRoot(app) {
   const home = os.homedir()
-  if (!home) return []
+  if (!home) return null
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming')
-    return APP_DIRS.map((app) => path.join(appData, app))
+    return path.join(appData, app)
   }
   if (process.platform === 'darwin') {
-    return APP_DIRS.map((app) => path.join(home, 'Library', 'Application Support', app))
+    return path.join(home, 'Library', 'Application Support', app)
   }
   const xdg = process.env.XDG_CONFIG_HOME || path.join(home, '.config')
-  return APP_DIRS.map((app) => path.join(xdg, app))
+  return path.join(xdg, app)
 }
 
 /** Guard against deleting anything but our own storage directory, whatever the roots say. */
@@ -49,8 +75,10 @@ function isOwnStorage(dir) {
 }
 
 function main() {
-  for (const root of userDataRoots()) {
-    const dir = path.join(root, 'User', 'globalStorage', EXTENSION_ID)
+  const app = appDirOf(__dirname)
+  const root = app === null ? null : userDataRoot(app)
+  for (const r of root === null ? [] : [root]) {
+    const dir = path.join(r, 'User', 'globalStorage', EXTENSION_ID)
     try {
       if (!isOwnStorage(dir)) continue
       const stat = fs.lstatSync(dir)

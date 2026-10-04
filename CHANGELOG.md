@@ -39,6 +39,26 @@ This project follows [Semantic Versioning](https://semver.org/).
   app-server names its error code only, not the path.
 * **A `Retry-After` from the endpoint holds the next fetch back six hours at most.** One answer of a year (a proxy,
   an error page) stopped every scheduled fetch until then, across restarts.
+* **Copy Diagnostics masks the password in `http.proxy` too.** The report printed the setting as it stood, so a proxy
+  URL with `user:password@` showed the password; a password holding an `@`, and a proxy variable written without
+  `http://`, are masked whole now as well.
+* **A workspace can no longer change the settings that rewrite the shared history.** `tokenPace.attribution`,
+  `tokenPace.showProjectNames`, `tokenPace.hourRetentionDays`, `tokenPace.retentionDays` and
+  `tokenPace.leaderElection` are machine-scoped, and in Restricted Mode no workspace value of them applies: a cloned
+  repository's `.vscode/settings.json` could fold the hour buckets for good, delete the per-project split or make a
+  second window write the snapshot. A value you set in a workspace's settings stops applying; set it in your user
+  settings.
+* **A window that follows another no longer reads every transcript itself.** *Re-read Token History*, *Clear Stored
+  Data…*'s token snapshot and a switch of `tokenPace.attribution` or `tokenPace.showProjectNames` read the leading
+  window's snapshot there instead — with several windows open, a settings change made each of them read everything.
+* **A token snapshot that cannot be read is kept.** One cut short, or written by a later version, was replaced by a
+  rebuild from the transcripts without a word — the history older than the transcripts with it. It is now kept as
+  `state.json.unreadable-<time>` and the Output channel says so; *Clear Stored Data…* deletes it with the snapshot.
+* **Uninstalling Token Pace from one editor leaves its storage in the others.** The uninstall step removed the stored
+  data of VS Code, VS Code Insiders, VSCodium, Cursor and Windsurf alike; now only that of the editor it is removed
+  from.
+* **"Not today" lasts until midnight on the days the clocks change.** On the autumn day the alerts spoke again at
+  23:00, on the spring day only at 01:00 the next morning.
 
 ### Internal
 
@@ -48,6 +68,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * The quota fetch follows no redirect; the app-server's stdout is searched only in what arrived since the last
   newline and capped at 8 MiB per line; the unused `shadowingSources()` is gone and docs/quota-sources.md says what
   a shadowed status line reports.
+* Each window saves the token snapshot through a temp file of its own process (`state.json.tmp-<pid>`), so two
+  writers can no longer interleave one file. In the manifest, `capabilities.untrustedWorkspaces` is `limited` with the
+  five settings above as its `restrictedConfigurations`; its description is unchanged.
 * Reading a very long transcript line takes time in proportion to its length again (each chunk is searched once;
   before, every chunk was copied and searched together with the whole unfinished line).
 

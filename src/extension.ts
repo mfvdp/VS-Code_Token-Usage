@@ -96,7 +96,7 @@ import {
   PROJECT_SALT_KEY, StoredKey, StoredPaths,
 } from './storage'
 import { DayRange, dayOf, RangePreset, rangeFor } from './time'
-import { Forecast, PaceVerdict, ProjectLabel, QuotaState, Snapshot, Source } from './types'
+import { Forecast, PaceVerdict, ProjectLabel, QuotaState, READABLE_STATE_VERSIONS, Snapshot, Source } from './types'
 import {
   agentTreeFor, applyMessage, buildViewModel, DASHBOARD_SECTION_KEYS, defaultUiState, forecastsFor, isAgentSelectedIn, isChartSplit,
   restoreProjectFilter,
@@ -404,6 +404,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   // --------------------------------------------------------------- core objects
   const stored = loadSnapshot(paths.state)
+  // 2.1.1 audit A3-5: a snapshot that is there but cannot be used — cut short, or of a version this build does not read
+  // (a later build's, after a downgrade) — is rebuilt from the transcripts and saved over; the history older than them
+  // would go without a trace. A copy is kept beside it first, and the log says so.
+  keepUnreadableSnapshot(paths.state, stored, (m) => log.warn(m))
   // 1.14 §3 A2 rule 4: a 1.13 snapshot under project or session is not read on — the host re-reads, and says why.
   // Logged by `bootstrap` once the role is known (2.0 §3 C7, the 1.15 F4 pattern): a follower reads the leader's table as
   // it stands, re-reads nothing and says nothing; a takeover says it then (`becomeLeader`).
@@ -1304,7 +1308,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // started now could only race that one, or overwrite the file of the window that leads next.
     if (role === 'follower' || saving || disposed) return
     saving = true
-    const tmp = `${paths.state}.tmp`
+    // 2.1.1 audit A3-5: a temp file of this process — with leaderElection off, or a lease handed over while the old
+    // leader's save was under way, two windows wrote the same `state.json.tmp`.
+    const tmp = `${paths.state}.tmp-${process.pid}`
     try {
       await fs.promises.writeFile(tmp, JSON.stringify(agg.toSnapshot()))
       // `dispose` came while the file was written: the exit save has put a newer state in
@@ -1324,9 +1330,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   function saveStateSync(): void {
     if (role === 'follower') return
-    // A temp file of its own: a save still under way writes `state.json.tmp`, and two writers
+    // A temp file of its own: a save still under way writes `state.json.tmp-<pid>`, and two writers
     // on one file can leave the start of one snapshot in front of the end of the other.
-    const tmp = `${paths.state}.exit.tmp`
+    const tmp = `${paths.state}.exit.tmp-${process.pid}`
     try {
       fs.writeFileSync(tmp, JSON.stringify(agg.toSnapshot()))
       fs.renameSync(tmp, paths.state)
@@ -1931,6 +1937,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   async function rescan(): Promise<void> {
+    // 2.1.1 audit A3-4 (a): a follower never scans — it reads the leader's table as it stands. A full read of every
+    // transcript here was the read the role exists to rule out, and its result was never saved.
+    if (role === 'follower') {
+      log.info('Re-read in a follower window: the leading window\'s snapshot is read instead of the transcripts.')
+      followerReload()
+      return
+    }
     await showProgress(
       { location: vscode.ProgressLocation.Notification, title: t('Token Pace: re-reading token history…') },
       async () => {
@@ -2369,7 +2382,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       const attributionOn = before.attribution === 'none' && cfg.attribution !== 'none'
       const namesOn = cfg.attribution !== 'none' && before.showProjectNames === 'hash' && cfg.showProjectNames === 'basename'
       const namesOff = cfg.attribution !== 'none' && before.showProjectNames === 'basename' && cfg.showProjectNames === 'hash'
-      if (attributionOn || namesOn) {
+      if ((attributionOn || namesOn) && role === 'follower') {
+        // 2.1.1 audit A3-4 (a): a settings change reaches every window; only the leading one reads the transcripts
+        // again, and a follower reads what it writes.
+        log.info(attributionOn
+          ? `Attribution switched to "${cfg.attribution}" — the leading window re-reads; this one reads its snapshot.`
+          : `Project names switched to "${cfg.showProjectNames}" — the leading window re-reads; this one reads its snapshot.`)
+        followerReload()
+      } else if (attributionOn || namesOn) {
         log.info(attributionOn
           ? `Attribution switched to "${cfg.attribution}" — re-reading the transcripts.`
           : `Project names switched to "${cfg.showProjectNames}" — re-reading the transcripts.`)
@@ -2926,6 +2946,36 @@ function fileSize(file: string): number {
     return fs.statSync(file).size
   } catch {
     return 0
+  }
+}
+
+/**
+ * 2.1.1 audit A3-5: copies a snapshot file that exists but cannot be used (`stored` undefined after a parse failure, or a
+ * version outside READABLE_STATE_VERSIONS) to `<file>.unreadable-<ms>` and logs one English line — the rebuild that follows
+ * replaces the only copy of the history older than the transcripts. *Clear Stored Data…*'s snapshot item deletes the
+ * copies with the file (`storage.ts`). A missing file, or one that reads, is left alone.
+ */
+export function keepUnreadableSnapshot(file: string, stored: Snapshot | undefined, warn: (m: string) => void, now = Date.now()): string | null {
+  const version = (stored as { version?: unknown } | null | undefined)?.version
+  if (stored !== undefined && stored !== null && typeof version === 'number' && READABLE_STATE_VERSIONS.includes(version)) return null
+  let size: number
+  try {
+    const st = fs.lstatSync(file)
+    if (!st.isFile()) return null
+    size = st.size
+  } catch {
+    return null
+  }
+  if (size === 0) return null
+  const kept = `${file}.unreadable-${now}`
+  const why = stored === undefined || stored === null ? 'it does not parse' : `its version ${typeof version === 'number' ? version : '?'} is not one this build reads`
+  try {
+    fs.copyFileSync(file, kept, fs.constants.COPYFILE_EXCL)
+    warn(`The stored token snapshot cannot be used (${why}): the transcripts are read again, and the file is kept as ${path.basename(kept)}.`)
+    return kept
+  } catch (e) {
+    warn(`The stored token snapshot cannot be used (${why}) and could not be kept aside (${(e as NodeJS.ErrnoException).code ?? 'error'}): the transcripts are read again.`)
+    return null
   }
 }
 

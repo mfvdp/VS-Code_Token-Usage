@@ -2826,8 +2826,9 @@ test('while the agent poll is on the state is saved every 10 s, while it is off 
   const writes: string[] = []
   const ROLLUP_MS = 6 * 60 * 60_000
   const run = async (fx: Fixture, pollOn: boolean): Promise<{ timed: number[]; exit: number }> => {
-    const tmp = `${fx.stateFile}.tmp`
-    const exitTmp = `${fx.stateFile}.exit.tmp`
+    // 2.1.1 audit A3-5 (pinned and changed): the temp files carry the process id.
+    const tmp = `${fx.stateFile}.tmp-${process.pid}`
+    const exitTmp = `${fx.stateFile}.exit.tmp-${process.pid}`
     writes.length = 0
     renamed.length = 0
     // A save has ended once its temp file was renamed into place: the write is under way before
@@ -3859,7 +3860,8 @@ test('a replay still saving at disposal draws no frame after it and leaves the e
   const fx = makeFixture()
   const seeded = await seedSnapshot(fx, 8)
   assert.equal(seeded.agentsRevision, 0)
-  const tmp = `${fx.stateFile}.tmp`
+  // 2.1.1 audit A3-5 (pinned and changed): the temp file carries the process id.
+  const tmp = `${fx.stateFile}.tmp-${process.pid}`
   // The module object itself, as in `blindRecursiveWatchers`: the bundle reads `writeFile` from
   // it at every call.
   const promises = (require('fs') as typeof fs).promises as unknown as { writeFile: (...args: unknown[]) => Promise<void> }
@@ -6776,5 +6778,64 @@ test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) 
   } finally {
     setKeyCase()
     configureRoots()
+  }
+})
+
+test('2.1.1 audit A3-4 (a): a follower never reads the transcripts — Rescan, Clear Stored Data\'s token snapshot and an attribution or names switch read the leading window\'s snapshot instead of a cold scan', async () => {
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { settings: { 'tokenPace.attribution': 'none', 'tokenPace.showProjectNames': 'hash' } })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(200)
+    await state.execute('tokenPace.rescan')
+    assert.match(state.logText(), /Re-read in a follower window: the leading window's snapshot is read instead of the transcripts\./)
+    // Clear Stored Data with the token snapshot: the deletion, then the leader's table (none yet) — no read of ours.
+    await state.execute('tokenPace.clearStoredData')
+    const offered = state.quickPicks[state.quickPicks.length - 1]
+    const snapshot = offered.items.find((i) => i.key === 'state')
+    assert.ok(snapshot, offered.items.map((i) => String(i.label)).join(' | '))
+    state.answers.push([snapshot], 'Delete')
+    await state.execute('tokenPace.clearStoredData')
+    // A switch of attribution, then of the names: the leading window re-reads, this one reads its snapshot.
+    state.set('tokenPace.attribution', 'project')
+    state.fireConfigChange(['tokenPace.attribution'])
+    state.set('tokenPace.showProjectNames', 'basename')
+    state.fireConfigChange(['tokenPace.showProjectNames'])
+    await sleep(300)
+    assert.match(state.logText(), /Attribution switched to "project" — the leading window re-reads; this one reads its snapshot\./)
+    assert.match(state.logText(), /Project names switched to "basename" — the leading window re-reads; this one reads its snapshot\./)
+    assert.doesNotMatch(state.logText(), /Cold start done/)
+    assert.doesNotMatch(state.logText(), /re-reading the transcripts/)
+    assert.equal(fs.existsSync(fx.stateFile), false, 'a follower wrote the shared snapshot')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    intervals.restore()
+  }
+})
+
+test('2.1.1 audit A3-5: a token snapshot that is cut short, or of a version this build does not read, is kept as state.json.unreadable-<ms> before the transcripts are read again, and the log says so; a readable one is left alone', async () => {
+  for (const [content, why] of [
+    ['{"version":9,"buckets":[{"hour":1', 'it does not parse'],
+    [JSON.stringify({ version: 10, buckets: [], cursors: {} }), 'its version 10 is not one this build reads'],
+  ] as const) {
+    const fx = makeFixture()
+    fs.mkdirSync(fx.storage, { recursive: true })
+    fs.writeFileSync(fx.stateFile, content)
+    await activateHost(fx, REPO)
+    await waitOwnColdStart(state)
+    const kept = fs.readdirSync(fx.storage).filter((n) => n.startsWith('state.json.unreadable-'))
+    assert.equal(kept.length, 1, fs.readdirSync(fx.storage).join(' | '))
+    assert.equal(fs.readFileSync(path.join(fx.storage, kept[0]), 'utf8'), content)
+    assert.ok(state.logText().includes(`The stored token snapshot cannot be used (${why}): the transcripts are read again, and the file is kept as ${kept[0]}.`), state.logText())
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // The next start reads the rebuilt snapshot and keeps nothing more.
+    await activateHost(fx, REPO)
+    await sleep(200)
+    assert.equal(fs.readdirSync(fx.storage).filter((n) => n.startsWith('state.json.unreadable-')).length, 1)
+    assert.doesNotMatch(state.logText(), /cannot be used/)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
   }
 })

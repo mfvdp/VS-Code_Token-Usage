@@ -458,3 +458,54 @@ test('the prompt list is in the list by its file name after the keep-warm accoun
   assert.deepEqual(log, ['Stored data removed: Prompts (prompts.json)'])
   assert.equal(inventory(paths, new FakeMemento()).find((i) => i.key === 'prompts')?.present, false)
 })
+
+test('2.1.1 audit A3-6: the uninstall hook removes the storage of the editor whose copy is removed — not VS Code Insiders\', VSCodium\'s or Cursor\'s — and nothing from an extensions folder of no known editor', () => {
+  const { spawnSync } = require('node:child_process') as typeof import('node:child_process')
+  const { ROOT } = require('./helpers/nls') as typeof import('./helpers/nls')
+  const hook = fs.readFileSync(path.join(ROOT, 'scripts', 'uninstall.js'), 'utf8')
+  const run = (extensionsFolder: string | null): { home: string; left: string[] } => {
+    const home = scratchDir('uninstall')
+    const config = process.platform === 'win32' ? path.join(home, 'AppData', 'Roaming')
+      : process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support') : path.join(home, '.config')
+    for (const app of ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf']) {
+      const storage = path.join(config, app, 'User', 'globalStorage', 'frederik.token-pace')
+      fs.mkdirSync(storage, { recursive: true })
+      fs.writeFileSync(path.join(storage, 'state.json'), '{}')
+    }
+    const extDir = extensionsFolder === null
+      ? path.join(home, 'portable', 'data', 'ext', 'frederik.token-pace-2.1.0')
+      : path.join(home, extensionsFolder, 'extensions', 'frederik.token-pace-2.1.0')
+    fs.mkdirSync(path.join(extDir, 'scripts'), { recursive: true })
+    const script = path.join(extDir, 'scripts', 'uninstall.js')
+    fs.writeFileSync(script, hook)
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming') }
+    if (process.platform !== 'win32' && process.platform !== 'darwin') env.XDG_CONFIG_HOME = config
+    const r = spawnSync(process.execPath, [script], { env, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    const left = ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf']
+      .filter((app) => fs.existsSync(path.join(config, app, 'User', 'globalStorage', 'frederik.token-pace')))
+    return { home, left }
+  }
+  assert.deepEqual(run('.vscode').left, ['Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'])
+  assert.deepEqual(run('.vscode-insiders').left, ['Code', 'VSCodium', 'Cursor', 'Windsurf'])
+  assert.deepEqual(run('.vscode-oss').left, ['Code', 'Code - Insiders', 'Cursor', 'Windsurf'])
+  assert.deepEqual(run('.cursor').left, ['Code', 'Code - Insiders', 'VSCodium', 'Windsurf'])
+  assert.deepEqual(run('.windsurf').left, ['Code', 'Code - Insiders', 'VSCodium', 'Cursor'])
+  // An extensions folder of no known editor: nothing is removed.
+  assert.deepEqual(run(null).left, ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'])
+})
+
+test('2.1.1 audit A3-5: deleting the token snapshot removes the copies kept of an unreadable one and the per-process temp files — nothing else', async () => {
+  const dir = scratchDir('storage')
+  const paths = pathsIn(dir)
+  fs.writeFileSync(paths.state, '{}')
+  fs.writeFileSync(`${paths.state}.unreadable-1790000000000`, '{"version":10}')
+  fs.writeFileSync(`${paths.state}.tmp-4821`, '{"half":')
+  fs.writeFileSync(`${paths.state}.exit.tmp-4821`, '{"half":')
+  fs.writeFileSync(`${paths.state}.unreadable-notes`, 'not ours')
+  fs.writeFileSync(path.join(dir, 'other.json.unreadable-1790000000000'), 'not ours')
+  const result = await deleteItems(['state'], paths, new FakeMemento())
+  assert.deepEqual(result, { deleted: ['state'], failed: [] })
+  const left = fs.readdirSync(dir).filter((n) => n.includes('state.json') || n.includes('unreadable')).sort()
+  assert.deepEqual(left, ['other.json.unreadable-1790000000000', 'state.json.unreadable-notes'])
+})

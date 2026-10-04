@@ -196,7 +196,9 @@ address — `host`, `user`, `from`, `to`, `chatId` and `server` — read `set` o
 
 **Clear Stored Data…** lists what the extension has stored, each with its size, and deletes
 what you pick: the token snapshot (`state.json` — since 1.14 with the project salt `tokenPace.projectSalt`, so the
-pseudonyms the re-read makes cannot be matched with those of an earlier export), the quota cache (`quota.json` — the readings of
+pseudonyms the re-read makes cannot be matched with those of an earlier export; since 2.1.1 with any
+`state.json.unreadable-<time>`, the copy kept of a snapshot that could not be read — cut short, or written by a later
+version — before the transcripts were read again, which the Output channel names), the quota cache (`quota.json` — the readings of
 Token Pace's own fetch, the time of its next attempt and, per provider, its last failed attempt), the quota
 history (`quotaHistory.json`), the status-line mirror (`statusline-mirror.json`), the
 [agent hook](agents.md#the-agent-hook)'s mirror (`agent-hook.jsonl`), the keep-warm accounting (`keepwarm.json`, the
@@ -225,7 +227,9 @@ bridge's install record is kept too: it is the undo.
 
 **Uninstalling** through the Extensions view runs a `vscode:uninstall` hook that removes the
 extension's `globalStorage` directory, best effort, and only when the path ends in exactly
-`User/globalStorage/frederik.token-pace`. The copies of the two scripts go with it — the agent hook's
+`User/globalStorage/frederik.token-pace` — since 2.1.1 only that of the editor the extension is removed from
+(VS Code, VS Code Insiders, VSCodium, Cursor or Windsurf, told by the extensions folder the copy lies in), so a
+copy in another editor keeps its snapshot; from an extensions folder of no known editor nothing is removed. The copies of the two scripts go with it — the agent hook's
 `agent-hook.js` and the status-line bridge's `statusline-bridge.js` —, so a hook still entered in
 Claude Code's settings, or a status line still connected, would then start a script that is gone:
 remove the hook's entries and run *Token Pace: Disconnect Claude Status Line* first. A notification channel's

@@ -101,7 +101,7 @@ power-user settings sit at the end of their group.
 | `codexAppServer.mode` | `persistent` | `persistent` (one long-running `codex app-server` per editor, kept by the fetching window: every fetch asks it over the same connection, and its rate-limit pushes are taken as they arrive — [The Codex app-server](quota-sources.md#the-codex-app-server)) or `oneShot` (a child per fetch, ended once it answered). Machine-scoped, so a workspace cannot override your choice |
 | `credentials.keychain` | `true` | On macOS look for the token in the Keychain item Claude Code keeps it in — before `~/.claude/.credentials.json`, only after you allowed the Keychain too, and in a VS Code window first only when you fetch by hand; on Linux after that file, with `secret-tool` ([Credentials](quota-sources.md#what-the-fetch-does)). Machine-scoped |
 | `pollOnlyWhenFocused` | `true` | Skip scheduled fetches after ten minutes in the background — the attempt then reads `waiting for focus`. A manual fetch always runs |
-| `leaderElection` | `true` | With several windows open, let one do the fetching and have the others follow its files |
+| `leaderElection` | `true` | With several windows open, let one do the fetching and have the others follow its files. Machine-scoped since 2.1.1, so a workspace cannot make a window a second writer |
 
 ## Paths
 
@@ -115,11 +115,11 @@ power-user settings sit at the end of their group.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `hourRetentionDays` | `45` | How long hour buckets are kept (1–3650) before they are folded into days. Irreversible |
-| `retentionDays` | `400` | How long day buckets are kept (60–36500) before they are folded into months. Claude Code and Gemini CLI delete their own transcripts after about 30 days by default, so what is older lives only in the snapshot |
+| `hourRetentionDays` | `45` | How long hour buckets are kept (1–3650) before they are folded into days. Irreversible. Machine-scoped since 2.1.1, so a workspace cannot fold them |
+| `retentionDays` | `400` | How long day buckets are kept (60–36500) before they are folded into months. Claude Code and Gemini CLI delete their own transcripts after about 30 days by default, so what is older lives only in the snapshot. Machine-scoped since 2.1.1, so a workspace cannot change the shared snapshot |
 | `quotaHistoryDays` | `30` | How long quota readings are kept as a time series (0–90). `0` empties the `forecast` entry of `statusBar.show` and the `history` section of the dashboard, and leaves the quota cards without a sparkline or a forecast line |
-| `attribution` | `none` | `none`, `project` or `session` — `project` and `session` store and show the same: the per-project figures (a salted key per project folder, one for Claude Code, Codex and Gemini CLI alike, a worktree's agents included) and a record per session transcript. Switching it on reads the transcripts again; switching between `project` and `session` changes nothing, and back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again ([Sessions and projects](sessions.md#switching)) |
-| `showProjectNames` | `hash` | `hash` (a salted, stable pseudonym such as `p:8f31c0a4e2b1`, screen-share safe — the default since 1.14) or `basename` (the project folder's name, held to `A–Z`, `a–z`, `0–9` and `_ . : @ -`). Switching to `hash` drops the names at once; switching to `basename` reads the transcripts again, since a folder's name is read only while names are on |
+| `attribution` | `none` | `none`, `project` or `session` — `project` and `session` store and show the same: the per-project figures (a salted key per project folder, one for Claude Code, Codex and Gemini CLI alike, a worktree's agents included) and a record per session transcript. Switching it on reads the transcripts again; switching between `project` and `session` changes nothing, and back to `none` folds the per-project split back and deletes the session records, the totals exact, reading nothing again ([Sessions and projects](sessions.md#switching)). Machine-scoped since 2.1.1, so a workspace cannot change the shared snapshot |
+| `showProjectNames` | `hash` | `hash` (a salted, stable pseudonym such as `p:8f31c0a4e2b1`, screen-share safe — the default since 1.14) or `basename` (the project folder's name, held to `A–Z`, `a–z`, `0–9` and `_ . : @ -`). Switching to `hash` drops the names at once; switching to `basename` reads the transcripts again, since a folder's name is read only while names are on. Machine-scoped since 2.1.1, so a workspace cannot change the shared snapshot |
 
 ## Alerts
 

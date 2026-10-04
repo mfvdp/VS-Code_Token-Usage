@@ -550,3 +550,26 @@ test('2.0 P7 (§3 B10 rule 3): the Data part counts the transcripts per provider
   assert.ok(bad.includes('– total(s) short of input + output · – tool call(s) not counted'), bad)
   assert.equal(bad.includes('/home/tester/x'), false)
 })
+
+test('2.1.1 audit A3-1: Copy Diagnostics masks the credentials in http.proxy, a password holding an @, and a proxy value without a scheme — none of the secrets appears', () => {
+  assert.equal(maskProxyUrl('http://bob:p@ssw0rd@proxy.corp:3128'), 'http://bob:***@proxy.corp:3128')
+  assert.equal(maskProxyUrl('carol:Hunter2@proxy.corp:3128'), 'carol:***@proxy.corp:3128')
+  assert.equal(maskProxyUrl('dave@proxy.corp:3128'), 'dave@proxy.corp:3128')
+  assert.equal(maskProxyUrl('http://proxy.corp:3128/path@x'), 'http://proxy.corp:3128/path@x')
+  assert.equal(maskProxyUrl('*.corp,localhost'), '*.corp,localhost')
+  const out = buildDiagnostics(input({
+    http: {
+      proxy: { value: 'http://alice:S3cretPass@proxy.corp:8080', origin: 'user' },
+      proxySupport: { value: 'override', origin: 'user' },
+      proxyStrictSSL: { value: true, origin: 'default' },
+    },
+    proxyEnv: [
+      { name: 'HTTP_PROXY', value: 'carol:Hunter2@proxy.corp:3128' },
+      { name: 'HTTPS_PROXY', value: 'http://bob:p@ssw0rd@proxy.corp:3128' },
+    ],
+  }))
+  for (const secret of ['S3cretPass', 'Hunter2', 'ssw0rd']) assert.equal(out.includes(secret), false, `the report shows ${secret}`)
+  assert.match(out, /http\.proxy +\(user\) "http:\/\/alice:\*\*\*@proxy\.corp:8080"/)
+  assert.match(out, /HTTP_PROXY +carol:\*\*\*@proxy\.corp:3128/)
+  assert.match(out, /HTTPS_PROXY +http:\/\/bob:\*\*\*@proxy\.corp:3128/)
+})

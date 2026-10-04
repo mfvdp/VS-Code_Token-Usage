@@ -123,11 +123,14 @@ const ENTRY_TTL_MS = 45 * 24 * 60 * 60 * 1000
 const MAX_ENTRIES = 200
 const DEFAULT_STALE_MS = 20 * 60 * 1000
 
-/** Next local midnight — "not today" means this calendar day in the user's zone. */
+/**
+ * Next local midnight — "not today" means this calendar day in the user's zone. 2.1.1 audit A3-7: the calendar's next
+ * day, not today's midnight plus 24 hours, which on the day the clocks go back ended at 23:00 and on the day they go
+ * forward at 01:00 the day after.
+ */
 export function nextLocalMidnight(now: number): number {
   const d = new Date(now)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime() + 24 * 60 * 60 * 1000
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
 }
 
 function providerName(source: AlertSubject): string {

@@ -287,14 +287,17 @@ export function scrubHome(text: string, home: string): string {
 
 /**
  * Removes the password from a proxy URL: `scheme://user:pass@host:port` becomes
- * `scheme://user:***@host:port`. A value without credentials (or without a
- * scheme, such as a NO_PROXY host list) is returned unchanged.
+ * `scheme://user:***@host:port`. A value without credentials (such as a NO_PROXY host
+ * list) is returned unchanged. 2.1.1 audit A3-1: the scheme is optional — curl and most
+ * tools take `user:pass@host:port` in HTTP_PROXY — and the credentials run to the LAST
+ * `@` before the host, so a password holding an `@` is masked whole.
  */
 export function maskProxyUrl(url: string): string {
   if (typeof url !== 'string' || url.length === 0) return url
   return url.replace(
-    /^([a-z][a-z0-9+.-]*:\/\/)([^/?#@]*)@/i,
-    (_all, scheme: string, userinfo: string) => {
+    /^([a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)@/i,
+    (_all, scheme: string | undefined, userinfo: string) => {
+      scheme = scheme ?? ''
       const colon = userinfo.indexOf(':')
       if (colon === -1) return `${scheme}${userinfo}@`
       return `${scheme}${userinfo.slice(0, colon)}:***@`
@@ -534,7 +537,9 @@ function notificationsLines(n: NotificationsDiag | null | undefined): string[] {
 }
 
 function httpLine(name: string, s: HttpSetting): string {
-  const value = s.value === undefined || s.value === '' ? '–' : JSON.stringify(s.value)
+  // 2.1.1 audit A3-1: `http.proxy` may carry `user:pass@` like the environment's proxy URLs — masked the same way.
+  const shown = typeof s.value === 'string' ? maskProxyUrl(s.value) : s.value
+  const value = shown === undefined || shown === '' ? '–' : JSON.stringify(shown)
   return `${name.padEnd(22)}(${s.origin}) ${value}`
 }
 

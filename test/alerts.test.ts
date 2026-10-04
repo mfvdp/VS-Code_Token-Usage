@@ -719,3 +719,20 @@ test('a quota threshold and a budget in one evaluation stay two messages', async
   const out = await h.alerts.evaluate([quota([win({ percent: 82 })])], noVerdicts, noForecasts, NOW, [budget()])
   assert.deepEqual(out.map((d) => d.kind), ['threshold', 'budget'])
 })
+
+test('2.1.1 audit A3-7: "Not today" ends at the next local midnight on the two days the clocks change, too (Europe/Berlin)', () => {
+  const saved = process.env.TZ
+  process.env.TZ = 'Europe/Berlin'
+  try {
+    // The autumn day has 25 hours: 10:00 CET → midnight is 15 hours on (was 23:00 the same day).
+    assert.equal(new Date(nextLocalMidnight(Date.parse('2026-10-25T10:00:00+01:00'))).toISOString(), '2026-10-25T23:00:00.000Z')
+    // The spring day has 23 hours: 10:00 CEST → midnight is 14 hours on (was 01:00 the day after).
+    assert.equal(new Date(nextLocalMidnight(Date.parse('2026-03-29T10:00:00+02:00'))).toISOString(), '2026-03-29T22:00:00.000Z')
+    // An ordinary day, and a moment just before midnight.
+    assert.equal(new Date(nextLocalMidnight(Date.parse('2026-07-01T10:00:00+02:00'))).toISOString(), '2026-07-01T22:00:00.000Z')
+    assert.equal(new Date(nextLocalMidnight(Date.parse('2026-10-25T23:59:00+01:00'))).toISOString(), '2026-10-25T23:00:00.000Z')
+  } finally {
+    if (saved === undefined) delete process.env.TZ
+    else process.env.TZ = saved
+  }
+})

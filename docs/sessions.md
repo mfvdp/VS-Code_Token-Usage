@@ -138,7 +138,9 @@ holds for `attribution` itself: with `project` or `session` in its own settings 
 or one of 1.13 or earlier — it shows every figure of that snapshot without a project split, says nothing (the line
 *The per-project figures of 1.14 need one re-read of the transcripts.* is the reading window's alone) and reads
 nothing again; when it takes the lease over, it reads the transcripts once and, for an old snapshot, says that line
-once. Set `attribution` and `showProjectNames` the same in every window.
+once. Since 2.1.1 both settings are machine-scoped: a workspace cannot set them, so every window of one machine reads the
+same value; a switch re-reads the transcripts in the leading window only, and a following window — as on *Re-read Token
+History* — reads the leading window's snapshot instead.
 
 A switch made while the transcripts are still being read — the first start's reading, or a second switch right
 after a first — stops the reading under way and starts again under the newest settings (since 2.0): whatever the

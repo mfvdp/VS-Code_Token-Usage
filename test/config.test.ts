@@ -765,3 +765,17 @@ test('2.0 P7 (§3 B7 rules 2–4, 8): the manifest offers Gemini CLI wherever a 
   const manifest = readJson('package.json') as { keywords: string[] }
   for (const k of ['gemini', 'gemini cli', 'google']) assert.ok(manifest.keywords.includes(k), k)
 })
+
+test('2.1.1 audit A3-3: the settings that rewrite the shared snapshot or its writer are machine-scoped and restricted in untrusted workspaces — a cloned repository\'s .vscode/settings.json cannot fold, delete or re-key the history', () => {
+  const shared = [
+    'tokenPace.attribution', 'tokenPace.showProjectNames', 'tokenPace.hourRetentionDays', 'tokenPace.retentionDays',
+    'tokenPace.leaderElection',
+  ]
+  for (const key of shared) assert.equal(properties[key].scope, 'machine', `${key} must be machine-scoped`)
+  const caps = (readManifest<{ capabilities: { untrustedWorkspaces: { supported: unknown; restrictedConfigurations?: string[]; description?: string } } }>()).capabilities
+  // `restrictedConfigurations` is read by VS Code only under `limited` support — the description says what Restricted Mode turns off.
+  assert.equal(caps.untrustedWorkspaces.supported, 'limited')
+  assert.deepEqual(caps.untrustedWorkspaces.restrictedConfigurations, shared)
+  for (const key of caps.untrustedWorkspaces.restrictedConfigurations ?? []) assert.ok(properties[key], `${key} is no setting`)
+  assert.ok(caps.untrustedWorkspaces.description?.endsWith('All of these are disabled in Restricted Mode.'))
+})

@@ -206,6 +206,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C5, T-5): a rollup test holds V-1's hour part (`foldedHourBoundary`), which no test caught when reverted
   to the horizon of the setting: replies at 20:30 UTC rolled up under Tokyo with 45 days, then under UTC with 90, then a
   switch — 55,000, not 74,900.
+* Audit round 2 (C5, T-6): an extension test holds the host's check at *Re-read Token History* (`transcriptMayBeThere`,
+  C4's F-2): a stored file in a directory without the right to search it keeps its usage and the log names Claude Code;
+  the host handing `fs.existsSync` instead passed every extension test before.
 
 ## 2.1.1 — <date set at publish>
 

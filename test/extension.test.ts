@@ -7357,3 +7357,33 @@ test('2.1.2 C3 (audit R-1): Re-read Token History while a transcript cannot be o
   assert.equal(claudeInput(stored()), 190 + 70 + 5)
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
+
+// 2.1.2 C5 (audit T-6): the host's check of a stored file at Re-read Token History is `transcriptMayBeThere` (2.1.2 C4,
+// F-2) — handing `fs.existsSync` instead, which says no for a file in a directory without the right to search it,
+// passed every extension test.
+test('2.1.2 C5 (audit T-6): Re-read Token History while a directory of transcripts cannot be searched keeps the stored usage of its file (its provider by the max rule, the log names it) — the host asks whether the file may be there, not fs.existsSync', async (t) => {
+  const fx = makeFixture()
+  const dir = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic-t6')
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, '1a2b3c4d-0000-4000-8000-00000000c5c6.jsonl')
+  fs.writeFileSync(file, claudeLine({ id: 'msg_syn_c5_t6', ts: T, usage: { input: 70, output: 3 }, final: true }) + '\n')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const claudeInput = (s: Snapshot): number => s.buckets.filter((b) => b.source === 'claude').reduce((n, b) => n + b.input, 0)
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.equal(claudeInput(stored()), 190 + 70)
+  fs.chmodSync(dir, 0o000)
+  try {
+    if (fs.existsSync(file)) {
+      t.skip('running with the right to search any directory: the fault cannot be made')
+      disposeAll(LIVE.pop()!)
+      return
+    }
+    await state.execute('tokenPace.rescan')
+    assert.match(state.logText(), /Kept by the larger of the two, as the files are there but were not read: claude \(1 file\(s\)\)/)
+    assert.equal(claudeInput(stored()), 190 + 70, 'the usage of the file in the directory that cannot be searched was dropped')
+  } finally {
+    fs.chmodSync(dir, 0o755)
+  }
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})

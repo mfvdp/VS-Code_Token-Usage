@@ -151,7 +151,16 @@ function formatParts(ms: number, zone: string | undefined): ZoneParts {
 function pad2(n: number): string { return String(n).padStart(2, '0') }
 function pad4(n: number): string { return String(n).padStart(4, '0') }
 
-function boundaryHour(cfg: TimeConfig): number {
+/**
+ * 2.1.2 C3 (audit R-2): the zone a configuration resolves to, by name — `system` (and an invalid name, which falls back to
+ * it) as the machine's zone of now, so that a record of it keeps meaning the same zone when the machine's changes.
+ */
+export function zoneName(z: Zone): string {
+  return resolveZone(z) ?? new Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC'
+}
+
+/** The hour a configuration's day begins at, 0..23 (an invalid value is 0). */
+export function boundaryHour(cfg: Pick<TimeConfig, 'dayBoundaryHour'>): number {
   const h = Number(cfg.dayBoundaryHour)
   if (!Number.isFinite(h)) return 0
   return Math.min(23, Math.max(0, Math.floor(h)))

@@ -200,9 +200,10 @@ that the transcripts still hold, it just takes a moment on the first start.
 
 ## What the snapshot keeps
 
-Since 2.1.2 the read positions, which only grew, are bounded, and the counted Claude replies are kept beside the open
-ones. Both additions to the snapshot (`goneFiles`, `claudeSeen`, and the mark `goneSince` on a read position) are
-additive — `STATE_VERSION` stays 9 —, and a window still on 2.1.1 reads the snapshot without them.
+Since 2.1.2 the read positions, which only grew, are bounded, the counted Claude replies are kept beside the open
+ones, and the snapshot says under which time zone and day boundary its days were formed. The additions to the snapshot
+(`goneFiles`, `claudeSeen`, `dayLabels`, and the mark `goneSince` on a read position) are additive — `STATE_VERSION`
+stays 9 —, and a window still on 2.1.1 reads the snapshot without them.
 
 **Read positions** (`cursors`). Every transcript gets one when it is first opened — not one that cannot be opened —, keyed
 by its path, with a Gemini CLI recording's counted ids (`geminiSeen`, at most 20 000) on it. When a sweep of every
@@ -236,6 +237,16 @@ re-read after a switch keeps the stored ids beside the ones it reads, and *Re-re
 days before the first reply it reads again, so a copy of a reply whose transcript is gone — a session resumed, a
 transcript restored from a backup — is not counted beside the history kept for it. A 2.1.1 window passes over the table and counts a copy as before.
 
+**How the days were formed** (`dayLabels`). The roll-up folds hours into local days under the time zone and
+`tokenPace.dayBoundaryHour` of that moment, and a day it has formed keeps its date. Since 2.1.2 the snapshot records
+under which zone (by name, the machine's zone too — `Europe/Berlin`, say —, never just "system") and which boundary
+hour it folded which hours: one entry while nothing changes, one more each time the zone or the boundary hour
+changed (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, or the machine's zone with the default `system` — a laptop
+taken to another time zone), at most 64. A line that arrives late for an hour already folded goes to the day that
+roll-up gave that hour, and a re-read (below) compares an hour with the stored day it was folded into. A 2.1.1 window
+drops the record when it saves; the next roll-up of 2.1.2 starts it again and takes every older day as formed under
+the zone and boundary of that moment — as every build before 2.1.2 did.
+
 ## What a re-read keeps
 
 Since 2.1.2. Three changes make Token Pace read every transcript again: `tokenPace.attribution` switched from `none` to
@@ -251,7 +262,13 @@ too, and the first day of the coverage stays the first day the snapshot had, and
 position the reading did not meet is kept as it was: a file it could not open (locked, no permission) or whose
 directory it could not walk (a share or a disk away) is read on from where it was, so only what is added to it is
 counted, and a file that is gone is marked by the next sweep and replaced by its fingerprint after 45 days, as above.
-Switching off and on again changes no total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
+Switching off and on again changes no total. The hours are compared with the stored days they were folded into, so a
+time zone or day boundary changed since (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, a laptop in another zone)
+counts nothing twice — for days formed by 2.1.2 or later; days formed before, or while a 2.1.1 window saved the
+snapshot, are compared under the zone and boundary of the first roll-up after it, and usage near midnight of such a day
+can be counted twice when the zone or boundary had changed before. The tool rows are dated by the machine's zone when
+a line is read, not by these settings: after the machine's zone changed, the tool calls of the hours near midnight
+in the last 90 days can be counted twice in the tool table — the token figures are not affected. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
 it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
 again; it shows the leading window's snapshot. *Clear Stored Data…* is a fresh start from the transcripts and carries
 nothing over.

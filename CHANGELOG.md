@@ -61,6 +61,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   (C1 fingerprinted it, so a transcript the re-read could not open or whose directory it could not walk lost every line
   added to it later); under `max` it keeps the stored `claudeSeen` beside the re-read's, and under `before` a provider
   with a stored file the re-read did not read although it exists (the host's `fs.existsSync`) keeps the `max` rule.
+* Audit round 2 (C3, R-2): `Snapshot.dayLabels` (additive, at most `DAY_LABELS_CAP` 64 segments) records under which
+  zone (resolved by name, `zoneName` in src/time.ts) and day boundary the roll-up folded which hours; `carryHistory`
+  compares a re-read hour with a stored day or month through it (and the `before` rule's first day and session cut),
+  the stored day horizon is the last roll-up's, and a late line for a folded hour goes to the day that roll-up gave it
+  (`labelledDayOf`). Before, a zone or day-boundary change followed by a switch counted usage near midnight twice
+  (+6.7 % of the moved history in the reviewer's run). Tool rows keep their ingest dates (the machine's zone): an OS
+  zone change can still double tool calls near midnight in the 90-day tool table, as docs/counting.md says.
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 * Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's

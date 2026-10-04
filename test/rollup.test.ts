@@ -624,3 +624,181 @@ test('2.1.2 C2 (audit L-2): before — the counted Claude ids of the days before
   maxed.addClaudeLine(gone, projectCtx('-home-u-gone', 'fork.jsonl'))
   assert.equal(maxed.all().reduce((s, b) => s + b.input, 0), 23 + 3 + 29, 'under max the copy of a carried reply was counted beside it')
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C3 (audit R-2): the day buckets of a snapshot keep the labels their roll-up gave them, under the zone and the
+// day boundary of that time. A re-read hour compared with a stored day was brought to a day under today's — after a
+// change of tokenPace.timezone, of tokenPace.dayBoundaryHour or of the machine's zone, the usage near midnight was in
+// two different day cells on the two sides, and the max rule kept both. The snapshot now records which configuration
+// labelled which hours (`dayLabels`), and the carry maps a re-read hour through it.
+// ---------------------------------------------------------------------------
+
+const tokyo: TimeConfig = { ...utc, zone: 'Asia/Tokyo' }
+const boundary6: TimeConfig = { ...utc, dayBoundaryHour: 6 }
+const newYork: TimeConfig = { ...utc, zone: 'America/New_York' }
+const r2Line = (id: string, ts: number, input = 10): string =>
+  claudeLine({ id, ts, cwd: null, sessionId: null, final: true, usage: { input, output: 1 } })
+const inputOf = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input, 0)
+
+for (const [label, A, B] of [
+  ['tokenPace.timezone utc → Asia/Tokyo', utc, tokyo],
+  ['tokenPace.dayBoundaryHour 0 → 6', utc, boundary6],
+] as Array<[string, TimeConfig, TimeConfig]>) {
+  for (const rule of ['max', 'before'] as const) {
+    test(`2.1.2 C3 (audit R-2): ${label}, then a re-read (${rule}) with nothing deleted — the totals stay; a deleted reply near midnight is carried exactly once`, () => {
+      const stored = new Aggregator()
+      stored.timeConfig = A
+      const reread = rereadUnder('project')
+      reread.timeConfig = B
+      let n = 0
+      // Two replies a day at 03:30 and 23:30 UTC, 5 to 14 days back; every transcript still on disk.
+      for (let d = 5; d < 15; d++) {
+        for (const h of [3.5, 23.5]) {
+          const line = r2Line(`msg_r2_${label}_${rule}_${++n}`, Date.UTC(2026, 8, 3) - d * DAY + h * 3_600_000)
+          stored.addClaudeLine(line, CTX)
+          reread.addClaudeLine(line, projectCtx('-home-u-a'))
+        }
+      }
+      // Deleted before the re-read: a reply at 23:45 UTC 20 days back (before the re-read's first day) and, under max, one
+      // at 23:45 UTC 8 days back among the replies still on disk — in the snapshot only.
+      stored.addClaudeLine(r2Line(`msg_r2_${label}_${rule}_gone`, Date.UTC(2026, 8, 3) - 20 * DAY + 23.75 * 3_600_000, 1000), CTX)
+      if (rule === 'max') stored.addClaudeLine(r2Line(`msg_r2_${label}_${rule}_gone2`, Date.UTC(2026, 8, 3) - 8 * DAY + 23.75 * 3_600_000, 3000), CTX)
+      stored.rollup(NOW, 2, 400, A)
+      const before = inputOf(stored)
+      assert.equal(before, 200 + 1000 + (rule === 'max' ? 3000 : 0))
+      reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, rule)
+      assert.equal(inputOf(reread), before, 'usage near midnight counted twice, or the deleted reply lost or doubled')
+      reread.rollup(NOW, 2, 400, B)
+      assert.equal(inputOf(reread), before)
+      // A second re-read under B over the result changes nothing.
+      const again = rereadUnder('project')
+      again.timeConfig = B
+      n = 0
+      for (let d = 5; d < 15; d++) {
+        for (const h of [3.5, 23.5]) again.addClaudeLine(r2Line(`msg_r2_${label}_${rule}_${++n}`, Date.UTC(2026, 8, 3) - d * DAY + h * 3_600_000), projectCtx('-home-u-a'))
+      }
+      again.carryHistory(Aggregator.carryFrom(snapOf(reread)), NOW, rule)
+      assert.equal(inputOf(again), before)
+    })
+  }
+}
+
+test('2.1.2 C3 (audit R-2): weekday evening work over eight weeks older than the hour horizon, the laptop moved from Berlin to New York, then attribution switched on (max) — the totals stay (the reviewer\'s r2b: +6.7 % before)', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = berlin
+  const reread = rereadUnder('project')
+  reread.timeConfig = newYork
+  let n = 0
+  for (let d = 60; d < 116; d++) {
+    const dayStart = Date.UTC(2026, 8, 3) - d * DAY
+    const wd = new Date(dayStart).getUTCDay()
+    if (wd === 0 || wd === 6) continue
+    for (const h of [16, 21.5, 27]) {
+      const line = r2Line(`msg_r2b_${++n}`, dayStart + h * 3_600_000, 100)
+      stored.addClaudeLine(line, CTX)
+      reread.addClaudeLine(line, projectCtx('-home-u-a'))
+    }
+  }
+  stored.rollup(NOW, 45, 400, berlin)
+  const before = inputOf(stored)
+  reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'max')
+  reread.rollup(NOW, 45, 400, newYork)
+  assert.equal(inputOf(reread), before)
+})
+
+test('2.1.2 C3 (audit R-2): two changes in a row — days rolled up under UTC, later ones under Tokyo, the re-read under New York: every hour is compared with the day the roll-up that folded it gave it; the totals stay, deleted replies carried once', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const reread = rereadUnder('project')
+  reread.timeConfig = newYork
+  let n = 0
+  let deleted = 0
+  for (let d = 3; d < 40; d++) {
+    for (const h of [0.5, 9, 15.5, 23.5]) {
+      const line = r2Line(`msg_r2c_${++n}`, Date.UTC(2026, 8, 3) - d * DAY + h * 3_600_000)
+      stored.addClaudeLine(line, CTX)
+      // Every seventh reply's transcript is gone before the re-read.
+      if (n % 7 === 0) deleted += 10
+      else reread.addClaudeLine(line, projectCtx('-home-u-a'))
+    }
+  }
+  stored.rollup(NOW - 20 * DAY, 2, 400, utc)
+  stored.timeConfig = tokyo
+  stored.rollup(NOW, 2, 400, tokyo)
+  const snap = snapOf(stored)
+  assert.equal(snap.dayLabels.length, 2, JSON.stringify(snap.dayLabels))
+  assert.deepEqual(snap.dayLabels.map((l: { zone: string }) => l.zone), ['UTC', 'Asia/Tokyo'])
+  const before = inputOf(stored)
+  assert.ok(deleted > 0)
+  reread.carryHistory(Aggregator.carryFrom(snap), NOW, 'max')
+  assert.equal(inputOf(reread), before)
+  reread.rollup(NOW, 2, 400, newYork)
+  assert.equal(inputOf(reread), before)
+})
+
+test('2.1.2 C3 (audit R-2): dayLabels — written by the roll-up (a resolved zone, never "system"; one segment while nothing changes, a new one for the hours a changed configuration rolls; a change within the hour replaces the last one\'s configuration), read back by shape, a malformed list read as none; a late line for a folded hour lands in the day that roll-up gave it; a 2.1.1 snapshot (no list) keeps today\'s behaviour, and the next roll-up starts a list', () => {
+  const a = new Aggregator()
+  a.addClaudeLine(r2Line('msg_r2d_1', NOW - 10 * DAY + 23.5 * 3_600_000), CTX)
+  a.rollup(NOW - 3_600_000 * 5, 2, 400, { ...utc, zone: 'system' })
+  const sys = new Intl.DateTimeFormat().resolvedOptions().timeZone
+  assert.deepEqual(snapOf(a).dayLabels, [{ before: hourIndex(NOW - 3_600_000 * 5) - 48, zone: sys, dayBoundaryHour: 0 }])
+  a.rollup(NOW - 3_600_000 * 2, 2, 400, utc)
+  // `system` under TZ=UTC resolves to UTC: the same configuration, one segment that grows.
+  const one = snapOf(a).dayLabels
+  assert.equal(one.length, sys === 'UTC' ? 1 : 2)
+  a.rollup(NOW - 3_600_000 * 2, 2, 400, tokyo)
+  a.rollup(NOW - 3_600_000 * 2 + 600_000, 2, 400, boundary6)
+  const tail = snapOf(a).dayLabels
+  assert.deepEqual(tail[tail.length - 1], { before: hourIndex(NOW - 3_600_000 * 2) - 48, zone: 'UTC', dayBoundaryHour: 6 })
+  assert.equal(tail.length, one.length + 1, 'a change within the hour adds one segment, not one per change')
+  a.rollup(NOW, 2, 400, tokyo)
+  const labels = snapOf(a).dayLabels
+  assert.deepEqual(labels[labels.length - 1], { before: hourIndex(NOW) - 48, zone: 'Asia/Tokyo', dayBoundaryHour: 0 })
+  // Read back as written; malformed lists are none.
+  assert.deepEqual(snapOf(Aggregator.fromSnapshot(snapOf(a))).dayLabels, labels)
+  for (const bad of [
+    [{ before: 5, zone: 'system', dayBoundaryHour: 0 }],
+    [{ before: 5, zone: 'Not/AZone', dayBoundaryHour: 0 }],
+    [{ before: 5, zone: 'UTC', dayBoundaryHour: 24 }],
+    [{ before: 9, zone: 'UTC', dayBoundaryHour: 0 }, { before: 5, zone: 'Asia/Tokyo', dayBoundaryHour: 0 }],
+    [{ before: 1.5, zone: 'UTC', dayBoundaryHour: 0 }],
+    'UTC', 5, [null],
+  ]) {
+    assert.equal(snapOf(Aggregator.fromSnapshot({ ...snapOf(a), dayLabels: bad })).dayLabels, undefined, JSON.stringify(bad))
+  }
+  // A late line for an hour the UTC roll-up folded, arriving after the zone changed to Tokyo: in the UTC day.
+  const late = new Aggregator()
+  const midnight = Date.UTC(2026, 8, 3) - 10 * DAY
+  late.addClaudeLine(r2Line('msg_r2d_2', midnight + 20 * 3_600_000), CTX)
+  late.rollup(NOW, 2, 400, utc)
+  late.timeConfig = tokyo
+  // 23:30 UTC is the next day in Tokyo; the UTC roll-up put this hour in the day before.
+  assert.notEqual(dayOf(midnight + 23.5 * 3_600_000, tokyo), dayOf(midnight, utc))
+  late.addClaudeLine(r2Line('msg_r2d_3', midnight + 23.5 * 3_600_000), CTX)
+  assert.deepEqual(late.all().map((b) => [b.res, b.day, b.input]), [['d', dayOf(midnight, utc), 20]])
+  // A 2.1.1 snapshot: no list — compared under today's configuration, as before; the next roll-up starts a list.
+  const old = snapOf(late)
+  delete old.dayLabels
+  const back = Aggregator.fromSnapshot(old)
+  assert.equal(snapOf(back).dayLabels, undefined)
+  back.rollup(NOW + DAY, 2, 400, tokyo)
+  assert.deepEqual(snapOf(back).dayLabels, [{ before: hourIndex(NOW + DAY) - 48, zone: 'Asia/Tokyo', dayBoundaryHour: 0 }])
+})
+
+test('2.1.2 C3 (audit R-2): the stored day horizon is the one its last roll-up had — rolled up under Tokyo at 23:30 UTC (already the next day there), compared under UTC: a day the roll-up folded into its month is compared as that month on both sides, not counted twice', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = tokyo
+  const reread = rereadUnder('project')
+  reread.timeConfig = utc
+  const lastRun = Date.UTC(2026, 8, 3, 23, 30)
+  // The day horizon: under Tokyo 2026-08-25, under UTC 2026-08-24 — 2026-08-24 is in the month bucket of the snapshot.
+  assert.equal(addDays(dayOf(lastRun, tokyo), -10), '2026-08-25')
+  const line = r2Line('msg_r2e_1', Date.UTC(2026, 7, 24, 3, 0), 50)
+  stored.addClaudeLine(line, CTX)
+  reread.addClaudeLine(line, projectCtx('-home-u-a'))
+  stored.addClaudeLine(r2Line('msg_r2e_2', Date.UTC(2026, 7, 10, 3, 0), 7), CTX)
+  stored.rollup(lastRun, 2, 10, tokyo)
+  assert.deepEqual(stored.all().map((b) => b.res), ['m'])
+  reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), lastRun, 'max')
+  assert.equal(inputOf(reread), 57)
+})

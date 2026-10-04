@@ -15,10 +15,10 @@ import {
   preferCasedName, projectKeyOf, projectLabel, rekeyed, slugOf,
 } from './project'
 import { cleanRunRecord, cleanRunRecordStat } from './runRecord'
-import { SYSTEM_TIME_CONFIG, TimeConfig, Zone, addDays, dayOf, dayOfHour, hourIndex, monthOf } from './time'
+import { SYSTEM_TIME_CONFIG, TimeConfig, Zone, addDays, boundaryHour, dayOf, dayOfHour, hourIndex, monthOf, resolveZone, zoneName } from './time'
 import {
   AgentLaunch, AgentMeta, AgentRec, ApiErrorKind, Attribution, Bucket, CacheMissKind, MainRec, CodexRateLimitsSnapshot, CodexTurn, CompactionRec,
-  Cursor, Effort, JournalAgent, LastRequest, LaunchStatus, PendingMessage, PermissionMode, ProjectLabel, RateLimitKind, RecordedOutcome, RejectedRequest,
+  Cursor, DayLabel, Effort, JournalAgent, LastRequest, LaunchStatus, PendingMessage, PermissionMode, ProjectLabel, RateLimitKind, RecordedOutcome, RejectedRequest,
   Resolution, RunLaunch, RunRec, RunRecordStat, SessionRec, Snapshot, Source, StopReason, Tier, ToolStat, bucketKey, emptyBucket, READABLE_STATE_VERSIONS,
   SNAPSHOT_SOURCES_BEFORE_2_0, STATE_VERSION, TOOL_IDS_PER_MESSAGE, TOOL_NAME_CAP, TOOL_NAME_MAX_CHARS, toolDayKey, toolKey,
 } from './types'
@@ -313,8 +313,35 @@ export const GONE_PRUNE_DAYS = 45
 /** 2.1.2 C1 (audit A1-3): the months a fingerprint is kept; after them a file restored from a backup is read again. */
 export const GONE_KEEP_MONTHS = 13
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+/** 2.1.2 C3 (audit R-2): the segments of `Snapshot.dayLabels` kept at most — one per change of the time configuration. */
+export const DAY_LABELS_CAP = 64
 /** Bytes of one fingerprint in `Snapshot.goneFiles`: 48 bits. */
 const GONE_FINGERPRINT_BYTES = 6
+
+/** 2.1.2 C3 (audit R-2): the time configuration of a `dayLabels` segment — only its zone and day boundary count. */
+function labelConfig(l: DayLabel): TimeConfig {
+  return { ...SYSTEM_TIME_CONFIG, zone: l.zone, dayBoundaryHour: l.dayBoundaryHour }
+}
+
+/**
+ * 2.1.2 C3 (audit R-2): `Snapshot.dayLabels` as stored — a list of at most `DAY_LABELS_CAP` (the newest kept) whose every
+ * segment has a whole hour index, a zone `Intl` knows by name and a boundary hour 0..23, in order (only the last may
+ * repeat the `before` of the one before it); anything else is none of it, and the hours are compared as before 2.1.2.
+ */
+function restoreDayLabels(v: unknown): DayLabel[] {
+  if (!Array.isArray(v)) return []
+  const out: DayLabel[] = []
+  for (const [i, l] of v.entries()) {
+    if (!l || typeof l !== 'object') return []
+    const { before, zone, dayBoundaryHour } = l as Record<string, unknown>
+    if (!Number.isSafeInteger(before) || typeof zone !== 'string' || resolveZone(zone) === undefined) return []
+    if (!Number.isInteger(dayBoundaryHour) || (dayBoundaryHour as number) < 0 || (dayBoundaryHour as number) > 23) return []
+    const prev = out[out.length - 1]
+    if (prev !== undefined && ((before as number) < prev.before || ((before as number) === prev.before && i !== v.length - 1))) return []
+    out.push({ before: before as number, zone: resolveZone(zone)!, dayBoundaryHour: dayBoundaryHour as number })
+  }
+  return out.length > DAY_LABELS_CAP ? out.slice(out.length - DAY_LABELS_CAP) : out
+}
 
 /** 2.1.2 C1 (audit A1-3): the fingerprint of a file whose read position was dropped — 12 hex digits, never the path. */
 export function goneFingerprint(source: Source, file: string): string {
@@ -1945,6 +1972,11 @@ export class Aggregator {
   firstIngest: number | null = null
   /** Zone used to address late lines into rolled-up buckets and to map hours to days. */
   timeConfig: TimeConfig = SYSTEM_TIME_CONFIG
+  /**
+   * 2.1.2 C3 (audit R-2): under which configuration the roll-ups labelled the day buckets (`Snapshot.dayLabels`) — a late
+   * line for a folded hour, and a re-read compared with the stored days, take the day that roll-up gave the hour.
+   */
+  private dayLabels: DayLabel[] = []
   private rollupState = { lastRun: 0, hourRetentionDays: 0, retentionDays: 0 }
   /** Which revision of the agent tables the replay last built (AGENT_TABLES_REVISION); persisted. */
   private agentsRevisionValue = 0
@@ -2014,7 +2046,37 @@ export class Aggregator {
   private dayHorizon(): string | null {
     const r = this.rollupState
     if (r.lastRun <= 0) return null
-    return addDays(dayOf(r.lastRun, this.timeConfig), -r.retentionDays)
+    // 2.1.2 C3 (audit R-2): the day of the last roll-up under its own configuration — the last segment's.
+    const last = this.dayLabels[this.dayLabels.length - 1]
+    return addDays(dayOf(r.lastRun, last ? labelConfig(last) : this.timeConfig), -r.retentionDays)
+  }
+
+  /**
+   * 2.1.2 C3 (audit R-2): the local day the roll-ups gave a folded hour — under the configuration of the segment that
+   * holds it (the first one for an hour below every segment), else under `fallback` (an hour no roll-up of this
+   * aggregator folded, or a snapshot that predates the record).
+   */
+  private labelledDayOf(hour: number, fallback: TimeConfig): string {
+    for (const l of this.dayLabels) if (hour < l.before) return dayOfHour(hour, labelConfig(l))
+    return this.dayOfHourMemo(hour, fallback)
+  }
+
+  /**
+   * 2.1.2 C3 (audit R-2), at the roll-up: the hours below `before` are folded under `tcfg` from now on. The last segment
+   * grows while the configuration stays; a changed one gets a segment of its own — one that labels no hour yet (a
+   * roll-up within the hour of the one before) is replaced, so the last segment is always the last roll-up's.
+   */
+  private noteDayLabels(before: number, tcfg: TimeConfig): void {
+    const zone = zoneName(tcfg.zone)
+    const dayBoundaryHour = boundaryHour(tcfg)
+    const list = this.dayLabels
+    if (list.length >= 2 && list[list.length - 1].before <= list[list.length - 2].before) list.pop()
+    const last = list[list.length - 1]
+    if (last === undefined) { list.push({ before, zone, dayBoundaryHour }); return }
+    const at = Math.max(before, last.before)
+    if (last.zone === zone && last.dayBoundaryHour === dayBoundaryHour) { last.before = at; return }
+    list.push({ before: at, zone, dayBoundaryHour })
+    if (list.length > DAY_LABELS_CAP) list.splice(0, list.length - DAY_LABELS_CAP)
   }
 
   /**
@@ -2028,7 +2090,8 @@ export class Aggregator {
     this.changes.buckets = true
     const hh = this.hourHorizon()
     if (hh === null || hour >= hh) return this.get(source, 'h', hour, day, model, isSub, tier, project)
-    const rolledDay = this.dayOfHourMemo(hour, this.timeConfig)
+    // 2.1.2 C3 (audit R-2): the day the roll-up that folded the hour gave it, whatever the configuration is now.
+    const rolledDay = this.labelledDayOf(hour, this.timeConfig)
     const dh = this.dayHorizon()
     // 1.14 §3 A2 rule 3: a late line takes its project into the day or month that holds its hour.
     if (dh === null || rolledDay >= dh) return this.get(source, 'd', null, rolledDay, model, isSub, tier, project)
@@ -3972,6 +4035,8 @@ export class Aggregator {
       }
       snap.claudeSeen = packed
     }
+    // 2.1.2 C3 (audit R-2): only when a roll-up has run.
+    if (this.dayLabels.length > 0) snap.dayLabels = this.dayLabels.map((l) => ({ ...l }))
     return snap
   }
 
@@ -4128,6 +4193,8 @@ export class Aggregator {
       }
     }
     a.firstIngest = typeof s.firstIngest === 'number' && Number.isFinite(s.firstIngest) ? s.firstIngest : null
+    // 2.1.2 C3 (audit R-2): the whole list by shape, or none of it.
+    a.dayLabels = restoreDayLabels(s.dayLabels)
     // 1.8 §0a.3: absent before 1.8, and restored by shape.
     a.codexLastValue = restoreCodexTurn(s.codexLast)
     // The agent tables came with version 7, the runs with 8. They do not depend on
@@ -4308,7 +4375,8 @@ export class Aggregator {
    * (this aggregator) holds what the transcripts still on disk hold; `old` is the snapshot before it (`carryFrom`).
    *
    * Both are brought to one form first: per provider, model, kind (main or subagent) and tier, a cell is an hour while
-   * either side keeps that hour as an hour, else the local day, else the month — the later horizon of the two roll-ups
+   * either side keeps that hour as an hour, else the local day (2.1.2 C3, audit R-2: the day the roll-up that folded the
+   * hour gave it, `dayLabels`), else the month — the later horizon of the two roll-ups
    * decides, so a day or a month of one side is never compared with a part of it. Per cell and per counter the
    * remainder is what the stored side holds beyond the re-read's sum over all projects: max(0, stored − re-read). It is
    * added as a bucket of that cell, under the project the stored bucket had (a names switch keeps the stored keys —
@@ -4348,8 +4416,19 @@ export class Aggregator {
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
     const later = <T extends number | string>(a: T | null, b: T | null): T | null => (a === null ? b : b === null ? a : a > b ? a : b)
-    const hh = later(this.hourHorizon(), old.hourHorizon())
+    const oldHH = old.hourHorizon()
+    const thisHH = this.hourHorizon()
+    const hh = later(thisHH, oldHH)
     const dh = later(this.dayHorizon(), old.dayHorizon())
+    // 2.1.2 C3 (audit R-2): the day an hour is compared at — the one the roll-up that folded it gave it on the side that
+    // holds it as a day (the stored snapshot's `dayLabels`, else the re-read's own), not the day under the configuration
+    // of now: after a change of zone or day boundary the two differ for the hours near midnight, and the max per cell
+    // kept both. An hour no side has folded takes the configuration of now.
+    const dayOfH = (hour: number): string => {
+      if (oldHH !== null && hour < oldHH) return old.labelledDayOf(hour, tcfg)
+      if (thisHH !== null && hour < thisHH) return this.labelledDayOf(hour, tcfg)
+      return this.dayOfHourMemo(hour, tcfg)
+    }
     const on = this.attribution !== 'none'
     type Cell = { source: Source; res: Resolution; hour: number | null; day: string; model: string; isSub: boolean; tier: Tier }
     const cellOf = (b: Bucket): Cell => {
@@ -4357,7 +4436,7 @@ export class Aggregator {
       let day = b.day
       if (b.res === 'h' && b.hour !== null) {
         if (hh === null || b.hour >= hh) return { ...base, res: 'h', hour: b.hour, day: b.day }
-        day = this.dayOfHourMemo(b.hour, tcfg)
+        day = dayOfH(b.hour)
       } else if (b.res === 'm') {
         return { ...base, res: 'm', hour: null, day: b.day }
       }
@@ -4387,7 +4466,7 @@ export class Aggregator {
     const stored = collect(old.buckets.values())
     // 2.1.2 C2 (audit L-2): under `before`, the first local day of the re-read per provider; a cell from there on is the
     // re-read's alone.
-    const firstDays = rule === 'before' ? this.firstDays(tcfg) : new Map<Source, string>()
+    const firstDays = rule === 'before' ? this.firstDays(dayOfH) : new Map<Source, string>()
     // 2.1.2 C3 (audit R-1): a provider with a stored file the re-read did not read although it is there — a file it could
     // not open, a directory it could not walk — keeps the `max` rule: the re-read lacks that file's usage after the first day.
     if (rule === 'before' && exists !== undefined) {
@@ -4397,7 +4476,7 @@ export class Aggregator {
         if (r !== null && firstDays.has(r.source) && exists(file)) firstDays.delete(r.source)
       }
     }
-    const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? this.dayOfHourMemo(c.hour, tcfg) : c.res === 'm' ? monthBounds(c.day).first : c.day)
+    const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? dayOfH(c.hour) : c.res === 'm' ? monthBounds(c.day).first : c.day)
     const rereadAlone = (source: Source, day: string): boolean => {
       const first = firstDays.get(source)
       return first !== undefined && day >= first
@@ -4461,7 +4540,7 @@ export class Aggregator {
     if (on) {
       for (const [file, rec] of old.sessionMap) {
         if (this.sessionMap.has(file)) continue
-        if (rereadAlone(rec.source, this.dayOfHourMemo(hourIndex(rec.lastTs), tcfg))) continue
+        if (rereadAlone(rec.source, dayOfH(hourIndex(rec.lastTs)))) continue
         this.sessionMap.set(file, { ...rec, models: [...rec.models], turnGapsMs: [...rec.turnGapsMs] })
         const label = old.projectMap.get(rec.project)
         this.noteProject(rec.project, label ? label.lastTs : rec.lastTs, null)
@@ -4503,11 +4582,14 @@ export class Aggregator {
     return result
   }
 
-  /** 2.1.2 C2 (audit L-2): per provider, the first local day any bucket of this table covers (a month: its first day). */
-  private firstDays(tcfg: TimeConfig): Map<Source, string> {
+  /**
+   * 2.1.2 C2 (audit L-2): per provider, the first local day any bucket of this table covers (a month: its first day);
+   * an hour's day by `dayOfH` (2.1.2 C3, audit R-2: the day the stored side gave it).
+   */
+  private firstDays(dayOfH: (hour: number) => string): Map<Source, string> {
     const out = new Map<Source, string>()
     for (const b of this.buckets.values()) {
-      const day = b.res === 'h' && b.hour !== null ? this.dayOfHourMemo(b.hour, tcfg) : b.res === 'm' ? monthBounds(b.day).first : b.day
+      const day = b.res === 'h' && b.hour !== null ? dayOfH(b.hour) : b.res === 'm' ? monthBounds(b.day).first : b.day
       const have = out.get(b.source)
       if (have === undefined || day < have) out.set(b.source, day)
     }
@@ -4609,6 +4691,8 @@ export class Aggregator {
       mergeInto(this.get(b.source, 'd', null, day, b.model, b.isSub, b.tier, b.project), b)
       hoursMerged++
     }
+    // 2.1.2 C3 (audit R-2): which configuration labelled the hours this roll-up folded.
+    this.noteDayLabels(hourHorizon, tcfg)
     for (const [k, b] of [...this.buckets]) {
       if (b.res !== 'd' || b.day >= dayHorizon) continue
       this.buckets.delete(k)

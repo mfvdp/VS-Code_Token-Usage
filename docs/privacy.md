@@ -245,8 +245,10 @@ of `npm run check:privacy` is unchanged.
 position `goneSince`, the time a sweep first did not find its file; and `goneFiles`, per month the fingerprints of the
 files whose read positions were dropped after 45 days gone — the first 48 bits of a SHA-256 of the provider's id and
 the file's path, six bytes each, never the path; and `claudeSeen`, per day the counted Claude Code replies of the last
-45 days, at most 200,000 — the first 48 bits of a SHA-256 of each reply's `message.id`, six bytes each, never an id.
-All three are written into `state.json` alone — never into an export, the
+45 days, at most 200,000 — the first 48 bits of a SHA-256 of each reply's `message.id`, six bytes each, never an id;
+and `dayLabels`, the time zones by name (the machine's own too, with the default `system`) and the day boundary hours
+under which the roll-up formed the days, with the hour from which each applied — at most 64 entries.
+All four are written into `state.json` alone — never into an export, the
 diagnostics report, the log or the page.
 
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),

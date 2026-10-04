@@ -752,6 +752,23 @@ export interface Snapshot {
    * than `CLAUDE_SEEN_DAYS` go, and at most `CLAUDE_SEEN_CAP` ids are kept (agg.ts). Additive: a 2.1.1 build passes over it.
    */
   claudeSeen?: Record<string, string>
+  /**
+   * 2.1.2 C3 (audit R-2): under which time configuration the roll-ups labelled the day buckets — oldest first, each segment
+   * the hours below `before` (an hour index) and at or above the one before it, folded into local days under `zone` (an
+   * IANA name as resolved, never `system`) and `dayBoundaryHour`; the hours below the first segment's `before` are the
+   * first segment's. The last segment's configuration is the one of the last roll-up (a segment whose `before` equals the
+   * one before it labels no hour). A re-read is compared with the stored days through it (`Aggregator.carryHistory`).
+   * Additive (`STATE_VERSION` stays 9): a 2.1.1 build passes over it and does not write it back; absent, the hours are
+   * compared under the configuration of now, as before.
+   */
+  dayLabels?: DayLabel[]
+}
+
+/** 2.1.2 C3 (audit R-2): one segment of `Snapshot.dayLabels`. */
+export interface DayLabel {
+  before: number
+  zone: string
+  dayBoundaryHour: number
 }
 
 /**

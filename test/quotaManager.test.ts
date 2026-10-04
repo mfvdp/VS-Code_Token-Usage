@@ -1800,3 +1800,287 @@ test('2.0 P7 (§3 B6 rules 2, 7): Gemini CLI has no quota — the manager builds
   assert.equal(h.added.some((a) => (a.state.source as string) === 'gemini'), false, JSON.stringify(h.added.map((a) => a.state.source)))
   assert.equal(adapterFor('gemini').quota, false)
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.1 audit: A2-1 — a follower takes the leader's quota.json
+// ---------------------------------------------------------------------------
+
+function codexPolled(fetchedAtSec: number, percent = 20): QuotaState {
+  return {
+    source: 'codex', ok: true, origin: 'poll', fetchedAt: fetchedAtSec, planType: 'plus',
+    windows: [{
+      id: 'primary:300', kind: 'session', label: '5 h', shortLabel: '5h', model: null,
+      percent, resetsAt: null, windowMinutes: 300, limitReached: false, unlimited: false,
+    }],
+  }
+}
+
+test('2.1.1 audit A2-1: a follower shows the poll reading the leader writes to quota.json — on the reload the file watcher triggers and on its own tick — and never takes an older one over its own', async () => {
+  // The leader: polls both providers at the time of the call.
+  const h = harness({}, {}, () => true, (source) => ({
+    state: source === 'claude' ? claudeState(h.now() / 1000, 77) : codexPolled(h.now() / 1000, 33),
+    retryAfterSeconds: null,
+    raw: { limits: [] },
+  }))
+  // The follower, started while quota.json held nothing.
+  const followerPolls: Source[] = []
+  const follower = new QuotaManager(OPTIONS, h.files, () => { /* no log needed */ }, () => true, () => [], undefined, {
+    now: () => h.now(), random: () => 0.5, detectClaudeVersion: async () => '9.9.9', extVersion: '1.0.0', findCodexBinary: () => null,
+    schedule: () => ({ cancel: () => { /* nothing */ } }),
+    poll: async (source) => { followerPolls.push(source); return { state: null, retryAfterSeconds: null, problem: 'offline', problemKind: 'offline' } },
+  })
+  follower.setLeader(false)
+  assert.equal(follower.current(BASE).find((s) => s.source === 'claude')!.ok, false)
+
+  // Twelve hours on, the leader fetches; the follower is told the file changed (followerReload).
+  h.setNow(BASE + 12 * 60 * MIN)
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  const onDisk = JSON.parse(fs.readFileSync(h.files.stateFile, 'utf8'))
+  assert.equal(onDisk.polled.claude.windows[0].percent, 77)
+  follower.reloadShared()
+  follower.invalidate()
+  const shown = follower.current(h.now()).find((s) => s.source === 'claude')!
+  assert.equal(shown.ok, true)
+  assert.equal(shown.origin, 'poll')
+  assert.equal(shown.windows[0].percent, 77)
+  assert.equal(followerPolls.length, 0, 'a follower fetches nothing itself')
+
+  // A later fetch reaches the follower's own tick too, without a watcher event.
+  h.setNow(BASE + 13 * 60 * MIN)
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  h.setNow(BASE + 13 * 60 * MIN + 10_000)
+  follower.tick(() => { /* rendered */ })
+  assert.equal(follower.current(h.now()).find((s) => s.source === 'claude')!.fetchedAt, (BASE + 13 * 60 * MIN) / 1000)
+
+  // An older reading in the file does not replace a newer one in memory.
+  const stale = JSON.parse(fs.readFileSync(h.files.stateFile, 'utf8'))
+  stale.polled.claude = claudeState((BASE + 60 * MIN) / 1000, 5)
+  fs.writeFileSync(h.files.stateFile, JSON.stringify(stale))
+  follower.reloadShared()
+  follower.invalidate()
+  assert.equal(follower.current(h.now() + 10_000).find((s) => s.source === 'claude')!.windows[0].percent, 77)
+  // An unreadable file (a write caught halfway) keeps what is in memory.
+  fs.writeFileSync(h.files.stateFile, '{"version":1,"polled":{"cla')
+  follower.reloadShared()
+  follower.invalidate()
+  assert.equal(follower.current(h.now() + 20_000).find((s) => s.source === 'claude')!.windows[0].percent, 77)
+})
+
+test('2.1.1 audit A2-1: a follower\'s forced fetch keeps the leader\'s reading of the other provider in quota.json', async () => {
+  const h = harness({}, {}, () => true, (source) => ({
+    state: source === 'claude' ? claudeState(h.now() / 1000, 77) : codexPolled(h.now() / 1000, 33),
+    retryAfterSeconds: null,
+    raw: { limits: [] },
+  }))
+  // The follower started before the leader's fetch; its own fetch of Codex fails, its Claude fetch answers.
+  const follower = new QuotaManager(OPTIONS, h.files, () => { /* no log needed */ }, () => true, () => [], undefined, {
+    now: () => h.now(), random: () => 0.5, detectClaudeVersion: async () => '9.9.9', extVersion: '1.0.0', findCodexBinary: () => null,
+    schedule: () => ({ cancel: () => { /* nothing */ } }),
+    poll: async (source) => (source === 'claude'
+      ? { state: claudeState(h.now() / 1000, 80), retryAfterSeconds: null, raw: { limits: [] } }
+      : { state: null, retryAfterSeconds: null, problem: 'offline', problemKind: 'offline' }),
+  })
+  follower.setLeader(false)
+  h.setNow(BASE + 60 * MIN)
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  h.setNow(BASE + 70 * MIN)
+  follower.forcePoll(() => { /* written */ })
+  await flush()
+  const onDisk = JSON.parse(fs.readFileSync(h.files.stateFile, 'utf8'))
+  assert.equal(onDisk.polled.claude.windows[0].percent, 80, 'the follower\'s own new Claude reading')
+  assert.equal(onDisk.polled.codex?.windows?.[0]?.percent, 33, 'the leader\'s Codex reading is kept')
+})
+
+test('2.1.1 audit A6-11: quota.json is written whole to a temp file and renamed over the old one — a reader never meets a cut file, no temp file is left, and a write that fails leaves the old file as it was', async () => {
+  const h = harness()
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  const first = fs.statSync(h.files.stateFile)
+  const before = fs.readFileSync(h.files.stateFile, 'utf8')
+  h.setNow(BASE + 31 * MIN)
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  const second = fs.statSync(h.files.stateFile)
+  assert.notEqual(second.ino, first.ino, 'a new file renamed into place, not the old one written over')
+  assert.deepEqual(fs.readdirSync(h.dir).filter((n) => n.startsWith('quota.json') && n !== 'quota.json'), [])
+  // The temp path taken by a directory: the write fails, and the file in place is the last whole one.
+  const kept = fs.readFileSync(h.files.stateFile, 'utf8')
+  assert.notEqual(kept, before)
+  fs.mkdirSync(`${h.files.stateFile}.tmp-${process.pid}`)
+  h.setNow(BASE + 62 * MIN)
+  h.mgr.forcePoll(() => { /* not written */ })
+  await flush()
+  assert.equal(fs.readFileSync(h.files.stateFile, 'utf8'), kept)
+})
+
+test('2.1.1 audit A2-2: a provider whose source list leaves out "poll" is not fetched — not on the interval, not after a reset, not by Fetch Quota Now — no standing Codex child is started, no attempt is announced, one log line says why; "poll" back in the list fetches again', async () => {
+  let created = 0
+  let stopped = 0
+  const fake = {
+    start() { /* nothing */ },
+    stop() { stopped++ },
+    onNotification() { return { dispose: () => { /* nothing */ } } },
+    onReady() { return { dispose: () => { /* nothing */ } } },
+  }
+  const order = { claude: ['cacheFile', 'statusline', 'claudeJson'] as const, codex: ['cacheFile', 'transcript'] as const }
+  const h = harness({ order: { claude: [...order.claude], codex: [...order.codex] }, appServerMode: 'persistent' }, {
+    findCodexBinary: () => '/nowhere/codex',
+    createAppServer: () => { created++; return fake as never },
+  })
+  // Twelve hours of 30-s ticks, a reset trigger, and a forced fetch.
+  h.writeClaudeCache((BASE - 20 * MIN) / 1000, 80, new Date(BASE + 10 * MIN).toISOString())
+  for (let i = 0; i < 12 * 120; i++) {
+    h.setNow(BASE + i * 30_000)
+    h.mgr.tick(() => { /* nothing */ })
+  }
+  for (const s of h.scheduled) s.fn()
+  h.mgr.forcePoll(() => { /* nothing */ })
+  await flush()
+  assert.equal(h.polls.length, 0, 'no fetch at all')
+  assert.equal(created, 0, 'no standing Codex child')
+  for (const s of h.mgr.current(h.now() + 10_000)) assert.equal(s.nextAttemptAt, null, `${s.source}: no attempt announced`)
+  assert.deepEqual(h.logs.filter((l) => l.includes('no fetch of our own') && l.includes('QuotaSources')).sort(), [
+    'claude: "poll" is not in tokenPace.claudeQuotaSources — no fetch of our own',
+    'codex: "poll" is not in tokenPace.codexQuotaSources — no fetch of our own',
+  ])
+  // "poll" back in the Claude list: the next tick fetches Claude, and Codex still not.
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: [...order.claude, 'poll'], codex: [...order.codex] }, appServerMode: 'persistent' })
+  h.setNow(h.now() + 60_000)
+  h.mgr.tick(() => { /* nothing */ })
+  await flush()
+  assert.deepEqual(h.polls.map((p) => p.source), ['claude'])
+  assert.equal(created, 0)
+  // And in the Codex list: the standing child starts; out of it again: it stops at once.
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: [...order.claude, 'poll'], codex: [...order.codex, 'poll'] }, appServerMode: 'persistent' })
+  h.mgr.tick(() => { /* nothing */ })
+  assert.equal(created, 1)
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: [...order.claude, 'poll'], codex: [...order.codex] }, appServerMode: 'persistent' })
+  assert.equal(stopped, 1)
+})
+
+test('2.1.1 audit A2-3: the reset trigger — none for a reset more than eight days ahead (a timer cannot hold 24.8 days and fired at once), one for a reset written with sub-second jitter, none for the reset an idle rolling window carries along with the clock', async () => {
+  const h = harness()
+  // Thirty days ahead: no timer (setTimeout would have fired it in 1 ms, and every answer armed the next).
+  h.writeClaudeCache((BASE - 20 * MIN) / 1000, 80, new Date(BASE + 30 * 24 * 60 * MIN + 300).toISOString())
+  h.mgr.current(BASE)
+  assert.equal(h.scheduled.length, 0)
+  h.writeClaudeCache((BASE - 19 * MIN) / 1000, 80, new Date(BASE + 30 * 24 * 60 * MIN + 700).toISOString())
+  h.mgr.invalidate()
+  h.mgr.current(BASE + MIN)
+  assert.equal(h.scheduled.length, 0)
+  // Two days ahead, written with jitter from one answer to the next: one timer, whose delay a timer can hold.
+  const reset = BASE + 2 * 24 * 60 * MIN
+  h.writeClaudeCache((BASE - 18 * MIN) / 1000, 80, new Date(reset + 200).toISOString())
+  h.mgr.invalidate()
+  h.mgr.current(BASE + 2 * MIN)
+  h.writeClaudeCache((BASE - 17 * MIN) / 1000, 80, new Date(reset + 900).toISOString())
+  h.mgr.invalidate()
+  h.mgr.current(BASE + 3 * MIN)
+  assert.equal(h.scheduled.length, 1)
+  assert.ok(h.scheduled[0].delay < 2 ** 31 - 1)
+
+  // An idle rolling window: the reading says "reset in exactly one window length" at every fetch — no trigger.
+  const idle = harness({}, {}, () => true, (source) => (source === 'codex'
+    ? {
+      state: {
+        source: 'codex', ok: true, origin: 'poll', fetchedAt: idle.now() / 1000, planType: 'plus',
+        windows: [{
+          id: 'primary:300', kind: 'session', label: '5 h', shortLabel: '5h', model: null, percent: 0,
+          resetsAt: idle.now() + 300 * MIN, windowMinutes: 300, limitReached: false, unlimited: false,
+        }],
+      },
+      retryAfterSeconds: null,
+      raw: { limits: [] },
+    }
+    : { state: claudeState(idle.now() / 1000), retryAfterSeconds: null, raw: { limits: [] } }))
+  for (let i = 0; i < 6; i++) {
+    idle.setNow(BASE + i * 45 * MIN)
+    idle.mgr.forcePoll(() => { /* nothing */ })
+    await flush()
+    idle.mgr.invalidate()
+    idle.mgr.current(idle.now() + 1000)
+  }
+  assert.equal(idle.scheduled.length, 0, `armed: ${idle.scheduled.length}`)
+})
+
+test('2.1.1 audit A2-4: a cache reading dated a day ahead (or in milliseconds) does not answer the scheduled fetch — our own poll runs and its reading is shown', async () => {
+  const h = harness({}, {}, () => true, (source) => (source === 'claude'
+    ? { state: claudeState(h.now() / 1000, 61), retryAfterSeconds: null, raw: { limits: [] } }
+    : { state: null, retryAfterSeconds: null, problem: 'no binary', problemKind: 'noBinary' }))
+  h.writeClaudeCache(BASE, 12, null)
+  h.mgr.tick(() => { /* nothing */ })
+  await flush()
+  assert.deepEqual(h.polls.map((p) => p.source).filter((s) => s === 'claude'), ['claude'])
+  h.mgr.invalidate()
+  const shown = h.mgr.current(BASE + 1000).find((s) => s.source === 'claude')!
+  assert.equal(shown.origin, 'poll')
+  assert.equal(shown.windows[0].percent, 61)
+  // A day ahead: the same.
+  const d = harness()
+  d.writeClaudeCache((BASE + 24 * 60 * MIN) / 1000, 12, null)
+  d.mgr.tick(() => { /* nothing */ })
+  await flush()
+  assert.equal(d.polls.filter((p) => p.source === 'claude').length, 1)
+})
+
+test('2.1.1 audit A2-8: a next-attempt time in quota.json further ahead than any wait this build sets (a year, from a Retry-After before the clamp) is not restored — the next tick fetches', async () => {
+  const h = harness()
+  fs.writeFileSync(h.files.stateFile, JSON.stringify({ version: 1, polled: {}, nextPollAt: { claude: BASE + 365 * 24 * 60 * MIN, codex: 0 } }))
+  const again = new QuotaManager(OPTIONS, h.files, () => { /* no log */ }, () => true, () => [], undefined, {
+    now: () => BASE, random: () => 0.5, detectClaudeVersion: async () => '9.9.9', extVersion: '1.0.0', findCodexBinary: () => null,
+    schedule: () => ({ cancel: () => { /* nothing */ } }),
+    poll: async (source) => { h.polls.push({ source, opts: {} as PollOptions }); return { state: claudeState(BASE / 1000), retryAfterSeconds: null, raw: { limits: [] } } },
+  })
+  again.tick(() => { /* nothing */ })
+  await flush()
+  assert.ok(h.polls.some((p) => p.source === 'claude'), 'the year-long hold was dropped')
+  // A wait within the clamp (five hours) is restored as before.
+  const held = harness()
+  fs.writeFileSync(held.files.stateFile, JSON.stringify({ version: 1, polled: {}, nextPollAt: { claude: BASE + 5 * 60 * MIN, codex: 0 } }))
+  const restored = new QuotaManager(OPTIONS, held.files, () => { /* no log */ }, () => true, () => [], undefined, {
+    now: () => BASE, random: () => 0.5, detectClaudeVersion: async () => '9.9.9', extVersion: '1.0.0', findCodexBinary: () => null,
+    schedule: () => ({ cancel: () => { /* nothing */ } }),
+    poll: async (source) => { held.polls.push({ source, opts: {} as PollOptions }); return { state: null, retryAfterSeconds: null, problem: 'x', problemKind: 'unknown' } },
+  })
+  restored.tick(() => { /* nothing */ })
+  await flush()
+  assert.equal(held.polls.filter((p) => p.source === 'claude').length, 0)
+})
+
+test('2.1.1 audit A2-12: consent withdrawn while the version probe runs — no request follows; withdrawn while a request is under way — its answer is neither kept nor written', async () => {
+  let consent = true
+  let release: (v: string | null) => void = () => { /* set below */ }
+  const probe = new Promise<string | null>((r) => { release = r })
+  const h = harness({}, { detectClaudeVersion: () => probe }, () => consent)
+  h.mgr.forcePoll(() => { /* nothing */ })
+  await flush()
+  // Codex needs no version probe: its fetch went; Claude's waits for the probe.
+  assert.deepEqual(h.polls.map((p) => p.source), ['codex'])
+  consent = false
+  release('9.9.9')
+  await flush()
+  assert.deepEqual(h.polls.map((p) => p.source), ['codex'], 'no Claude request after the consent was withdrawn')
+
+  // A request under way when the consent goes: its answer is dropped.
+  let answer: (r: PollResult) => void = () => { /* set below */ }
+  let allowed = true
+  const g = harness({}, {
+    poll: async (source) => (source === 'claude'
+      ? new Promise<PollResult>((r) => { answer = r })
+      : { state: null, retryAfterSeconds: null, problem: 'no binary', problemKind: 'noBinary' }),
+  }, () => allowed)
+  g.mgr.forcePoll(() => { /* nothing */ })
+  await flush()
+  allowed = false
+  answer({ state: claudeState(BASE / 1000, 66), retryAfterSeconds: null, raw: { limits: [] } })
+  await flush()
+  allowed = true
+  g.mgr.invalidate()
+  const shown = g.mgr.current(BASE + 1000).find((s) => s.source === 'claude')!
+  assert.notEqual(shown.windows[0]?.percent, 66)
+  const onDisk = fs.existsSync(g.files.stateFile) ? JSON.parse(fs.readFileSync(g.files.stateFile, 'utf8')) : {}
+  assert.equal(onDisk.polled?.claude, undefined)
+})

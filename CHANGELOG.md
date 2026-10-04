@@ -19,9 +19,35 @@ This project follows [Semantic Versioning](https://semver.org/).
   again and never reached the lines after it; the over-long line is passed over and the file is read on.
 * **A read that fails halfway through a file no longer counts its first lines twice.** The read position is kept
   after each line, so the next pass goes on after the last line counted.
+* **Every window shows the quota the fetching window fetched.** A second window read `quota.json` only when it
+  started, so after a few hours an older local reading (for example `~/.claude.json`, marked stale) won its card; it
+  now reads the file again whenever it changes. A *Fetch Quota Now* in such a window no longer writes its own older
+  reading of the other provider over the fetching window's.
+* **"poll" left out of `tokenPace.claudeQuotaSources` or `tokenPace.codexQuotaSources` means no fetch for that
+  provider.** Under `tokenPace.quotaSource: "poll"` Token Pace still fetched it on the interval (with Claude Code's
+  token, or through a standing `codex app-server`) although the card never showed the answer. Now nothing is
+  requested for it and the Output channel says why once.
+* **A reset announced more than eight days ahead no longer starts a run of fetches.** Such a reset fired its re-poll
+  at once, and with a reset time that moved slightly from one answer to the next that became one request after
+  another; a reset written with sub-second jitter, or carried along by an idle rolling window, arms one timer or none.
+* **A quota reading dated in the future no longer wins.** A cache file whose `fetched_at` lies more than five minutes
+  ahead (written in milliseconds, or by a machine whose clock runs ahead) is listed but no longer shown in place of
+  the current figures, no longer holds Token Pace's own fetch back, and is not kept in the history.
+* **When the lease file cannot be written** (a full disk, read-only storage), a window still reads and fetches
+  instead of every window waiting for a leader that does not exist.
+* **A folder named `codex` on PATH is no longer taken for the Codex executable**, and a failed start of the
+  app-server names its error code only, not the path.
+* **A `Retry-After` from the endpoint holds the next fetch back six hours at most.** One answer of a year (a proxy,
+  an error page) stopped every scheduled fetch until then, across restarts.
 
 ### Internal
 
+* `quota.json` is written to a temp file and renamed into place, like every other state file; a reading or a failure
+  is taken from it only when it is newer than the one in memory, and a request whose consent was withdrawn while
+  it waited is neither sent nor kept.
+* The quota fetch follows no redirect; the app-server's stdout is searched only in what arrived since the last
+  newline and capped at 8 MiB per line; the unused `shadowingSources()` is gone and docs/quota-sources.md says what
+  a shadowed status line reports.
 * Reading a very long transcript line takes time in proportion to its length again (each chunk is searched once;
   before, every chunk was copied and searched together with the whole unfinished line).
 

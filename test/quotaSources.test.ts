@@ -305,3 +305,20 @@ test('the prompt cache names its session, its re-cache size and its model (1.8 A
   assert.equal(pc?.sessionId, null)
   assert.equal(pc?.model, null)
 })
+
+test('2.1.1 audit A2-4: a reading dated more than five minutes ahead of the clock wins no race — one a minute ahead still does; the dated-ahead one stays in the candidate list', () => {
+  const dir = scratchDir('qsrc')
+  writeClaudeJson(dir, BASE - 20 * MIN, 33)
+  // A minute ahead (clocks differ by seconds to minutes): still the freshest.
+  writeCache(dir, 'claude-cache.json', (BASE + MIN) / 1000, 20)
+  assert.equal(bestState('claude', inputs(dir), BASE).state.origin, 'cache')
+  // A day ahead: no candidate for the race; claude.json wins.
+  writeCache(dir, 'claude-cache.json', (BASE + 24 * 60 * MIN) / 1000, 12)
+  const day = bestState('claude', inputs(dir), BASE)
+  assert.equal(day.state.origin, 'claudeJson')
+  assert.equal(day.state.windows[0].percent, 33)
+  assert.equal(day.candidates.find((c) => c.id === 'cacheFile')?.ok, true, 'still listed with its age')
+  // fetched_at in milliseconds (a writer that broke the format): the year ~55,800 — no candidate either.
+  writeCache(dir, 'claude-cache.json', BASE, 12)
+  assert.equal(bestState('claude', inputs(dir), BASE).state.origin, 'claudeJson')
+})

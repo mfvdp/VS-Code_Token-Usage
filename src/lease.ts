@@ -84,11 +84,16 @@ export class Lease {
    *
    * A record is dead when it has expired or when its process is gone. Anything
    * unreadable counts as free — see the rule at the top of this file.
+   *
+   * 2.1.1 audit A2-6: a write that fails (a full disk, read-only storage) still leads when no live record of
+   * another window stands — the same rule: answering false made every window a follower, and nobody read or fetched.
+   * Several windows may then lead at once, the cheaper failure.
    */
   tryAcquire(now = Date.now()): boolean {
     const r = this.read()
     if (r && r.id !== this.id && this.live(r, now) && processAlive(r.pid)) return false
-    return this.write(now)
+    this.write(now)
+    return true
   }
 
   /**

@@ -6633,3 +6633,13 @@ test('the German pass: every interface text the 2.1 pages and notes quote has th
   assert.ok(GERMAN[TWO_WAY_2_0].startsWith('Noch kein Kontingent-Messwert.'))
   assert.equal(typeof GERMAN['{0} of {1} files'], 'string')
 })
+
+test('2.1.1 audit A2-9: quota-sources.md says what the connect message and Copy Diagnostics report for a shadowed status line — the state, not the files — and which files are checked; the unused shadowingSources() is gone', () => {
+  const doc = readDoc('docs/quota-sources.md').replace(/\s+/g, ' ')
+  assert.equal(doc.includes('with the shadowing files named'), false, 'the page still promises the files named')
+  assert.ok(doc.includes('that is reported as `configuration-shadowed` — in the connect message and in *Copy Diagnostics* — rather than silently ignored.'))
+  assert.ok(doc.includes('The files checked are the `settings.local.json` beside the user settings and the managed settings; a project\'s own `.claude/settings.json` is not.'))
+  const bridge = require('../src/bridge') as Record<string, unknown>
+  assert.equal('shadowingSources' in bridge, false)
+  assert.equal(typeof bridge.detectShadowing, 'function')
+})

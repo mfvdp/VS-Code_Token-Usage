@@ -851,6 +851,14 @@ export const FAILURE_TRANSIENT: Readonly<Record<ProblemKind, boolean>> = {
   follower: false,
 }
 
+/**
+ * 2.1.1 audit A2-4: how far ahead of this host's clock a quota reading's time may lie and still count as current — the
+ * bridge, Claude Code and this host differ by seconds. A reading dated further ahead (a cache file writing
+ * `fetched_at` in milliseconds, a writer whose clock runs ahead) wins no race, answers no fetch and is no history
+ * sample; the data-quality list still shows it.
+ */
+export const QUOTA_FUTURE_SLACK_MS = 5 * 60_000
+
 /** 1.7 P4b: true for a transient kind (`FAILURE_TRANSIENT`); false for every other value, a stranger included. */
 export function isTransientFailure(kind: unknown): boolean {
   return typeof kind === 'string' && Object.prototype.hasOwnProperty.call(FAILURE_TRANSIENT, kind)

@@ -563,7 +563,8 @@ test('the quota providers are the registry\'s providers with a quota, in its ord
       if (m) { loops.push(m[1]); break }
     }
   })
-  assert.deepEqual(loops, ['current', 'forcePoll', 'logHeld', 'runPolls', 'persist', 'restore'])
+  // 2.1.1 audit A2-1 (pinned and changed): reloadShared, a follower's read of quota.json, iterates the same providers.
+  assert.deepEqual(loops, ['current', 'forcePoll', 'logHeld', 'runPolls', 'persist', 'restore', 'reloadShared'])
   // The poll dispatch asks the adapter: no poller, no fetch.
   assert.equal(typeof pollQuota, 'function')
 })

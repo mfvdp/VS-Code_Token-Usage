@@ -6,7 +6,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { isKnownSource } from './adapters'
 import { resetMoved, turnedOver } from './resetRule'
-import { QuotaOrigin, QuotaSample, QuotaState, Source } from './types'
+import { QUOTA_FUTURE_SLACK_MS, QuotaOrigin, QuotaSample, QuotaState, Source } from './types'
 
 /** Schema of `quotaHistory.json`. A file with any other version is not ours to edit. */
 export const HISTORY_VERSION = 1
@@ -416,6 +416,8 @@ export class QuotaHistory {
     } else {
       return 0
     }
+    // 2.1.1 audit A2-4: a sample dated beyond the slack ahead of the clock is refused — retention never prunes one.
+    if (t > now + QUOTA_FUTURE_SLACK_MS) return 0
     let added = 0
     const touched = new Set<string>()
     for (const w of state.windows ?? []) {

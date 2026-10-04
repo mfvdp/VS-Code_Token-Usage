@@ -12,7 +12,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { beforeEach, test } from 'node:test'
 import {
-  CLAUDE_VERSION_FALLBACK, PollOptions, VersionProbeDeps, detectClaudeVersion, findWindowsClaudeExe, isRegularFile,
+  CLAUDE_VERSION_FALLBACK, PollOptions, PollResult, VersionProbeDeps, detectClaudeVersion, findWindowsClaudeExe, isRegularFile,
   resetClaudeVersionProbe, userAgentFor,
 } from '../src/poller'
 import { scratchDir } from './fixtures/helpers'
@@ -256,4 +256,45 @@ test('1.12 B: pollClaude hands the cascade its occasion, gate, consent, platform
       else process.env[k] = v
     }
   }
+})
+
+/** pollClaude against a stand-in fetch, with a synthetic token from the environment — no network, no credential file. */
+async function pollClaudeWith(answer: (init: RequestInit | undefined) => Promise<Response>): Promise<PollResult> {
+  const { pollClaude } = await import('../src/poller')
+  const saved = { token: process.env.CLAUDE_CODE_OAUTH_TOKEN, config: process.env.CLAUDE_CONFIG_DIR }
+  const g = globalThis as { fetch: typeof fetch }
+  const real = g.fetch
+  try {
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'synthetic-token-2-1-1'
+    delete process.env.CLAUDE_CONFIG_DIR
+    g.fetch = (async (_url: string | URL | Request, init?: RequestInit) => answer(init)) as typeof fetch
+    return await pollClaude(0, { claudeDir: scratchDir('poll-211'), keychain: false, userAgent: 'honest', extVersion: '2.1.0', claudeVersion: null, platform: 'linux' })
+  } finally {
+    g.fetch = real
+    if (saved.token === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = saved.token
+    if (saved.config === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = saved.config
+  }
+}
+
+test('2.1.1 audit A2-8: a Retry-After of a year holds the next attempt back six hours at most; a short one is taken as it is', async () => {
+  const year = await pollClaudeWith(async () => new Response('', { status: 429, headers: { 'retry-after': '31536000' } }))
+  assert.equal(year.problemKind, 'retry')
+  assert.equal(year.retryAfterSeconds, 6 * 3600)
+  const short = await pollClaudeWith(async () => new Response('', { status: 503, headers: { 'retry-after': '120' } }))
+  assert.equal(short.retryAfterSeconds, 120)
+})
+
+test('2.1.1 audit A2-10: the quota fetch follows no redirect — a 3xx is a failure of an existing kind, not another host\'s answer read as a reading', async () => {
+  const seen: Array<string | undefined> = []
+  const r = await pollClaudeWith(async (init) => {
+    seen.push(init?.redirect)
+    // What fetch does with `redirect: 'error'` when the answer is a 3xx; followed, it would bring the other host's body.
+    if (init?.redirect === 'error') throw new TypeError('fetch failed', { cause: new Error('unexpected redirect') })
+    return new Response(JSON.stringify({ five_hour: { utilization: 99, resets_at: null } }), { status: 200 })
+  })
+  assert.deepEqual(seen, ['error'])
+  assert.equal(r.state, null)
+  assert.equal(r.problemKind, 'offline')
 })

@@ -14,7 +14,7 @@
 import { adapterFor } from './adapters'
 import { t } from './i18n'
 import { StatuslineReading } from './quota'
-import { CodexRateLimitsSnapshot, QuotaState, Source } from './types'
+import { CodexRateLimitsSnapshot, QUOTA_FUTURE_SLACK_MS, QuotaState, Source } from './types'
 
 export type ClaudeSourceId = 'cacheFile' | 'statusline' | 'claudeJson' | 'poll'
 export type CodexSourceId = 'cacheFile' | 'transcript' | 'poll'
@@ -169,6 +169,9 @@ export function bestState(source: Source, inputs: SourceInputs, now: number): Be
     const at = typeof r.state.fetchedAt === 'number' && Number.isFinite(r.state.fetchedAt)
       ? r.state.fetchedAt
       : Number.NEGATIVE_INFINITY
+    // 2.1.1 audit A2-4: a reading dated beyond the slack ahead of the clock is no candidate for the race — it would
+    // win every one for as long as the skew lasts (a `fetched_at` in milliseconds: for good).
+    if (at * 1000 > now + QUOTA_FUTURE_SLACK_MS) continue
     // Strictly greater: the configured order decides a tie, because the readings
     // are then equally current and the user said which they trust.
     if (best === null || at > bestAt) {

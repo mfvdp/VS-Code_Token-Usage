@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
+import * as path from 'node:path'
 import { test } from 'node:test'
 import { Lease, LEASE_RENEW_MS, LEASE_TTL_MS } from '../src/lease'
 import { scratchFile } from './fixtures/helpers'
@@ -210,5 +211,36 @@ test('(b) a leader alive but silent — a window whose host hangs, its pid ours,
     assert.ok(at !== null, `phase ${phase}: never taken`)
     assert.ok(at >= NOW + LEASE_TTL_MS && at < NOW + LEASE_TTL_MS + LEASE_RENEW_MS, `phase ${phase}: taken at +${at - NOW} ms`)
     assert.equal(b.isLeader(at), true)
+  }
+})
+
+test('2.1.1 audit A2-6: a lease that cannot be written (read-only storage, a full disk) still leads when no live record of another window stands — in doubt, poll yourself; a live foreign record still wins', (t) => {
+  const file = tmpFile()
+  const dir = path.dirname(file)
+  fs.chmodSync(dir, 0o555)
+  try {
+    try {
+      fs.writeFileSync(`${file}.probe`, '')
+      t.skip('this user can write into a read-only directory (root)')
+      return
+    } catch { /* read-only, as wanted */ }
+    const logs: string[] = []
+    const a = new Lease(file, TTL, (m) => logs.push(m))
+    const b = new Lease(file, TTL, (m) => logs.push(m))
+    assert.equal(a.holder(), null)
+    assert.equal(a.tryAcquire(NOW), true)
+    assert.equal(b.tryAcquire(NOW), true)
+    assert.equal(logs.length, 2, 'each failed write is logged')
+  } finally {
+    fs.chmodSync(dir, 0o755)
+  }
+  // A live record of another window, the directory read-only again: that window keeps leading.
+  const holder = new Lease(file, TTL)
+  assert.equal(holder.tryAcquire(NOW), true)
+  fs.chmodSync(dir, 0o555)
+  try {
+    assert.equal(new Lease(file, TTL).tryAcquire(NOW + 1_000), false)
+  } finally {
+    fs.chmodSync(dir, 0o755)
   }
 })

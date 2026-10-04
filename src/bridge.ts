@@ -321,11 +321,6 @@ export function detectShadowing(
   return 'none'
 }
 
-/** The files that do the shadowing — for the message that explains the state. */
-export function shadowingSources(dir: string, managed: string[] = managedSettingsPaths()): string[] {
-  return [path.join(dir, 'settings.local.json'), ...managed].filter(hasStatusLine)
-}
-
 /** Looks up `node` on PATH. execFile, never a shell: the result is run later. */
 export function resolveNode(platform: string = process.platform): Promise<string | null> {
   return new Promise((resolve) => {

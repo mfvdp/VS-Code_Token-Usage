@@ -35,6 +35,12 @@ const RATE_LIMITS_UPDATED = 'account/rateLimits/updated'
 /** The id `initialize` is sent with; requests count on from 2. */
 const INITIALIZE_ID = 1
 
+/**
+ * 2.1.1 audit A2-11: the longest unfinished line kept from an app-server's stdout (characters). A rate-limit answer is a
+ * few KB; a child that writes more without a newline is not answering, and its buffer grew for as long as it lived.
+ */
+export const APP_SERVER_LINE_MAX = 8 * 1024 * 1024
+
 /** The extension version is a build-time define; tests load the module without it. */
 function extVersion(): string {
   return typeof __EXT_VERSION__ === 'string' ? __EXT_VERSION__ : '0.0.0'
@@ -82,6 +88,9 @@ export function findCodexBinary(override?: string): string | null {
 
   for (const c of candidates) {
     try {
+      // 2.1.1 audit A2-7: a file — a directory passes X_OK (a PATH folder holding a clone of the codex repository, a
+      // setting naming a folder) and was taken before the real binary further on. `statSync` follows a link.
+      if (!fs.statSync(c).isFile()) continue
       fs.accessSync(c, fs.constants.X_OK)
       return c
     } catch {
@@ -111,10 +120,14 @@ export function readRateLimitsOnce(
     try {
       child = spawn(bin, [...APP_SERVER_ARGS], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, shell: false })
     } catch (e) {
-      resolve({ error: `app-server could not start: ${(e as Error).message}` })
+      // 2.1.1 audit A2-7: the error's code, never its message — Node's names the binary's full path, and this text is
+      // shown, logged and kept in quota.json (the standing connection logs `codeOf` for the same reason).
+      resolve({ error: `app-server could not start: ${codeOf(e)}` })
       return
     }
     let buf = ''
+    // Where the search for the next newline resumes: the text before it held none (2.1.1 audit A2-11).
+    let scanFrom = 0
     let done = false
     const finish = (v: any) => {
       if (done) return
@@ -126,14 +139,15 @@ export function readRateLimitsOnce(
     const timer = setTimeout(() => finish({ error: 'Timed out waiting for app-server' }), timeoutMs)
     timer.unref?.()
 
-    child.on('error', (e) => finish({ error: `app-server could not start: ${e.message}` }))
+    child.on('error', (e) => finish({ error: `app-server could not start: ${codeOf(e)}` }))
     child.on('exit', () => finish({ error: 'app-server exited without answering' }))
     child.stdout?.on('data', (chunk: Buffer) => {
       buf += chunk.toString('utf8')
       let nl: number
-      while ((nl = buf.indexOf('\n')) >= 0) {
+      while ((nl = buf.indexOf('\n', scanFrom)) >= 0) {
         const line = buf.slice(0, nl)
         buf = buf.slice(nl + 1)
+        scanFrom = 0
         if (!line.trim()) continue
         let msg: any
         try {
@@ -146,6 +160,13 @@ export function readRateLimitsOnce(
           else finish(msg.result ?? {})
           return
         }
+      }
+      scanFrom = buf.length
+      // A line past the cap is no answer: the child is ended (`finish` kills it) as one that did not answer.
+      if (buf.length > APP_SERVER_LINE_MAX) {
+        buf = ''
+        scanFrom = 0
+        finish({ error: 'app-server exited without answering' })
       }
     })
     child.stdin?.on('error', () => {
@@ -273,6 +294,8 @@ export class PersistentAppServer {
   private child: ChildProcess | null = null
   private state: AppServerState = 'off'
   private buf = ''
+  /** 2.1.1 audit A2-11: where the search for the next newline in `buf` resumes. */
+  private scanFrom = 0
   private nextId = 2
   private pending = new Map<number, Pending>()
   /** One in-flight request per method: a second caller joins the first. */
@@ -449,6 +472,7 @@ export class PersistentAppServer {
     }
     this.child = child
     this.buf = ''
+    this.scanFrom = 0
     this.state = 'starting'
     this.readyWait = deferred()
     // Orphan safety: a child that outlives the extension host would keep a
@@ -545,9 +569,10 @@ export class PersistentAppServer {
   private onData(child: ChildProcess, chunk: Buffer): void {
     this.buf += chunk.toString('utf8')
     let nl: number
-    while ((nl = this.buf.indexOf('\n')) >= 0) {
+    while ((nl = this.buf.indexOf('\n', this.scanFrom)) >= 0) {
       const line = this.buf.slice(0, nl)
       this.buf = this.buf.slice(nl + 1)
+      this.scanFrom = 0
       if (!line.trim()) continue
       let msg: any
       try {
@@ -582,6 +607,13 @@ export class PersistentAppServer {
           }
         }
       }
+    }
+    // 2.1.1 audit A2-11: the next chunk's search starts at the new text; a line past the cap ends the child as broken.
+    this.scanFrom = this.buf.length
+    if (this.buf.length > APP_SERVER_LINE_MAX) {
+      this.buf = ''
+      this.scanFrom = 0
+      this.breakConnection(child, 'wrote a line longer than 8 MiB')
     }
   }
 

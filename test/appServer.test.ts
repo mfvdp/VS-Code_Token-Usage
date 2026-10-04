@@ -11,10 +11,11 @@
  */
 
 import { strict as assert } from 'node:assert'
+import { ChildProcess, spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
-import { APP_SERVER_ARGS, APP_SERVER_METHODS, AppServerTimer, PersistentAppServer } from '../src/appServer'
+import { APP_SERVER_ARGS, APP_SERVER_METHODS, AppServerTimer, findCodexBinary, PersistentAppServer, readRateLimitsOnce } from '../src/appServer'
 import { buildDiagnostics, codexConnectionDiag, DiagnosticsInput } from '../src/diagnostics'
 import { pollCodex, PollResult } from '../src/poller'
 import { QuotaManager, QuotaOptions, Scheduled } from '../src/quotaManager'
@@ -600,5 +601,72 @@ test('nothing of the app-server\'s own answers — the initialize result, a push
   } finally {
     h.mgr.dispose()
     await endAll(h.fake)
+  }
+})
+
+test('2.1.1 audit A2-7: a directory named codex is no binary — the search goes on to the executable file further on PATH; a start that fails names its code, never the path', async (t) => {
+  if (process.platform === 'win32') {
+    t.skip('PATH entries and the executable bit as on POSIX')
+    return
+  }
+  const dir = scratchDir('codexdir')
+  const src = path.join(dir, 'src')
+  const bin = path.join(dir, 'bin')
+  fs.mkdirSync(path.join(src, 'codex'), { recursive: true })
+  fs.mkdirSync(bin, { recursive: true })
+  fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const saved = { PATH: process.env.PATH, CODEX_CLI_PATH: process.env.CODEX_CLI_PATH }
+  process.env.PATH = [src, bin].join(path.delimiter)
+  delete process.env.CODEX_CLI_PATH
+  try {
+    assert.equal(findCodexBinary(), path.join(bin, 'codex'))
+    // The setting naming a folder is passed over the same way.
+    assert.equal(findCodexBinary(src), path.join(bin, 'codex'))
+  } finally {
+    process.env.PATH = saved.PATH
+    if (saved.CODEX_CLI_PATH === undefined) delete process.env.CODEX_CLI_PATH
+    else process.env.CODEX_CLI_PATH = saved.CODEX_CLI_PATH
+  }
+  // A start that fails (a folder, as a hand-set path might name): the code, not Node's message with the path.
+  const r = await readRateLimitsOnce(path.join(src, 'codex'), 2_000) as { error?: string }
+  assert.match(r.error ?? '', /^app-server could not start: [A-Z0-9_]+$/)
+  assert.equal((r.error ?? '').includes(dir), false, r.error)
+})
+
+/** A child that writes nine MiB without a newline and stays until it is killed — a flood, never the real binary. */
+const FLOOD_SCRIPT = "process.stdout.write('x'.repeat(9 * 1024 * 1024)); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 20000)"
+
+test('2.1.1 audit A2-11: an app-server that writes a line past 8 MiB without a newline is ended — the one-shot read answers at once instead of buffering to its timeout, and the standing connection ends the child as broken', TEST_TIMEOUT, async (t) => {
+  if (process.platform === 'win32') {
+    t.skip('the one-shot stand-in is a POSIX script')
+    return
+  }
+  const dir = scratchDir('appflood')
+  const script = path.join(dir, 'flood.sh')
+  fs.writeFileSync(script, `#!/bin/sh\nexec "${process.execPath}" -e "${FLOOD_SCRIPT}"\n`, { mode: 0o755 })
+  const t0 = Date.now()
+  const r = await readRateLimitsOnce(script, 8_000) as { error?: string }
+  assert.equal(r.error, 'app-server exited without answering')
+  assert.ok(Date.now() - t0 < 6_000, `took ${Date.now() - t0} ms`)
+
+  const logs: string[] = []
+  const children: ChildProcess[] = []
+  const srv = new PersistentAppServer(process.execPath, (m) => logs.push(m), {
+    spawnChild: () => {
+      const c = spawn(process.execPath, ['-e', FLOOD_SCRIPT], { stdio: ['pipe', 'pipe', 'ignore'] })
+      children.push(c)
+      return c
+    },
+    restartBaseMs: 60_000,
+  })
+  try {
+    srv.start()
+    const until = Date.now() + WAIT
+    while (!logs.some((l) => l.includes('wrote a line longer than 8 MiB')) && Date.now() < until) await new Promise((res) => setTimeout(res, 20))
+    assert.ok(logs.some((l) => l.startsWith('codex: app-server wrote a line longer than 8 MiB — restart in')), logs.join(' | '))
+    assert.equal(srv.status().state, 'restarting')
+  } finally {
+    srv.stop()
+    for (const c of children) { try { c.kill('SIGKILL') } catch { /* gone */ } }
   }
 })

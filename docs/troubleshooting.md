@@ -41,7 +41,7 @@ divide by and no pace to compute. The full matrix is in
 
 With `quotaSource: poll`, a fetch of Token Pace's own can fail while an older reading is still on
 screen — most often a `429`, after which the fetch backs off for about 10 minutes, doubling with
-every further failure up to 2 hours (a `Retry-After` header wins). The old figure stays, because a
+every further failure up to 2 hours (a `Retry-After` header wins, up to 6 hours). The old figure stays, because a
 slightly older value beats an empty display, and a transient failure of our own fetch — a `429` or a
 server error, a network error, an unclassified one — is said beside it in one sentence:
 

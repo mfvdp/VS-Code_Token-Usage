@@ -46,6 +46,10 @@ sources may be consulted:
 | Claude | `cacheFile` → `statusline` → `claudeJson` → `poll` |
 | Codex | `cacheFile` → `transcript` → `poll` |
 
+A list without `poll` also means no fetch of Token Pace's own for that provider (2.1.1): even under
+`tokenPace.quotaSource: "poll"` nothing is requested for it — not on the interval, not after a reset, not by
+*Fetch Quota Now* — and for Codex no standing app-server is started. The Output channel says so once.
+
 **Gemini CLI has no quota source.** It writes no quota to disk, and its plans meter requests per day, not
 tokens — a figure that is no denominator of a token count. So Token Pace reads none, fetches none and asks
 for nothing: Gemini CLI's quota card shows its title, one sentence — *Gemini CLI keeps no quota on this
@@ -210,7 +214,7 @@ ends.
 authentication (HTTP 407)`, `401` (sign in again), `403` (may mean a Team or Enterprise account
 without a usage endpoint; token counts keep working), `429`/`5xx` (back off) — and each state
 names its own repair step in the status bar and the tooltip. Backoff grows with jitter: from
-10 min up to 2 h on rate limits and server errors (a `Retry-After` header wins), from 1 min up
+10 min up to 2 h on rate limits and server errors (a `Retry-After` header wins, up to 6 h since 2.1.1), from 1 min up
 to 30 min on network errors. A permanent cause — missing credentials, no `codex` executable — is
 not retried every minute. **Token Pace: Fetch Quota Now** forces an immediate attempt.
 
@@ -374,8 +378,9 @@ extension can do, because it edits a file that belongs to another program. The r
   since, it refuses rather than overwrite a third party's configuration.
 * `settings.local.json` and managed settings can shadow the whole thing. Claude Code merges them
   over the user settings, so an install can be technically successful and have no effect at all;
-  that is reported as `configuration-shadowed`, with the shadowing files named, rather than
-  silently ignored.
+  that is reported as `configuration-shadowed` — in the connect message and in *Copy Diagnostics* —
+  rather than silently ignored. The files checked are the `settings.local.json` beside the user
+  settings and the managed settings; a project's own `.claude/settings.json` is not.
 * The script never sends anything anywhere, never logs the piped JSON, and every failure path
   still passes stdin through and exits 0 — it must never break somebody's status line.
 * It is **not** removed when the extension is uninstalled. Disconnect first if you plan to

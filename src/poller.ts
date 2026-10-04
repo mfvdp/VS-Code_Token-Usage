@@ -43,6 +43,11 @@ const BACKOFF_RATE_BASE_S = 600
 const BACKOFF_RATE_MAX_S = 7200
 const BACKOFF_NET_BASE_S = 60
 const BACKOFF_NET_MAX_S = 1800
+/**
+ * 2.1.1 audit A2-8: the longest a `Retry-After` header holds the next attempt back. One large value from a proxy or a
+ * CDN's error page (a year) stopped every scheduled fetch for as long as it said, across restarts.
+ */
+export const RETRY_AFTER_MAX_S = 6 * 3600
 
 export interface PollResult {
   state: QuotaState | null
@@ -297,6 +302,9 @@ export async function pollClaude(failCount: number, opts: PollOptions): Promise<
         'Content-Type': 'application/json',
         'User-Agent': userAgentFor(opts),
       },
+      // 2.1.1 audit A2-10: the address is fixed; a redirect is a failure, not another host's answer read as Claude's
+      // quota (Node drops the token on a hop to another origin, but went on and parsed what came back).
+      redirect: 'error',
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     })
   } catch (err) {
@@ -342,7 +350,7 @@ export async function pollClaude(failCount: number, opts: PollOptions): Promise<
   if (res.status === 429 || res.status >= 500) {
     const header = Number(res.headers.get('retry-after'))
     const wait = Number.isFinite(header) && header > 0
-      ? header
+      ? Math.min(header, RETRY_AFTER_MAX_S)
       : backoff(failCount + 1, BACKOFF_RATE_BASE_S, BACKOFF_RATE_MAX_S)
     return {
       credentialsFrom: from,

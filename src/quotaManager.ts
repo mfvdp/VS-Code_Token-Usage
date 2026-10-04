@@ -20,14 +20,15 @@ import {
 import { ClaudeCredentials, KeychainConsentState, KeychainGate, KeychainOccasion } from './credentials'
 import { t } from './i18n'
 import {
-  CLAUDE_VERSION_FALLBACK, detectClaudeVersion as realDetectClaudeVersion, PollFn, PollOptions,
+  CLAUDE_VERSION_FALLBACK, detectClaudeVersion as realDetectClaudeVersion, PollFn, PollOptions, RETRY_AFTER_MAX_S,
 } from './poller'
 import { codexStateFromBody, quotaFileFor, writeQuotaCacheFile } from './quota'
+import { RESET_JITTER_MS as RESET_SAME_MS } from './resetRule'
 import { fingerprintFor } from './quotaHistory'
 import {
   bestState, Candidate, ContextReading, PromptCacheReading, QuotaMode, SourceExtras, SourceId, SourceInputs,
 } from './quotaSources'
-import { CodexRateLimitsSnapshot, isTransientFailure, ProblemKind, QuotaState, Source } from './types'
+import { CodexRateLimitsSnapshot, isTransientFailure, ProblemKind, QUOTA_FUTURE_SLACK_MS, QuotaState, Source } from './types'
 
 export type QuotaSource = QuotaMode
 
@@ -113,6 +114,12 @@ const RESET_DELAY_MS = 5_000
 const RESET_JITTER_MS = 10_000
 /** A reading this close before the reset already reflects it — clocks differ. */
 const RESET_SKEW_MS = 60_000
+/**
+ * 2.1.1 audit A2-3: no reset trigger for a reset further ahead than this — above the longest window (7 days); a later
+ * reading arms it. `setTimeout` takes at most 2^31−1 ms (24.8 days) and fires a longer delay at once, which with a
+ * reset that moves by a little from one answer to the next made a fetch loop.
+ */
+const RESET_TRIGGER_MAX_MS = 8 * 24 * HOUR_MS
 /** Below this the window stays quiet; beyond it a refocus triggers a freshness check. */
 const UNFOCUSED_GRACE_MS = 10 * MINUTE_MS
 /**
@@ -237,6 +244,8 @@ export class QuotaManager {
   private failCount: Record<Source, number> = tableOf(() => 0)
   private nextPollAt: Record<Source, number> = tableOf(() => 0)
   private inFlight: Partial<Record<Source, boolean>> = {}
+  /** 2.1.1 audit A2-2: the providers whose unlisted `poll` was logged — again after the lists change. */
+  private unlistedLogged = new Set<Source>()
   /** Sources with a forced fetch pending — skips the freshness check. */
   private forced = new Set<Source>()
   /**
@@ -330,6 +339,9 @@ export class QuotaManager {
     this.opts = opts
     // The mode, the order and the paths all decide what `current()` answers.
     this.invalidate()
+    // 2.1.1 audit A2-2: a changed list is logged anew; `poll` gone from the Codex list ends the standing child.
+    if (JSON.stringify(before.order) !== JSON.stringify(opts.order)) this.unlistedLogged.clear()
+    if (!this.pollListed('codex')) this.stopAppServer()
     // A changed mode or binary means the running child no longer matches the
     // configuration; it is started again on the next tick if still wanted.
     if (before.appServerMode !== opts.appServerMode || before.codexBinary !== opts.codexBinary) {
@@ -519,7 +531,8 @@ export class QuotaManager {
     this.onUpdate = onUpdate
     const now = this.deps.now()
     // Re-reading the file sources is all a follower does — it renders whatever the
-    // leader, or an external poller, has written.
+    // leader, or an external poller, has written; 2.1.1 audit A2-1: the leader's own fetch, in quota.json, too.
+    if (!this.leader) this.reloadShared()
     this.current(now)
     if (this.blocked()) {
       // 1.12 A4 rule 1: a closed gate ends the standing child (1.0.0 left it running until the window closed).
@@ -555,6 +568,9 @@ export class QuotaManager {
     // A follower may still fetch on request: the caller takes the lease over first,
     // and "in doubt, poll yourself" beats showing a stale figure.
     this.onUpdate = onUpdate
+    // 2.1.1 audit A2-1: what the fetching window wrote first — the persist after this fetch writes every provider's
+    // reading, and a window that never read the file would put its own older ones over the leader's.
+    this.reloadShared()
     // Deliberately KEEP the previous state: if the forced fetch fails, a slightly
     // older value still beats an empty display.
     this.nextPollAt = tableOf(() => 0)
@@ -654,7 +670,8 @@ export class QuotaManager {
    * is not holding anything back.
    */
   private enrich(src: Source, state: QuotaState, now: number): QuotaState {
-    const permitted = this.blocked() === null
+    // 2.1.1 audit A2-2: a provider whose list leaves out `poll` has no attempt of ours to announce.
+    const permitted = this.blocked() === null && this.pollListed(src)
     // Zero means "never scheduled"; reporting it as a date would be an invented one.
     const next = this.nextPollAt[src]
     const answered = permitted && next > 0 ? this.answeredBy(src, state, now) : null
@@ -724,7 +741,7 @@ export class QuotaManager {
   private logHeld(now: number): void {
     for (const src of QUOTA_SOURCES) {
       const next = this.nextPollAt[src]
-      if (this.heldLogged[src] || !(next > 0 && next <= now)) continue
+      if (this.heldLogged[src] || !this.pollListed(src) || !(next > 0 && next <= now)) continue
       if (this.answeredBy(src, this.lastStates[src], now) !== null) continue
       this.heldLogged[src] = true
       this.log(`${src}: a due fetch waits for this window to be focused (tokenPace.pollOnlyWhenFocused)`)
@@ -741,9 +758,11 @@ export class QuotaManager {
     const interval = this.intervalMs()
     // A fresh reading from somebody else answers the same question for free.
     const foreign = best?.ok && best.origin !== 'poll' && best.origin !== 'push'
-    if (foreign && this.ageMs(best, now) < interval) return { by: 'foreign', until: (best.fetchedAt as number) * 1000 + interval }
+    // 2.1.1 audit A2-4: a reading dated further ahead than the slack is not fresh — its negative age answered every fetch.
+    const fresh = (age: number): boolean => age >= -QUOTA_FUTURE_SLACK_MS && age < interval
+    if (foreign && fresh(this.ageMs(best, now))) return { by: 'foreign', until: (best.fetchedAt as number) * 1000 + interval }
     const own = this.polled[src]
-    if (own?.ok && this.ageMs(own, now) < interval) return { by: 'own', until: (own.fetchedAt ?? 0) * 1000 + interval }
+    if (own?.ok && fresh(this.ageMs(own, now))) return { by: 'own', until: (own.fetchedAt ?? 0) * 1000 + interval }
     return null
   }
 
@@ -755,6 +774,12 @@ export class QuotaManager {
       const forced = this.forced.delete(src)
       // 1.12 B2: a user's forced fetch is a user action once it starts; an answered or skipped one is not.
       const occasion: KeychainOccasion = forced && this.userAction.delete(src) ? 'userAction' : 'background'
+      // 2.1.1 audit A2-2: a provider whose source list leaves out `poll` is not fetched — its card would never show
+      // the answer (`bestState` keeps to the list), and the request sent the token for nothing. Forced or not.
+      if (!this.pollListed(src)) {
+        this.logUnlisted(src)
+        continue
+      }
       if (!forced) {
         if (now < this.nextPollAt[src]) continue
         const answered = this.answeredBy(src, this.lastStates[src], now)
@@ -806,6 +831,24 @@ export class QuotaManager {
     return version
   }
 
+  /** 2.1.1 audit A2-12: whether the mode or the consent forbids a fetch of our own now — the two gates a fetch under way must ask again. */
+  private gateClosed(): boolean {
+    const why = this.blocked()
+    return why === 'mode' || why === 'consent'
+  }
+
+  /** 2.1.1 audit A2-2: whether the provider's configured source list names `poll` — the only list a fetch of ours serves. */
+  private pollListed(src: Source): boolean {
+    return (this.opts.order[src] ?? []).includes('poll')
+  }
+
+  /** 2.1.1 audit A2-2: one English log line per provider while its list leaves out `poll` and a fetch would be due. */
+  private logUnlisted(src: Source): void {
+    if (this.unlistedLogged.has(src)) return
+    this.unlistedLogged.add(src)
+    this.log(`${src}: "poll" is not in tokenPace.${src}QuotaSources — no fetch of our own`)
+  }
+
   private ageMs(state: QuotaState | undefined, now: number): number {
     const at = state?.fetchedAt
     return typeof at === 'number' && Number.isFinite(at) ? now - at * 1000 : Infinity
@@ -823,6 +866,9 @@ export class QuotaManager {
         this.claudeVersion = await this.deps.detectClaudeVersion()
         // Disposed while the version was asked: the request is not sent any more.
         if (this.disposed) return
+        // 2.1.1 audit A2-12: nor when the consent was withdrawn or the mode left `poll` meanwhile (a follower's
+        // explicit fetch is blocked as `follower` and still runs).
+        if (this.gateClosed()) return
       }
       const opts: PollOptions = {
         claudeDir: this.opts.claudeDir,
@@ -846,6 +892,8 @@ export class QuotaManager {
       // written to `quota.json` or the shared cache file, not sampled into the history and not
       // reported — the one request it cost was already made.
       if (this.disposed) return
+      // 2.1.1 audit A2-12: the same for an answer that arrives after the consent was withdrawn or the mode left `poll`.
+      if (this.gateClosed()) return
       const now = this.deps.now()
       // Only an endpoint fetch looks up a token, so only its result names where the token came from.
       if (via === 'endpoint' && r.credentialsFrom !== undefined) this.credentialsFrom = r.credentialsFrom
@@ -960,7 +1008,14 @@ export class QuotaManager {
       // more request; the provider has simply stopped updating that window.
       if (r < now - HOUR_MS) continue
       if (fetchedMs !== null && fetchedMs >= r - RESET_SKEW_MS) continue
-      const key = `${state.source}:${w.id}:${r}`
+      // 2.1.1 audit A2-3: not beyond what a timer can hold (a later reading arms it), and not for the reset of an idle
+      // rolling window, which rides along with the clock — the reading's time plus the window's length.
+      if (r - now > RESET_TRIGGER_MAX_MS) continue
+      if (fetchedMs !== null && w.windowMinutes !== null && Number.isFinite(w.windowMinutes)
+        && Math.abs(r - fetchedMs - w.windowMinutes * MINUTE_MS) <= RESET_SAME_MS) continue
+      // Keyed by the reset rounded to the jitter rule's span (`resetRule`): a reset written with sub-second jitter from
+      // one answer to the next is the same reset, not one more timer.
+      const key = `${state.source}:${w.id}:${Math.round(r / RESET_SAME_MS)}`
       if (this.resetTriggered.has(key)) continue
       this.resetTriggered.set(key, r)
       const delay = Math.max(0, r + RESET_DELAY_MS + Math.floor(this.deps.random() * RESET_JITTER_MS) - now)
@@ -1003,7 +1058,8 @@ export class QuotaManager {
    * while it runs or waits for a restart, the start past the budget's hour after `budgetSpent` (A3 rule 2).
    */
   private ensureAppServer(): void {
-    if (this.opts.appServerMode !== 'persistent') {
+    // 2.1.1 audit A2-2: no standing child for a Codex whose source list leaves out `poll` — it reads for nobody.
+    if (this.opts.appServerMode !== 'persistent' || !this.pollListed('codex')) {
       this.stopAppServer()
       return
     }
@@ -1046,7 +1102,7 @@ export class QuotaManager {
    * gate, and not while the focus holds the polls (A2 rule 7 — a read is a poll).
    */
   private firstReading(): void {
-    if (this.disposed || this.blocked() !== null || this.inFlight.codex) return
+    if (this.disposed || this.blocked() !== null || this.inFlight.codex || !this.pollListed('codex')) return
     if (this.focusSkips(this.deps.now())) return
     void this.startPoll('codex')
   }
@@ -1103,8 +1159,11 @@ export class QuotaManager {
       const f = failureOf(this.problem[src], now)
       if (f) failed[src] = { at: f.at, kind: f.kind, text: f.text }
     }
+    // 2.1.1 audit A6-11: written whole to a temp file of this process and renamed over the old one, as every other
+    // state file — written in place, a crash, a full disk or a follower reading mid-write saw a cut file.
+    const tmp = `${this.files.stateFile}.tmp-${process.pid}`
     try {
-      fs.writeFileSync(this.files.stateFile, JSON.stringify({
+      fs.writeFileSync(tmp, JSON.stringify({
         version: STATE_FILE_VERSION,
         polled: this.polled,
         // 2.0 §3 B6 rule 7: the providers with a quota only — a provider without one (Gemini CLI) is never polled, and its
@@ -1112,8 +1171,10 @@ export class QuotaManager {
         nextPollAt: Object.fromEntries(QUOTA_SOURCES.map((src) => [src, this.nextPollAt[src]])),
         ...(Object.keys(failed).length > 0 ? { failed } : {}),
       }))
+      fs.renameSync(tmp, this.files.stateFile)
     } catch {
       /* Losing this is survivable — the next interval fetches again. */
+      try { fs.unlinkSync(tmp) } catch { /* nothing was written */ }
     }
   }
 
@@ -1135,12 +1196,52 @@ export class QuotaManager {
         this.nextPollAt[src] = (st.fetchedAt ?? 0) * 1000 + this.intervalMs()
       }
       const saved = d?.nextPollAt?.[src]
-      if (typeof saved === 'number' && Number.isFinite(saved)) {
+      // 2.1.1 audit A2-8: a saved time further ahead than any wait this build sets (the interval, or the longest
+      // Retry-After it takes) was not set by it — a header from before the clamp — and is not restored.
+      const furthest = this.deps.now() + Math.max(this.intervalMs(), RETRY_AFTER_MAX_S * 1000)
+      if (typeof saved === 'number' && Number.isFinite(saved) && saved <= furthest) {
         this.nextPollAt[src] = Math.max(this.nextPollAt[src], saved)
       }
       // 1.7 W1 (§0a.3): the last failed attempt, by shape only — anything else is dropped whole.
       const failed = failureOf(d?.failed?.[src], this.deps.now())
       if (failed) this.problem[src] = failed
     }
+  }
+
+  /**
+   * 2.1.1 audit A2-1: `quota.json` read again — what the window that fetches wrote since this one started. `restore`
+   * reads it once, at construction; a follower never fetches, so without this it kept the leader's reading of its own
+   * activation, and after a few hours an older local source won its card. Per provider, a reading is taken only
+   * when it is newer than the one in memory, a failed attempt only when it is newer than both the reading and the
+   * failure in memory; a file that does not parse (a write caught halfway) changes nothing. Called by the host when
+   * the file changes in a follower, by a follower's tick, and before a forced fetch, which persists what it holds.
+   */
+  reloadShared(): void {
+    if (!this.files.stateFile) return
+    let d: any
+    try {
+      d = JSON.parse(fs.readFileSync(this.files.stateFile, 'utf8'))
+    } catch {
+      return
+    }
+    const polled = d?.polled ?? d
+    const now = this.deps.now()
+    const secOf = (st: QuotaState | undefined): number =>
+      (typeof st?.fetchedAt === 'number' && Number.isFinite(st.fetchedAt) ? st.fetchedAt : Number.NEGATIVE_INFINITY)
+    let changed = false
+    for (const src of QUOTA_SOURCES) {
+      const st = polled?.[src]
+      if (st?.ok && st.source === src && secOf(st) > secOf(this.polled[src])) {
+        this.polled[src] = st
+        this.nextPollAt[src] = Math.max(this.nextPollAt[src], secOf(st) * 1000 + this.intervalMs())
+        changed = true
+      }
+      const failed = failureOf(d?.failed?.[src], now)
+      if (failed && failed.at > secOf(this.polled[src]) * 1000 && failed.at > (this.problem[src]?.at ?? Number.NEGATIVE_INFINITY)) {
+        this.problem[src] = failed
+        changed = true
+      }
+    }
+    if (changed) this.invalidate()
   }
 }

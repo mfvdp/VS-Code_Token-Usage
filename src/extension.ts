@@ -1505,7 +1505,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     agg = restoreFollowerAgg(loadSnapshot(paths.state))
     snapshotBytes = fileSize(paths.state)
     history.load()
-    // The leader has just written; whatever the manager last read is one step behind.
+    // The leader has just written; whatever the manager last read is one step behind — quota.json's poll readings
+    // included (2.1.1 audit A2-1: they were read once, at activation).
+    quotaMgr.reloadShared()
     quotaMgr.invalidate()
     render(true)
   }

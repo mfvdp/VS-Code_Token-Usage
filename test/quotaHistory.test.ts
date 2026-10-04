@@ -539,3 +539,13 @@ test('a jittering or riding reset time neither splits a cycle nor escapes thinni
   assert.equal(g.samples('claude', 'w', FP).length, 1)
   assert.equal(g.cycles('claude', 'w', FP).length, 1)
 })
+
+test('2.1.1 audit A2-4: a sample dated more than five minutes ahead of the clock is refused — retention would never prune it; a minute ahead is kept', () => {
+  const h = new QuotaHistory(tmpFile('h.json'), 30)
+  h.load()
+  assert.equal(h.add(state(BASE + 24 * H, [win('session:300', 12, null)]), FP, BASE), 0)
+  // fetched_at written in milliseconds: the year ~55,800.
+  assert.equal(h.add(state(BASE * 1000, [win('session:300', 12, null)]), FP, BASE), 0)
+  assert.equal(h.add(state(BASE + 60_000, [win('session:300', 13, null)]), FP, BASE), 1)
+  assert.equal(h.samples('claude', 'session:300', FP).length, 1)
+})

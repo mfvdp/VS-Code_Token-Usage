@@ -118,6 +118,13 @@ export interface ReadAdapter {
    * records, the main sessions' records, the agent share of a window (Claude; §0: Claude Code only).
    */
   hasAgentTree: boolean
+  /**
+   * 2.1.2 C5 (audit T-4): whether the provider moves its own transcripts (Codex: a rollout archived into
+   * `archived_sessions/` and back) — a stored read position no sweep has found gone may then lie under a path a re-read
+   * could not read, and *Re-read Token History* keeps the provider on the larger of the two (`Aggregator.carryHistory`).
+   * Claude Code and Gemini CLI move none.
+   */
+  filesMove: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +245,7 @@ export const CLAUDE_READ: ReadAdapter = {
   requestsAreEvents: false,
   hasPromptCache: true,
   hasAgentTree: true,
+  filesMove: false,
 }
 
 export const CODEX_READ: ReadAdapter = {
@@ -283,6 +291,7 @@ export const CODEX_READ: ReadAdapter = {
   requestsAreEvents: true,
   hasPromptCache: false,
   hasAgentTree: false,
+  filesMove: true,
 }
 
 export const GEMINI_READ: ReadAdapter = {
@@ -319,6 +328,7 @@ export const GEMINI_READ: ReadAdapter = {
   hasPromptCache: false,
   // §0: the Agents section is Claude Code's — a Gemini subagent's recording is a subagent's tokens, not a tree's agent.
   hasAgentTree: false,
+  filesMove: false,
 }
 
 /** Every provider, in the order the views list them. */

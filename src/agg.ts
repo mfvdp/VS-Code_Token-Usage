@@ -300,14 +300,22 @@ export interface CarryResult {
   /**
    * 2.1.2 C4 (audit V-5): under `before`, the providers kept on the larger-of-two rule from the re-read's first day on, with
    * how many of their stored files the re-read did not read although they are, or may be, there — ids and counts only.
+   * 2.1.2 C5 (audit T-4): `moved`, of a provider whose files move (Codex), the stored files gone from their path that no
+   * sweep has found gone — they may have moved where the re-read could not read them.
    */
-  keptByMax: Array<{ source: Source; files: number }>
+  keptByMax: Array<{ source: Source; files: number; moved?: number }>
 }
 
 /** 2.1.2 C4 (audit V-5): the log line of a carry — counts and provider ids, never a key or a path. */
 export function carryLogLine(rule: CarryRule, r: CarryResult): string {
-  const kept = r.keptByMax.length === 0 ? ''
-    : ` Kept by the larger of the two, as the files are there but were not read: ${r.keptByMax.map((k) => `${k.source} (${k.files} file(s))`).join('; ')}.`
+  // 2.1.2 C5 (audit T-4): the files that are there, and those that may have moved, each named as what they are.
+  const there = r.keptByMax.filter((k) => k.files > 0).map((k) => `${k.source} (${k.files} file(s))`)
+  const moved = r.keptByMax.filter((k) => (k.moved ?? 0) > 0).map((k) => `${k.source} (${k.moved} file(s))`)
+  const why = [
+    ...(there.length > 0 ? [`as the files are there but were not read: ${there.join('; ')}`] : []),
+    ...(moved.length > 0 ? [`as the files may have moved: ${moved.join('; ')}`] : []),
+  ]
+  const kept = why.length === 0 ? '' : ` Kept by the larger of the two, ${why.join('; ')}.`
   return `Re-read: the stored history kept where the transcripts no longer hold it${rule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).${kept}`
 }
 
@@ -4631,20 +4639,27 @@ export class Aggregator {
     }
     if (rule === 'before' && exists !== undefined) {
       // 2.1.2 C4 (audit V-5): counted per provider for the log line.
-      const kept = new Map<Source, number>()
+      const kept = new Map<Source, { files: number; moved: number }>()
       for (const [file, cur] of old.cursors) {
         if (this.cursors.has(file) || readElsewhere(file, cur)) continue
         const r = rootOf(file)
         if (r === null || !firstDays.has(r.source)) continue
         // 2.1.2 C4 (audit F-4): for a provider whose files move, one no sweep found gone may have moved where the re-read
-        // could not read it (a Codex rollout archived, its new path unreadable): it keeps the `max` rule too.
-        if (exists(file) || (!sourceHasAgentTree(r.source) && cur.goneSince === undefined)) kept.set(r.source, (kept.get(r.source) ?? 0) + 1)
+        // could not read it (a Codex rollout archived, its new path unreadable): it keeps the `max` rule too. 2.1.2 C5
+        // (audit T-4): only Codex's (`filesMove`) — Gemini CLI moves no recording, and one directory it cannot walk kept
+        // every deleted recording unmarked and Gemini CLI on the larger of the two at every Re-read Token History.
+        const there = exists(file)
+        if (!there && !(adapterFor(r.source).filesMove && cur.goneSince === undefined)) continue
+        const k = kept.get(r.source) ?? { files: 0, moved: 0 }
+        if (there) k.files++
+        else k.moved++
+        kept.set(r.source, k)
       }
       for (const source of SOURCES) {
-        const files = kept.get(source)
-        if (files === undefined) continue
+        const k = kept.get(source)
+        if (k === undefined) continue
         firstDays.delete(source)
-        result.keptByMax.push({ source, files })
+        result.keptByMax.push(k.moved > 0 ? { source, files: k.files, moved: k.moved } : { source, files: k.files })
       }
     }
     const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? dayOfH(c.hour) : c.res === 'm' ? monthBounds(c.day).first : c.day)

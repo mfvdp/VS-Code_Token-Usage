@@ -197,6 +197,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   dd01a90 / 9088a65 / now, ms): 100,000 replies a third unfinished 1683–1606 / 4632–5094 / 1566–1646; all unfinished
   1731–1642 / 5052–5686 / 1522–1652; the clock a year behind 1523–1599 / 4979–5138 / 1520–1624; a year ahead
   1544–1664 / 1672–1721 / 1606–1524; 300,000 all unfinished 4717–5067 / 16230–15788 / 5039–4791.
+* Audit round 2 (C5, T-4): C4's F-4 clause (a stored read position no sweep marked gone keeps *Re-read Token History* on
+  the larger of the two) applies only to a provider whose files move — the registry's new `filesMove`, Codex's alone;
+  Claude Code and Gemini CLI are judged by `transcriptMayBeThere` alone, as before F-4. Before, one Gemini CLI directory
+  that could not be walked left every deleted recording unmarked and kept Gemini CLI on the larger of the two at every
+  re-read (an older build's double count never replaced: 1,800 for 800). `CarryResult.keptByMax` counts such files as
+  `moved`, and the log line says they "may have moved" instead of "are there but were not read".
 
 ## 2.1.1 — <date set at publish>
 

@@ -153,8 +153,9 @@ directory is a recording), reads a line (`ingest`), and states its facts as fiel
   `fingerprintHint` (how a quota is had, if at all), `usagePageUrl` (`null` for Gemini CLI: no page on a new host),
   `requestsAreEvents`, and the two Claude-only features by capability — `hasPromptCache` (the status line's prompt
   cache, the cache watch, keep-warm) and `hasAgentTree` (the agent tables, journals and run records, the subagents'
-  share of a window). Since 2.1 also `clearDataNote()` (*Clear Stored Data…*'s line about the files a program deletes
-  by its own default — Claude Code's and Gemini CLI's, `null` for Codex, which keeps its rollouts; `deleteWarning()`
+  share of a window), and since 2.1.2 `filesMove` (Codex alone: it moves its rollouts into `archived_sessions/` and
+  back, so *Re-read Token History* keeps it on the larger of the two for a stored read position no sweep found gone).
+  Since 2.1 also `clearDataNote()` (*Clear Stored Data…*'s line about the files a program deletes by its own default — Claude Code's and Gemini CLI's, `null` for Codex, which keeps its rollouts; `deleteWarning()`
   lists them in the registry's order), `layoutOwns?(file)` (Gemini CLI's alone: whether a path is one of its recordings
   by the path's own layout, whatever directories are configured — the snapshot's drop of a provider its build did not
   read asks it for a read position no configured directory holds; Claude Code's and Codex's paths say whose they are

@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert'
 import { after, test } from 'node:test'
 import * as fs from 'fs'
 import * as path from 'path'
-import { Aggregator } from '../src/agg'
+import { Aggregator, carryLogLine } from '../src/agg'
 import * as discover from '../src/discover'
 import {
   allRoots, configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf, rootsFor, transcriptMayBeThere,
@@ -14,7 +14,7 @@ import {
 import { SOURCES } from '../src/adapters'
 import { projectKeyOf } from '../src/project'
 import { scan } from '../src/scan'
-import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, tmpDir } from './fixtures/helpers'
+import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, iso, tmpDir } from './fixtures/helpers'
 
 /** Roots are module state; whatever a test sets, the next process step must not inherit. */
 after(() => { configureRoots() })
@@ -915,7 +915,8 @@ test('2.1.2 C4 (audit F-4, found by the generated histories): Re-read Token Hist
     try { fs.closeSync(fs.openSync(archived, 'r')); t.skip('running with the right to read any file: the fault cannot be made'); return } catch { /* the fault */ }
     await scan(reread, { ctx })
     assert.equal(input(reread), 1000)
-    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere)
+    // 2.1.2 C5 (audit T-4): counted as a file that may have moved, not as one that is there.
+    assert.deepEqual(reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere).keptByMax, [{ source: 'codex', files: 0, moved: 1 }])
   } finally {
     fs.chmodSync(archived, 0o644)
   }
@@ -925,4 +926,62 @@ test('2.1.2 C4 (audit F-4, found by the generated histories): Re-read Token Hist
   fs.appendFileSync(archived, `${tc(3)}\n`)
   await scan(reread, { ctx })
   assert.equal(input(reread), 4000)
+})
+
+test('2.1.2 C5 (audit T-4): Re-read Token History (before) while one Gemini CLI project directory cannot be walked for good — a recording deleted elsewhere, which no sweep can mark gone, no longer keeps Gemini CLI on the larger of the two (it moves no recording): an older build\'s double count on the transcripts\' days is replaced; Codex still is kept, and the log says its files may have moved', async (t) => {
+  const dir = tmpDir('scan')
+  const gm = path.join(dir, 'gemini-home')
+  const p0 = path.join(gm, 'tmp', 'proj0', 'chats')
+  const p1 = path.join(gm, 'tmp', 'proj1', 'chats')
+  fs.mkdirSync(p0, { recursive: true })
+  fs.mkdirSync(p1, { recursive: true })
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [path.join(dir, 'codex-home')], gemini: [gm] })
+  const DAY = 86_400_000
+  const realNow = Date.now
+  let now = Date.UTC(2026, 5, 1, 12)
+  Date.now = () => now
+  const rec = (file: string, ts: number, k: number, n: number): void => {
+    let body = `${JSON.stringify({ sessionId: `00000000-0000-4000-8000-${String(k).padStart(12, '0')}`, projectHash: 'x', startTime: iso(ts), lastUpdated: iso(ts), kind: 'main' })}\n`
+    for (let i = 0; i < n; i++) body += `${JSON.stringify({ id: `g-t4-${k}-${i}`, timestamp: iso(ts + i * 1000), type: 'gemini', content: [{ text: 's' }], tokens: { input: 100, output: 10, cached: 0, thoughts: 0, tool: 0, total: 110 }, model: 'gemini-2.5-pro' })}\n`
+    fs.writeFileSync(file, body)
+  }
+  const old = path.join(p0, 'session-old.jsonl')
+  const kept = path.join(p0, 'session-new.jsonl')
+  rec(old, now - 40 * DAY, 1, 5)
+  rec(kept, now - 2 * DAY, 2, 3)
+  rec(path.join(p1, 'session-other.jsonl'), now - 3 * DAY, 3, 2)
+  const blocked = path.join(gm, 'tmp', 'proj1')
+  fs.chmodSync(blocked, 0o000)
+  try {
+    if (fs.existsSync(p1)) { t.skip('running with the right to read any file: the fault cannot be made'); return }
+    const input = (a: Aggregator): number => a.all().filter((b) => b.source === 'gemini').reduce((n, b) => n + b.input, 0)
+    const agg = Aggregator.fromSnapshot(undefined, 'none')
+    await scan(agg)
+    assert.equal(input(agg), 800)
+    // An older build's double count on the day of the recording still on disk.
+    agg.all().find((b) => b.source === 'gemini' && b.hour !== null && b.hour >= Math.floor((now - 3 * DAY) / 3_600_000))!.input += 1000
+    // Gemini CLI's cleanup deletes the old recording; 60 days of sweeps and roll-ups cannot mark it gone (proj1 is not walked).
+    fs.rmSync(old)
+    for (let d = 0; d < 60; d++) {
+      now += DAY
+      await scan(agg)
+      agg.rollup(now, 45, 400, { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' })
+    }
+    const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
+    assert.equal(snap.cursors[old].goneSince, undefined, 'a sweep marked it gone after all')
+    assert.equal(input(agg), 1800)
+    const re = Aggregator.fromSnapshot(undefined, 'none')
+    await scan(re)
+    assert.equal(input(re), 300)
+    const r = re.carryHistory(Aggregator.carryFrom(snap), now, 'before', transcriptMayBeThere)
+    // 300 read again, the deleted recording's 500 kept before the first day; the 1000 replaced (C4 F-4 kept 1800).
+    assert.equal(input(re), 800)
+    assert.deepEqual(r.keptByMax, [])
+  } finally {
+    Date.now = realNow
+    fs.chmodSync(blocked, 0o755)
+  }
+  // The log line: Codex's files that may have moved are named as such, beside files that are there.
+  assert.equal(carryLogLine('before', { buckets: 1, tools: 0, sessions: 0, keptByMax: [{ source: 'claude', files: 1 }, { source: 'codex', files: 0, moved: 2 }] }),
+    'Re-read: the stored history kept where the transcripts no longer hold it (before the first day they hold) — 1 bucket(s), 0 tool row(s), 0 session record(s). Kept by the larger of the two, as the files are there but were not read: claude (1 file(s)); as the files may have moved: codex (2 file(s)).')
 })

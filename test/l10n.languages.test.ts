@@ -119,6 +119,7 @@ import { buildItems, makeContext, UsageSource } from '../src/statusText'
 import type { MementoLike } from '../src/storage'
 import { formatReset, weekdayWords } from '../src/time'
 import { emptyBucket, QuotaState, QuotaWindow } from '../src/types'
+import { CLDR_HOLDS, CLDR_SKIP } from './helpers/cldr'
 import {
   ARAB_WORD, frameKeptNames, KEPT_WORDS, LANGUAGE_NAME_AS_ENGLISH, LATIN_LETTERS, namePattern, protectedPattern, pseudoRtl, pseudoRtlBundle,
   pseudoText, reEsc, ROOT,
@@ -1662,8 +1663,14 @@ test('the frame runs over the languages on disk — German among them — and En
 for (const id of ON_DISK) {
   const name = isLanguageId(id) ? `${languageEntry(id).native} (${id})` : id
   for (const [no, { title, rule }] of Object.entries(RULES)) {
-    test(`${no} · ${name}: ${title}`, () => {
+    test(`${no} · ${name}: ${title}`, (t) => {
       const problems = rule(src(), loadLang(ROOT, id))
+      // 2.1.2 C2 (audit A6-3): T15 holds a manifest's quoted examples to what Intl prints — CLDR 48's words. Under an older
+      // CLDR a difference is the runtime's, not the language's: the test is skipped with the reason and what it found.
+      if (no === 'T15' && !CLDR_HOLDS && problems.length > 0) {
+        t.skip(`${CLDR_SKIP} — ${problems.join(' | ')}`)
+        return
+      }
       assert.deepEqual(problems, [], `\n${problems.slice(0, 40).join('\n')}${problems.length > 40 ? `\n… and ${problems.length - 40} more` : ''}`)
     })
   }
@@ -4399,7 +4406,8 @@ function resetFormBefore(value: string, ph: string): string {
   return `other ${J(head.slice(-12))}`
 }
 
-test('the six languages\' one reset form: in fr, pt-br, it, pl, nl and vi no value of a RESET_CLOCK_KEYS slot writes a clock-only preposition before it — every slot opens its value, follows a label\'s colon or a bracket, in the bar, the notifications and the explanation alike —, the bar two days before its reset reads the label form, the manifest\'s examples follow the bar, and a 1.14 value back is caught (1.15 A7 rules 1, 2, 4; §7a Q1)', () => {
+test('the six languages\' one reset form: in fr, pt-br, it, pl, nl and vi no value of a RESET_CLOCK_KEYS slot writes a clock-only preposition before it — every slot opens its value, follows a label\'s colon or a bracket, in the bar, the notifications and the explanation alike —, the bar two days before its reset reads the label form, the manifest\'s examples follow the bar, and a 1.14 value back is caught (1.15 A7 rules 1, 2, 4; §7a Q1)', (t) => {
+  const skipped: string[] = []
   assert.deepEqual(Object.keys(RESET_FORM_PREPOSITIONS_1_15), [...RESET_FORM_LANGUAGES_1_15])
   const absolute: BarVariant = { settings: { ...NO_BAR, 'tokenPace.resetFormat': 'absolute' }, at: BAR_FIXTURE.weekdayAt }
   const barIn = (id: string, bundle: Record<string, string>): string[] => {
@@ -4435,9 +4443,15 @@ test('the six languages\' one reset form: in fr, pt-br, it, pl, nl and vi no val
     assert.deepEqual(RESET_CLOCK_KEYS.map(([key, ph]) => [key, ph, resetFormBefore(bundle[key], ph)])
       .filter(([, , form]) => !['first', 'label', 'bracket'].includes(form)), [], `${id}: a slot in another form`)
     const bar = barIn(id, bundle)
-    assert.ok(bar.includes(BAR[id]), `${id}: the bar prints ${J(bar)}`)
-    // The manifest's examples follow the bar (T15 over the language) and quote the same reset part (1.15 A7 rule 2).
-    assert.deepEqual(barExampleProblems(id, file, nls, bundle), [])
+    // 2.1.2 C2 (audit A6-3): what the bar prints and T15 over the language are Intl's (CLDR 48's words) — held under it;
+    // under an older CLDR a language whose bar differs is skipped and named (vi under CLDR 47: `Th 2`).
+    if (CLDR_HOLDS || (bar.includes(BAR[id]) && barExampleProblems(id, file, nls, bundle).length === 0)) {
+      assert.ok(bar.includes(BAR[id]), `${id}: the bar prints ${J(bar)}`)
+      // The manifest's examples follow the bar (T15 over the language) and quote the same reset part (1.15 A7 rule 2).
+      assert.deepEqual(barExampleProblems(id, file, nls, bundle), [])
+    } else {
+      skipped.push(id)
+    }
     assert.ok(quotedExamples(nls['config.resetFormat.enum.absolute']).includes(BAR[id]), `${id}: the absolute example does not quote ${J(BAR[id])}`)
     // The mutation: 1.14's value back — caught by key and slot, the bar prints it, and T15 finds the manifest's example
     // (the label form) no longer what the bar prints.
@@ -4458,6 +4472,7 @@ test('the six languages\' one reset form: in fr, pt-br, it, pl, nl and vi no val
   const ru = readTable(join(ROOT, 'l10n', 'bundle.l10n.ru.json'))
   assert.deepEqual(resetFormProblems('ru', ru), [])
   assert.deepEqual(resetFormProblems('de', readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))), [])
+  if (skipped.length > 0) t.diagnostic(`the bar's reset part and T15 not compared for ${skipped.join(', ')}: ${CLDR_SKIP}`)
 })
 
 /**

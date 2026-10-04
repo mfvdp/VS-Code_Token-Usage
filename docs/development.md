@@ -237,7 +237,11 @@ and the heat map's weekday words — the thirteen of 1.9 — and, since 1.10, T1
 ([below](#changing-the-english-the-re-key-ledger-110)) and T15 for the bar's own examples:
 every example a setting of the status bar quotes (`CC 5h 25% · resets 2h14m`, `Σ 3.1M · today`) is what
 that language's bar prints for the fixture the test and the brief document — its words, its decimals, its
-weekday and its 12-hour clock —, the English's included —, since 1.13, T16 for the direction: no bidi control
+weekday and its 12-hour clock —, the English's included (since 2.1.2 under CLDR 48 or later only: `Intl` prints the
+weekday and the day period from the runtime's CLDR, and Node 22 builds with ICU 77, CLDR 47, write Vietnamese `Th 2`
+for `Thứ 2` and Persian `قبل‌ازظهر` for `ق.ظ.`; there a language whose examples differ is skipped with the reason and the
+difference printed, and so are the weekday forms the languages page names and the six languages' reset part —
+`test/helpers/cldr.ts`; VS Code 1.136 to 1.140 run ICU 78.2, CLDR 48) —, since 1.13, T16 for the direction: no bidi control
 in a value, no digit of another script, no Arabic presentation form, a placeholder only as `{n}` with ASCII digits —
 and, since 1.14, T17 for the wraps: a value whose English is hard-wrapped keeps its number of lines, each at most 100
 characters (`HARD_WRAP_MAX`, counted in grapheme clusters), a paragraph value or a manifest value with a line break

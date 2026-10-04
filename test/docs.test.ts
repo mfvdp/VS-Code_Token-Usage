@@ -36,6 +36,7 @@ import { AGENT_META_MAX_BYTES } from '../src/scan'
 import { durationText } from '../src/stats'
 import { buildItems, selectWindows, viewOf, windowValue } from '../src/statusText'
 import { labelOf, StoredKey } from '../src/storage'
+import { CLDR_HOLDS, CLDR_SKIP } from './helpers/cldr'
 import { formatReset, lastFailureText, nextAttemptWords, refreshWords, retryWords, TimeConfig } from '../src/time'
 import { FAILURE_TRANSIENT, QuotaState, QuotaWindow } from '../src/types'
 import { SOURCES, SOURCE_TITLE } from '../src/adapters'
@@ -4569,7 +4570,7 @@ test('the 1.12.0 release notes: the newest entry, its date set at publish, every
  * commands.md, troubleshooting.md, budgets-alerts.md, languages.md (the 1.12 paragraph, D2, D8, D9, D14), export.md,
  * numbers.md, agents.md, development.md and the README — each held to the code where the code decides it.
  */
-test('the pages carry the sentences of the 1.12 documentation package, held to the code (1.12 P11)', () => {
+test('the pages carry the sentences of the 1.12 documentation package, held to the code (1.12 P11)', (t) => {
   const notify = require('../src/notify') as typeof import('../src/notify')
   const channels = require('../src/notifyChannels') as typeof import('../src/notifyChannels')
   const { HELPER_TIMEOUT_MS, HELPER_TIMEOUT_USER_MS, KEYCHAIN_QUIET_MS } = require('../src/credentials') as typeof import('../src/credentials')
@@ -4707,7 +4708,10 @@ test('the pages carry the sentences of the 1.12 documentation package, held to t
   const norm = (s: string): string => s.toLowerCase().replace(/\.$/, '')
   const differ: string[] = []
   // 1.13 P2 (pinned and changed: every language of the registry): the twenty-four of 1.12, whose sentence this is.
-  for (const l of LANGUAGES_1_12.filter((e) => e.id !== 'en' && e.id !== 'de')) {
+  // 2.1.2 C2 (audit A6-3): the weekday forms are Intl's — CLDR 48's words (CLDR 47 writes Vietnamese `Th 2`, which would
+  // fit the column): compared under CLDR 48 or later only.
+  if (!CLDR_HOLDS) t.diagnostic(`the weekday forms of da, pl and vi not compared with Intl: ${CLDR_SKIP}`)
+  else for (const l of LANGUAGES_1_12.filter((e) => e.id !== 'en' && e.id !== 'de')) {
     const b = JSON.parse(readDoc(`l10n/bundle.l10n.${l.id}.json`)) as Record<string, string>
     const f = new Intl.DateTimeFormat(l.locale, { timeZone: 'UTC', weekday: 'short' })
     const intl = days.map((_, d) => f.format(Date.UTC(2026, 8, 6 + d, 12)))
@@ -4716,7 +4720,7 @@ test('the pages carry the sentences of the 1.12 documentation package, held to t
       assert.ok(intl.some((w) => graphemes(w) > 4), `${l.id}'s weekday forms differ though they would fit the heat map's column`)
     }
   }
-  assert.deepEqual(differ.sort(), ['da', 'pl', 'vi'])
+  if (CLDR_HOLDS) assert.deepEqual(differ.sort(), ['da', 'pl', 'vi'])
   const count = (id: string, word: string): number => [`l10n/bundle.l10n.${id}.json`, `package.nls.${id}.json`].map((f) => readDoc(f).split(word).length - 1).reduce((a, b) => a + b, 0)
   assert.ok(count('tr', 'Uzantı Konağı') >= 1 && count('tr', 'Kısıtlı Mod') >= 1 && count('tr', 'uzantı ana bilgisayarı') === 0)
   assert.ok(count('zh-tw', '延伸模組') >= 1 && count('zh-tw', '延伸主機') >= 1 && count('zh-tw', '受限模式') >= 1 && count('zh-tw', '擴充功能') === 0 && count('zh-tw', '限制模式') === 0)

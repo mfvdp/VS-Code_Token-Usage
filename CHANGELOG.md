@@ -110,6 +110,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the
   days before the re-read's first; `rescan()` holds the in-memory table (or a switch's waiting carry) as `carry` with
   `carryRule` `before`, `rescan({ fresh: true })` after *Clear Stored Data…*.
+* Audit round 2 (C4, V-1): `carryHistory` compares an hour with the stored days up to the furthest the roll-ups folded
+  (`foldedHourBoundary`: the last `dayLabels` segment's `before` when later than the horizon of the stored setting), and
+  a day or a month either side holds as a bucket of a provider whole (a 2.1.1 snapshot has no `dayLabels`). Before, a
+  raised `tokenPace.hourRetentionDays` or `tokenPace.retentionDays` followed by a switch counted the history between
+  the new and the old horizon twice (the verifier's 6000 → 7500).
 
 ## 2.1.1 — <date set at publish>
 

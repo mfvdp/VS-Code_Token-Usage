@@ -2042,6 +2042,18 @@ export class Aggregator {
     return hourIndex(r.lastRun) - r.hourRetentionDays * 24
   }
 
+  /**
+   * 2.1.2 C4 (audit V-1): the hour below which this table holds its hours as days — the horizon of the last roll-up's
+   * setting, or the furthest any roll-up folded (the last `dayLabels` segment's `before`) when that is later: a raised
+   * `tokenPace.hourRetentionDays` moves the horizon back, but the hours already folded stay days. Null before any roll-up.
+   */
+  private foldedHourBoundary(): number | null {
+    const hh = this.hourHorizon()
+    const last = this.dayLabels[this.dayLabels.length - 1]
+    if (last === undefined) return hh
+    return hh === null ? last.before : Math.max(hh, last.before)
+  }
+
   /** Day below which day buckets have been folded into months; null before any roll-up. */
   private dayHorizon(): string | null {
     const r = this.rollupState
@@ -4377,7 +4389,10 @@ export class Aggregator {
    * Both are brought to one form first: per provider, model, kind (main or subagent) and tier, a cell is an hour while
    * either side keeps that hour as an hour, else the local day (2.1.2 C3, audit R-2: the day the roll-up that folded the
    * hour gave it, `dayLabels`), else the month — the later horizon of the two roll-ups
-   * decides, so a day or a month of one side is never compared with a part of it. Per cell and per counter the
+   * decides, so a day or a month of one side is never compared with a part of it. 2.1.2 C4 (audit V-1): an hour's horizon
+   * is the furthest the roll-ups folded (`foldedHourBoundary`), and a day or a month either side holds as a bucket of
+   * that provider is compared whole whatever the horizons say — a raised retention setting moves them back over days and
+   * months the stored roll-ups folded already. Per cell and per counter the
    * remainder is what the stored side holds beyond the re-read's sum over all projects: max(0, stored − re-read). It is
    * added as a bucket of that cell, under the project the stored bucket had (a names switch keeps the stored keys —
    * the same salt makes the same key) or, from a snapshot without projects, under the unattributed key; it is shared
@@ -4416,31 +4431,51 @@ export class Aggregator {
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
     const later = <T extends number | string>(a: T | null, b: T | null): T | null => (a === null ? b : b === null ? a : a > b ? a : b)
-    const oldHH = old.hourHorizon()
-    const thisHH = this.hourHorizon()
+    // 2.1.2 C4 (audit V-1): the hours each side really folded — not the horizon its setting of now implies.
+    const oldHH = old.foldedHourBoundary()
+    const thisHH = this.foldedHourBoundary()
     const hh = later(thisHH, oldHH)
     const dh = later(this.dayHorizon(), old.dayHorizon())
     // 2.1.2 C3 (audit R-2): the day an hour is compared at — the one the roll-up that folded it gave it on the side that
     // holds it as a day (the stored snapshot's `dayLabels`, else the re-read's own), not the day under the configuration
     // of now: after a change of zone or day boundary the two differ for the hours near midnight, and the max per cell
     // kept both. An hour no side has folded takes the configuration of now.
+    // The second branch serves a re-read rolled up before its carry, which the host never makes (it rolls up after the
+    // carry) and a test does; kept so that such a re-read's own folded hours are compared as the days it gave them.
     const dayOfH = (hour: number): string => {
       if (oldHH !== null && hour < oldHH) return old.labelledDayOf(hour, tcfg)
       if (thisHH !== null && hour < thisHH) return this.labelledDayOf(hour, tcfg)
       return this.dayOfHourMemo(hour, tcfg)
     }
+    // 2.1.2 C4 (audit V-1): the form a cell is compared in follows what the two sides hold, not only the horizons: a day
+    // either side holds as a day bucket of a provider is compared as that day for every hour of it, and a month either
+    // side holds as a month bucket as that month for every day and hour of it — after a raised `hourRetentionDays` or
+    // `retentionDays` the horizons of now say hours or days where the stored roll-ups folded them already, and a snapshot
+    // of 2.1.1 has no `dayLabels` to say how far they folded. A coarser cell is compared whole on both sides.
+    const heldDays = new Set<string>()
+    const heldMonths = new Set<string>()
+    for (const side of [this.buckets.values(), old.buckets.values()]) {
+      for (const b of side) {
+        if (b.res === 'd') heldDays.add(`${b.source}|${b.day}`)
+        else if (b.res === 'm') heldMonths.add(`${b.source}|${b.day}`)
+      }
+    }
     const on = this.attribution !== 'none'
     type Cell = { source: Source; res: Resolution; hour: number | null; day: string; model: string; isSub: boolean; tier: Tier }
     const cellOf = (b: Bucket): Cell => {
       const base = { source: b.source, model: b.model, isSub: b.isSub, tier: b.tier }
+      if (b.res === 'm') return { ...base, res: 'm', hour: null, day: b.day }
       let day = b.day
+      const inMonth = (d: string): boolean => heldMonths.has(`${b.source}|${monthOf(d)}`)
       if (b.res === 'h' && b.hour !== null) {
-        if (hh === null || b.hour >= hh) return { ...base, res: 'h', hour: b.hour, day: b.day }
         day = dayOfH(b.hour)
-      } else if (b.res === 'm') {
-        return { ...base, res: 'm', hour: null, day: b.day }
+        if ((hh === null || b.hour >= hh) && !heldDays.has(`${b.source}|${day}`) && !inMonth(day)) {
+          return { ...base, res: 'h', hour: b.hour, day: b.day }
+        }
       }
-      return dh === null || day >= dh ? { ...base, res: 'd', hour: null, day } : { ...base, res: 'm', hour: null, day: monthOf(day) }
+      return (dh === null || day >= dh) && !inMonth(day)
+        ? { ...base, res: 'd', hour: null, day }
+        : { ...base, res: 'm', hour: null, day: monthOf(day) }
     }
     type Side = { cell: Cell; total: Record<string, number>; byProject: Map<string, Record<string, number>> }
     const zero = (): Record<string, number> => Object.fromEntries(BUCKET_COUNTERS.map((f) => [f, 0]))

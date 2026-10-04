@@ -827,3 +827,81 @@ test('2.1.2 C3 (audit R-2): the stored day horizon is the one its last roll-up h
   reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), lastRun, 'max')
   assert.equal(inputOf(reread), 57)
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C4 (audit V-1): the carry compared a re-read hour with the stored side by the horizon of the stored snapshot's
+// setting of now. After tokenPace.hourRetentionDays (or retentionDays) was raised, the next roll-up stored the new value:
+// the horizon moved back while the stored side still held the hours (days) in between as days (months), the re-read's
+// hours were compared as hours, the two never met, and the max kept both. The form now follows what the sides hold.
+// ---------------------------------------------------------------------------
+
+/** Replies of 100 input each: one a day 1–60 days back (the hour horizon's range) and 380–440 days back (the day horizon's). */
+function v1Lines(tag: string): string[] {
+  const out: string[] = []
+  let n = 0
+  for (const d of [...Array.from({ length: 60 }, (_, i) => i + 1), ...Array.from({ length: 61 }, (_, i) => i + 380)]) {
+    out.push(r2Line(`msg_v1_${tag}_${++n}`, NOW - d * DAY, 100))
+  }
+  return out
+}
+
+for (const [label, from, to] of [
+  ['hourRetentionDays raised 45 → 90', [45, 400], [90, 400]],
+  ['hourRetentionDays lowered 90 → 45', [90, 400], [45, 400]],
+  ['retentionDays raised 400 → 800', [45, 400], [45, 800]],
+  ['retentionDays lowered 800 → 400', [45, 800], [45, 400]],
+  ['both raised (45, 400) → (90, 800)', [45, 400], [90, 800]],
+] as Array<[string, [number, number], [number, number]]>) {
+  for (const between of [true, false]) {
+    for (const legacy of [false, true]) {
+      for (const rule of ['max', 'before'] as const) {
+        test(`2.1.2 C4 (audit V-1): ${label}, ${between ? 'a roll-up in between' : 'no roll-up in between'}${legacy ? ', a 2.1.1 snapshot (no dayLabels)' : ''}, then a re-read (${rule}) — the totals stay, a deleted reply carried once`, () => {
+          const tag = `${label}_${between}_${legacy}_${rule}`
+          const stored = new Aggregator()
+          stored.timeConfig = utc
+          const reread = rereadUnder('project')
+          for (const line of v1Lines(tag)) {
+            stored.addClaudeLine(line, CTX)
+            reread.addClaudeLine(line, projectCtx('-home-u-a'))
+          }
+          // Deleted before the re-read, under max among the replies still on disk (70 days back: between the two hour
+          // horizons), under before ahead of the re-read's first day.
+          stored.addClaudeLine(r2Line(`msg_v1_${tag}_gone`, NOW - (rule === 'max' ? 70 : 500) * DAY + 3_600_000, 1000), CTX)
+          stored.rollup(NOW - 60_000, from[0], from[1], utc)
+          if (between) stored.rollup(NOW, to[0], to[1], utc)
+          const before = inputOf(stored)
+          assert.equal(before, 121 * 100 + 1000)
+          const snap = snapOf(stored)
+          if (legacy) delete snap.dayLabels
+          reread.carryHistory(Aggregator.carryFrom(snap), NOW, rule)
+          assert.equal(inputOf(reread), before, 'counted twice or lost at the carry')
+          reread.rollup(NOW, to[0], to[1], utc)
+          assert.equal(inputOf(reread), before, 'after the roll-up')
+          // A second switch over the result changes nothing.
+          const again = rereadUnder('project')
+          for (const line of v1Lines(tag)) again.addClaudeLine(line, projectCtx('-home-u-a'))
+          again.carryHistory(Aggregator.carryFrom(snapOf(reread)), NOW, rule)
+          assert.equal(inputOf(again), before, 'a second carry')
+        })
+      }
+    }
+  }
+}
+
+test('2.1.2 C4 (audit V-1): the verifier\'s case — 60 daily replies, rolled up under 45 then 90 days, re-read under project (max): 6000, not 7500', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const reread = rereadUnder('project')
+  for (let d = 1; d <= 60; d++) {
+    const line = r2Line(`msg_v1v_${d}`, NOW - d * DAY, 100)
+    stored.addClaudeLine(line, CTX)
+    reread.addClaudeLine(line, projectCtx('-home-u-a'))
+  }
+  stored.rollup(NOW - 60_000, 45, 400, utc)
+  stored.rollup(NOW, 90, 400, utc)
+  // The horizon of now is 90 days back; the last label still records the 45 days the first roll-up folded.
+  assert.equal(snapOf(stored).dayLabels[0].before, hourIndex(NOW - 60_000) - 45 * 24)
+  const r = reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'max')
+  assert.equal(r.buckets, 0)
+  assert.equal(inputOf(reread), 6000)
+})

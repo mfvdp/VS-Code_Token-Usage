@@ -259,7 +259,9 @@ of them found at a start (made while VS Code was closed, or a snapshot of 1.13 o
 model, main or subagent, tier and hour — or day, or month, wherever either side holds that day or month rolled up
 already, also after `tokenPace.hourRetentionDays` or `tokenPace.retentionDays` was raised (a roll-up never splits a day
 or a month again) — and per figure, what the snapshot holds beyond what the transcripts give now is added back, so each of those figures is the
-larger of the two.
+larger of the two. Where usage the reading cannot give (a transcript deleted, or one it could not read) and usage it
+reads that the snapshot did not hold yet (replies written since the snapshot was saved) fall into the same hour — or
+day, or month — of one model, the figure is the larger of the two, not their sum: the smaller is not counted.
 Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
 usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
 under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay

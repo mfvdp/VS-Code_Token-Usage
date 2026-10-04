@@ -148,6 +148,18 @@ This project follows [Semantic Versioning](https://semver.org/).
   configuration gives); before, the first roll-up after a carry labelled every older hour with the configuration of
   now, and after a zone or day-boundary change a reply near midnight that a later re-read met again (its file unreadable
   at the first) was counted twice. `labelledDayOf` asks the last segment first.
+* Audit round 2 (C4, L-5): test/carryScenario.test.ts — seeded generated histories (mulberry32; 100 seeds of 40 steps in
+  the suite, about 35 s; `TP_CARRY_SEEDS=<first>:<count>` and `TP_CARRY_STEPS` run others) over the three providers
+  against the real Aggregator and scan in a temporary directory: appends (a Claude reply streamed over lines), deletes,
+  a Codex archive and unarchive, a Gemini CLI recording on a reused inode, unreadable files and directories, saves and
+  restores (also a 2.1.1 window's), roll-ups with the retention settings raised and lowered, zone and day-boundary
+  changes, late lines, forks, a 4100-reply burst and switches (`max`) and *Re-read Token History* (`before`), also twice
+  and over a 2.1.1 snapshot. Invariants per provider after every step: never above the truth; after every full scan
+  exactly the truth less what no scan could read and what a carry may lose by the documented limits; `max` keeps the
+  stored figures; a second carry changes nothing; a roll-up, a save and a restore change nothing. It found F-1 to F-5;
+  seeds 1–300 and 1001–1150, 5001–5150, 9001–9150, 20001–20150, 30001–30150, 40001–40150, 60001–60150, 70001–70150,
+  80001–80150, 100001–100150, 110001–110150, 120001–120150, 200001–200150, 210001–210150 (40 steps) and 50001–50060,
+  90001–90060, 130001–130060, 220001–220060 (80 steps) pass. docs/counting.md says the cell limit of the max rule.
 
 ## 2.1.1 — <date set at publish>
 

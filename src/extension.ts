@@ -2288,7 +2288,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       }
     }
     if (result.failed.length > 0) {
-      void showMessage('warning', t('Token Pace: could not delete {0}.', listOf(result.failed)), {})
+      // 2.1.2 C3 (audit L-4): by the labels the list showed, not the stored keys.
+      void showMessage('warning', t('Token Pace: could not delete {0}.', listOf(result.failed.map(labelOf))), {})
     }
     if (result.deleted.includes('state')) {
       dirty = false

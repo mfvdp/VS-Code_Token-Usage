@@ -33,6 +33,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   change the chained command, and a `$` or a backtick in a storage path is no longer expanded on macOS and Linux.
 * **Fetch Quota Now says why a provider is not fetched** when its list of quota sources (`tokenPace.claudeQuotaSources`,
   `tokenPace.codexQuotaSources`) leaves out `poll` — since 2.1.1 nothing is fetched for it, and only the log said so.
+* **Clear Stored Data names an item it could not delete by the name the list showed** (*Prompts (prompts.json)*), not
+  by an internal key (*prompts*).
 
 ### Changed
 
@@ -74,6 +76,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   carries at once, and the `before` rule's cut of the tool rows.
 * Audit round 2 (C3, L-3): `shellFor` in src/statuslineBridge.ts returns Node's `shell: true` form on win32
   (`/d /s /c "<command>"`, `verbatim`), and the bridge spawns with `windowsVerbatimArguments` (`spawnOptionsFor`).
+* Audit round 2 (C3, L-4): *Clear Stored Data…*'s "could not delete" message lists `labelOf` of the failed keys.
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 * Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's

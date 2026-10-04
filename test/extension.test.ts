@@ -921,6 +921,33 @@ test('clear stored data lists the shared cache and says the bridge has to go fir
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
 
+// 2.1.2 C3 (audit L-4): the message after a delete that failed named the stored keys (`prompts`, `state`), not the
+// labels the dialog listed.
+test('2.1.2 C3 (audit L-4): a stored item that cannot be deleted is named in the warning by the label the list showed, not by its key', async () => {
+  const fx = makeFixture()
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  // prompts.json as a directory with a file in it: unlinking it fails.
+  const prompts = path.join(path.dirname(fx.stateFile), 'prompts.json')
+  fs.rmSync(prompts, { force: true })
+  fs.mkdirSync(prompts)
+  fs.writeFileSync(path.join(prompts, 'keep'), '')
+  try {
+    await state.execute('tokenPace.clearStoredData')
+    const offered = state.quickPicks[state.quickPicks.length - 1]
+    const item = offered.items.find((i) => i.key === 'prompts')
+    assert.ok(item, `prompts.json is not offered: ${offered.items.map((i) => i.label).join(' | ')}`)
+    state.answers.push([item], 'Delete')
+    await state.execute('tokenPace.clearStoredData')
+    const warning = state.messages.find((m) => m.text.startsWith('Token Pace: could not delete'))
+    assert.ok(warning, state.messages.map((m) => m.text).join(' | '))
+    assert.equal(warning.text, 'Token Pace: could not delete Prompts (prompts.json).')
+  } finally {
+    fs.rmSync(prompts, { recursive: true, force: true })
+  }
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
 test('the bundle Token Pace reads for VS Code\'s language reaches the dialogs under `auto` (1.9 A2 test 6; rewritten from 1.8\'s "the bundle VS Code loaded")', async () => {
   // 1.8 fed the seam `vscode.l10n.bundle`; 1.9 reads `l10n/bundle.l10n.<id>.json` itself, through
   // `asAbsolutePath` — the fixture's extension path is the repository. The table VS Code would have

@@ -246,6 +246,12 @@ export interface Cursor {
    * a rewritten file, so an id counted once is never counted again.
    */
   geminiSeen?: string[]
+  /**
+   * 2.1.2 C1 (audit A1-3): when (ms) a full sweep that listed this file's configured directory without a fault first did
+   * not find the file; gone when a sweep finds it again. A cursor gone `GONE_PRUNE_DAYS` (agg.ts) is replaced by the
+   * file's fingerprint (`Snapshot.goneFiles`). Absent in every cursor before 2.1.2, which a 2.1.1 build keeps as it is.
+   */
+  goneSince?: number
 }
 
 /** Opt-in per-session record (tokenPace.attribution !== 'none'). Keyed by transcript path. */
@@ -730,6 +736,14 @@ export interface Snapshot {
    * build that kept a provider's cursors but dropped its buckets (a downgrade) loses nothing still on disk.
    */
   sources?: string[]
+  /**
+   * 2.1.2 C1 (audit A1-3): the fingerprints of the files whose read positions were dropped after `GONE_PRUNE_DAYS` (agg.ts)
+   * gone — per UTC month of the drop (`YYYY-MM`), one base64 string of 6 bytes each: the first 48 bits of
+   * `sha256('tp-gone-1\0' + provider + '\0' + path)`, never the path. A file whose fingerprint is here was counted and is
+   * not read again; a month older than `GONE_KEEP_MONTHS` is dropped. Additive (`STATE_VERSION` stays 9): a 2.1.1 build
+   * passes over it and does not write it back.
+   */
+  goneFiles?: Record<string, string>
 }
 
 /**

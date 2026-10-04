@@ -195,6 +195,28 @@ completion came from the workflow journal gives it back: the rebuilt run holds t
 older version is discarded and the transcripts are read again from scratch — nothing is lost
 that the transcripts still hold, it just takes a moment on the first start.
 
+## What the snapshot keeps
+
+Since 2.1.2 three tables of the token snapshot that only grew are bounded. Each is additive — `STATE_VERSION` stays 9 —,
+and a window still on 2.1.1 reads the snapshot without them.
+
+**Read positions** (`cursors`). Every transcript gets one when it is first opened — not one that cannot be opened —, keyed
+by its path, with a Gemini CLI recording's counted ids (`geminiSeen`, at most 20 000) on it. When a sweep of every
+directory walked a configured directory without a fault (the directory there, every directory below it readable) and
+did not find a file, its read position is marked with the time (`goneSince`); found again, the mark goes. A Codex rollout
+moved into `archived_sessions/` or back is not gone: its read position moves with it. After **45 days** gone — beyond
+Claude Code's and Gemini CLI's 30 days, with two weeks for a disk or share that was away — the roll-up replaces the read
+position, and everything on it, by the file's **fingerprint**: the first 48 bits of a SHA-256 of the provider and the
+path, packed six bytes to a file per month of the drop (`goneFiles`, base64), never the path. A file whose fingerprint
+is kept was counted and is not read again — a transcript restored from a backup, not even what is added to it later.
+Fingerprints are kept **13 months**; a file restored after that is read again from its first line and counted a second
+time. A read position under a directory that is missing, partly unreadable or no longer configured is never marked,
+and kept, so its file resumes where it was when the directory is back. Measured on a synthetic year of 64 transcripts a
+day and a Gemini CLI recording a week (one a quarter with 20 000 counted ids), each deleted after 30 days: 2.1.1's
+snapshot reached 23,413 read positions and 11.1 MB; 2.1.2's stays at about 4,800 read positions and 2.5 MB, the
+fingerprints adding about 190 KB a year. A 2.1.1 window keeps the marks as they are and passes over the fingerprints,
+and when it saves the snapshot they are gone: a file restored then is read again in full.
+
 ## What a re-read keeps
 
 Since 2.1.2. Three changes make Token Pace read every transcript again: `tokenPace.attribution` switched from `none` to
@@ -206,8 +228,10 @@ figure, what the snapshot holds beyond what the transcripts give now is added ba
 larger of the two. Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
 usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
 under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay
-too, and the first day of the coverage stays the first day the snapshot had. Switching off and on again changes no
-total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
+too, and the first day of the coverage stays the first day the snapshot had, and so do the fingerprints and the read
+positions under a directory no longer configured; a read position whose file the reading did not find becomes a
+fingerprint, so the file, should it come back, is not counted beside the history carried for it. Switching off and on
+again changes no total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
 it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
 again; it shows the leading window's snapshot. *Token Pace: Re-read Token History* and *Clear Stored Data…* are a fresh
 start from the transcripts and carry nothing over.

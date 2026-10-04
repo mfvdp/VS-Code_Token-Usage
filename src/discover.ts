@@ -105,14 +105,26 @@ export function transcriptSourceOf(file: string): Source | null {
  * `shell_history`, `checkpoints/`, `memory/` or a session's own directory.
  */
 export async function findTranscripts(root: string, match: (name: string, file: string) => boolean): Promise<string[]> {
+  return (await walkTranscripts(root, match)).files
+}
+
+/**
+ * 2.1.2 C1 (audit A1-3): `findTranscripts` with whether the walk was complete — every directory below the root, the root
+ * included, listed without a fault. Only a complete walk may say that a file is gone.
+ */
+export async function walkTranscripts(
+  root: string, match: (name: string, file: string) => boolean,
+): Promise<{ files: string[]; complete: boolean }> {
   const out: string[] = []
   const stack = [root]
+  let complete = true
   while (stack.length) {
     const dir = stack.pop()!
     let entries: fs.Dirent[]
     try {
       entries = await fs.promises.readdir(dir, { withFileTypes: true })
     } catch {
+      complete = false
       continue
     }
     for (const e of entries) {
@@ -123,7 +135,7 @@ export async function findTranscripts(root: string, match: (name: string, file: 
       else if (e.isFile() && match(e.name, p)) out.push(p)
     }
   }
-  return out.sort()
+  return { files: out.sort(), complete }
 }
 
 /**

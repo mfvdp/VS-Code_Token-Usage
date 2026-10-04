@@ -404,3 +404,158 @@ test('2.1.2 C1 (audit L-1): a new rollout on the inode of a deleted one is read 
   // A cursor written without the first record's time has nothing to compare: taken over as 2.1.1 did.
   assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0303.jsonl', 'thread-0303', T0 + 3_600_000, (c) => { delete c.startTs }), 300)
 })
+
+test('2.1.2 C1 (audit A1-3): read positions are bounded — no position for a file that cannot be opened; a full sweep of a directory walked without a fault marks a gone file, finding it again clears the mark; 45 days gone, the roll-up replaces the position by a 48-bit fingerprint kept 13 months, so the file restored is not counted again; a missing or partly unreadable directory, and one no longer configured, mark nothing; an archived rollout is not gone', async (t) => {
+  const { GONE_KEEP_MONTHS, GONE_PRUNE_DAYS } = await import('../src/agg')
+  const DAY = 86_400_000
+  const dir = tmpDir('scan')
+  const claudeHome = path.join(dir, 'claude-home')
+  const slugDir = path.join(claudeHome, 'projects', '-home-tester-proj')
+  const codexHome = path.join(dir, 'codex-home')
+  const codexDay = path.join(codexHome, 'sessions', '2026', '03', '12')
+  fs.mkdirSync(slugDir, { recursive: true })
+  fs.mkdirSync(codexDay, { recursive: true })
+  fs.mkdirSync(path.join(codexHome, 'archived_sessions'), { recursive: true })
+  const roots = { claude: [claudeHome], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] }
+  configureRoots(roots)
+  const T0 = Date.UTC(2026, 2, 12, 9, 0)
+  const a = path.join(slugDir, 'aaaa-1.jsonl')
+  const b = path.join(slugDir, 'bbbb-2.jsonl')
+  const content = (id: string, input: number): string => `${claudeLine({ id, ts: T0, usage: { input, output: 1 }, final: true })}\n`
+  fs.writeFileSync(a, content('msg_gone_a', 100))
+  fs.writeFileSync(b, content('msg_gone_b', 10))
+  const rollout = path.join(codexDay, 'rollout-2026-03-12T09-00-00-thread-0404.jsonl')
+  fs.writeFileSync(rollout, [codexMeta({ ts: T0, id: 'thread-0404' }), codexTurnContext(T0, 'gpt-5.4'),
+    codexTokenCount({ ts: T0 + 1000, total: { input: 7, output: 1, total: 8 }, last: { input: 7, output: 1, total: 8 } })].map((l) => `${l}\n`).join(''))
+  const agg = new Aggregator()
+  const input = (): number => agg.all().reduce((n, x) => n + x.input, 0)
+  await scan(agg)
+  assert.equal(input(), 117)
+
+  // (a) A file that cannot be opened (no read permission) gets no read position; the next pass tries again.
+  const locked = path.join(slugDir, 'cccc-3.jsonl')
+  fs.writeFileSync(locked, content('msg_locked', 1000))
+  fs.chmodSync(locked, 0o000)
+  let canOpen = true
+  try { fs.closeSync(fs.openSync(locked, 'r')) } catch { canOpen = false }
+  if (!canOpen) {
+    await scan(agg)
+    assert.equal(agg.cursors.has(locked), false, 'a read position for a file that could not be opened')
+  } else {
+    t.diagnostic('running with the right to open any file: the no-position check is skipped')
+  }
+  fs.rmSync(locked)
+
+  // Gone from a directory walked without a fault: marked once, with the sweep's time; the others are not.
+  fs.rmSync(a)
+  const before = Date.now()
+  await scan(agg)
+  const mark = agg.cursors.get(a)?.goneSince
+  assert.ok(typeof mark === 'number' && mark >= before, String(mark))
+  assert.equal(agg.cursors.get(b)?.goneSince, undefined)
+  await scan(agg)
+  assert.equal(agg.cursors.get(a)?.goneSince, mark, 'the mark keeps the first sweep that missed the file')
+
+  // The archived rollout: renamed, taken over, listed — not gone.
+  const archived = path.join(codexHome, 'archived_sessions', path.basename(rollout))
+  fs.renameSync(rollout, archived)
+  await scan(agg)
+  assert.equal(agg.cursors.has(rollout), false)
+  assert.equal(agg.cursors.get(archived)?.goneSince, undefined)
+  assert.equal(input(), 117)
+
+  // Found again (a share that was away): the mark goes.
+  fs.writeFileSync(a, content('msg_gone_a', 100))
+  await scan(agg)
+  assert.equal(agg.cursors.get(a)?.goneSince, undefined)
+  assert.equal(input(), 117, 'the same file read on, not again')
+  fs.rmSync(a)
+  await scan(agg)
+  const since = agg.cursors.get(a)!.goneSince!
+
+  // A directory with an unreadable directory below it is no complete walk: it marks nothing.
+  const blocked = path.join(claudeHome, 'projects', '-home-tester-blocked')
+  fs.mkdirSync(blocked)
+  fs.chmodSync(blocked, 0o000)
+  let blockedReadable = true
+  try { fs.readdirSync(blocked) } catch { blockedReadable = false }
+  fs.rmSync(b)
+  await scan(agg)
+  if (!blockedReadable) assert.equal(agg.cursors.get(b)?.goneSince, undefined, 'a partial walk marked a file gone')
+  fs.chmodSync(blocked, 0o755)
+  fs.rmdirSync(blocked)
+  fs.writeFileSync(b, content('msg_gone_b', 10))
+  await scan(agg)
+
+  // A read position under a directory no longer configured, and one whose directory is missing: never marked.
+  const elsewhere = path.join(dir, 'elsewhere', 'projects', '-home-x', 'dddd-4.jsonl')
+  agg.cursors.set(elsewhere, { offset: 5, size: 5, ino: 1, dev: 1 })
+  configureRoots({ ...roots, codex: [path.join(dir, 'codex-missing')] })
+  await scan(agg)
+  assert.equal(agg.cursors.get(elsewhere)?.goneSince, undefined)
+  assert.equal(agg.cursors.get(archived)?.goneSince, undefined, 'a directory that is missing marked its files gone')
+  configureRoots(roots)
+
+  // 44 days gone: kept. 45 days: replaced by its fingerprint — the read position and what it carries go.
+  const utc = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' } as const
+  agg.rollup(since + (GONE_PRUNE_DAYS - 1) * DAY, 45, 400, utc)
+  assert.ok(agg.cursors.has(a))
+  agg.rollup(since + GONE_PRUNE_DAYS * DAY, 45, 400, utc)
+  assert.equal(agg.cursors.has(a), false)
+  assert.ok(agg.cursors.has(b) && agg.cursors.has(elsewhere), 'a read position that is not gone was dropped')
+  const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
+  const months = Object.keys(snap.goneFiles ?? {})
+  assert.deepEqual(months, [new Date(since + GONE_PRUNE_DAYS * DAY).toISOString().slice(0, 7)])
+  // Packed: 6 bytes a file, base64 — never the path.
+  assert.equal(Buffer.from(snap.goneFiles[months[0]], 'base64').length, 6)
+  assert.equal(Object.keys(snap.cursors).includes(a), false, 'the snapshot keeps the dropped read position')
+  assert.equal(JSON.stringify(snap.goneFiles).includes('aaaa'), false)
+
+  // Restored from a backup into the same place: known by its fingerprint, not read, no new read position.
+  const back = Aggregator.fromSnapshot(snap)
+  fs.writeFileSync(a, content('msg_gone_a', 100))
+  await scan(back)
+  assert.equal(back.all().reduce((n, x) => n + x.input, 0), 117)
+  assert.equal(back.cursors.has(a), false)
+  await scan(back, { files: [a] })
+  assert.equal(back.all().reduce((n, x) => n + x.input, 0), 117, 'a watcher event read the fingerprinted file')
+
+  // After GONE_KEEP_MONTHS the fingerprint goes too: a file restored then is read again (docs/counting.md says so).
+  back.rollup(since + GONE_PRUNE_DAYS * DAY + (GONE_KEEP_MONTHS + 1) * 31 * DAY, 45, 400, utc)
+  assert.equal(back.toSnapshot().goneFiles, undefined)
+  // A malformed table is read as none of it.
+  const bad = Aggregator.fromSnapshot({ ...snap, goneFiles: { '2026-13': snap.goneFiles[months[0]], [months[0]]: 'AAAA', x: 5 } })
+  assert.equal(bad.toSnapshot().goneFiles, undefined)
+})
+
+test('2.1.2 C1 (audit A1-3 with A3-2): a re-read carries the stored fingerprints, keeps a read position under a directory no longer configured, and fingerprints the one whose file it did not find — so a file that comes back is not counted beside the history carried for it', async () => {
+  const dir = tmpDir('scan')
+  const claudeHome = path.join(dir, 'claude-home')
+  const slugDir = path.join(claudeHome, 'projects', '-home-tester-proj')
+  fs.mkdirSync(slugDir, { recursive: true })
+  configureRoots({ claude: [claudeHome], codex: [path.join(dir, 'codex-home')], gemini: [path.join(dir, 'gemini-home')] })
+  const T0 = Date.UTC(2026, 2, 13, 9, 0)
+  const gone = path.join(slugDir, 'eeee-5.jsonl')
+  const line = `${claudeLine({ id: 'msg_carry_gone', ts: T0, usage: { input: 40, output: 1 }, final: true })}\n`
+  fs.writeFileSync(gone, line)
+  const stored = new Aggregator()
+  await scan(stored)
+  const elsewhere = path.join(dir, 'elsewhere', 'projects', '-home-x', 'ffff-6.jsonl')
+  stored.cursors.set(elsewhere, { offset: 9, size: 9, ino: 2, dev: 1 })
+  fs.rmSync(gone)
+  const reread = Aggregator.fromSnapshot(undefined, 'project')
+  await scan(reread, { ctx: { attribution: 'project', projectSalt: 'salt', hashProjects: true } })
+  reread.carryHistory(Aggregator.carryFrom(JSON.parse(JSON.stringify(stored.toSnapshot()))))
+  assert.equal(reread.all().reduce((n, b) => n + b.input, 0), 40)
+  assert.equal(reread.cursors.has(gone), false)
+  assert.deepEqual(reread.cursors.get(elsewhere), { offset: 9, size: 9, ino: 2, dev: 1 })
+  assert.equal(reread.isGoneFile('claude', gone), true)
+  // It comes back: not read beside the 40 carried for it.
+  fs.writeFileSync(gone, line)
+  await scan(reread, { ctx: { attribution: 'project', projectSalt: 'salt', hashProjects: true } })
+  assert.equal(reread.all().reduce((n, b) => n + b.input, 0), 40)
+  // And the fingerprints go on through a second re-read.
+  const again = Aggregator.fromSnapshot(undefined, 'project')
+  again.carryHistory(Aggregator.carryFrom(JSON.parse(JSON.stringify(reread.toSnapshot()))))
+  assert.equal(again.isGoneFile('claude', gone), true)
+})

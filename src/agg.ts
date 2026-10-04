@@ -296,6 +296,34 @@ const BUCKET_COUNTERS = [
   'input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'requests', 'outputFinal', 'webSearch', 'webFetch',
 ] as const
 
+/**
+ * 2.1.2 C1 (audit A1-3): how long a read position is kept after a full sweep last found its file gone — beyond Claude
+ * Code's and Gemini CLI's 30-day deletion, with two weeks of slack for a directory that was away (a disk, a share) —
+ * before the roll-up replaces it by the file's fingerprint (`Snapshot.goneFiles`).
+ */
+export const GONE_PRUNE_DAYS = 45
+/** 2.1.2 C1 (audit A1-3): the months a fingerprint is kept; after them a file restored from a backup is read again. */
+export const GONE_KEEP_MONTHS = 13
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+/** Bytes of one fingerprint in `Snapshot.goneFiles`: 48 bits. */
+const GONE_FINGERPRINT_BYTES = 6
+
+/** 2.1.2 C1 (audit A1-3): the fingerprint of a file whose read position was dropped — 12 hex digits, never the path. */
+export function goneFingerprint(source: Source, file: string): string {
+  return createHash('sha256').update(`tp-gone-1\0${source}\0${file}`).digest('hex').slice(0, GONE_FINGERPRINT_BYTES * 2)
+}
+
+/** The UTC month (`YYYY-MM`) of a time — a fingerprint's group, the same in every zone. */
+function utcMonth(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 7)
+}
+
+/** The month `n` months before `month` (`YYYY-MM`). */
+function monthsBefore(month: string, n: number): string {
+  const t = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 - n
+  return `${String(Math.floor(t / 12)).padStart(4, '0')}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
 /** 1.15 §0a.1's allow-list: exactly `'basename'` or `'hash'`; anything else — the key absent too — is read as absent. */
 function storedNamesMode(v: unknown): 'basename' | 'hash' | null {
   return v === 'basename' || v === 'hash' ? v : null
@@ -1730,8 +1758,9 @@ const REKEY_OF: Record<Source, (file: string, root: string, cur: Cursor, salt: s
 /**
  * 2.1 §3 A3 rule 4: the re-key's map `old → folded`, made from the read positions, never from a guess — one entry per
  * stored key a cursor under a configured root names (the first one met wins); '' and OTHER_PROJECTS never. A key no
- * cursor under a configured root names (a Codex rollout deleted or moved, a directory setting changed since — Token
- * Pace never deletes a read position) is in no entry and stays as stored. Run once per snapshot, by a leader, on win32.
+ * cursor under a configured root names (a Codex rollout deleted or moved, a directory setting changed since — a read
+ * position under a directory no longer configured is kept, one gone for `GONE_PRUNE_DAYS` is dropped) is in no entry and
+ * stays as stored. Run once per snapshot, by a leader, on win32.
  */
 export function buildRekeyMap(cursors: ReadonlyMap<string, Cursor>, salt: string): Map<string, string> {
   const map = new Map<string, string>()
@@ -1857,6 +1886,11 @@ export class Aggregator {
   geminiMarkerReads = 0
   private geminiCounts = { totalsShort: 0, toolsDropped: 0, idsForgotten: 0 }
   cursors = new Map<string, Cursor>()
+  /**
+   * 2.1.2 C1 (audit A1-3): the fingerprints of the files whose read positions were dropped, per UTC month of the drop
+   * (`Snapshot.goneFiles`); a file among them was counted and is not read again.
+   */
+  private goneFiles = new Map<string, Set<string>>()
   attribution: Attribution = 'none'
   firstIngest: number | null = null
   /** Zone used to address late lines into rolled-up buckets and to map hours to days. */
@@ -3800,6 +3834,14 @@ export class Aggregator {
     // 2.1 §0a.1: written only where the fold is the rule (win32) — under none too —, and only once the keys are folded;
     // on linux and darwin never, so a snapshot there stays byte for byte 2.0's.
     if (keyCaseFolds() && this.keysFoldedValue) snap.projectKeyCase = 'folded'
+    // 2.1.2 C1 (audit A1-3): packed — 6 bytes a file, base64 per month —, and only when there is one.
+    if (this.goneFiles.size > 0) {
+      const packed: Record<string, string> = {}
+      for (const [month, set] of [...this.goneFiles].sort((x, y) => x[0].localeCompare(y[0]))) {
+        if (set.size > 0) packed[month] = Buffer.from([...set].sort().join(''), 'hex').toString('base64')
+      }
+      snap.goneFiles = packed
+    }
     return snap
   }
 
@@ -3869,6 +3911,8 @@ export class Aggregator {
       if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) delete v.project
       // 2.0 §0a.6's allow-list: the counted-id hashes as stored — twelve hex digits each, the newest GEMINI_SEEN_CAP —,
       // anything else dropped; an absent list stays absent (empty).
+      // 2.1.2 C1 (audit A1-3): the gone mark a finite time, else none.
+      if (v.goneSince !== undefined && !(typeof v.goneSince === 'number' && Number.isFinite(v.goneSince))) delete v.goneSince
       if (v && typeof v === 'object' && v.geminiSeen !== undefined) {
         const kept = Array.isArray(v.geminiSeen)
           ? v.geminiSeen.filter((h: unknown): h is string => typeof h === 'string' && GEMINI_SEEN_RE.test(h))
@@ -3876,6 +3920,20 @@ export class Aggregator {
         v.geminiSeen = kept.length > GEMINI_SEEN_CAP ? kept.slice(kept.length - GEMINI_SEEN_CAP) : kept
       }
       a.cursors.set(k, v)
+    }
+    // 2.1.2 C1 (audit A1-3): the fingerprints — a month `YYYY-MM` and whole 6-byte records, else nothing of that month.
+    // Not when a provider is read again (a hand-edited list): a fingerprint says no provider, and a file of it would
+    // not be read again while its figures are dropped.
+    const gone = s.goneFiles
+    if (unread.size === 0 && gone && typeof gone === 'object' && !Array.isArray(gone)) {
+      for (const [month, packed] of Object.entries(gone)) {
+        if (!MONTH_RE.test(month) || typeof packed !== 'string') continue
+        const buf = Buffer.from(packed, 'base64')
+        if (buf.length === 0 || buf.length % GONE_FINGERPRINT_BYTES !== 0) continue
+        const set = new Set<string>()
+        for (let i = 0; i < buf.length; i += GONE_FINGERPRINT_BYTES) set.add(buf.subarray(i, i + GONE_FINGERPRINT_BYTES).toString('hex'))
+        a.goneFiles.set(month, set)
+      }
     }
     for (const [k, v] of Object.entries(dropsTree ? {} : s.pending ?? {})) {
       // 2.1.1 audit A3-8: the same for an open message that is no object.
@@ -4033,6 +4091,64 @@ export class Aggregator {
   }
 
   /**
+   * 2.1.2 C1 (audit A1-3): whether `file` is one whose read position was dropped after it was gone — it was counted, and
+   * the scan does not read it again (a transcript restored from a backup) while its fingerprint is kept.
+   */
+  isGoneFile(source: Source, file: string): boolean {
+    if (this.goneFiles.size === 0) return false
+    const h = goneFingerprint(source, file)
+    for (const set of this.goneFiles.values()) if (set.has(h)) return true
+    return false
+  }
+
+  /**
+   * 2.1.2 C1 (audit A1-3): what a full sweep found — `listed` every transcript it listed, `complete` the configured
+   * directories whose walk met no fault (a missing or unreadable directory, or one with an unreadable directory below
+   * it, is not complete). A read position whose file was listed loses its gone mark; one whose file a complete directory
+   * no longer holds gets the time of this sweep, once. A read position under a directory no longer configured is
+   * marked by nothing (counting.md: it is kept, and the file resumes when the directory comes back).
+   */
+  noteSweep(listed: ReadonlySet<string>, complete: ReadonlySet<string>, now: number): void {
+    for (const [file, cur] of this.cursors) {
+      if (listed.has(file)) {
+        if (cur.goneSince !== undefined) delete cur.goneSince
+        continue
+      }
+      if (cur.goneSince !== undefined) continue
+      const r = rootOf(file)
+      if (r !== null && complete.has(r.root)) cur.goneSince = now
+    }
+  }
+
+  private addGoneFile(source: Source, file: string, now: number): void {
+    const month = utcMonth(now)
+    let set = this.goneFiles.get(month)
+    if (!set) { set = new Set(); this.goneFiles.set(month, set) }
+    set.add(goneFingerprint(source, file))
+  }
+
+  /**
+   * 2.1.2 C1 (audit A1-3), at the roll-up: every read position gone `GONE_PRUNE_DAYS` or longer under a directory still
+   * configured is dropped with all it carries (a Gemini CLI recording's counted ids too) and its file's fingerprint kept
+   * instead; fingerprints older than `GONE_KEEP_MONTHS` go. Returns how many read positions were dropped.
+   */
+  pruneGoneFiles(now: number): number {
+    let dropped = 0
+    const horizon = now - GONE_PRUNE_DAYS * MS_DAY
+    for (const [file, cur] of [...this.cursors]) {
+      if (typeof cur.goneSince !== 'number' || cur.goneSince > horizon) continue
+      const r = rootOf(file)
+      if (r === null) continue
+      this.cursors.delete(file)
+      this.addGoneFile(r.source, file, now)
+      dropped++
+    }
+    const oldest = monthsBefore(utcMonth(now), GONE_KEEP_MONTHS)
+    for (const month of [...this.goneFiles.keys()]) if (month < oldest) this.goneFiles.delete(month)
+    return dropped
+  }
+
+  /**
    * 2.1.2 C1 (audit A3-2): a stored snapshot read as the build that wrote it kept it — under none when it was written
    * under none or predates the project key (version 5–8), else under its own attribution, without names — for
    * `carryHistory`. Every allow-list of `fromSnapshot` applies; a provider its build did not read has no figures in it.
@@ -4064,7 +4180,7 @@ export class Aggregator {
    * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions,
    * the open messages and the agent tables are the re-read's.
    */
-  carryHistory(old: Aggregator): CarryResult {
+  carryHistory(old: Aggregator, now = Date.now()): CarryResult {
     const result: CarryResult = { buckets: 0, tools: 0, sessions: 0 }
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
@@ -4168,6 +4284,21 @@ export class Aggregator {
         this.noteProject(rec.project, label ? label.lastTs : rec.lastTs, null)
         result.sessions++
       }
+    }
+    // 2.1.2 C1 (audit A1-3): what the stored snapshot knew of files — its fingerprints; a read position under a directory
+    // no longer configured is kept (its file resumes when the directory comes back, and its figures are the carried
+    // ones); one under a configured directory whose file the re-read did not find becomes a fingerprint, so a file
+    // that comes back is not counted beside the history carried for it.
+    for (const [month, set] of old.goneFiles) {
+      const mine = this.goneFiles.get(month)
+      if (mine) for (const h of set) mine.add(h)
+      else this.goneFiles.set(month, new Set(set))
+    }
+    for (const [file, cur] of old.cursors) {
+      if (this.cursors.has(file)) continue
+      const r = rootOf(file)
+      if (r === null) this.cursors.set(file, { ...cur })
+      else this.addGoneFile(r.source, file, now)
     }
     return result
   }
@@ -4297,6 +4428,8 @@ export class Aggregator {
     // records are pruned at the hour horizon and capped.
     this.foldProjects(now, retentionDays)
     this.pruneSessions(now, hourRetentionDays)
+    // 2.1.2 C1 (audit A1-3): the read positions of files gone `GONE_PRUNE_DAYS`, replaced by their fingerprints.
+    this.pruneGoneFiles(now)
 
     // The agent tables serve a tree of what ran lately, not the history: they keep
     // AGENT_RETENTION_DAYS, whatever the bucket retention says. No setting — the tree has

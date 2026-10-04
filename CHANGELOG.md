@@ -18,6 +18,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   deleted one took over its read position and its first turns went uncounted. A moved rollout must now also be the
   same rollout — the same file name, or the same first record.
 
+### Changed
+
+* **The token snapshot no longer grows with transcripts that are gone.** Token Pace kept a read position for every
+  transcript it ever opened, a Gemini CLI recording's with up to 20,000 counted ids, long after Claude Code and Gemini
+  CLI had deleted the file — about 11 MB after a year of 64 transcripts a day. A read position whose file has been gone
+  for 45 days is now replaced by a 6-byte fingerprint, kept 13 months, so a file restored from a backup in that time is
+  still not counted twice; the same year now ends at about 2.5 MB. A file that cannot be opened no longer gets a read
+  position at all.
+
 ### Internal
 
 * Audit round 2 (C1, A3-2): the re-read after an attribution or names switch carries the stored history over
@@ -25,6 +34,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   re-read has read every file, every save writes the stored snapshot.
 * Audit round 2 (C1, L-1): `MovedCursors` in src/scan.ts takes a cursor over only for the same rollout
   (`sameRollout`: the file name, else the first record's time against the cursor's `startTs`).
+* Audit round 2 (C1, A1-3): a full sweep marks a read position gone (`Cursor.goneSince`, only under a directory walked
+  without a fault — `walkTranscripts` in src/discover.ts); the roll-up drops it after `GONE_PRUNE_DAYS` (45) for a
+  fingerprint in `Snapshot.goneFiles` (`GONE_KEEP_MONTHS`, 13); the A3-2 re-read carries both over.
 
 ## 2.1.1 — <date set at publish>
 

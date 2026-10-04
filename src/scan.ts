@@ -6,7 +6,7 @@ import * as path from 'path'
 import { ADAPTERS, adapterFor, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS, recentWithin } from './agentTree'
 import { Aggregator, IngestContext, cleanRunId, isWorkflowJournal, parseAgentMeta } from './agg'
-import { agentTranscriptsOf, findTranscripts, rootOf, rootsFor } from './discover'
+import { agentTranscriptsOf, rootOf, rootsFor, walkTranscripts } from './discover'
 import { readRunRecord, runRecordEnded } from './runRecord'
 import { NO_FOLLOW, newCursor, readNewLines, sameFile } from './tail'
 import { AgentMeta, Attribution, Cursor, RunRec, Source } from './types'
@@ -47,6 +47,8 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
   const scanCtx = opts.ctx ?? NO_ATTRIBUTION
   const all: Array<{ file: string; source: Source }> = []
   const records: string[] = []
+  /** 2.1.2 C1 (audit A1-3): the configured directories a sweep walked without a fault. */
+  const complete = new Set<string>()
   if (opts.files) {
     for (const file of opts.files) {
       const r = rootOf(file)
@@ -61,7 +63,9 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
   } else {
     for (const a of ADAPTERS) {
       for (const root of rootsFor(a.id)) {
-        for (const file of await findTranscripts(root, a.matches)) all.push({ file, source: a.id })
+        const walked = await walkTranscripts(root, a.matches)
+        for (const file of walked.files) all.push({ file, source: a.id })
+        if (walked.complete) complete.add(root)
       }
     }
   }
@@ -79,6 +83,12 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
       moved ??= new MovedCursors(agg)
       known = await moved.adopt(file, source)
     }
+    // 2.1.2 C1 (audit A1-3): a file whose read position was dropped after it was gone was counted — not read again.
+    if (!known && agg.isGoneFile(source, file)) {
+      opts.onProgress?.({ done: ++done, total: all.length, file })
+      continue
+    }
+    const fresh = !known
     if (!known) { known = newCursor(); agg.cursors.set(file, known) }
     // A `const` so the callbacks below close over a cursor the compiler knows is present.
     const cur = known
@@ -93,7 +103,7 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
       await rebuildJournal(agg, file, cur, scanCtx)
     }
 
-    await readNewLines(
+    const opened = await readNewLines(
       file, cur,
       (line) => { if (adapter.ingest(line, cur, ctx, agg)) counted++ },
       undefined,
@@ -103,6 +113,13 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
         if (journal) agg.resetJournal(file)
       },
     )
+    // 2.1.2 C1 (audit A1-3): a new file that could not be opened gets no read position — a fresh one is restarted by
+    // every open that succeeds, so `false` means the open failed; the next pass tries again.
+    if (fresh && !opened) {
+      agg.cursors.delete(file)
+      opts.onProgress?.({ done: ++done, total: all.length, file })
+      continue
+    }
     // The journal's lines carry no time: its mtime, which the tail sets after the lines, is the run's.
     if (journal) agg.noteJournalRead(file, cur.mtime)
     // After the lines: an agent's record is made by its first counted line, and only a
@@ -110,6 +127,9 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
     counted += await readSidecar(agg, file, ctx)
     opts.onProgress?.({ done: ++done, total: all.length, file })
   }
+  // 2.1.2 C1 (audit A1-3): a sweep of every directory says which read positions' files are gone, after the moved ones were
+  // taken over (their new paths are listed).
+  if (!opts.files) agg.noteSweep(new Set(all.map((f) => f.file)), complete, Date.now())
   // After the journals: a run exists from its journal's first line on, and only a run has a record.
   counted += await readRunRecords(agg, opts.files ? runsOfRecordFiles(agg, records) : runsWithoutRecordedEnd(agg))
   return counted

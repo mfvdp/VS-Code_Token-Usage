@@ -241,6 +241,12 @@ and Token Pace reads none, fetches none and contacts no Google host: `ai.google.
 name of the page its rows were read from, a host name in a string that is never opened, and the network allow-list
 of `npm run check:privacy` is unchanged.
 
+**What 2.1.2 adds to the token snapshot** ([What the snapshot keeps](counting.md#what-the-snapshot-keeps)): on a read
+position `goneSince`, the time a sweep first did not find its file; and `goneFiles`, per month the fingerprints of the
+files whose read positions were dropped after 45 days gone — the first 48 bits of a SHA-256 of the provider's id and
+the file's path, six bytes each, never the path. Both are written into `state.json` alone — never into an export, the
+diagnostics report, the log or the page.
+
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),
 [Prompt cache](prompt-cache.md#what-is-read)) is written only while you have the opt-in
 status-line bridge connected. Claude Code pipes its whole status JSON into the bridge's script — the session's

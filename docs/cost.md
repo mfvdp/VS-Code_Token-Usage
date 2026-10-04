@@ -23,7 +23,9 @@ The **Gemini** rows (2.0) come from a check of Google's Gemini Developer API pri
 Every rule carries the day it was read and names the page it was read from — `docs.claude.com`,
 `platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
 so a rate never applies retroactively without saying so: a bucket from a day no rule covers is
-priced from the nearest known rule and marked `approximate`. The dashboard's footnote names the
+priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
+single figure — that mark would stand on most of the history before a row's first check — but names the days the
+prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
 days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).`, where
 more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
 and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
@@ -39,7 +41,7 @@ of the tooltip's own providers — a Codex quota tooltip names no Claude row.
 1-hour cache write, $0.20 for a cache hit and $20 for output; fast mode $8 in and $40 out. Until 1.8
 the table had no row for it, so its usage was reported as unpriced — left out of the total, the model
 named. Since 1.8 it is priced everywhere the page shows a cost, and its usage from the days before
-24 September 2026 is priced from this row and marked `approximate`. It also changes the
+24 September 2026 is priced from this row, and the exports mark it (`priceApproximate`). It also changes the
 family fallback (*Unknown models*, below): an Opus model the table does not know now borrows
 Opus 5.5's rates, the newest priced Opus.
 

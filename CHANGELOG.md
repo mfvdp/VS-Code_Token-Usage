@@ -82,6 +82,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C2, A6-15): `@vscode/vsce` 4.0.0 (Node 22 or later) with the lock update; `npm audit` finds 0
   vulnerabilities (6 high before, all in vsce's dev tree); `vsce ls` lists the same 101 files; `markdown-it`, which
   vsce 3 brought along and the bidi test renders with, is a development dependency of its own.
+* Audit round 2 (C2, A4-13): docs/cost.md and the header of src/prices.ts no longer say that a figure priced from the
+  nearest rule is marked on the page — the exports mark it (`priceApproximate`), the dashboard names the days the prices
+  were read.
 * Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
   re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the

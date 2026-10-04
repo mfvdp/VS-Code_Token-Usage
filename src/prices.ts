@@ -14,8 +14,11 @@ import { Bucket, Source } from './types'
  * Every rule carries the day the rate was read from the published table (`from`) and
  * names that table (`source`). A rate therefore never applies retroactively without
  * being visible as such: for a day that no rule covers, `priceOf` still answers with
- * the nearest known rule but flags the answer `approximate`, so the display layer can
- * mark it. Guessing is never silent — that is the whole point of this module.
+ * the nearest known rule but flags the answer `approximate`. The exports carry the flag
+ * (`priceApproximate`); the dashboard marks no single figure (2.1.2 C2, audit A4-13: the
+ * mark would stand on most history before a row's first check) and names the days the
+ * prices were read instead — the Models table's `list as of` date and the footnote.
+ * Guessing is never silent — that is the whole point of this module.
  */
 
 /** Day the table below was last checked against the published price lists. */
@@ -33,7 +36,7 @@ export const LEGACY_CHECKED = '2026-08-13'
  * 1.8: the day the Claude Opus 5.5 row was read from Anthropic's pricing table,
  * platform.claude.com/docs/en/about-claude/pricing (read 2026-09-24) — the other rows keep
  * PRICES_AS_OF. Its `from` is this check date: usage of the days before it is priced from the row and
- * marked `approximate`, as every day before a rule's check is.
+ * flagged `approximate` (the exports' `priceApproximate`), as every day before a rule's check is.
  */
 export const OPUS_5_5_CHECKED = '2026-09-24'
 

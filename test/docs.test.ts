@@ -2377,11 +2377,18 @@ test('the pages say what 1.8 P5 keeps: the newest cache request of a main sessio
   // 1.11 P5 (pinned and changed, §3 C5 rule 3): the two days written from the constants by longDay, no longer two
   // literals beside a check that the constants equal them — a re-check of the table changes prices.ts and cost.md only.
   for (const claim of [`${usd(row.input)} per million input tokens, ${usd(row.cacheWrite5m)} for a 5-minute cache write, ${usd(row.cacheWrite1h)} for a 1-hour cache write, ${usd(row.cacheRead)} for a cache hit and ${usd(row.output)} for output; fast mode ${usd(row.fast!.input)} in and ${usd(row.fast!.output)} out`,
-    `the **Claude Opus 5.5** row from a check of Anthropic's pricing page on **${longDay(OPUS_5_5_CHECKED)}**`, 'priced from this row and marked `approximate`',
+    `the **Claude Opus 5.5** row from a check of Anthropic's pricing page on **${longDay(OPUS_5_5_CHECKED)}**`, 'priced from this row, and the exports mark it (`priceApproximate`)', // 2.1.2 (pinned and changed), audit A4-13
     'Opus 5.5 reads it at $0.20/MTok (0.05×)', `**Prices as of ${longDay(PRICES_AS_OF)}**`]) {
     assert.ok(cost.includes(claim), `docs/cost.md does not say: ${claim}`)
   }
   assert.ok(Math.abs(row.cacheRead / row.input - 0.05) < 1e-12, 'the page\'s 0.05× is the row\'s multiple')
+  // 2.1.2 C2 (audit A4-13): the page said every figure of a day no rule covers is marked approximate; only the exports
+  // carry that flag, and no view reads it.
+  assert.ok(cost.includes('and the exports mark such a figure (`priceApproximate`). The dashboard marks no single figure'), 'docs/cost.md does not say who marks an approximate price')
+  assert.equal(cost.includes('nearest known rule and marked `approximate`'), false, 'docs/cost.md still says the figure is marked')
+  for (const f of ['src/stats.ts', 'src/viewModel.ts', 'src/statusText.ts', 'src/webview/main.ts']) {
+    assert.equal(/\bapproximate\b/.test(readDoc(f)), false, `${f} reads the approximate flag: say where it is shown in docs/cost.md`)
+  }
   // The stale claims the row made wrong are gone.
   assert.equal(cost.includes('Opus 4.6** alone'), false, 'docs/cost.md still gives fast mode to Opus 4.6 alone')
   assert.equal(cost.includes('2 September 2026'), false, 'docs/cost.md still dates the table 2 September')

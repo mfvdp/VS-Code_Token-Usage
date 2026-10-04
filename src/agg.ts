@@ -1885,6 +1885,23 @@ export class Aggregator {
 
   // --------------------------------------------------------------- Sessions
 
+  /**
+   * 2.1.1 audit A1-1: a transcript renamed since it was read (a Codex rollout archived or unarchived) — its
+   * cursor and its session record are keyed by the new path from now on, so the file is read on, not again.
+   */
+  moveFile(from: string, to: string): void {
+    const cur = this.cursors.get(from)
+    if (cur) {
+      this.cursors.delete(from)
+      this.cursors.set(to, cur)
+    }
+    const s = this.sessionMap.get(from)
+    if (s && !this.sessionMap.has(to)) {
+      this.sessionMap.delete(from)
+      this.sessionMap.set(to, s)
+    }
+  }
+
   private sessionFor(file: string, ctx: IngestContext, make: () => SessionRec): SessionRec {
     let s = this.sessionMap.get(file)
     if (!s) {

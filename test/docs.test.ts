@@ -6393,9 +6393,12 @@ test('the 2.1.0 release notes: the newest entry, its date set at publish, Change
   const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
   const path = require('path') as typeof import('path')
   const log = readDoc('CHANGELOG.md')
-  const first = log.indexOf('\n## ')
+  // 2.1.1 audit (pinned and changed: the entry was the newest — `log.indexOf('\n## ')` — and is found by its heading now,
+  // the 2.1.1 entry above it; the rest of the test unchanged).
+  const first = log.indexOf('\n## 2.1.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
+  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.1.1 — <date set at publish>\n'), 'the 2.1.1 entry does not stand above the 2.1.0 entry, undated')
   // The release cadence: the date is set at publish; 2.0.0 below it, undated.
   assert.match(entry, /^\n## 2\.1\.0 — <date set at publish>\n\n\*\*Projects on Windows join up, and two messages say only what applies\.\*\*/, 'the newest CHANGELOG entry is not 2.1.0 with its date left for the publish, or does not open with its summary')
   assert.ok(log.slice(second).startsWith('\n## 2.0.0 — <date set at publish>\n'), 'the 2.0.0 entry does not follow, undated')

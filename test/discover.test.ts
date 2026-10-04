@@ -282,3 +282,78 @@ test('the scan of a file list applies the adapter\'s predicate as the walk does:
   assert.deepEqual([...listed.cursors.keys()], [rollout])
   assert.equal(listed.all().reduce((n, b) => n + b.input, 0), walked.all().reduce((n, b) => n + b.input, 0))
 })
+
+test('2.1.1 audit A1-1: a Codex rollout archived (renamed into archived_sessions/) and unarchived again is counted once — the cursor and the session record follow the file; a hard link (the old path still there) is read as a new file', async () => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '03', '10')
+  const archive = path.join(codexHome, 'archived_sessions')
+  fs.mkdirSync(day, { recursive: true })
+  fs.mkdirSync(archive, { recursive: true })
+  const T0 = Date.UTC(2026, 2, 10, 9, 0)
+  const name = 'rollout-2026-03-10T09-00-00-thread-0011.jsonl'
+  const live = path.join(day, name)
+  const archived = path.join(archive, name)
+  fs.writeFileSync(live, [
+    codexMeta({ ts: T0, id: 'thread-0011', cwd: '/home/tester/proj' }),
+    codexTurnContext(T0, 'gpt-5.4'),
+    codexTokenCount({ ts: T0 + 5000, total: { input: 800, output: 200, total: 1000 }, last: { input: 800, output: 200, total: 1000 } }),
+    codexTokenCount({ ts: T0 + 9000, total: { input: 1600, output: 400, total: 2000 }, last: { input: 800, output: 200, total: 1000 } }),
+  ].map((l) => `${l}\n`).join(''))
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] })
+  const ctx = { attribution: 'session' as const, projectSalt: 'salt', hashProjects: false }
+  const agg = new Aggregator()
+  const totals = (): { input: number; output: number; requests: number } => agg.all().reduce(
+    (n, b) => ({ input: n.input + b.input, output: n.output + b.output, requests: n.requests + b.requests }),
+    { input: 0, output: 0, requests: 0 })
+  await scan(agg, { ctx })
+  const first = totals()
+  assert.deepEqual(first, { input: 1600, output: 400, requests: 2 })
+
+  // Codex archives a thread by renaming its rollout: the same file, the same inode, another path.
+  fs.renameSync(live, archived)
+  await scan(agg, { ctx })
+  assert.deepEqual(totals(), first, 'the archived rollout is not counted a second time')
+  assert.deepEqual([...agg.cursors.keys()], [archived], 'one cursor, under the new path')
+  assert.equal(agg.sessions().length, 1, 'one session record')
+  // What the file gains after the move is read on from where the cursor stood.
+  fs.appendFileSync(archived, `${codexTokenCount({ ts: T0 + 20_000, total: { input: 1700, output: 420, total: 2120 }, last: { input: 100, output: 20, total: 120 } })}\n`)
+  await scan(agg, { files: [archived], ctx })
+  assert.deepEqual(totals(), { input: 1700, output: 420, requests: 3 })
+
+  // An unarchive renames it back: still counted once.
+  fs.renameSync(archived, live)
+  await scan(agg, { ctx })
+  assert.deepEqual(totals(), { input: 1700, output: 420, requests: 3 })
+  assert.deepEqual([...agg.cursors.keys()], [live])
+  assert.equal(agg.sessions().length, 1)
+
+  // A hard link leaves the old path in place: the new path is another file to the scan (its inode
+  // is shared, but the cursor's own path still exists), so it is read from the start as before.
+  const linked = new Aggregator()
+  await scan(linked, { files: [live] })
+  fs.linkSync(live, archived)
+  await scan(linked, { files: [archived] })
+  assert.deepEqual([...linked.cursors.keys()].sort(), [archived, live].sort())
+})
+
+test('2.1.1 audit A1-5: a watcher event naming a symlinked .jsonl is not read through the link — the walk skips links, and the scan of a file list agrees (privacy.md: symlinks are not followed while scanning)', async (t) => {
+  const dir = tmpDir('scan')
+  const claudeHome = path.join(dir, 'claude-home')
+  const slugDir = path.join(claudeHome, 'projects', '-home-tester-proj')
+  fs.mkdirSync(slugDir, { recursive: true })
+  const outside = path.join(dir, 'outside.jsonl')
+  fs.writeFileSync(outside, `${claudeLine({ id: 'o1', ts: Date.UTC(2026, 2, 10, 9), usage: { input: 999 }, final: true })}\n`)
+  const link = path.join(slugDir, 'x.jsonl')
+  if (!trySymlink(outside, link, 'file')) {
+    t.skip('this file system does not do symlinks')
+    return
+  }
+  configureRoots({ claude: [claudeHome], codex: [path.join(dir, 'codex-home')], gemini: [path.join(dir, 'gemini-home')] })
+  assert.equal(transcriptSourceOf(link), 'claude', 'the watcher callback forwards the event')
+  const walked = new Aggregator()
+  assert.equal(await scan(walked), 0)
+  const listed = new Aggregator()
+  assert.equal(await scan(listed, { files: [link] }), 0)
+  assert.equal(listed.all().reduce((n, b) => n + b.input, 0), 0, 'nothing is read through the link')
+})

@@ -164,13 +164,17 @@ export function hourIndex(ms: number): number {
 /**
  * Local calendar day of an instant, honouring `dayBoundaryHour`.
  *
- * The boundary is applied by moving the instant back before the calendar is
- * consulted, so 02:00 with a boundary of 6 lands on the previous day exactly as
- * a person working through the night would count it.
+ * The boundary is a wall-clock hour: an instant whose local hour lies before it belongs to the
+ * previous calendar day, so 02:00 with a boundary of 6 lands on the previous day exactly as a
+ * person working through the night would count it. 2.1.1 audit A1-2: it was applied by moving
+ * the instant back by the boundary's hours before the calendar was consulted, which on the two
+ * days a year whose offset changes put one hour on the wrong day (in Berlin with a boundary of
+ * 4, 03:30 on the autumn day counted into that day, 04:30 on the spring day into the one before).
  */
 export function dayOf(ms: number, cfg: TimeConfig): string {
-  const p = partsOf(ms - boundaryHour(cfg) * MS_HOUR, resolveZone(cfg.zone))
-  return `${pad4(p.year)}-${pad2(p.month)}-${pad2(p.day)}`
+  const p = partsOf(ms, resolveZone(cfg.zone))
+  const day = `${pad4(p.year)}-${pad2(p.month)}-${pad2(p.day)}`
+  return p.hour < boundaryHour(cfg) ? addDays(day, -1) : day
 }
 
 /** The day an hour bucket belongs to; the bucket is named by the instant it starts at. */

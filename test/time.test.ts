@@ -613,7 +613,9 @@ function checkInstant(ms: number, zone: string, what: string): void {
   assert.ok(ref.offsetMs % 60_000 === 0, `${what}: ${zone} has an offset of ${ref.offsetMs} ms`)
   assert.equal(calendarDayOf(ms, cfg), ref.day, `${what}: calendarDayOf in ${zone}`)
   assert.equal(dayOf(ms, cfg), ref.day, `${what}: dayOf in ${zone}`)
-  assert.equal(dayOf(ms, late), refParts(ms - 6 * 3_600_000, zone).day, `${what}: dayOf with the boundary at 6 in ${zone}`)
+  // 2.1.1 audit A1-2 (pinned and changed): the boundary is the wall-clock hour 6 — an instant before it belongs to the
+  // calendar day before — no longer the instant moved back by six hours, which differs on the days the offset changes.
+  assert.equal(dayOf(ms, late), ref.hour < 6 ? addDays(ref.day, -1) : ref.day, `${what}: dayOf with the boundary at 6 in ${zone}`)
   const h = hourIndex(ms)
   const atHour = refParts(h * 3_600_000, zone)
   assert.equal(localHourOfDay(h, cfg), atHour.hour, `${what}: localHourOfDay in ${zone}`)
@@ -762,4 +764,32 @@ test('the formatters under the three languages write the digits 0–9 and the Gr
   } finally {
     setLocale(undefined)
   }
+})
+
+test('2.1.1 audit A1-2: the day boundary follows the wall clock on the two days a year whose offset changes — Berlin with the boundary at 4; a 30-minute zone is unchanged', () => {
+  const late: TimeConfig = { ...berlin, dayBoundaryHour: 4 }
+  // Autumn: 03:30 CET (after the clocks went back) is before the boundary — the day before.
+  assert.equal(dayOf(Date.UTC(2026, 9, 25, 2, 30), late), '2026-10-24')
+  // Both 02:xx hours of the autumn night belong to the day before, the CEST one and the CET one.
+  assert.equal(dayOf(Date.UTC(2026, 9, 25, 0, 30), late), '2026-10-24')
+  assert.equal(dayOf(Date.UTC(2026, 9, 25, 1, 30), late), '2026-10-24')
+  // 04:00 CET is the boundary itself.
+  assert.equal(dayOf(Date.UTC(2026, 9, 25, 3, 0), late), '2026-10-25')
+  // Spring: 04:30 CEST is after the boundary — that day; 03:30 CEST before it — the day before.
+  assert.equal(dayOf(Date.UTC(2026, 2, 29, 2, 30), late), '2026-03-29')
+  assert.equal(dayOf(Date.UTC(2026, 2, 29, 1, 30), late), '2026-03-28')
+  // A boundary inside the skipped hour (02:00 in Berlin) still splits the spring night.
+  const two: TimeConfig = { ...berlin, dayBoundaryHour: 2 }
+  assert.equal(dayOf(Date.UTC(2026, 2, 29, 0, 30), two), '2026-03-28')
+  assert.equal(dayOf(Date.UTC(2026, 2, 29, 1, 0), two), '2026-03-29')
+  // Ordinary days, and the hour buckets of a 30-minute zone, give the day they gave before.
+  assert.equal(dayOf(Date.UTC(2026, 6, 1, 1, 30), late), '2026-06-30')
+  assert.equal(dayOf(Date.UTC(2026, 6, 1, 2, 30), late), '2026-07-01')
+  const kolkata: TimeConfig = { ...utc, zone: 'Asia/Kolkata', dayBoundaryHour: 4 }
+  for (let h = 0; h < 48; h++) {
+    const ms = Date.UTC(2026, 6, 1) + h * 3_600_000
+    assert.equal(dayOfHour(hourIndex(ms), kolkata), refParts(ms - 4 * 3_600_000, 'Asia/Kolkata').day, `hour ${h}`)
+  }
+  // A boundary of 0 is the calendar day.
+  assert.equal(dayOf(Date.UTC(2026, 9, 25, 2, 30), berlin), '2026-10-25')
 })

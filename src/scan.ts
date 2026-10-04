@@ -8,7 +8,7 @@ import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS } from './agentTree'
 import { Aggregator, IngestContext, cleanRunId, isWorkflowJournal, parseAgentMeta } from './agg'
 import { agentTranscriptsOf, findTranscripts, rootOf, rootsFor } from './discover'
 import { readRunRecord, runRecordEnded } from './runRecord'
-import { newCursor, readNewLines, sameFile } from './tail'
+import { NO_FOLLOW, newCursor, readNewLines, sameFile } from './tail'
 import { AgentMeta, Attribution, Cursor, RunRec, Source } from './types'
 
 export interface ScanProgress { done: number; total: number; file: string }
@@ -51,6 +51,8 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
     for (const file of opts.files) {
       const r = rootOf(file)
       if (!r) continue
+      // 2.1.1 audit A1-5: where the open cannot refuse a link (Windows), a link among the listed files is refused here.
+      if (NO_FOLLOW === 0 && await isLink(file)) continue
       // A run record is read whole by its own reader, never tailed as a transcript (the agent tables').
       if (adapterFor(r.source).hasAgentTree && isRunRecordName(file)) records.push(file)
       // 2.0 §3 A3 rule 7: a file the walk would refuse is refused here too — the adapter's predicate on the path.
@@ -66,10 +68,17 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
 
   let counted = 0
   let done = 0
+  let moved: MovedCursors | undefined
 
   for (const { file, source } of all) {
     const adapter = adapterFor(source)
     let known = agg.cursors.get(file)
+    if (!known && !adapter.hasAgentTree) {
+      // 2.1.1 audit A1-1: a file this scan has never seen may be one it has read under another path —
+      // a Codex rollout archived into archived_sessions/ (or unarchived back) is renamed, not copied.
+      moved ??= new MovedCursors(agg)
+      known = await moved.adopt(file, source)
+    }
     if (!known) { known = newCursor(); agg.cursors.set(file, known) }
     // A `const` so the callbacks below close over a cursor the compiler knows is present.
     const cur = known
@@ -106,11 +115,58 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
   return counted
 }
 
+/**
+ * 2.1.1 audit A1-1: the cursors of files that were renamed since they were read. Codex archives a thread by
+ * renaming its rollout from `sessions/YYYY/MM/DD/` into `archived_sessions/` (and an unarchive renames it back):
+ * the same file and inode under a path no cursor knows, which the scan would otherwise read from byte 0 and
+ * count a second time. A cursor is taken over only when it is of the same provider, its inode is the new
+ * file's, it has not read past the new file's end (the tail's `sameFile` rule), and its own path is gone — a
+ * hard link or a copy is still a file of its own. The session record keyed by the old path moves with it.
+ * The inode index is built once per scan, and only when a scan meets a path it does not know. Only for the
+ * providers without the agent tables: those key their agent records by path as well, and a moved Claude
+ * transcript is no known event.
+ */
+class MovedCursors {
+  private index: Map<number, string[]> | undefined
+  constructor(private readonly agg: Aggregator) {}
+
+  async adopt(file: string, source: Source): Promise<Cursor | undefined> {
+    let st: fs.Stats
+    try { st = await fs.promises.lstat(file) } catch { return undefined }
+    if (!st.isFile()) return undefined
+    if (this.index === undefined) {
+      this.index = new Map()
+      for (const [p, cur] of this.agg.cursors) {
+        if (cur.ino < 0) continue
+        const list = this.index.get(cur.ino)
+        if (list) list.push(p)
+        else this.index.set(cur.ino, [p])
+      }
+    }
+    for (const old of this.index.get(st.ino) ?? []) {
+      const cur = this.agg.cursors.get(old)
+      if (!cur || old === file || rootOf(old)?.source !== source || !sameFile(st, cur)) continue
+      try {
+        await fs.promises.lstat(old)
+        continue
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') continue
+      }
+      this.agg.moveFile(old, file)
+      this.index.set(st.ino, (this.index.get(st.ino) ?? []).filter((p) => p !== old).concat(file))
+      return cur
+    }
+    return undefined
+  }
+}
+
 /** A sidecar larger than this is no agent's identity any more; it is read as absent. */
 export const AGENT_META_MAX_BYTES = 64 * 1024
 
-/** Opening without following a link, where the platform can refuse one (not on Windows). */
-const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0
+/** Whether `file` is a symbolic link; a path that cannot be asked about is none (the read finds it gone). */
+async function isLink(file: string): Promise<boolean> {
+  try { return (await fs.promises.lstat(file)).isSymbolicLink() } catch { return false }
+}
 
 /**
  * The identity sidecar of an agent transcript: `agent-<id>.meta.json` beside

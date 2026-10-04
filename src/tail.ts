@@ -4,6 +4,9 @@
 import * as fs from 'fs'
 import { Cursor } from './types'
 
+/** Opening without following a link, where the platform can refuse one (not on Windows). */
+export const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0
+
 /**
  * Reads every COMPLETE line appended to a file since the last call.
  *
@@ -40,8 +43,12 @@ export async function readNewLines(
   // handle that is read, so nothing can change between a check and the read it guards. An
   // unchanged file costs an open and a stat instead of a stat alone; on a sweep over a
   // thousand finished transcripts that is a few milliseconds of kernel time per pass.
+  // 2.1.1 audit A1-5: never through a link — the walk skips links, and a watcher event naming one must not read
+  // the file it points to (privacy.md: symlinks are not followed while scanning). The flag concerns the last
+  // path component only, so a root that is itself a link keeps working; Windows has no such flag (the scan
+  // refuses a link among its listed files there itself).
   let fh: fs.promises.FileHandle
-  try { fh = await fs.promises.open(file, 'r') } catch { return false }
+  try { fh = await fs.promises.open(file, fs.constants.O_RDONLY | NO_FOLLOW) } catch { return false }
   let restarted = false
   try {
     const st = await fh.stat()
@@ -61,35 +68,51 @@ export async function readNewLines(
       cur.mtime = st.mtimeMs
       return restarted
     }
-    const end = Math.min(st.size, cur.offset + maxBytes)
-    const CHUNK = 1 << 20
-    let pos = cur.offset
-    let rest = Buffer.alloc(0)
+    const start = cur.offset
+    const end = Math.min(st.size, start + maxBytes)
+    let pos = start
+    // The unfinished line as the pieces read so far (2.1.1 audit A6-8): each chunk is searched for its own
+    // newlines only, and the pieces are joined once, at the line's end — a line of many chunks was copied
+    // and searched again from its first byte with every chunk, quadratic in its length.
+    let pieces: Buffer[] = []
     // Byte position where the current incomplete line starts.
-    let lineStart = cur.offset
+    let lineStart = start
 
     while (pos < end) {
       const len = Math.min(CHUNK, end - pos)
       const buf = Buffer.allocUnsafe(len)
       const { bytesRead } = await fh.read(buf, 0, len, pos)
       if (bytesRead <= 0) break
+      const chunkStart = pos
       pos += bytesRead
-
-      // Leftover bytes of the previous chunk are prepended, so a multi-byte character
-      // split by the chunk boundary is decoded whole rather than as two replacements.
-      const data = rest.length ? Buffer.concat([rest, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead)
+      const data = buf.subarray(0, bytesRead)
       let from = 0
       for (;;) {
         const nl = data.indexOf(0x0a, from)
         if (nl < 0) break
-        // Advance by raw byte count, not by the re-encoded string: an invalid byte
+        // The pieces are joined as bytes before decoding, so a multi-byte character split by the chunk
+        // boundary is decoded whole rather than as two replacements.
+        const bytes = pieces.length ? Buffer.concat([...pieces, data.subarray(from, nl)]) : data.subarray(from, nl)
+        pieces = []
+        // Advance by raw byte position, not by the re-encoded string: an invalid byte
         // sequence in the file would otherwise shift every later offset.
-        lineStart += nl - from + 1
-        const line = data.subarray(from, nl).toString('utf8')
+        lineStart = chunkStart + nl + 1
         from = nl + 1
+        const line = bytes.toString('utf8')
         if (line.length) onLine(line)
+        // 2.1.1 audit A1-7: committed with each line, so a read that fails later in the pass (a share that
+        // drops, a removable disk) does not hand the lines already counted to the next pass again.
+        cur.offset = lineStart
       }
-      rest = data.subarray(from)
+      if (from < bytesRead) pieces.push(data.subarray(from))
+    }
+    if (lineStart === start && start < end && end < st.size) {
+      // 2.1.1 audit A1-6: no line ends within maxBytes — one line longer than the cap. It is not counted
+      // (it could not be before either), but the pass reads on to its end without keeping it, so the lines
+      // after it are reached: before, every pass read the same maxBytes again and never got past them.
+      pieces = []
+      const skipped = await skipToNewline(fh, end, st.size)
+      if (skipped !== null) lineStart = skipped
     }
     cur.offset = lineStart
     // A pass cut short by maxBytes records what it consumed, not the file size: otherwise
@@ -100,6 +123,27 @@ export async function readNewLines(
     await fh.close()
   }
   return restarted
+}
+
+/** The size of one read. */
+const CHUNK = 1 << 20
+
+/**
+ * The position just past the next newline at or after `from`, read in chunks and kept nowhere — the end of a
+ * line longer than the tail's cap (2.1.1 audit A1-6). Null when the file ends first: the line is still
+ * being written, and the next pass looks again.
+ */
+async function skipToNewline(fh: fs.promises.FileHandle, from: number, size: number): Promise<number | null> {
+  const buf = Buffer.allocUnsafe(CHUNK)
+  let pos = from
+  while (pos < size) {
+    const { bytesRead } = await fh.read(buf, 0, Math.min(CHUNK, size - pos), pos)
+    if (bytesRead <= 0) return null
+    const nl = buf.subarray(0, bytesRead).indexOf(0x0a)
+    if (nl >= 0) return pos + nl + 1
+    pos += bytesRead
+  }
+  return null
 }
 
 /**

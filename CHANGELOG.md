@@ -3,6 +3,28 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.1 — <date set at publish>
+
+### Fixed
+
+* **An archived Codex thread is no longer counted twice.** Codex archives a thread by moving its rollout into
+  `archived_sessions/` (and an unarchive moves it back); Token Pace read the moved file again from its first line, so
+  its tokens and requests were counted a second time. It now recognises the moved file and reads on where it stood.
+* **The day boundary follows the clock on the two days the clocks change.** With `tokenPace.dayBoundaryHour` above 0,
+  one hour on each of those days was booked to the wrong day (in Berlin with a boundary of 4, 03:30 on the autumn day
+  and 04:30 on the spring day).
+* **A transcript that is a symbolic link is not read when it changes either.** The scan never followed a link, but a
+  change event for one read the file it points to; both paths now leave it alone, as docs/privacy.md says.
+* **A transcript with one line longer than 256 MiB no longer stops being read.** Every pass read the same 256 MiB
+  again and never reached the lines after it; the over-long line is passed over and the file is read on.
+* **A read that fails halfway through a file no longer counts its first lines twice.** The read position is kept
+  after each line, so the next pass goes on after the last line counted.
+
+### Internal
+
+* Reading a very long transcript line takes time in proportion to its length again (each chunk is searched once;
+  before, every chunk was copied and searched together with the whole unfinished line).
+
 ## 2.1.0 — <date set at publish>
 
 **Projects on Windows join up, and two messages say only what applies.** On Windows, a folder used with Gemini CLI

@@ -189,3 +189,79 @@ test('file identity is the inode and the consumed length, never the device numbe
   assert.equal(sameFile({ ino: 43, size: 5000 }, cur), false, 'a new inode is a replaced file')
   assert.equal(sameFile({ ino: 42, size: 99 }, cur), false, 'a shorter file was truncated')
 })
+
+test('2.1.1 audit A1-6: a line longer than maxBytes no longer stalls its file — it is passed over uncounted and the lines after it are read', async () => {
+  const dir = tmpDir('tail')
+  const file = path.join(dir, 'long.jsonl')
+  const cap = 1 << 20
+  const giant = `{"b":"${'y'.repeat(3 * cap)}"}`
+  fs.writeFileSync(file, `{"a":1}\n${giant}\n{"c":3}\n`)
+  const cur = newCursor()
+  const got: string[] = []
+  for (let pass = 0; pass < 5; pass++) got.push(...(await read(file, cur, cap)).lines)
+  assert.deepEqual(got, ['{"a":1}', '{"c":3}'])
+  assert.equal(cur.offset, fs.statSync(file).size)
+  assert.equal(cur.size, fs.statSync(file).size)
+  // While the long line is still being written (no newline yet), the file is read again later, not skipped.
+  const open = path.join(dir, 'open.jsonl')
+  fs.writeFileSync(open, `{"a":1}\n${giant}`)
+  const oc = newCursor()
+  const first: string[] = []
+  for (let pass = 0; pass < 3; pass++) first.push(...(await read(open, oc, cap)).lines)
+  assert.deepEqual(first, ['{"a":1}'])
+  assert.equal(oc.offset, 8)
+  fs.appendFileSync(open, '\n{"c":3}\n')
+  const later: string[] = []
+  for (let pass = 0; pass < 3; pass++) later.push(...(await read(open, oc, cap)).lines)
+  assert.deepEqual(later, ['{"c":3}'])
+})
+
+test('2.1.1 audit A6-8: a line of many chunks is delivered whole and byte-exact — a multi-byte character on a later chunk boundary, the offset after it', async () => {
+  const dir = tmpDir('tail')
+  const file = path.join(dir, 'multi.jsonl')
+  const CHUNK = 1 << 20
+  // '€' is three bytes; placed so that it straddles the third chunk boundary of one long line.
+  const head = '{"x":"'
+  const pad = 'z'.repeat(3 * CHUNK - head.length - 1)
+  const line = `${head}${pad}€${'w'.repeat(1000)}"}`
+  fs.writeFileSync(file, `${line}\n{"n":2}\n`)
+  const cur = newCursor()
+  const { lines } = await read(file, cur)
+  assert.equal(lines.length, 2)
+  assert.equal(lines[0], line)
+  assert.equal(lines[1], '{"n":2}')
+  assert.equal(cur.offset, Buffer.byteLength(line) + 1 + '{"n":2}\n'.length)
+})
+
+test('2.1.1 audit A1-7: a read that fails in the middle of a pass leaves the cursor after the last line delivered — the next pass does not deliver those lines again', async () => {
+  const dir = tmpDir('tail')
+  const file = path.join(dir, 'eio.jsonl')
+  const CHUNK = 1 << 20
+  const a = `{"a":"${'a'.repeat(CHUNK - 20)}"}`
+  fs.writeFileSync(file, `${a}\n{"b":2}\n${'{"c":3}\n'.repeat(200_000)}`)
+  const cur = newCursor()
+  // The second read of the pass rejects, as a dropped share or a removable disk does.
+  const realOpen = fs.promises.open
+  let reads = 0
+  ;(fs.promises as { open: typeof fs.promises.open }).open = (async (...args: Parameters<typeof fs.promises.open>) => {
+    const fh = await realOpen(...args)
+    const realRead = fh.read.bind(fh) as (...a: unknown[]) => Promise<fs.promises.FileReadResult<Buffer>>
+    ;(fh as { read: unknown }).read = async (...r: unknown[]) => {
+      if (++reads === 2) throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' })
+      return realRead(...r)
+    }
+    return fh
+  }) as typeof fs.promises.open
+  const delivered: string[] = []
+  try {
+    await assert.rejects(readNewLines(file, cur, (l) => delivered.push(l)), /EIO/)
+  } finally {
+    ;(fs.promises as { open: typeof fs.promises.open }).open = realOpen
+  }
+  assert.ok(delivered.length >= 1, 'the first chunk\'s lines were delivered')
+  const after: string[] = []
+  await readNewLines(file, cur, (l) => after.push(l))
+  // Every line exactly once over the two passes.
+  assert.equal(delivered.length + after.length, 2 + 200_000)
+  assert.equal(after.includes(a), false)
+})

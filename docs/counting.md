@@ -245,7 +245,8 @@ under which zone (by name, the machine's zone too — `Europe/Berlin`, say —, 
 hour it folded which hours: one entry while nothing changes, one more each time the zone or the boundary hour
 changed (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, or the machine's zone with the default `system` — a laptop
 taken to another time zone), at most 64. A line that arrives late for an hour already folded goes to the day that
-roll-up gave that hour, and a re-read (below) compares an hour with the stored day it was folded into. A 2.1.1 window
+roll-up gave that hour, and a re-read (below) compares an hour with the stored day it was folded into and keeps the
+record of the days it carries over, so the next roll-up folds the hours it read again into those same days. A 2.1.1 window
 drops the record when it saves; the next roll-up of 2.1.2 starts it again and takes every older day as formed under
 the zone and boundary of that moment — as every build before 2.1.2 did.
 
@@ -258,7 +259,8 @@ of them found at a start (made while VS Code was closed, or a snapshot of 1.13 o
 model, main or subagent, tier and hour — or day, or month, wherever either side holds that day or month rolled up
 already, also after `tokenPace.hourRetentionDays` or `tokenPace.retentionDays` was raised (a roll-up never splits a day
 or a month again) — and per figure, what the snapshot holds beyond what the transcripts give now is added back, so each of those figures is the
-larger of the two. Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
+larger of the two.
+Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
 usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
 under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay
 too, and the first day of the coverage stays the first day the snapshot had, and so do the fingerprints. Every read

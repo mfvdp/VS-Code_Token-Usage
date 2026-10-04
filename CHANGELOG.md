@@ -143,6 +143,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   files move (no agent tables) that the re-read did not meet and no sweep marked gone (`goneSince`) keeps the provider on
   `max` too — a Codex rollout archived after the last read whose new path could not be read lost its usage from the
   first day on, and was then taken over and read on after it. `readElsewhere` (V-2's inode check) is shared by both loops.
+* Audit round 2 (C4, F-5, found by the generated histories): `carryHistory` hands the stored `dayLabels` to the result
+  (which has none), and the roll-up folds an hour a segment covers into `labelledDayOf` (the day that segment's
+  configuration gives); before, the first roll-up after a carry labelled every older hour with the configuration of
+  now, and after a zone or day-boundary change a reply near midnight that a later re-read met again (its file unreadable
+  at the first) was counted twice. `labelledDayOf` asks the last segment first.
 
 ## 2.1.1 — <date set at publish>
 

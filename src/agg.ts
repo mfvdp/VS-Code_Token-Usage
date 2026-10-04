@@ -2076,6 +2076,8 @@ export class Aggregator {
    * aggregator folded, or a snapshot that predates the record).
    */
   private labelledDayOf(hour: number, fallback: TimeConfig): string {
+    const last = this.dayLabels[this.dayLabels.length - 1]
+    if (last === undefined || hour >= last.before) return this.dayOfHourMemo(hour, fallback)
     for (const l of this.dayLabels) if (hour < l.before) return dayOfHour(hour, labelConfig(l))
     return this.dayOfHourMemo(hour, fallback)
   }
@@ -4584,6 +4586,11 @@ export class Aggregator {
       if (b.reasoning > b.output) b.reasoning = b.output
     }
     result.buckets = touched.size
+    // 2.1.2 C4 (audit F-5): the stored days and months kept here were formed under the stored snapshot's configurations —
+    // the result takes its record of them (`dayLabels`), so that the next roll-up folds the re-read's hours below it into
+    // those days and a later carry compares an hour with them; without it, the first roll-up after the carry labelled
+    // every older hour with the configuration of now, and a reply near midnight read again later was counted twice.
+    if (this.dayLabels.length === 0 && old.dayLabels.length > 0) this.dayLabels = old.dayLabels.map((l) => ({ ...l }))
     if (touched.size > 0) this.changes.buckets = true
     if (old.firstIngest !== null && (this.firstIngest === null || old.firstIngest < this.firstIngest)) this.firstIngest = old.firstIngest
     for (const row of old.toolStats.values()) {
@@ -4781,7 +4788,9 @@ export class Aggregator {
 
     for (const [k, b] of [...this.buckets]) {
       if (b.res !== 'h' || b.hour === null || b.hour >= hourHorizon) continue
-      const day = this.dayOfHourMemo(b.hour, tcfg)
+      // 2.1.2 C4 (audit F-5): an hour a record of `dayLabels` covers — one a carry kept the stored days of, or a late line
+      // below a raised horizon — folds into the day those days were formed with; any other under `tcfg`, as before.
+      const day = this.labelledDayOf(b.hour, tcfg)
       this.buckets.delete(k)
       // 1.14 §3 A2 rule 3: an hour of project p folds into p's day, p's day into p's month.
       mergeInto(this.get(b.source, 'd', null, day, b.model, b.isSub, b.tier, b.project), b)

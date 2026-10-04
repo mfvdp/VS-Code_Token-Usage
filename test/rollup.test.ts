@@ -942,3 +942,34 @@ test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read
   newer.carryHistory(Aggregator.carryFrom(withTurn), NOW, 'before')
   assert.deepEqual(newer.codexLastTurn(), { at: NOW - 30_000, model: 'gpt-5.5' })
 })
+
+test('2.1.2 C4 (audit F-5, found by the generated histories): the history a carry keeps stays labelled by the roll-ups that formed it — a reply near midnight folded under UTC, missed by a switch (its file unreadable) and kept as a stored day, the zone since New York with a day boundary of 6: the next roll-up and a second switch that reads the reply again count it once', () => {
+  const D = Date.UTC(2026, 7, 20)
+  const ny6: TimeConfig = { ...newYork, dayBoundaryHour: 6 }
+  // 03:00 UTC on D: day D under UTC, D − 1 under New York with the day from 06:00.
+  const R = r2Line('msg_f5_R', D + 3 * 3_600_000, 20)
+  const other = r2Line('msg_f5_other', D - 5 * DAY, 10)
+  assert.notEqual(dayOf(D + 3 * 3_600_000, ny6), dayOf(D + 3 * 3_600_000, utc))
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  stored.addClaudeLine(R, CTX)
+  stored.addClaudeLine(other, CTX)
+  stored.rollup(NOW, 2, 400, utc)
+  // The first switch, under New York +6: the transcript of R cannot be read — R is kept as the stored day D.
+  const first = rereadUnder('project')
+  first.timeConfig = ny6
+  first.addClaudeLine(other, projectCtx('-home-u-a'))
+  first.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'max')
+  assert.equal(inputOf(first), 30)
+  first.rollup(NOW, 2, 400, ny6)
+  assert.equal(inputOf(first), 30)
+  // A second switch: the transcript is readable again, R read with the rest.
+  const second = rereadUnder('project')
+  second.timeConfig = ny6
+  second.addClaudeLine(R, projectCtx('-home-u-a'))
+  second.addClaudeLine(other, projectCtx('-home-u-a'))
+  second.carryHistory(Aggregator.carryFrom(snapOf(first)), NOW, 'max')
+  assert.equal(inputOf(second), 30, 'R counted twice: the kept day under UTC, the re-read hour under New York')
+  // The result keeps the labels of the history it holds, and a late line for R's hour lands in the day UTC gave it.
+  assert.equal(snapOf(first).dayLabels[0].zone, 'UTC')
+})

@@ -250,7 +250,8 @@ taken as formed under the oldest change kept, so usage near midnight of those da
 roll-up gave that hour, and a re-read (below) compares an hour with the stored day it was folded into and keeps the
 record of the days it carries over, so the next roll-up folds the hours it read again into those same days. A 2.1.1 window
 drops the record when it saves; the next roll-up of 2.1.2 starts it again and takes every older day as formed under
-the zone and boundary of that moment — as every build before 2.1.2 did.
+the zone and boundary of that moment — as every build before 2.1.2 did —, up to the newest day the snapshot holds, also
+when `tokenPace.hourRetentionDays` was raised since.
 
 ## What a re-read keeps
 

@@ -623,3 +623,17 @@ test(`2.1.2 C4 (audit L-5): ${COUNT} generated histories (seeds ${FIRST}–${FIR
   }
   assert.deepEqual(failures, [], failures.join('\n\n'))
 })
+
+/**
+ * 2.1.2 C5: longer histories — the seeds that failed at 120 steps, pinned (each named with the finding it found). Skipped
+ * while TP_CARRY_SEEDS runs another batch.
+ */
+const PINNED_LONG: Array<[number, number, string]> = [
+  [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone'],
+]
+
+for (const [seed, steps, what] of PINNED_LONG) {
+  test(`2.1.2 C5: the generated history of seed ${seed} at ${steps} steps (${what}) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {
+    await runScenario(seed, { faults: faultsPossible() }, steps)
+  })
+}

@@ -906,6 +906,48 @@ test('2.1.2 C4 (audit V-1): the verifier\'s case — 60 daily replies, rolled up
   assert.equal(inputOf(reread), 6000)
 })
 
+// 2.1.2 C5 (audit B-1, found by the generated histories at 120 steps, seed 600019): days folded before the record of day
+// labels existed, then the first 2.1.2 roll-up under a raised hourRetentionDays, then a change of zone, then a carry. The
+// record started at the raised horizon, before those days, so the carry took their hours under the zone of now.
+for (const shape of ['a 2.1.1 snapshot', 'a 2.1.1 window\'s save (the labels dropped)'] as const) {
+  for (const rule of ['max', 'before'] as const) {
+    test(`2.1.2 C5 (audit B-1): days folded under UTC by ${shape}, the first 2.1.2 roll-up with hourRetentionDays raised 45 → 90, the zone since New York, then a re-read (${rule}) — 8800, not 12800`, () => {
+      const T = Date.UTC(2026, 0, 11, 10)
+      // 3400 and 1400 on Jan 11, 4000 at 00:30 UTC on Jan 12 — Jan 11 under New York.
+      const lines = [[T, 3400], [T + 3_600_000, 1400], [Date.UTC(2026, 0, 12, 0, 30), 4000]]
+        .map(([ts, input], i) => r2Line(`msg_b1_${shape.length}_${rule}_${i}`, ts, input))
+      const first = new Aggregator()
+      first.timeConfig = utc
+      for (const l of lines) first.addClaudeLine(l, CTX)
+      first.rollup(Date.UTC(2026, 2, 1, 10), 45, 400, utc)
+      assert.deepEqual(first.all().map((b) => [b.res, b.day]).sort(), [['d', '2026-01-11'], ['d', '2026-01-12']])
+      const old = snapOf(first)
+      delete old.dayLabels
+      if (shape === 'a 2.1.1 snapshot') { delete old.goneFiles; delete old.claudeSeen }
+      // 2.1.2, hourRetentionDays raised: the horizon of now is Dec 4, before the days 2.1.1 folded.
+      const now = Date.UTC(2026, 2, 4, 10)
+      const stored = Aggregator.fromSnapshot(old)
+      stored.timeConfig = utc
+      stored.rollup(now, 90, 400, utc)
+      // The record starts after the newest day it holds (Jan 12 under UTC), not at the raised horizon.
+      assert.deepEqual(snapOf(stored).dayLabels, [{ before: hourIndex(Date.UTC(2026, 0, 13)), zone: 'UTC', dayBoundaryHour: 0 }])
+      const reread = rereadUnder(rule === 'max' ? 'project' : 'none')
+      reread.timeConfig = newYork
+      for (const l of lines) reread.addClaudeLine(l, rule === 'max' ? projectCtx('-home-u-a') : CTX)
+      reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), now, rule)
+      assert.equal(inputOf(reread), 8800, 'the reply at 00:30 UTC counted twice — the stored Jan 12 and the re-read hour on Jan 11 under New York')
+      reread.rollup(now, 90, 400, newYork)
+      assert.equal(inputOf(reread), 8800, 'after the roll-up')
+      // A second carry over the result changes nothing.
+      const again = rereadUnder(rule === 'max' ? 'project' : 'none')
+      again.timeConfig = newYork
+      for (const l of lines) again.addClaudeLine(l, rule === 'max' ? projectCtx('-home-u-a') : CTX)
+      again.carryHistory(Aggregator.carryFrom(snapOf(reread)), now, rule)
+      assert.equal(inputOf(again), 8800, 'a second carry')
+    })
+  }
+}
+
 test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read neither holds nor counted — under project a carried one grows the unattributed key; one the re-read counted and has let go (more than 4000 replies read after it) is not taken, so its growth is never counted twice; the newest Codex turn is the newer of the two', () => {
   const stored = new Aggregator()
   stored.timeConfig = utc

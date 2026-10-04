@@ -171,6 +171,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   carry, a test does.
 * Audit round 2 (C4, V-7): `shellFor` gives the cmd form (`/d /s /c "<command>"`, verbatim) only to a `ComSpec` named
   `cmd` or `cmd.exe` (Node's own test); another shell gets `-c <command>` without verbatim, as Node's `shell: true`.
+* Audit round 2 (C5, B-1, found by the generated histories at 120 steps): the first roll-up without a `dayLabels`
+  record (a 2.1.1 snapshot, or one a 2.1.1 window saved) starts it at the end of the newest day or month the table holds
+  (`formedDaysEnd`, over all providers) when that is later than its horizon. Before, with `tokenPace.hourRetentionDays`
+  raised it started at the new horizon, before the days 2.1.1 had folded; after a later zone change a switch compared
+  their hours under the new zone and counted usage near midnight twice (8,800 → 12,800 in the verifier's case).
 
 ## 2.1.1 — <date set at publish>
 

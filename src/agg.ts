@@ -2077,6 +2077,25 @@ export class Aggregator {
     return hh === null ? last.before : Math.max(hh, last.before)
   }
 
+  /**
+   * 2.1.2 C5 (audit B-1): the first hour (under `cfg`) after the newest day or month this table holds as a bucket — how
+   * far the roll-ups folded, read from the data, over every provider (one roll-up folds them all at one horizon, so the
+   * latest is the closest witness; a provider quiet near the horizon has its newest day earlier). Null without any.
+   */
+  private formedDaysEnd(cfg: TimeConfig): number | null {
+    let newest: string | null = null
+    for (const b of this.buckets.values()) {
+      if (b.res === 'h') continue
+      const last = b.res === 'm' ? monthBounds(b.day).last : b.day
+      if (newest === null || last > newest) newest = last
+    }
+    if (newest === null) return null
+    // Local midnight with any zone and boundary hour lies after this hour; the local day never goes back as hours pass.
+    let h = hourIndex(Date.parse(`${newest}T00:00:00Z`)) - 36
+    while (dayOfHour(h, cfg) <= newest) h++
+    return h
+  }
+
   /** Day below which day buckets have been folded into months; null before any roll-up. */
   private dayHorizon(): string | null {
     const r = this.rollupState
@@ -4809,6 +4828,11 @@ export class Aggregator {
     const dayHorizon = addDays(dayOf(now, tcfg), -Math.max(0, Math.floor(retentionDays)))
     let hoursMerged = 0
     let daysMerged = 0
+    // 2.1.2 C5 (audit B-1): days this table holds that no record says how they were formed — folded by a build before
+    // 2.1.2, or while a 2.1.1 window saved the snapshot — are taken as formed under this roll-up's configuration, the
+    // first after them: the record starts at the end of the newest of them, not at the horizon of now, which a raised
+    // `tokenPace.hourRetentionDays` moves back before them (a later change of zone then labelled them with the new one).
+    const formedBefore = this.dayLabels.length === 0 ? this.formedDaysEnd(tcfg) : null
 
     for (const [k, b] of [...this.buckets]) {
       if (b.res !== 'h' || b.hour === null || b.hour >= hourHorizon) continue
@@ -4821,7 +4845,7 @@ export class Aggregator {
       hoursMerged++
     }
     // 2.1.2 C3 (audit R-2): which configuration labelled the hours this roll-up folded.
-    this.noteDayLabels(hourHorizon, tcfg)
+    this.noteDayLabels(formedBefore === null ? hourHorizon : Math.max(hourHorizon, formedBefore), tcfg)
     for (const [k, b] of [...this.buckets]) {
       if (b.res !== 'd' || b.day >= dayHorizon) continue
       this.buckets.delete(k)

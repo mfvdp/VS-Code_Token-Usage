@@ -12,7 +12,7 @@
  * a spreadsheet and then argue with.
  */
 
-import { SOURCES } from './adapters'
+import { SOURCES, SOURCE_TITLE } from './adapters'
 import { Aggregator, billable, cleanAgentId, cleanAgentName } from './agg'
 import { AGENT_RETENTION_DAYS } from './agentTree'
 import { AgentRecordView, agentRecordViews } from './agentTreeBuild'
@@ -22,6 +22,7 @@ import {
   CostBreakdown, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES, PricingOptions, costOfBucket, isCustomPricing,
 } from './prices'
 import { OTHER_PROJECTS, UNATTRIBUTED, cleanProjectName, isProjectKey, projectLabel } from './project'
+import { allTokens } from './stats'
 import { projectsTableLines, viewTitle } from './textViews'
 import { TimeConfig, dayOfHour, dayOf as dayOfInstant } from './time'
 import { Bucket, ProjectLabel, TOOL_NAME_CAP } from './types'
@@ -184,7 +185,10 @@ function rowsOf(agg: Aggregator, from: string, to: string, tcfg: TimeConfig): Bu
 }
 
 function csvCell(v: string | number | boolean): string {
-  const s = typeof v === 'string' ? v : String(v)
+  // 2.1.1 audit A4-7: a text cell a spreadsheet would run as a formula — one that starts with =, +, -, @, a tab or a
+  // carriage return (a model id, a tool name, a folder's name) — is prefixed with a single quote, which every spreadsheet
+  // reads as "text". Numbers, and the amounts and indices written as their digits, are left alone.
+  const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+(\.\d+)?$/.test(v) ? `'${v}` : String(v)
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
@@ -245,7 +249,9 @@ export function toCsv(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: Ti
     total.outputFinal += b.outputFinal
     total.webSearch += b.webSearch
     if (c && !c.unpriced) total.cost += c.usd
-    else total.unpriced = true
+    // 2.1.1 audit A4-8: a bucket without a price lowers the bound only when it holds a token that has one — the rule of the
+    // JSON's totals and of the records.
+    else if (allTokens(b) > 0) total.unpriced = true
     if (facts.list !== null) total.listCost += facts.list
   }
   lines.push([
@@ -462,6 +468,7 @@ export function toJson(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: T
     reasoning: 0, requests: 0, outputFinal: 0, webSearch: 0, webFetch: 0, costUsd: 0, listCostUsd: 0,
     unpricedTokens: 0,
   }
+  let lowerBound = false
   for (const b of rowsOf(agg, range.from, range.to, tcfg)) {
     const day = dayOf(b, tcfg)
     const c = costOfBucket(day === b.day ? b : { ...b, day }, pricing)
@@ -507,7 +514,12 @@ export function toJson(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: T
     totals.webSearch += b.webSearch
     totals.webFetch += b.webFetch
     if (c && !c.unpriced) totals.costUsd += c.usd
-    else totals.unpricedTokens += billable(b)
+    else {
+      totals.unpricedTokens += billable(b)
+      // 2.1.1 audit A4-8: a bucket of cache reads alone (billable 0) is unpriced all the same — the CSV's TOTAL said
+      // lowerBound for it and this said false.
+      if (allTokens(b) > 0) lowerBound = true
+    }
     if (facts.list !== null) totals.listCostUsd += facts.list
   }
   totals.costUsd = Number(amount(totals.costUsd))
@@ -530,7 +542,7 @@ export function toJson(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: T
       checked_later: PRICES_CHECKED_LATER.map((r) => ({ model: r.model, checked: r.checked })),
       sources: sourcePages(),
     },
-    totals: { ...totals, lowerBound: totals.unpricedTokens > 0 },
+    totals: { ...totals, lowerBound },
     buckets,
     tools: toolQuery.rows.map((row) => ({
       day: row.day, source: row.source, model: row.model, tool: row.name, calls: row.calls,
@@ -683,8 +695,10 @@ export function toMarkdownSummary(vm: ViewModel): string {
   if (vm.cacheEconomy.length > 0) {
     L.push(`## ${t('Cache economy')}`, '')
     for (const c of vm.cacheEconomy) {
+      // 2.1.1 audit A4-5: the provider by its name, as the document's table, and the realised saving's ⚠ while it is a
+      // lower bound — a summary that loses its marks overstates.
       L.push(`- ${t('**{0}**: hit {1} · realised {2} · blended {3} ({4})',
-        c.source, c.hitRate, c.savedUsd, c.blendedPerM, c.note)}`)
+        SOURCE_TITLE[c.source] ?? c.source, c.hitRate, c.partial ? `${c.savedUsd} ⚠` : c.savedUsd, c.blendedPerM, c.note)}`)
     }
     L.push('')
   }

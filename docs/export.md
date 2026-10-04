@@ -19,8 +19,18 @@ project
 
 `priced` is `exact`, `family`, `custom` or `none`; an unpriced bucket leaves `costUsd` empty
 rather than writing `0.00`, and the `TOTAL` row's `priced` column reads `lowerBound` when the sum is
-one. Days without data produce no row at all — a spreadsheet that fills gaps with zeros turns
+one — when a bucket of the range has no price and holds a token that would have one, the rule of the JSON's
+`totals.lowerBound` (2.1.1: a bucket of cache reads alone counts; until then the two could disagree). Days
+without data produce no row at all — a spreadsheet that fills gaps with zeros turns
 “we were not running” into “nothing was used”, and those are different statements.
+
+`hour` is the hour's start as hours since 1970-01-01 UTC (× 3600 = Unix seconds), for hour buckets only;
+it is empty for day and month rows, whose `day` is in your configured zone.
+
+A text cell that a spreadsheet would run as a formula — a model id, a tool name or a folder's name that starts
+with `=`, `+`, `-`, `@`, a tab or a carriage return — is written with a leading `'` (2.1.1), which Excel,
+LibreOffice and Google Sheets read as “text”; a number written out, such as `-2`, is left as it is. The CSVs
+of tools and agents follow the same rule; the JSON export carries every value unchanged.
 
 The last three columns (1.11) say what each figure was priced by. `listCostUsd` is the same usage
 at the published list price — multiplier 1, no custom price — beside `costUsd` at your configured

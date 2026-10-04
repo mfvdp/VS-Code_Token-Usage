@@ -26,7 +26,7 @@
 
 import { SOURCES } from './adapters'
 import { billable } from './agg'
-import { t } from './i18n'
+import { lang, t } from './i18n'
 import { compact, estimate, percentOf, usd } from './render'
 import {
   MIN_PROJECTION_DAYS, SOURCE_TITLE, StatsCtx, bucketsIn, costText, dayOfBucket, filterFor,
@@ -289,7 +289,11 @@ function projectBudget(
   return {
     value,
     text: spec.unit === 'usd' ? costText(value) : estimate(compact(value)),
-    basis: `so far ${plain(facts.used)} · Avg ${plain(perDay)}/day · ${remaining} day${remaining === 1 ? '' : 's'} left`,
+    // 2.1.1 audit A4-3: the calendar card's translated sentence (stats.projectPeriod); the English singular for one day
+    // left stays, since the key has no singular of its own — the very words 2.1.0 printed in English.
+    basis: remaining === 1 && lang() === 'en'
+      ? `so far ${plain(facts.used)} · Avg ${plain(perDay)}/day · 1 day left`
+      : t('so far {0} · Avg {1}/day · {2} days left', plain(facts.used), plain(perDay), remaining),
   }
 }
 

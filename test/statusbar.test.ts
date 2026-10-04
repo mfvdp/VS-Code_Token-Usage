@@ -2195,3 +2195,15 @@ test('2.1.1 audit A4-11: an age rounds before it picks its unit — "59m", "1h" 
   assert.equal(at(47.4 * 60), '47h')
   assert.equal(at(47.6 * 60), '2d')
 })
+
+// 2.1.1 audit A4-12: the budget's label is the user's (a workspace may set it) and went into the trusted HTML markdown as
+// markup.
+test('2.1.1 audit A4-12: a budget label is printed as text in the tooltip — a tag, a link, bold and a table bar escaped —; the figures after it and a plain label are as before', () => {
+  const ctx = makeContext(input())
+  const hostile = '<img src=x>**b**[l](command:x)|'
+  const md = budgetTooltip([budget({ label: hostile, text: `${hostile}: ~$84.00 of $200.00 · 42 %` })], ctx)
+  assert.ok(md.includes('- &lt;img src=x&gt;\\*\\*b\\*\\*\\[l\\](command:x)\\|: ~$84.00 of $200.00 · 42 %'), md)
+  assert.equal(md.includes('<img'), false, md)
+  const plain = budgetTooltip([budget()], ctx)
+  assert.ok(plain.includes('- All providers · this month: ~$84.00 of $200.00 · 42 %'), plain)
+})

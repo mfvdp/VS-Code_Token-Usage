@@ -356,3 +356,26 @@ test('a budget without a label names its own subject', () => {
   assert.equal(defaultBudgetLabel(spec({ scope: 'claude', period: 'day' })), 'Claude Code · today')
   assert.equal(defaultBudgetLabel(spec({ scope: 'codex', period: 'week' })), 'Codex · this week')
 })
+
+// 2.1.1 audit A4-3: the budget's basis was an English sentence in every language, beside the calendar card's translated one
+// with the same numbers.
+test('2.1.1 audit A4-3: the projection\'s basis is the calendar card\'s translated sentence — German in German —, and the English keeps "1 day left" for one day', () => {
+  const { setBundle, setLang, setLocale } = require('../src/i18n') as typeof import('../src/i18n')
+  const { readFileSync } = require('node:fs') as typeof import('node:fs')
+  const { join } = require('node:path') as typeof import('node:path')
+  const agg = fromBuckets(days('2026-09-01', MIN_PROJECTION_DAYS + 2, 100_000))
+  const lastButOne = Date.UTC(2026, 8, 29, 12, 0, 0)
+  const one = budgetRows(ctxOf(agg, { now: lastButOne }), [spec({ period: 'month', limit: 10_000_000 })], lastButOne)
+  assert.match(one[0].projectionBasis ?? '', / · 1 day left$/)
+  try {
+    setBundle(JSON.parse(readFileSync(join(__dirname, '..', 'l10n', 'bundle.l10n.de.json'), 'utf8')))
+    setLang('de')
+    setLocale('de')
+    const de = budgetRows(ctxOf(agg, { now: LATE }), [spec({ period: 'month', limit: 10_000_000 })], LATE)
+    assert.match(de[0].projectionBasis ?? '', /^bisher .* · Ø .*\/Tag · noch 10 Tage$/)
+  } finally {
+    setBundle(undefined)
+    setLang(undefined)
+    setLocale(undefined)
+  }
+})

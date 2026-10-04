@@ -98,6 +98,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   ago` instead of `60m` / `60 min ago`, `2d` instead of `48h`.
 * **A price read ahead of its start names the day it was read.** From 2027 a Gemini Flash row's Price column would have
   said `list as of 2027-01-01`, the day Google announced the full rate for, not the day it was read.
+* **A budget's projection is explained in your language.** The line under a budget's projection (*so far … · Avg
+  …/day · … days left*) was English in every language; it is the calendar card's translated sentence now.
+* **Copy Usage Summary names the provider in its cache-economy lines** (*Claude Code*, not `claude`) and keeps the ⚠
+  of a saving that is a lower bound, as the markdown view does.
+* **An exported CSV cell no longer runs as a spreadsheet formula.** A model id, a tool name or a folder's name that
+  starts with `=`, `+`, `-` or `@` is written with a leading `'`, which spreadsheets read as text.
+* **The CSV and the JSON export agree on whether a total is a lower bound** — an unpriced bucket holding only cache
+  reads made the CSV's total one and the JSON's not.
+* **A budget's label is shown as written in the status-bar tooltip**: markup in it (a tag, a link, bold) is no longer
+  rendered.
 
 ### Internal
 
@@ -116,6 +126,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   twelve), not from the whole table; the page says `ready` once its script has run and the host answers a ready it
   did not write the document for with the whole page; shown again, the retained view gets only the changed sections
   (66 KB → 0 bytes in the full test fixture with nothing changed).
+* docs/export.md says what the `hour` column holds: the hour's start as hours since 1970-01-01 UTC.
 
 ## 2.1.0 — <date set at publish>
 

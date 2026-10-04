@@ -21,7 +21,7 @@ import { toolAgg } from './helpers/toolAgg'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setBundle, setLang, setLocale } from '../src/i18n'
-import { SOURCES } from '../src/adapters'
+import { SOURCES, SOURCE_TITLE } from '../src/adapters'
 import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } from '../src/prices'
 import { Bucket, emptyBucket } from '../src/types'
 
@@ -1074,4 +1074,55 @@ test('1.14 §3 A6 rule 3: the markdown summary follows the project filter — it
   // Under none: no table, no filter line — a pressed key in the view state names nothing.
   const none = toMarkdownSummary(buildViewModel(makeInput({ cfg, agg: buildAgg(), ui: { projects: [BETA] } })))
   assert.equal(none.includes('## Projects') || none.includes('project filter'), false, none)
+})
+
+// 2.1.1 audit A4-5: the clipboard summary's cache-economy lines printed the provider's id and dropped the ⚠ of a saving that
+// is a lower bound, both of which the markdown document prints.
+test('2.1.1 audit A4-5: Copy Usage Summary\'s cache-economy lines name the provider by its title and keep the lower bound\'s ⚠', () => {
+  const vm = buildViewModel(makeInput())
+  assert.ok(vm.cacheEconomy.length > 0)
+  const partial = { ...vm, cacheEconomy: vm.cacheEconomy.map((c, i) => (i === 0 ? { ...c, partial: true } : { ...c, partial: false })) }
+  const md = toMarkdownSummary(partial)
+  const first = partial.cacheEconomy[0]
+  assert.ok(md.includes(`- **${SOURCE_TITLE[first.source]}**: hit ${first.hitRate} · realised ${first.savedUsd} ⚠ · blended`), md)
+  for (const c of partial.cacheEconomy) assert.equal(md.includes(`**${c.source}**:`), false, md)
+  if (partial.cacheEconomy.length > 1) {
+    const second = partial.cacheEconomy[1]
+    assert.ok(md.includes(`- **${SOURCE_TITLE[second.source]}**: hit ${second.hitRate} · realised ${second.savedUsd} · blended`), md)
+  }
+})
+
+// 2.1.1 audit A4-7: a text cell starting with =, +, -, @ was a formula to a spreadsheet.
+test('2.1.1 audit A4-7: a CSV text cell that a spreadsheet would run as a formula starts with a quote; numbers, the TOTAL row and plain names are untouched', () => {
+  const day = (model: string, source: 'claude' | 'codex' = 'claude'): Bucket =>
+    Object.assign(emptyBucket(source, model, false, 'standard', 'd', null, '2026-09-03'), { input: 10, output: 1, requests: 1, outputFinal: 1 })
+  const agg = new Aggregator()
+  const buckets = [day('=HYPERLINK("http://x.invalid","click")'), day('@SUM(1+1)', 'codex'), day('+A1'), day('-A1+B1'), day('-2'), day('claude-opus-4-6')]
+  agg.all = () => buckets.map((b) => ({ ...b }))
+  const csv = toCsv(agg, { from: '2026-09-01', to: '2026-09-10' }, cfg, tcfg)
+  assert.ok(csv.includes(`,"'=HYPERLINK(""http://x.invalid"",""click"")",`), csv)
+  assert.ok(csv.includes(",'@SUM(1+1),"), csv)
+  assert.ok(csv.includes(",'+A1,"), csv)
+  assert.ok(csv.includes(",'-A1+B1,"), csv)
+  // A cell that is a number written out is no formula: it stays as it is.
+  assert.ok(csv.includes(',-2,'), csv)
+  assert.ok(csv.includes(',claude-opus-4-6,'), csv)
+  const total = csv.trim().split('\n').pop() as string
+  assert.ok(total.startsWith('TOTAL,,,,,,,60,'), total)
+  for (const line of csv.trim().split('\n').slice(1)) assert.equal(/,'\d/.test(line), false, line)
+})
+
+// 2.1.1 audit A4-8: the CSV's TOTAL said lowerBound for an unpriced bucket of cache reads alone, the JSON's totals false.
+test('2.1.1 audit A4-8: the CSV and the JSON agree on the lower bound — an unpriced bucket of cache reads alone makes both one; an unpriced bucket with no token makes neither', () => {
+  const unknown = (over: Partial<Bucket>): Bucket => Object.assign(emptyBucket('claude', 'claude-experimental-x', false, 'standard', 'd', null, '2026-09-05'), over)
+  const lower = (extra: Bucket[]): [string, boolean] => {
+    const agg = priceWorld(extra)
+    const ranged = { from: '2026-09-03', to: '2026-09-10', label: 'x', preset: 'custom' }
+    const total = csvRows(toCsv(agg, ranged, cfg, tcfg)).pop() as string[]
+    return [total[17], (JSON.parse(toJson(agg, ranged, cfg, tcfg)) as { totals: { lowerBound: boolean } }).totals.lowerBound]
+  }
+  // The range leaves the world's own unpriced bucket (2026-09-02) out.
+  assert.deepEqual(lower([]), ['', false])
+  assert.deepEqual(lower([unknown({ cacheRead: 900_000, requests: 1 })]), ['lowerBound', true])
+  assert.deepEqual(lower([unknown({ requests: 1 })]), ['', false])
 })

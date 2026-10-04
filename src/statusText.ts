@@ -684,6 +684,17 @@ function span(s: string): string {
   return `\`${oneLine(String(s))}\``
 }
 
+/**
+ * 2.1.1 audit A4-12: a borrowed string as plain text in the trusted markdown — one line, the marks that open emphasis, a
+ * code span, a link or a table cell (`\\` `` ` `` `*` `_` `[` `]` `|`) backslash-escaped and `<`, `>`, `&` as entities, so a tag,
+ * a link or bold prints as what it is mid-line. A plain word, and a figure (`~$84.00`, `42 %`), is unchanged.
+ */
+function mdText(s: string): string {
+  return oneLine(String(s))
+    .replace(/[\\`*_[\]|]/g, (c) => `\\${c}`)
+    .replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
+}
+
 function titleLine(q: QuotaState, cfg: Config): string {
   const name = TITLE[q.source]
   // 2.0 §3 B8: a provider without a usage page gets its name without a link.
@@ -1294,7 +1305,13 @@ export function budgetTooltip(rows: BudgetRow[], ctx: RenderContext): string {
   if (cfg.tooltip === 'off') return ''
   const out: string[] = [`**${t('Budgets')}**`, '']
   for (const b of rows) {
-    out.push(`- ${b.text}${b.partial ? ' ⚠' : ''}`)
+    // 2.1.1 audit A4-12: the label is the user's (tokenPace.budgets[].label, which a workspace may set) and this is a
+    // trusted MarkdownString with HTML — it is printed as text (mdText), the figures after it as they are.
+    const head = t('{0}: {1} of {2}', b.label, b.usedText, b.limitText)
+    const line = b.text.startsWith(head)
+      ? t('{0}: {1} of {2}', mdText(b.label), b.usedText, b.limitText) + b.text.slice(head.length)
+      : mdText(b.text)
+    out.push(`- ${line}${b.partial ? ' ⚠' : ''}`)
   }
   out.push('')
   // Two sentences that have to travel with the number: where the limit came from, and what

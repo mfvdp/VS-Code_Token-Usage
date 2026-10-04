@@ -1789,7 +1789,7 @@ test('a band of the chart drawn under 4 px tall wears band-thin, measured as dra
   // and when a closed section opens (1.8 L-6, pinned and changed: a toggle listener of its own).
   assert.match(SOURCE, /const BAND_THIN_PX = 4;/)
   assert.match(SOURCE, /function applyFits\(\): void \{\s*fitChart\(\);\s*fitBands\(\);/)
-  assert.match(SOURCE, /document\.addEventListener\('toggle', \(\) => \{ if \(vm\) applyFits\(\); \}, true\);/)
+  assert.match(SOURCE, /document\.addEventListener\('toggle', \(ev\) => \{ if \(vm && toggleChangedFit\(ev\)\) applyFits\(\); \}, true\);/) // 2.1.2 (pinned and changed), audit A5-6
   // The class is the fit's alone: the renderer's markup carries none, the bands' own classes as before.
   const chartHtml = render('sChart()', {
     chart: {
@@ -8003,7 +8003,7 @@ test('a model with no room for its dot and an ellipsis is taken off the name who
   // (1.8 L-6, pinned and changed: a toggle listener of their own — now the one that runs every fit).
   assert.match(SOURCE, /const AGENT_MODEL_ROOM_EM = 1\.9;/)
   assert.match(SOURCE, /function applyFits\(\): void \{[^}]*fitAgentNames\(\);\s*fitAgentFigures\(\);/)
-  assert.match(SOURCE, /document\.addEventListener\('toggle', \(\) => \{ if \(vm\) applyFits\(\); \}, true\);/)
+  assert.match(SOURCE, /document\.addEventListener\('toggle', \(ev\) => \{ if \(vm && toggleChangedFit\(ev\)\) applyFits\(\); \}, true\);/) // 2.1.2 (pinned and changed), audit A5-6
 })
 
 // ---------------------------------------------------------------------------
@@ -8800,7 +8800,8 @@ test('1.8 L-4: the details panel paints no colour of its own and is not stacked 
   assert.ok(forced.includes(GUIDE_FORCED))
   assert.deepEqual(adjustedOut(), ADJUSTED_OUT)
   // The fit runs with the page's others: after every render and resize, and when a section opens.
-  assert.match(SOURCE, /function applyFits\(\): void \{\s*fitChart\(\);\s*fitBands\(\);\s*fitScroll\(\);\s*scrollHeat\(\);\s*fitAgentNames\(\);\s*fitAgentFigures\(\);\s*fitGuides\(\);\s*\}/)
+  // 2.1.2 (pinned and changed), audit A5-6: the run ends by noting each section's state it fitted.
+  assert.match(SOURCE, /function applyFits\(\): void \{\s*fitChart\(\);\s*fitBands\(\);\s*fitScroll\(\);\s*scrollHeat\(\);\s*fitAgentNames\(\);\s*fitAgentFigures\(\);\s*fitGuides\(\);\s*noteFittedOpen\(\);\s*\}/)
   // And when a clock in the open panel grows a unit, which may give the panel a line more.
   assert.match(SOURCE, /if \(grown\) \{ fitAgentFigures\(\); fitGuides\(\); \}/)
 })
@@ -8906,13 +8907,51 @@ test('1.8 L-5: a forced-colours theme stripes a subagents\' band drawn under 4 p
   assert.ok(h.includes('<div class="seg band s-claude-1 hue-claude r1 st-pattern sp-sub" data-bh="0.50"'), h)
 })
 
+// 2.1.2 C2 (audit A5-6): a whole render queued one toggle event per section it created open, and each ran every fit
+// over the whole page — up to one per section, after the render's own fit had fitted that state.
+test('2.1.2 C2 (audit A5-6): a toggle the render queued for a section it created open runs no fit; the reader\'s opening or closing runs every fit at once; an event without a section runs them as before', () => {
+  const a = agentCtx()
+  const c = a.c as Record<string, unknown>
+  const doc = c.document as Record<string, unknown>
+  const sections = [{ open: true }, { open: true }, { open: false }]
+  doc.querySelectorAll = (q: string) => (q === 'section > details' ? sections : [])
+  let fits = 0
+  const realChart = c.fitChart as () => void
+  c.fitChart = () => { fits++; realChart() }
+  nodeVm.runInContext('vm = { sections: [] }', a.c)
+  // The render's own fit (applyStyles → applyFits), then the toggle events the browser queued for the open sections.
+  nodeVm.runInContext('applyFits()', a.c)
+  assert.equal(fits, 1)
+  for (const d of sections.filter((x) => x.open)) a.fire('document:toggle', { target: d })
+  assert.equal(fits, 1, 'a queued toggle of a section the render fitted ran the fits again')
+  // The reader opens the third section: every fit, at once, before the event reaches the section.
+  sections[2].open = true
+  a.fire('document:toggle', { target: sections[2] })
+  assert.equal(fits, 2)
+  // And closes the first.
+  sections[0].open = false
+  a.fire('document:toggle', { target: sections[0] })
+  assert.equal(fits, 3)
+  // An event whose target the last fit did not see (a section placed without one, a test's bare event): the fits run.
+  a.fire('document:toggle', { target: { open: true } })
+  a.fire('document:toggle', {})
+  assert.equal(fits, 5)
+  // No view model: none.
+  nodeVm.runInContext('vm = null', a.c)
+  sections[1].open = false
+  a.fire('document:toggle', { target: sections[1] })
+  assert.equal(fits, 5)
+  c.fitChart = realChart
+  assert.match(SOURCE, /function applyFits\(\): void \{[^}]*fitGuides\(\);\s*noteFittedOpen\(\);\s*\}/)
+})
+
 test('1.8 L-6: opening a folded section runs every fit — the script registers one toggle listener, and it calls applyFits: a chart drawn closed has its labels thinned once it opens', () => {
   const a = agentCtx()
   // One listener for the toggle event, in the capture phase (the event does not bubble), none other.
   assert.deepEqual(Object.keys(a.listeners).filter((k) => /toggle/.test(k)), ['document:toggle:capture'])
   assert.equal(a.listeners['document:toggle:capture'].length, 1)
   assert.equal(SOURCE.split("addEventListener('toggle'").length - 1, 1)
-  assert.match(SOURCE, /document\.addEventListener\('toggle', \(\) => \{ if \(vm\) applyFits\(\); \}, true\);/)
+  assert.match(SOURCE, /document\.addEventListener\('toggle', \(ev\) => \{ if \(vm && toggleChangedFit\(ev\)\) applyFits\(\); \}, true\);/) // 2.1.2 (pinned and changed), audit A5-6
   // It calls applyFits, once per event, while the page has a view model.
   const c = a.c as Record<string, unknown>
   const real = c.applyFits

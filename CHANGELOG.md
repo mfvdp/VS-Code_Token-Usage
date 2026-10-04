@@ -72,6 +72,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   `dist/scanWorker.js` 267,374 → 223,465 bytes, without the poller, the credentials, the app-server, the quota readers
   and their URLs (its start, about 54 ms over empty folders, did not measurably change). `check-privacy` holds the
   worker bundle to it.
+* Audit round 2 (C2, A5-6): the dashboard runs its fits once per render — a `toggle` event for a section the render
+  created open runs none (`noteFittedOpen`, `toggleChangedFit` in src/webview/main.ts); 17 runs per whole render → 1 on
+  the harness's default page in headless Chrome. Opening or closing a section still runs them at once.
 * Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
   re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the

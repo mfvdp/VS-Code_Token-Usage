@@ -2331,7 +2331,8 @@ test('docs/dashboard.md says the chart\'s labels are thinned to the width a colu
   }
   assert.equal(dash.includes('every second, third or sixth one'), false, 'docs/dashboard.md names steps the fit does not take')
   const src = readDoc('src/webview/main.ts')
-  assert.ok(src.includes("document.addEventListener('toggle', () => { if (vm) applyFits(); }, true);"), 'opening a section no longer runs every fit: say it in the docs')
+  // 2.1.2 (pinned and changed), audit A5-6: a toggle that opened or closed a section since the last fit runs them.
+  assert.ok(src.includes("document.addEventListener('toggle', (ev) => { if (vm && toggleChangedFit(ev)) applyFits(); }, true);"), 'opening a section no longer runs every fit: say it in the docs')
   assert.ok(src.includes("window.addEventListener('resize', () => { if (vm) applyFits(); });"), 'a resize no longer runs every fit: say it in the docs')
 })
 

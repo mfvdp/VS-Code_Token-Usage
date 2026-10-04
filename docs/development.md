@@ -637,6 +637,14 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   did not write the document for (VS Code reloaded the webview, its process restarted) with the whole page, and a
   whole page VS Code reports as undelivered makes the next push whole again — such a document used to stay on
   *Loading…* and drop every fragment.
+* **One fit per render (2.1.2).** The page measures itself after every render — the chart's labels and bands, the
+  scroll hints, the heat map, the agent rows, the guide lines (`applyFits` in `src/webview/main.ts`) — and again when
+  a section is opened or closed (1.8 L-6). A render writes `<details open>` for every unfolded section, and the
+  browser queues a `toggle` event for each one it creates open; each of those ran every fit over the whole page again.
+  The fit now notes each section's state it fitted (`noteFittedOpen`), and a toggle whose section is as that fit saw
+  it runs none (`toggleChangedFit`); the reader's click still runs every fit at once, before the event reaches the
+  section. Measured in headless Chrome on the harness's default page, both themes, at 420 and 600 px: 17 runs of every
+  fit per whole render before (the render's own and 16 toggles), 1 after.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

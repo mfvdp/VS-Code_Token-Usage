@@ -4876,6 +4876,34 @@ function applyFits(): void {
   fitAgentNames();
   fitAgentFigures();
   fitGuides();
+  noteFittedOpen();
+}
+
+/**
+ * 2.1.2 C2 (audit A5-6): each section's <details>, open or not, as the last run of every fit left it. A render writes
+ * `<details open>` for every unfolded section, and the browser queues a toggle event for each one it creates open —
+ * up to one per section after a whole render, each of which ran every fit over the whole page again, though the
+ * render's own fit (in `applyStyles`, before it returns) had fitted that very state. A toggle whose section is open
+ * or closed as the last fit saw it now runs none; one that opened or closed a section since — the reader's click —
+ * runs them all at once, as 1.8 L-6 asks.
+ */
+let fittedOpen = new WeakMap<object, boolean>();
+
+function noteFittedOpen(): void {
+  if (typeof document.querySelectorAll !== 'function') return;
+  fittedOpen = new WeakMap<object, boolean>();
+  const all = document.querySelectorAll('section > details');
+  for (let i = 0; i < all.length; i++) {
+    const d = all[i] as Payload;
+    if (d && typeof d === 'object') fittedOpen.set(d, d.open === true);
+  }
+}
+
+/** 2.1.2 C2 (audit A5-6): whether a toggle event opened or closed a section since the last fit — unknown: yes. */
+function toggleChangedFit(ev: Payload): boolean {
+  const d = ev && ev.target;
+  if (!d || typeof d !== 'object' || !fittedOpen.has(d)) return true;
+  return fittedOpen.get(d) !== (d.open === true);
 }
 
 /**
@@ -5681,7 +5709,9 @@ window.addEventListener('resize', () => { if (vm) applyFits(); });
 // nothing of a closed <details> (Chromium before 131; the chartclosedlegacy pages emulate one), where
 // a section opened after its render would keep what was fitted with no width and no height at all.
 // The toggle event does not bubble: the capture phase.
-document.addEventListener('toggle', () => { if (vm) applyFits(); }, true);
+// 2.1.2 C2 (audit A5-6): only a toggle that changed a section since the last fit — not the one the browser queues for each
+// section a render created open, which that render's own fit has fitted already.
+document.addEventListener('toggle', (ev) => { if (vm && toggleChangedFit(ev)) applyFits(); }, true);
 
 /**
  * 1.10 P5 (Review 1b F7): the sections this page has drawn — each `<section>` whose body holds at least one

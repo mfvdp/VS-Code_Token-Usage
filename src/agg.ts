@@ -384,16 +384,21 @@ class PendingTable {
   }
 
   /**
-   * Down to `limit`: an unfinished one first that has aged out of the window or finished meanwhile at the head of the
-   * unfinished (its place there was taken when it was read), then the oldest of the rest, and only then the oldest
-   * unfinished. O(1) per message dropped.
+   * Down to `limit`: the oldest of the rest first, and only then the oldest unfinished. An unfinished one at the head of
+   * its map that has aged out of the window (or finished meanwhile) joins the rest first, as its newest — it goes in its
+   * turn behind the ones there, not ahead of them (2.1.2 C5, F-6: dropped at once, a reply whose last line came after
+   * eight days was let go by the first new reply). Each message moves at most once: O(1) per message dropped.
    */
   trim(limit = PENDING_CAP): void {
     if (this.size <= limit) return
     const recent = PendingTable.recentHour()
     while (this.size > limit) {
       const head = this.open.entries().next()
-      if (!head.done && (head.value[1].final || head.value[1].hour < recent)) { this.open.delete(head.value[0]); continue }
+      if (!head.done && (head.value[1].final || head.value[1].hour < recent)) {
+        this.open.delete(head.value[0])
+        this.done.set(head.value[0], head.value[1])
+        continue
+      }
       const oldest = this.done.keys().next()
       if (!oldest.done) { this.done.delete(oldest.value); continue }
       if (!head.done) this.open.delete(head.value[0])

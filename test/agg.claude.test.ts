@@ -1407,6 +1407,30 @@ test('2.1.2 C4 (audit F-3, found by the generated histories): a scan that reads 
   assert.equal(open.claudeCopiesSkipped, 1)
 })
 
+test('2.1.2 C5 (F-6, found by the generated histories after T-2): an unfinished reply read while recent and then left more than seven days without its last line goes in its turn behind the finished ones read before it, not ahead of them — a few new replies do not let it go (seed 1001895: its last line read nine days later, behind a burst of 4100)', () => {
+  const realNow = Date.now
+  const start = Date.UTC(2026, 2, 10, 12)
+  let now = start
+  Date.now = () => now
+  try {
+    const parent = ctxFor({ file: CLAUDE_MAIN })
+    const other = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'bbbb-other.jsonl') })
+    const output = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.output, 0)
+    const agg = new Aggregator()
+    agg.addClaudeLine(claudeLine({ id: 'msg_f6_X', ts: start - 60_000, usage: { input: 100, output: 5 } }), parent)
+    // A burst of 4000 finished replies of the days before, read after it: the table is full, X kept as still being written.
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_f6_burst_${i}`, ts: start - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+    // Nine days later: X's last line is still to come; a few new replies are read first.
+    now = start + 9 * 86_400_000
+    for (let i = 0; i < 5; i++) agg.addClaudeLine(claudeLine({ id: `msg_f6_new_${i}`, ts: now - 60_000 + i, final: true, usage: { input: 1, output: 1 } }), other)
+    agg.addClaudeLine(claudeLine({ id: 'msg_f6_X', ts: start - 40_000, final: true, usage: { input: 100, output: 254 } }), parent)
+    assert.equal(agg.claudeCopiesSkipped, 0, 'the unfinished reply was let go ahead of the finished ones')
+    assert.equal(output(agg), 4005 + 254)
+  } finally {
+    Date.now = realNow
+  }
+})
+
 test('2.1.2 C5 (audit T-2): a reply still being written is kept while finished replies are there to drop, however many unfinished replies of the last week were read before it (255, 256, 257, 513, 3000, 5000 — the verifier\'s case let the 257th go); its next line adds its growth; the table stays at 4000, also over a save and a restore, and the agent replay\'s table the same', () => {
   const now = Date.now()
   const parent = ctxFor({ file: CLAUDE_MAIN })

@@ -445,6 +445,17 @@ function tr(key: string, ...args: Array<string | number>): string {
   });
 }
 
+/**
+ * 2.1.1 audit A5-3: markup as text — the five entities esc() writes undone. The host escapes every word of the page once
+ * (tr() gives markup: an apostrophe of a translation is `&#39;`), so a word for a text node (setText, a field's message) or
+ * for a sentence the caller escapes whole with its data is `plain(tr(…))`, its data arguments passed through esc() so the
+ * whole markup is escaped alike — where tr()'s markup was escaped a second time the reader saw `dell&#39;intervallo`.
+ */
+function plain(markup: string): string {
+  return markup.replace(/&(lt|gt|quot|#39|amp);/g, (_m: string, e: string) =>
+    (({ lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' } as Record<string, string>)[e]));
+}
+
 function pct(v: unknown): number { return Math.max(0, Math.min(100, Number(v) || 0)); }
 
 /**
@@ -753,9 +764,10 @@ function gear(key: string): string {
 function presetLabel(preset: Payload): string {
   const p = String(preset === null || preset === undefined ? '' : preset);
   const words: Record<string, string> = {
-    today: tr('today'), yesterday: tr('yesterday'), thisWeek: tr('week to date'),
-    thisMonth: tr('month to date'), lastMonth: tr('last month'), year: tr('year'), all: tr('all'),
+    today: plain(tr('today')), yesterday: plain(tr('yesterday')), thisWeek: plain(tr('week to date')),
+    thisMonth: plain(tr('month to date')), lastMonth: plain(tr('last month')), year: plain(tr('year')), all: plain(tr('all')),
   };
+  // 2.1.1 audit A5-3: the words as text (plain(tr(…))), escaped once with the id they fall back to.
   return esc(word(words, p) || p);
 }
 
@@ -1059,10 +1071,12 @@ function controls(): string {
   const chips = presets.map((p: Payload) => '<button data-act="range" data-preset="' + esc(p) + '" aria-pressed="'
     + (r.preset === p) + '">' + presetLabel(p) + '</button>').join('');
   // The table splits main and sub-agent rows per model; the filter does not, so the same
-  // name would otherwise appear twice as two chips that toggle the same thing.
-  const names = [];
-  for (const m of vm.models.rows || []) {
-    if (names.indexOf(m.model) < 0) names.push(m.model);
+  // name would otherwise appear twice as two chips that toggle the same thing. 2.1.1 audit A5-1: the view model hands the
+  // bar those names (`modelChips`, the Models table's first twelve, each once) — not the table, whose figures move with
+  // every reply of a running session and rewrote the bar, the custom date fields with it, each time.
+  const names: string[] = [];
+  for (const n of vm.modelChips || []) {
+    if (typeof n === 'string' && names.indexOf(n) < 0) names.push(n);
     if (names.length >= 12) break;
   }
   // The table is filtered by the very chips this row draws, so a model filtered down to
@@ -1621,9 +1635,10 @@ function totalsTable(t: Payload): string {
     + '</tr>').join('');
   const approx = t.rows.some((r: Payload) => r.approx);
   return '<div class="card"><div class="name">' + esc(t.title) + '</div><div class="scroll"><table>'
-    + '<thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead>'
+    // 2.1.1 audit A5-3: the heads (columnWords()) and the note are tr()'s markup — drawn as they are, not escaped again.
+    + '<thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead>'
     + '<tbody>' + rows + '</tbody></table></div>'
-    + (approx ? '<div class="meta">' + esc(approxNote()) + '</div>' : '') + '</div>';
+    + (approx ? '<div class="meta">' + approxNote() + '</div>' : '') + '</div>';
 }
 
 /** Where the tokens of a period went — the six counted fields as one bar. */
@@ -1775,9 +1790,10 @@ const COST_KEY = '<svg class="key" viewBox="0 0 22 10" aria-hidden="true">'
 function metricLabel(metric: Payload): string {
   const m = String(metric === null || metric === undefined ? '' : metric);
   const words: Record<string, string> = {
-    usage: tr('usage'), output: tr('output'), cacheRead: tr('cache read'),
-    requests: tr('requests'), reasoning: tr('reasoning'), cost: tr('cost'),
+    usage: plain(tr('usage')), output: plain(tr('output')), cacheRead: plain(tr('cache read')),
+    requests: plain(tr('requests')), reasoning: plain(tr('reasoning')), cost: plain(tr('cost')),
   };
+  // 2.1.1 audit A5-3: the words as text (plain(tr(…))), escaped once with the id they fall back to.
   return esc(word(words, m) || m);
 }
 
@@ -1932,7 +1948,7 @@ function sModels(): string {
     .concat(vm.showCost ? [['cost', w.cost]] : []).concat([['share', w.share]]);
   const head = cols.map(c => '<th class="sortable" data-act="sort" data-key="' + c[0] + '" tabindex="0"'
     + (m.sort.key === c[0] ? ' aria-sort="' + (m.sort.dir === 'asc' ? 'ascending' : 'descending') + '"' : '')
-    + '>' + esc(c[1]) + '</th>').join('');
+    + '>' + c[1] + '</th>').join('');
   const rows = m.rows.map((r: Payload) => '<tr>'
     + '<td' + dh(w.model) + '>' + esc(r.model)
     + (r.isSub ? ' <span class="meta">' + tr('sub') + '</span>' : '')
@@ -2049,12 +2065,13 @@ function recordTable(head: string, rows: Payload[]): string {
   if (!rows.length) return '';
   const cost = vm.showCost;
   const w = columnWords();
-  return '<div class="card"><div class="name">' + esc(head) + '</div>'
-    + '<div class="scroll"><table><thead><tr><th>' + esc(head) + '</th><th>' + w.usage + '</th>'
+  // 2.1.1 audit A5-3: `head` is tr()'s markup (its three callers), drawn as it is like the other heads.
+  return '<div class="card"><div class="name">' + head + '</div>'
+    + '<div class="scroll"><table><thead><tr><th>' + head + '</th><th>' + w.usage + '</th>'
     + '<th>' + w.share + '</th>' + (cost ? '<th>' + w.cost + '</th>' : '') + '</tr></thead><tbody>'
     + rows.map(function (r) {
       // 1.14 Review 2 F3: a top project's label and a top session's project (its detail) as the Projects table draws them.
-      return '<tr><td' + dh(esc(head)) + '>' + projectLabelOf(r.projectKey, r.label)
+      return '<tr><td' + dh(head) + '>' + projectLabelOf(r.projectKey, r.label)
         + (r.detail ? ' <span class="meta">' + projectLabelOf(r.detailProjectKey, r.detail) + '</span>' : '')
         + '</td><td' + dh(w.usage) + '>' + esc(r.usage) + '</td><td' + dh(w.share) + '>'
         + esc(r.share)
@@ -2236,14 +2253,14 @@ function sBudget(): string {
     if (share !== null) {
       h += bar(share, cls, null, null,
         { now: Math.round(share), max: 100,
-          text: tr('{0}: {1} of {2}', b.label, b.usedText, b.limitText) });
+          text: plain(tr('{0}: {1} of {2}', esc(b.label), esc(b.usedText), esc(b.limitText))) });
     }
     h += '</div>';
     const meta = [
       // Why a row is all dashes: a budget is never dropped for being unmeasurable, so the
       // card has to name the switch that is in the way instead of showing a blank card.
       b.unmeasurable || null,
-      b.projectedText ? tr('projected {0} by {1}', b.projectedText, b.last) : null,
+      b.projectedText ? plain(tr('projected {0} by {1}', esc(b.projectedText), esc(b.last))) : null,
       b.projectionBasis,
     ].filter(Boolean).join(' · ');
     if (meta) {
@@ -3711,9 +3728,10 @@ function promptClean(raw: unknown): string {
 
 /** §3 A1 rule 3: why the page does not post a save — the host's reasons, in its order — or '' when it may. */
 function promptProblem(title: string, text: string): string {
-  if (title === '') return tr('The title is empty.');
-  if (text === '') return tr('The text is empty.');
-  if (text.charAt(0) === '!') return tr('A prompt that starts with an exclamation mark would run a shell command in Claude Code.');
+  // 2.1.1 audit A5-3: text — the message line is written with setText.
+  if (title === '') return plain(tr('The title is empty.'));
+  if (text === '') return plain(tr('The text is empty.'));
+  if (text.charAt(0) === '!') return plain(tr('A prompt that starts with an exclamation mark would run a shell command in Claude Code.'));
   return '';
 }
 
@@ -3823,14 +3841,14 @@ function promptFields(d: PromptDraft, it: Payload | null, i: number, n: number):
     + '<label>' + tr('Title') + ' <input type="text" data-role="prTitle" maxlength="' + lim.title + '"'
     + (d.id === null ? ' placeholder="' + tr('New prompt') + '"' : '') + '></label>'
     + '<label>' + tr('Text') + ' <textarea data-role="prText" maxlength="' + lim.text + '" rows="3" aria-describedby="pr-count"></textarea></label>'
-    + '<span class="meta pr-count" id="pr-count">' + promptCount(d.text.length) + '</span>'
+    + '<span class="meta pr-count" id="pr-count">' + esc(promptCount(d.text.length)) + '</span>'
     + '<p class="meta pr-err" role="alert"></p>'
     + bar + '</div>';
 }
 
-/** The counter under the text field: "104 / 2000 characters". */
+/** The counter under the text field: "104 / 2000 characters" — as text (2.1.1 audit A5-3: setText writes it on input). */
 function promptCount(len: number): string {
-  return tr('{0} / {1} characters', len, promptLimits().text);
+  return plain(tr('{0} / {1} characters', len, promptLimits().text));
 }
 
 /** The field of the open fields, or null. */
@@ -4132,7 +4150,7 @@ function promptPush(): void {
     const at = items.findIndex((x: Payload) => x.id === d.id);
     if (at < 0) {
       promptDraft = null;
-      if (!d.deleting) promptSay(tr('This prompt was deleted in another window; your changes were not saved.'));
+      if (!d.deleting) promptSay(plain(tr('This prompt was deleted in another window; your changes were not saved.')));
       if (inside) {
         // The entry that took its place, else the one above it, else New prompt.
         const was = promptShown.indexOf(d.id);
@@ -4222,13 +4240,14 @@ function renderer(key: string): (() => string) | null {
 /** A section's heading. A key this build does not know heads its section with itself. */
 function titleOf(key: string): string {
   const titles: Record<string, string> = {
-    summary: tr('Summary'), quota: tr('Quota'), agents: tr('Agents'), context: tr('Context window'),
-    kpis: tr('Key figures'),
-    tokens: tr('Tokens'), chart: tr('Chart'), models: tr('Models'), heatmap: tr('Activity'),
-    hours: tr('Time of day'), records: tr('Records'), tools: tr('Tools'), budget: tr('Budgets'),
-    history: tr('Reset history'),
-    projects: tr('Projects'), sessions: tr('Sessions'), dataQuality: tr('Data quality'),
-    prompts: tr('Prompts'),
+    // 2.1.1 audit A5-3: as text — sectionHtml escapes the title once.
+    summary: plain(tr('Summary')), quota: plain(tr('Quota')), agents: plain(tr('Agents')), context: plain(tr('Context window')),
+    kpis: plain(tr('Key figures')),
+    tokens: plain(tr('Tokens')), chart: plain(tr('Chart')), models: plain(tr('Models')), heatmap: plain(tr('Activity')),
+    hours: plain(tr('Time of day')), records: plain(tr('Records')), tools: plain(tr('Tools')), budget: plain(tr('Budgets')),
+    history: plain(tr('Reset history')),
+    projects: plain(tr('Projects')), sessions: plain(tr('Sessions')), dataQuality: plain(tr('Data quality')),
+    prompts: plain(tr('Prompts')),
   };
   return word(titles, key) || key;
 }
@@ -4380,8 +4399,10 @@ function renderAll(): void {
 }
 
 /**
- * Replaces one section's body and nothing else. Scroll position and the caret in the date
- * inputs live in the untouched part of the document, which is the whole point.
+ * Replaces one section's body and nothing else. The page's scroll position lives in the untouched part of the document,
+ * which is the whole point. 2.1.1 audit A5-1, A5-2 (rewritten: it said the caret in the date inputs did too — they are in
+ * the bar's body): what lives inside the body — the focus, the sideways offsets of its tables and heat strip, a date being
+ * typed — is taken before the rewrite and put back on the nodes that replace it.
  */
 function renderSection(key: string): void {
   // 2.0 §3 B12 rule 2: a switch arrives as fragments — the accent follows the model they carry.
@@ -4412,6 +4433,14 @@ function renderSection(key: string): void {
   // buttons pressed by the keyboard keep the focus across the push that answers them (a control that is gone takes it
   // nowhere, as everywhere).
   const focus = key === 'agents' || key === 'provider' || key === 'controls' ? keepFocus(body) : null;
+  // 2.1.1 audit A5-2: every other section is rewritten by live data too (one reply of a running session pushes the Key
+  // figures, Tokens, Chart, Models, Activity and Time of day), so a keyboard user on a sortable head, a chart column, the
+  // metric picker or a chip stays there — the control found again by its element and what it names (keepAnyFocus) — and a
+  // table scrolled sideways stays where the reader left it. The Prompts section keeps its own (promptKeep).
+  const anyFocus = focus || key === 'prompts' ? null : keepAnyFocus(body);
+  const scrolls = keepScroll(body);
+  // 2.1.1 audit A5-1: a date the reader is typing into the bar's custom fields stays while the range it was typed over does.
+  const dates = key === 'controls' ? keepDates(body) : null;
   // 1.10 A2 rule 9: the Prompts section keeps its open fields, the focus in them or on its controls, and its
   // live line's node (promptKeep, promptAfter).
   const prompts = key === 'prompts' ? promptKeep(body) : null;
@@ -4425,9 +4454,13 @@ function renderSection(key: string): void {
   }
   glueLabels(body);
   isolateFigures(body);
+  restoreScroll(body, scrolls, '.heat');
   applyStyles();
+  restoreScroll(body, scrolls, '.scroll');
+  if (dates) restoreDates(body, dates);
   restorePop(keep);
   if (focus) restoreFocus(body, focus);
+  if (anyFocus) restoreAnyFocus(body, anyFocus);
   if (prompts) promptAfter(body, prompts);
   // A day opened from the chart lands a whole page below it. Only on a new day, so a table
   // that merely refreshes cannot pull the page around under the reader.
@@ -4547,6 +4580,107 @@ function restoreFocus(body: Element, f: AgentFocus): boolean {
       && barNameOf(el) === (f.bar === undefined ? null : f.bar)) { el.focus(); return true; }
   }
   return false;
+}
+
+/**
+ * 2.1.1 audit A5-2: a focused element of any section, as the rewrite can find it again — its tag, its id, its role, what
+ * it describes itself by and every `data-*` attribute (what it does and whom it names: a sortable head's column, a chart
+ * column's day, a chip's zone, the metric picker, a date field's role), and which of the body's elements with that same
+ * signature it was. Never a figure the push may change (no label, no title). Null when the focus is not inside `body`.
+ */
+interface AnyFocus { tag: string; sig: string; nth: number }
+function focusSig(el: Payload): string | null {
+  if (!el || typeof el.tagName !== 'string' || !el.attributes) return null;
+  const parts: string[] = [];
+  for (let i = 0; i < el.attributes.length; i++) {
+    const a = el.attributes[i];
+    if (!a || typeof a.name !== 'string') continue;
+    if (a.name === 'id' || a.name === 'role' || a.name === 'aria-describedby' || a.name.indexOf('data-') === 0) {
+      parts.push(a.name + '=' + a.value);
+    }
+  }
+  return el.tagName.toLowerCase() + '|' + parts.sort().join('|');
+}
+function keepAnyFocus(body: Element): AnyFocus | null {
+  const el = document.activeElement as Payload;
+  if (!el || el === body || !body.contains || !body.contains(el) || !body.querySelectorAll) return null;
+  const sig = focusSig(el);
+  if (sig === null) return null;
+  const tag = el.tagName.toLowerCase();
+  const same = body.querySelectorAll(tag);
+  let nth = 0;
+  for (let i = 0; i < same.length; i++) {
+    if (same[i] === el) return { tag: tag, sig: sig, nth: nth };
+    if (focusSig(same[i]) === sig) nth++;
+  }
+  return null;
+}
+function restoreAnyFocus(body: Element, f: AnyFocus): void {
+  if (!body.querySelectorAll) return;
+  const same = body.querySelectorAll<HTMLElement>(f.tag);
+  let nth = 0;
+  for (let i = 0; i < same.length; i++) {
+    if (focusSig(same[i]) !== f.sig) continue;
+    if (nth++ === f.nth) { if (typeof same[i].focus === 'function') same[i].focus(); return; }
+  }
+}
+
+/**
+ * 2.1.1 audit A5-2: the sideways offsets of a body's scrolling boxes — the tables' `.scroll` wrappers and the heat strip
+ * (`.heat`, with the pin scrollHeat keeps on it) —, by their order in the body, put back on the boxes that replace them.
+ * The heat strip's offset and pin go back before the fits run, so scrollHeat decides about the new strip as it would have
+ * about the old one (pinned to the newest week unless the reader moved it); a table's after them, once its columns are
+ * laid out.
+ */
+interface KeptScroll { sel: string; left: number; pin?: string }
+function keepScroll(body: Element): KeptScroll[] {
+  const out: KeptScroll[] = [];
+  if (!body.querySelectorAll) return out;
+  for (const sel of ['.scroll', '.heat']) {
+    const all = body.querySelectorAll<HTMLElement>(sel);
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      out.push({ sel: sel, left: typeof el.scrollLeft === 'number' ? el.scrollLeft : 0, pin: el.dataset ? el.dataset.pin : undefined });
+    }
+  }
+  return out;
+}
+function restoreScroll(body: Element, kept: KeptScroll[], sel: string): void {
+  const mine = kept.filter(k => k.sel === sel);
+  if (!mine.length || !body.querySelectorAll) return;
+  const all = body.querySelectorAll<HTMLElement>(sel);
+  for (let i = 0; i < all.length && i < mine.length; i++) {
+    const el = all[i], k = mine[i];
+    if (k.pin !== undefined && el.dataset) el.dataset.pin = k.pin;
+    if (k.left !== 0) el.scrollLeft = k.left;
+  }
+}
+
+/**
+ * 2.1.1 audit A5-1: what the reader has typed into the bar's custom date fields and not applied yet — each field's value
+ * where it differs from the one the bar drew (`value=`). Put back on the new field only while the bar draws the same range
+ * there: a range the host changed is the new one.
+ */
+interface KeptDate { role: string; drawn: string; value: string }
+function keepDates(body: Element): KeptDate[] {
+  const out: KeptDate[] = [];
+  if (!body.querySelectorAll) return out;
+  const all = body.querySelectorAll<HTMLInputElement>('input[data-role]');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    const drawn = el.getAttribute('value') || '';
+    if (typeof el.value === 'string' && el.value !== drawn) out.push({ role: el.dataset.role || '', drawn: drawn, value: el.value });
+  }
+  return out;
+}
+function restoreDates(body: Element, kept: KeptDate[]): void {
+  if (!kept.length || !body.querySelectorAll) return;
+  const all = body.querySelectorAll<HTMLInputElement>('input[data-role]');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    const k = kept.find(x => x.role === (el.dataset.role || ''));
+    if (k && (el.getAttribute('value') || '') === k.drawn) el.value = k.value;
+  }
 }
 
 /**
@@ -5524,9 +5658,18 @@ document.addEventListener('input', (ev) => {
 });
 // A pointer pressed and released: while it is down the section is not drawn again — its click has to land on
 // the element it was pressed on.
-document.addEventListener('pointerdown', () => { promptPointer = true; }, true);
+// 2.1.1 audit A5-7: a press counts only inside the Prompts section — the one whose redraw it holds back —, and a press
+// released outside the webview's frame (its scrollbar dragged, a selection carried over the editor), which delivers no
+// pointerup here, ends when the window loses the focus or the next move arrives with no button down: until then the
+// Prompts section stopped redrawing until the next click anywhere in the page.
+document.addEventListener('pointerdown', (ev) => {
+  const t = ev && (ev.target as Payload);
+  if (t && typeof t.closest === 'function' && t.closest('[data-body="prompts"]')) promptPointer = true;
+}, true);
 document.addEventListener('pointerup', () => { promptPointerUp(); }, true);
 document.addEventListener('pointercancel', () => { promptPointerUp(); }, true);
+document.addEventListener('pointermove', (ev) => { if (promptPointer && ev && ev.buttons === 0) promptPointerUp(); }, true);
+window.addEventListener('blur', () => { if (promptPointer) promptPointerUp(); });
 
 // Dragging the sidebar wider is exactly the case where more labels fit than did before.
 window.addEventListener('resize', () => { if (vm) applyFits(); });
@@ -5605,3 +5748,8 @@ window.addEventListener('message', (ev) => {
     renderSection(msg.key);
   }
 });
+
+// 2.1.1 audit A5-4: the page says it has started — its listeners are registered — and the host answers a start it did not
+// write the document for (VS Code reloaded the webview, its process restarted) with the whole page; until then such a
+// document stayed on "Loading…" and dropped every fragment.
+post({ type: 'ready' });

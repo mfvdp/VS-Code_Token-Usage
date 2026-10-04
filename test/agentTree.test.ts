@@ -4089,3 +4089,24 @@ test('2.1.1 audit A1b-2: a run\'s early agent older than the seven days is kept 
   const gone = build({ agents: [a], runs: [run(journal, { lastTs: NOW - 7 * DAY - HOUR })], mains: [] })
   assert.equal(all(gone.roots).some((n) => n.key === agentKey('aaaa0001')), false)
 })
+
+// 2.1.1 audit A1b-3: a launch whose transcript has not been read is a node of its own, `l:<toolUseId>`; once it is read the
+// agent is its record's node, `a:<agentId>`, and the launch no node. A selection made in between kept the old key and found
+// nothing: the details closed and the note said the node was gone, of an agent that was running in the tree.
+test('2.1.1 audit A1b-3: the details of a launch opened before its transcript was read stay open once it is — the selection\'s launch key finds the record\'s node; a launch key nobody answers still reads as gone', () => {
+  const id = 'a1234567890abcdef'
+  const l = launch(id, { ts: NOW - 1 * MIN, agentId: null })
+  const before = buildAgentTree(input({ launches: [l], selected: `l:toolu_${id}`, mode: 'page', expanded: [] }), NOW)
+  assert.equal(before.selected?.key, `l:toolu_${id}`)
+  assert.equal(before.note, null)
+  const read = input({ launches: [l], agents: [rec(id, { firstTs: NOW - 50_000, lastTs: NOW - 5_000 })], selected: `l:toolu_${id}`, mode: 'page', expanded: [] })
+  const after = buildAgentTree(read, NOW)
+  assert.equal(after.note, null, 'the agent read as gone')
+  assert.equal(after.selected?.key, `a:${id}`)
+  assert.deepEqual(agentDetails(read, NOW, `l:toolu_${id}`), agentDetails(read, NOW, `a:${id}`))
+  // The alias is a key, never a node: the agent is listed once.
+  assert.deepEqual(after.runningNow.map((r) => r.key), [`a:${id}`])
+  // A launch key of an agent that is nowhere stays gone.
+  const other = buildAgentTree({ ...read, selected: 'l:toolu_ffff' }, NOW)
+  assert.equal(other.note, 'The selected node is no longer in the tree.')
+})

@@ -609,6 +609,19 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   its view (`budgets`) and never reads the other list, so the whole-page push leaves it out
   (`pagePayload`, `HOST_ONLY_FIELDS`). Under All the two are the same rows: with three budgets
   configured, a whole-page push is 1.6 KB smaller.
+* **The filter bar from its chips' names.** Since 2.1.1 the bar is built from `modelChips` — the Models table's
+  names, each once, at most twelve — and not from the table, whose figures move with every reply of a running
+  session: each such reply pushed the bar again (about 3–8 KB) and rewrote the custom date fields under a reader
+  typing a range. A fragment that does rewrite a section keeps what lives in its body: the focus on the control the
+  reader stands on (found again by its element and its `data-*` attributes), the sideways offset of its tables and of
+  the heat strip, and a date typed into the bar while the bar draws the same range.
+* **Nothing again when the view is shown again.** The view keeps its document while hidden
+  (`retainContextWhenHidden`), so since 2.1.1 showing it again pushes only the sections that changed meanwhile —
+  in the full test fixture 0 bytes with nothing changed and 1 KB for a new footer, where each show posted the whole
+  page (66 KB) and the page redrew it. The page posts `ready` once its script has run: the host answers a ready it
+  did not write the document for (VS Code reloaded the webview, its process restarted) with the whole page, and a
+  whole page VS Code reports as undelivered makes the next push whole again — such a document used to stay on
+  *Loading…* and drop every fragment.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

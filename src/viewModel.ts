@@ -242,6 +242,11 @@ export type WebviewMessage =
    * F7) the keys of the sections it drew — a listed key it has no renderer for, or leaves out, is not among them.
    */
   | { type: 'rendered'; sections: number; drawn: DashboardSectionKey[] }
+  /**
+   * 2.1.1 audit A5-4: the page's script has run and its listeners stand. The host answers a ready it did not write the
+   * document for (a reload of the webview without a new resolve) with the whole page.
+   */
+  | { type: 'ready' }
   | { type: 'command'; id: WebviewCommandId }
   /**
    * 1.9 A3 (§0a.3): the language picker's choice — `auto` or a registry id, never anything else. The host
@@ -377,6 +382,8 @@ export function parseWebviewMessage(raw: unknown): WebviewMessage | null {
       if (len <= 0 || len > MAX_CUSTOM_DAYS) return null
       return { type: 'setRange', from, to }
     }
+    case 'ready':
+      return { type: 'ready' }
     case 'rendered': {
       if (typeof m.sections !== 'number' || !Number.isFinite(m.sections) || m.sections < 0) return null
       // 1.10 P5: the drawn sections — known keys only, each once; anything else drops the message whole.
@@ -1190,6 +1197,12 @@ export interface ViewModel {
   planFactor: PlanFactorRow[]
   chart: ChartData
   models: { rows: ModelRow[]; total: number; hidden: number; sort: ModelSort }
+  /**
+   * 2.1.1 audit A5-1: the filter bar's model chips — the Models table's model names in its order, each once (a main and a
+   * sub-agent row share one), at most twelve. The bar is built from these alone (SECTION_FIELDS.controls), so a row's
+   * figures moving with a running session no longer rewrite it.
+   */
+  modelChips: string[]
   heatmap: HeatmapData
   hours: HoursData
   /** Peak day, longest streak and the top tables of the selected range. */
@@ -2313,6 +2326,16 @@ export function pricingOf(cfg: Config): PricingOptions {
   }
 }
 
+/** 2.1.1 audit A5-1: the filter bar's model chips (`ViewModel.modelChips`) — the table's names in its order, each once, at most twelve. */
+export function modelChipsOf(rows: readonly { model: string }[]): string[] {
+  const names: string[] = []
+  for (const r of rows) {
+    if (!names.includes(r.model)) names.push(r.model)
+    if (names.length >= 12) break
+  }
+  return names
+}
+
 /**
  * The dashboard's whole view model, from the aggregator, the quota states and the view state.
  *
@@ -2472,6 +2495,7 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
     planFactor: planFactors(whole, cfg.planPriceUsd),
     chart: chart(ctx, range, ui.metric, cfg.chart.modelStyle, ui.chartSplit),
     models,
+    modelChips: modelChipsOf(models.rows),
     heatmap: heatmap(ctx, ui.heatmapMetric, firstDay),
     hours: hours(ctx, range, ui.hourZone),
     // The same coverage day the heatmap gets: a day before the first ingest is unwatched in

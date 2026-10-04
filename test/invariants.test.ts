@@ -1249,7 +1249,8 @@ test('1.14 §3 A2 rule 6, A4 rule 1: with a project chip on, every bucket-built 
   const key = gamma.all()[0].project as string
   assert.ok(/^[0-9a-f]{12}$/.test(key) && gamma.all().every((b) => b.project === key))
   const cfg = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename', 'tokenPace.showCost': true })
-  const FILTERED = ['digest', 'kpis', 'composition', 'totals', 'cacheEconomy', 'calendar', 'planFactor', 'chart', 'models', 'heatmap',
+  // 2.1.1 audit A5-1 (pinned and changed): and `modelChips`, the Models table's names — the filter bar's chips.
+  const FILTERED = ['digest', 'kpis', 'composition', 'totals', 'cacheEconomy', 'calendar', 'planFactor', 'chart', 'models', 'modelChips', 'heatmap',
     'hours', 'records', 'projects', 'sessions', 'unpricedModels', 'familyPriced', 'lowerBound', 'footnotes', 'drill']
   const IGNORED = ['quotas', 'agents', 'context', 'tools', 'budgets', 'allBudgets', 'retro', 'dataQuality', 'prompts']
   const FIXED = ['generatedAt', 'now', 'sections', 'showCost', 'pricing', 'range', 'provider', 'claudeOnly', 'firstRun', 'preview', 'language']

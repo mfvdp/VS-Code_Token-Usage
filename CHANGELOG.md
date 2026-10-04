@@ -69,6 +69,22 @@ This project follows [Semantic Versioning](https://semver.org/).
   negative or fractional counters of an agent were added onto. Each such field is now checked when the snapshot is read.
 * **"Not today" lasts until midnight on the days the clocks change.** On the autumn day the alerts spoke again at
   23:00, on the spring day only at 01:00 the next morning.
+* **Typing a custom range is no longer undone while a session runs.** Every reply of a running Claude Code session
+  redrew the dashboard's filter bar, and with it the two date fields under the keyboard; the bar now changes only when
+  its chips do, and a date being typed stays when it does.
+* **The dashboard keeps your place when its figures move.** A section redrawn by new data no longer drops the
+  keyboard focus (a sortable column head, a day of the chart, the chart's metric, a chip) or jumps a table scrolled
+  sideways — at sidebar width the Models table hides columns behind that scroll — back to its start.
+* **An apostrophe in a translated word shows as an apostrophe.** Italian and Turkish readers saw `&#39;` in the
+  Tokens table's note, the Prompts section's messages and a few other places.
+* **A dashboard VS Code reloads on its own no longer stays on "Loading…".** After *Developer: Reload Webviews* or a
+  restarted webview process the page now asks for the whole dashboard and gets it.
+* **Showing the dashboard again no longer redraws it whole.** The view keeps its page while hidden; coming back
+  brings only what changed, and the tables' sideways scroll and the open explanations stay.
+* **The Prompts section no longer stops updating after a drag that ends outside the dashboard** (its scrollbar or a
+  text selection carried over the editor); only a press inside the section holds its redraw back.
+* **The details of an agent opened right after its launch stay open.** Once its transcript was read, the panel
+  closed and said the node was no longer in the tree, of an agent running in it.
 
 ### Internal
 
@@ -83,6 +99,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   five settings above as its `restrictedConfigurations`; its description is unchanged.
 * Reading a very long transcript line takes time in proportion to its length again (each chunk is searched once;
   before, every chunk was copied and searched together with the whole unfinished line).
+* The dashboard's filter bar is built from a field of its own, `modelChips` (the Models table's names, at most
+  twelve), not from the whole table; the page says `ready` once its script has run and the host answers a ready it
+  did not write the document for with the whole page; shown again, the retained view gets only the changed sections
+  (66 KB → 0 bytes in the full test fixture with nothing changed).
 
 ## 2.1.0 — <date set at publish>
 

@@ -685,6 +685,12 @@ test('the quota card carries the sparkline and its own gap count', () => {
 // message protocol
 // ---------------------------------------------------------------------------
 
+// 2.1.1 audit A5-4: the page's ready — no payload; whatever else it carries is dropped.
+test('2.1.1 audit A5-4: parseWebviewMessage accepts the page\'s ready, with nothing of what else it carries', () => {
+  assert.deepEqual(parseWebviewMessage({ type: 'ready' }), { type: 'ready' })
+  assert.deepEqual(parseWebviewMessage({ type: 'ready', html: '<p>', sections: 9 }), { type: 'ready' })
+})
+
 // 1.10 P5 (pinned and changed: the acknowledgement was the count alone): it also names the sections the page drew
 // (Review 1b F7) — known section keys, each once; anything else drops the message whole.
 test('parseWebviewMessage accepts the rendered acknowledgement only with a sane count and the drawn sections\' keys', () => {

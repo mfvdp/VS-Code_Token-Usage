@@ -1910,6 +1910,23 @@ function buildForest(input: AgentTreeInput, now: number): Forest {
     for (const e of preorder(root)) if (!byKey.has(e.key)) byKey.set(e.key, e)
     roots.push(root)
   }
+  // 2.1.1 audit A1b-3: a launch accounted for by a record is that record's node (`a:<agentId>`) — while its transcript was
+  // unread it was a node of its own (`l:<toolUseId>`), and a selection made then keeps that key. The launch's key finds the
+  // record's entry, where no node holds it: an alias that resolves a selection and never draws a node.
+  const aliasOf = new Map<string, string>()
+  for (const r of recById.values()) {
+    const l = launchOf(r)
+    if (l && !aliasOf.has(l.toolUseId)) aliasOf.set(l.toolUseId, r.agentId)
+  }
+  for (const l of launches) {
+    const id = text(l.agentId)
+    if (id !== null && recById.has(id) && !aliasOf.has(l.toolUseId)) aliasOf.set(l.toolUseId, id)
+  }
+  for (const [toolUseId, agentId] of aliasOf) {
+    const alias = fitKey('l:', toolUseId)
+    const e = byKey.get(fitKey('a:', agentId))
+    if (e && !byKey.has(alias)) byKey.set(alias, e)
+  }
   const order = new Map(roots.map((r) => [r, r.lastTs ?? latest(r)]))
   roots.sort((x, y) => (order.get(y) ?? 0) - (order.get(x) ?? 0) || cmp(x.key, y.key))
   return { roots, byKey, anyMain: mains.length > 0, records: recById, launchOf }

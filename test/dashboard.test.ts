@@ -25,7 +25,7 @@ import { EARLIER_KEY, MAX_GROUP_CHILDREN, MAX_MORE_PAGES, SILENT_AFTER_MS, TreeN
 import { tallySpoken, tallyText } from '../src/agentTreeBuild'
 import { setBundle, setDir, setLang, setLocale, t } from '../src/i18n'
 import { hasStatusLineSource } from '../src/adapters'
-import { agentTreeFor, buildViewModel, parseWebviewMessage } from '../src/viewModel'
+import { agentTreeFor, buildViewModel, modelChipsOf, parseWebviewMessage } from '../src/viewModel'
 import { AGENT_WORLD, agentNode as agentNodeOf, agentWorld, everyParent, treeNodes } from './fixtures/agentWorld'
 import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
 import { NOW, addCacheSession, addGeminiResponse, buildAgg, makeConfig, makeInput } from './fixtures/viewFixtures'
@@ -195,6 +195,17 @@ function card(over: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 function model(over: Record<string, unknown> = {}): Record<string, unknown> {
+  const vm = modelBase(over)
+  // 2.1.1 audit A5-1: the bar's chips are the table's names (`modelChips`, buildViewModel's modelChipsOf) — a fixture that
+  // gives the table and not the chips gets the chips the view model would have built from it.
+  if (!('modelChips' in over)) {
+    const rows = (vm.models as { rows?: { model: string }[] } | null)?.rows
+    vm.modelChips = Array.isArray(rows) ? modelChipsOf(rows) : []
+  }
+  return vm
+}
+
+function modelBase(over: Record<string, unknown>): Record<string, unknown> {
   return {
     generatedAt: '2026-09-03 12:00',
     now: 0,
@@ -540,6 +551,49 @@ test('the two window rows carry their span as the tooltip of the label', () => {
   // Once per table, however many rows carry the mark.
   assert.equal(approx.split('rolled up into day totals').length - 1, 1, approx)
   assert.ok(approx.indexOf('≈ marks a lower bound: the oldest hours of the span are already rolled up into day totals') >= 0, approx)
+})
+
+// 2.1.1 audit A5-3: the host escapes every word of the page once (an apostrophe is `&#39;`), so tr() gives markup; the page
+// escaped it again at some sites (an Italian reader saw "dell&#39;intervallo") and wrote it as text at others (a Turkish one
+// saw "Claude Code&#39;da" in the Prompts error line).
+test('2.1.1 audit A5-3: a word with an apostrophe is escaped once wherever the page draws it — the totals\' heads and note, the Models heads, the Records head, a range chip, the chart\'s metric, a section\'s title, a budget\'s projection and its bar — and is text where the page writes text (the Prompts error, flash and counter)', () => {
+  const words: Record<string, string> = {
+    '≈ marks a lower bound: the oldest hours of the span are already rolled up into day totals': "≈ dell'intervallo",
+    'This prompt was deleted in another window; your changes were not saved.': "in un'altra finestra",
+    'A prompt that starts with an exclamation mark would run a shell command in Claude Code.': "Claude Code'da",
+    '{0} / {1} characters': "{0} / {1} caratteri'",
+    'Usage': "Uso'", 'Model': "Modell'o", 'today': "oggi'", 'usage': "uso'", 'Tokens': "Token'",
+    'projected {0} by {1}': "previsto {0} entro l'{1}", '{0}: {1} of {2}': "{0}: {1} d'{2}",
+  }
+  const html = germanPage(words)
+  const it = makeContext()
+  nodeVm.runInContext(between(html, /<script nonce="[A-Za-z0-9]+">/, '</script>'), it)
+  const run = (call: string, over: Record<string, unknown> = {}): string => {
+    ;(it as Record<string, unknown>).fixture = model(over)
+    return String(nodeVm.runInContext('vm = fixture; ' + call, it))
+  }
+  const row = { label: 'p', usage: '≈1.5K', freshInput: '1K', cacheWrite5m: '–', cacheWrite1h: '–', cacheRead: '–', output: '5', reasoning: '–',
+    requests: '1', cacheHit: '–', perRequest: '1', cost: '~$1', costPartial: false, incomplete: false, approx: true, spanText: '' }
+  const drawn = [
+    run('sTokens()', tokensVm({ totals: [{ source: 'claude', title: 'Claude Code', rows: [row] }] })),
+    run('sModels()', { models: { rows: [modelRow()], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } } }),
+    run('recordTable(tr("Model"), [{ label: "m", detail: null, usage: "1", share: "1 %", cost: "–" }])'),
+    run('presetLabel("today") + "|" + metricLabel("usage") + "|" + sectionHtml("tokens", function () { return ""; })'),
+    run('sBudget()', { budgets: [{ label: 'B', scope: 'total', period: 'month', usedText: '1', limitText: '2', share: 50, level: 'ok',
+      from: '2026-09-01', last: '2026-09-30', projectedText: '~3', projectedOver: false, projectionBasis: null, unmeasurable: null, partial: false }] }),
+  ].join('\n')
+  assert.equal(drawn.includes('&amp;#39;'), false, drawn)
+  for (const want of ["dell&#39;intervallo", '<th>Uso&#39;</th>', '<th>Modell&#39;o</th>', 'oggi&#39;|uso&#39;|', '<h2>Token&#39;</h2>',
+    'entro l&#39;2026-09-30', 'B: 1 d&#39;2']) {
+    assert.ok(drawn.includes(want), want + ' in ' + drawn)
+  }
+  // Text the page writes with setText: the apostrophe itself.
+  assert.equal(run('promptProblem("t", "!x")'), "Claude Code'da")
+  assert.equal(run('promptCount(3)'), "3 / 2000 caratteri'")
+  assert.equal(run('window.setTimeout = function () { return 0; }; window.clearTimeout = function () {}; promptSay(plain(tr("This prompt was deleted in another window; your changes were not saved."))); promptFlashText()'), "in un'altra finestra")
+  // In markup the flash line and the counter carry it escaped once.
+  const prompts = run('sPrompts()', { prompts: { intro: 'i', target: { text: 't', level: 'no' }, flash: null, items: [], readOnly: null, limits: {} } })
+  assert.ok(prompts.includes("in un&#39;altra finestra"), prompts)
 })
 
 test('the cost line wears no colour a stacked band wears', () => {
@@ -5489,7 +5543,8 @@ test('one timer, started with the first payload, keeps the live spans current wi
   assert.equal(tick(AG_NOW - 43_000), '0 s')
   assert.equal(a.root.innerHTML, html, 'a tick re-rendered the page')
   // 1.10 P5 (pinned and changed: the acknowledgement names the sections the page drew — none in this fake document).
-  assert.deepEqual(a.posted, [{ type: 'rendered', sections: 2, drawn: [] }], 'a tick posted a message')
+  // 2.1.1 audit A5-4 (pinned and changed: the acknowledgement alone): the page's ready, posted once when its script ran, before it.
+  assert.deepEqual(a.posted, [{ type: 'ready' }, { type: 'rendered', sections: 2, drawn: [] }], 'a tick posted a message')
   // A second payload, and a push of the section itself, start no second timer.
   a.fire('window:message', { origin: '', data: { type: 'data', payload } })
   a.fire('window:message', {
@@ -7203,6 +7258,111 @@ test('a provider switch pushes the switch and exactly the sections whose fields 
   assert.equal(push('agents').payload.claudeOnly, null)
   assert.deepEqual(r.live(), [], 'a section of the switch was held back')
   assert.deepEqual([...r.sections()].sort(), changed(codex, all))
+})
+
+// 2.1.1 audit A5-4: the page never said it had started, so a document VS Code reloaded without a new resolve (Developer:
+// Reload Webviews, a restarted webview process) stayed on "Loading…" and dropped every fragment; a whole page VS Code said it
+// did not deliver was taken for drawn.
+test('2.1.1 audit A5-4: the first ready after a resolve finds the whole page on its way and gets nothing; a later ready gets the whole page; a whole page reported undelivered makes the next push whole', async () => {
+  const { DashboardProvider } = loadDashboard()
+  const posted: any[] = []
+  let answer = true
+  let onMessage: (m: unknown) => void = () => undefined
+  const view = {
+    visible: true,
+    webview: {
+      options: {}, html: '',
+      onDidReceiveMessage: (fn: (m: unknown) => void) => { onMessage = fn; return { dispose: () => undefined } },
+      postMessage: (m: unknown) => { posted.push(m); return Promise.resolve(answer) },
+    },
+    onDidChangeVisibility: () => ({ dispose: () => undefined }),
+    onDidDispose: () => ({ dispose: () => undefined }),
+    show: () => undefined,
+  }
+  const handled: unknown[] = []
+  const p = new DashboardProvider((m: unknown) => { handled.push(m) })
+  const vm1: any = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.dashboard.sections': ['models', 'kpis'] }) }))
+  p.update(vm1)
+  p.resolveWebviewView(view as never)
+  assert.deepEqual(posted.map((m) => m.type), ['data'])
+  // The document just written starts: the whole page is already on its way.
+  onMessage({ type: 'ready' })
+  assert.deepEqual(posted.map((m) => m.type), ['data'])
+  assert.deepEqual(handled, [], 'the ready reached the extension\'s message handler')
+  // A fragment, as every push after the whole page.
+  const moved = { ...vm1, kpis: [...vm1.kpis].reverse(), generatedAt: 'later' }
+  p.update(moved)
+  assert.ok(posted.slice(1).every((m) => m.type === 'section'), posted.map((m) => m.type).join())
+  // VS Code started the document again (no resolve): its ready gets the whole page.
+  posted.length = 0
+  onMessage({ type: 'ready' })
+  assert.deepEqual(posted.map((m) => m.type), ['data'])
+  assert.deepEqual(posted[0].payload.kpis, moved.kpis)
+  // A whole page VS Code reports as not delivered: the next push is whole again.
+  posted.length = 0
+  answer = false
+  onMessage({ type: 'ready' })
+  assert.deepEqual(posted.map((m) => m.type), ['data'])
+  await new Promise((r) => setImmediate(r))
+  answer = true
+  posted.length = 0
+  p.update({ ...moved, kpis: vm1.kpis, generatedAt: 'later still' })
+  assert.deepEqual(posted.map((m) => m.type), ['data'])
+})
+
+// 2.1.1 audit A5-5: the view is registered with retainContextWhenHidden — a hidden dashboard keeps its document — yet every
+// show posted the whole page (65 720 bytes in the full fixture) and the page redrew everything, every table's sideways scroll
+// lost with it.
+test('2.1.1 audit A5-5: a view shown again gets only the sections that changed while it was hidden — nothing when none did; nothing is posted while it is hidden', () => {
+  const r = wordsRig()
+  const vm1: any = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.dashboard.sections': ['models', 'kpis'] }) }))
+  r.p.update(vm1)
+  r.p.resolveWebviewView(r.view)
+  assert.deepEqual(r.posted.map((m) => m.type), ['data'])
+  r.posted.length = 0
+  r.setVisible(false)
+  r.setVisible(true)
+  assert.equal(r.posted.length, 0, JSON.stringify(r.posted))
+  r.setVisible(false)
+  r.p.update({ ...vm1, generatedAt: 'later' })
+  assert.equal(r.posted.length, 0, 'a hidden view was posted to')
+  r.setVisible(true)
+  assert.deepEqual(r.posted.map((m) => m.type + ':' + m.key), ['section:footer'])
+  assert.equal(r.htmlSets(), 1, 'the document was written again')
+})
+
+// 2.1.1 audit A5-1: the filter bar was built from the whole Models table (SECTION_FIELDS.controls listed `models`), so every
+// reply of a running session — a model row's figures moving — pushed the bar and rewrote the custom date fields under a
+// reader typing a range. The bar reads the chip names alone (`modelChips`), and only a change of them pushes it.
+test('2.1.1 audit A5-1: a model row\'s figures moving push the Models section and never the filter bar; a change of the chip names does, its fragment carrying them', () => {
+  const { SECTION_FIELDS } = loadDashboard()
+  assert.equal(SECTION_FIELDS.controls.includes('models' as never), false, 'the bar is built from the whole Models table')
+  assert.ok(SECTION_FIELDS.controls.includes('modelChips' as never), SECTION_FIELDS.controls.join())
+  const cfg = makeConfig({ 'tokenPace.dashboard.sections': ['models'] })
+  const vm1: any = buildViewModel(makeInput({ cfg }))
+  // The chips are the table's model names, each once (a main and a sub-agent row share one), at most twelve.
+  const names: string[] = []
+  for (const row of vm1.models.rows) if (!names.includes(row.model) && names.length < 12) names.push(row.model)
+  assert.ok(names.length > 0)
+  assert.deepEqual(vm1.modelChips, names)
+  const r = throttleRig()
+  r.p.update(vm1)
+  r.p.resolveWebviewView(r.view)
+  assert.deepEqual(r.posted.map((m) => m.type), ['data'])
+  r.posted.length = 0
+  r.advance(AG_NOW + 10_000)
+  // The next build: one row's figures moved (a running session wrote a reply) — nothing else.
+  const moved = { ...vm1, models: { ...vm1.models, rows: vm1.models.rows.map((x: any, i: number) => (i === 0 ? { ...x, usage: x.usage + 1, usageText: x.usageText + '1' } : x)) } }
+  r.p.update(moved)
+  assert.deepEqual(r.sections(), ['models'])
+  // A new model in the range is a new chip: the bar is pushed, with the names.
+  r.posted.length = 0
+  r.advance(AG_NOW + 20_000)
+  r.p.update({ ...moved, modelChips: [...names, 'gpt-new-1'] })
+  const bar = r.posted.find((m) => m.type === 'section' && m.key === 'controls')
+  assert.ok(bar, r.sections().join())
+  assert.deepEqual(bar.payload.modelChips, [...names, 'gpt-new-1'])
+  assert.equal('models' in bar.payload, false)
 })
 
 // ---------------------------------------------------------------------------
@@ -9728,11 +9888,12 @@ test('after a switch the next whole push carries the words — German\'s diction
     assert.equal(r.posted.length, 0, JSON.stringify(r.posted))
     r.p.update({ ...de, generatedAt: 'later' })
     assert.deepEqual(r.posted.map((x) => [x.type, 'words' in x]), [['section', false]])
-    // A whole push for another reason — the view shown again — carries none either.
+    // 2.1.1 audit A5-5 (pinned and changed: the view shown again was a whole push, which carried no words either): the
+    // view keeps its document while hidden (retainContextWhenHidden), so showing it again with nothing changed posts nothing.
     r.posted.length = 0
     r.setVisible(false)
     r.setVisible(true)
-    assert.deepEqual(r.posted.map((x) => [x.type, 'words' in x]), [['data', false]])
+    assert.equal(r.posted.length, 0, JSON.stringify(r.posted))
     // Back to English while the view is hidden: nothing is posted; the flush that shows it again brings the words.
     r.setVisible(false)
     setBundle(undefined)
@@ -10342,6 +10503,29 @@ test('a double-click sends once and never leaves the fields open — two clicks 
   p.click(p.entry('s-status'), 1)
   p.click(p.entry('s-status'), 2)
   assert.deepEqual(p.sends(), ['s-status', 's-status'])
+})
+
+// 2.1.1 audit A5-7: any press anywhere set the flag that holds the Prompts section's redraw back, and only a pointerup in the
+// page cleared it — a press released outside the webview's frame left it set until the next click.
+test('2.1.1 audit A5-7: only a press inside the Prompts section holds its redraw back, and a press that ends outside the page ends with the window\'s blur or a move with no button down', () => {
+  const a = agentCtx()
+  const pressed = (): boolean => nodeVm.runInContext('promptPointer', a.c) === true
+  const inPrompts = { closest: (sel: string) => (sel === '[data-body="prompts"]' ? {} : null) }
+  const elsewhere = { closest: () => null }
+  a.fire('document:pointerdown', { target: elsewhere })
+  assert.equal(pressed(), false, 'a press outside the Prompts section held its redraw back')
+  a.fire('document:pointerdown', { target: inPrompts })
+  assert.equal(pressed(), true)
+  a.fire('document:pointermove', { target: inPrompts, buttons: 1 })
+  assert.equal(pressed(), true, 'a move with the button down ended the press')
+  a.fire('document:pointermove', { target: elsewhere, buttons: 0 })
+  assert.equal(pressed(), false)
+  a.fire('document:pointerdown', { target: inPrompts })
+  a.fire('window:blur', {})
+  assert.equal(pressed(), false)
+  a.fire('document:pointerdown', { target: inPrompts })
+  a.fire('document:pointerup', { target: inPrompts })
+  assert.equal(pressed(), false)
 })
 
 test('a slow double-click: its second press held while the 300 ms pass opens nothing; its click sends (1.10 §3 A2 rule 3)', () => {
@@ -12717,6 +12901,110 @@ test('1.14 A9: a chip of the filter bar pressed by the keyboard keeps the focus 
   assert.deepEqual(focused, [])
 })
 
+/**
+ * 2.1.1 audit A5-1, A5-2: a body of the page as renderSection writes into it — every opening tag of the markup an element
+ * with its tag, its attributes, its dataset, a value, a sideways offset and a focus; selectors by tag, by one class, by
+ * `[data-act]` and `input[data-role]`.
+ */
+interface FakeEl {
+  tagName: string; attributes: { name: string; value: string }[]; dataset: Record<string, string>; value: string; scrollLeft: number
+  getAttribute: (n: string) => string | null; focus: () => void
+}
+function fakeBody(onFocus: (e: FakeEl) => void): { body: Record<string, unknown>; els: () => FakeEl[] } {
+  let drawn: FakeEl[] = []
+  const body = {
+    set innerHTML(h: string) {
+      drawn = [...h.matchAll(/<([a-z]+)((?:\s+[a-z-]+(?:="[^"]*")?)*)\s*>/g)].map((m) => {
+        const attributes = [...m[2].matchAll(/([a-z-]+)(?:="([^"]*)")?/g)].map((a) => ({ name: a[1], value: a[2] ?? '' }))
+        const dataset: Record<string, string> = {}
+        for (const a of attributes) if (a.name.startsWith('data-')) dataset[a.name.slice(5).replace(/-([a-z])/g, (_x, c: string) => c.toUpperCase())] = a.value
+        const get = (n: string): string | null => attributes.find((a) => a.name === n)?.value ?? null
+        const e: FakeEl = { tagName: m[1].toUpperCase(), attributes, dataset, value: get('value') ?? '', scrollLeft: 0, getAttribute: get, focus: () => onFocus(e) }
+        return e
+      })
+    },
+    get innerHTML(): string { return '' },
+    dataset: {}, style: {},
+    contains: (el: unknown) => drawn.includes(el as FakeEl),
+    querySelectorAll: (sel: string): FakeEl[] => {
+      if (/^[a-z]+$/.test(sel)) return drawn.filter((e) => e.tagName === sel.toUpperCase())
+      if (sel.startsWith('.')) return drawn.filter((e) => (e.getAttribute('class') ?? '').split(' ').includes(sel.slice(1)))
+      if (sel === '[data-act]') return drawn.filter((e) => e.getAttribute('data-act') !== null)
+      if (sel === 'input[data-role]') return drawn.filter((e) => e.tagName === 'INPUT' && e.getAttribute('data-role') !== null)
+      return []
+    },
+  }
+  return { body, els: () => drawn }
+}
+
+test('2.1.1 audit A5-1, A5-2: a live push of a section keeps what lives in its body — the focus on a sortable head and on a chart column, a table\'s and the heat strip\'s sideways offset (with the strip\'s pin), the dates being typed into the bar while the bar draws the same range; a range the host changed wins', () => {
+  let active: FakeEl | null = null
+  const focused: string[] = []
+  const rig = fakeBody((e) => { active = e; focused.push(e.tagName + JSON.stringify(e.dataset)) })
+  let shown = 'models'
+  const doc: Record<string, unknown> = {
+    addEventListener: () => undefined, getElementById: () => null, querySelectorAll: () => [],
+    querySelector: (s: string) => (s === '[data-body="' + shown + '"]' ? rig.body : null),
+    get activeElement() { return active },
+  }
+  const c = nodeVm.createContext({ acquireVsCodeApi: () => ({ postMessage: () => undefined }), document: doc, window: { addEventListener: () => undefined }, console })
+  nodeVm.runInContext(SCRIPT, c)
+  const push = (key: string, over: Record<string, unknown>): void => {
+    shown = key
+    ;(c as Record<string, unknown>).fixture = model(over)
+    nodeVm.runInContext('vm = fixture; renderSection(' + JSON.stringify(key) + ');', c)
+  }
+  const pick = (f: (e: FakeEl) => boolean): FakeEl => { const e = rig.els().find(f); assert.ok(e, 'no such element'); return e as FakeEl }
+  // The Models table: a keyboard user on the Output head, the table scrolled 140 px sideways — then a reply moves a figure.
+  const models = (usageText: string): Record<string, unknown> => ({ models: { rows: [modelRow({ usageText })], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } } })
+  push('models', models('1K'))
+  active = pick((e) => e.tagName === 'TH' && e.dataset.key === 'output')
+  pick((e) => (e.getAttribute('class') ?? '') === 'scroll').scrollLeft = 140
+  focused.length = 0
+  push('models', models('2K'))
+  assert.deepEqual(focused, ['TH' + JSON.stringify({ act: 'sort', key: 'output' })])
+  assert.equal(pick((e) => (e.getAttribute('class') ?? '') === 'scroll').scrollLeft, 140)
+  // Focus elsewhere on the page (outside the body): the push takes it nowhere.
+  active = null
+  focused.length = 0
+  push('models', models('3K'))
+  assert.equal(focused.length, 0, focused.join())
+  // The chart: a column the reader stands on, found again by its day.
+  push('chart', {})
+  active = pick((e) => e.dataset.act === 'drill' && e.dataset.day === '2026-09-02')
+  focused.length = 0
+  push('chart', {})
+  assert.deepEqual(focused.map((f) => JSON.parse(f.slice(3)).day), ['2026-09-02'])
+  // The heat strip the reader moved off its newest week: offset and pin go to the new strip, so scrollHeat leaves it there.
+  push('heatmap', {})
+  const heat = pick((e) => (e.getAttribute('class') ?? '') === 'heat')
+  heat.scrollLeft = 30
+  heat.dataset.pin = '500'
+  push('heatmap', {})
+  const heat2 = pick((e) => (e.getAttribute('class') ?? '') === 'heat')
+  assert.notEqual(heat2, heat)
+  assert.equal(heat2.scrollLeft, 30)
+  assert.equal(heat2.dataset.pin, '500')
+  // The bar's custom dates: the reader is typing a from-day when the bar is pushed (a chip's usage moved, a pressed chip).
+  const range = (from: string): Record<string, unknown> => ({ range: { from, to: '2026-09-03', label: 'Custom', preset: 'custom', presets: ['7d', '30d'] } })
+  push('controls', range('2026-08-05'))
+  const from = pick((e) => e.dataset.role === 'from')
+  from.value = '2026-07-1'
+  active = from
+  focused.length = 0
+  push('controls', range('2026-08-05'))
+  const from2 = pick((e) => e.dataset.role === 'from')
+  assert.notEqual(from2, from)
+  assert.equal(from2.value, '2026-07-1', 'the date being typed was lost')
+  assert.deepEqual(focused, ['INPUT' + JSON.stringify({ role: 'from' })])
+  assert.equal(pick((e) => e.dataset.role === 'to').value, '2026-09-03')
+  // A range the host changed (the reader applied one in another window) is the new one.
+  from2.value = '2026-07-1'
+  active = from2
+  push('controls', range('2026-06-01'))
+  assert.equal(pick((e) => e.dataset.role === 'from').value, '2026-06-01')
+})
+
 // ---------------------------------------------------------------------------
 // 1.14 fix pass after Review 2 (F3, F8): a project's label is one unit wherever the page names a project; the folded line
 // only without a pressed chip
@@ -13085,10 +13373,11 @@ test('2.0 fix pass (rw 2): a change of the rates, replayed fragment by fragment 
     assert.deepEqual(r.posted.map((m) => m.type).filter((x) => x !== 'section'), [], `${change}: a whole page`)
     const keys = r.sections()
     // What goes: the five readers and the footer, the footer last as before — nothing that reads no rates (sessions, tools,
-    // heatmap stay). multiplier: the figures move too — the digest's cost (summary) and the bar's model list (controls) with them;
-    // customPrices: the readers and the footer alone, in the map's order.
+    // heatmap stay). multiplier: the figures move too — the digest's cost (summary) with them; customPrices: the readers and
+    // the footer alone, in the map's order. 2.1.1 audit A5-1 (pinned and changed: the bar's model list (controls) went with the
+    // multiplier — the bar was built from the whole Models table; it reads the chip names now, which the rates do not move).
     assert.deepEqual(keys, change === 'multiplier'
-      ? ['summary', 'tokens', 'models', 'records', 'projects', 'drill', 'controls', 'footer']
+      ? ['summary', 'tokens', 'models', 'records', 'projects', 'drill', 'footer']
       : ['tokens', 'models', 'records', 'projects', 'drill', 'footer'], `${change}: ${keys.join()}`)
     page.feed(r.posted)
     for (const k of READERS) {

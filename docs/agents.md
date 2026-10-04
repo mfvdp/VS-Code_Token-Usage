@@ -1056,7 +1056,8 @@ is an agent or a launch older than seven days, a session without agents that has
 more than 24 hours, and any node of a session beyond the 20 active ones listed or the 20 the group
 of earlier sessions holds that neither the running list
 nor the open 7-day block names — the session itself, or one of its agents once it has stopped
-running and is not among the largest. *Clear Stored
+running and is not among the largest. A launch opened before its transcript was read is not gone
+once it is: its details stay open on the agent's node (2.1.1). *Clear Stored
 Data…* removes them with the rest of the dashboard view state.
 
 ## Limits

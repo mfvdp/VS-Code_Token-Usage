@@ -93,7 +93,9 @@ export const SECTION_FIELDS: Readonly<Record<string, SectionField[]>> = {
   // switch and the language picker beside it —, so it is drawn from both.
   provider: ['provider', 'language'],
   notices: ['firstRun', 'preview'],
-  controls: ['range', 'ui', 'models', 'projectFilter'],
+  // 2.1.1 audit A5-1: the model chips' names (`modelChips`), not the whole Models table — its figures move with every reply
+  // of a running session, and each move rewrote the bar, the custom date fields a reader was typing into with it.
+  controls: ['range', 'ui', 'modelChips', 'projectFilter'],
   footer: ['footnotes', 'pricing', 'generatedAt'],
 }
 
@@ -273,6 +275,8 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
   private htmlLength = 0
   /** Pages the webview reported having rendered from a payload (see `renderedCount`). */
   private renders = 0
+  /** 2.1.1 audit A5-4: counts the whole pushes, so an answer of an older one's post clears nothing. */
+  private wholeGeneration = 0
   /** 1.10 P5: the sections the last acknowledged whole render drew (see `renderedSections`). */
   private drawn: readonly string[] = []
   /** When each section with an interval of its own was last pushed, by `clock`. */
@@ -319,9 +323,19 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
     const html = this.html()
     view.webview.html = html
     this.htmlLength = html.length
+    // 2.1.1 audit A5-4: the document just written posts its ready once; that one finds the whole page on its way already.
+    // A later one is a document VS Code started again without asking — it holds nothing, so it gets the whole page.
+    let written = true
     view.webview.onDidReceiveMessage((raw: unknown) => {
       const m = parseWebviewMessage(raw)
       if (m && m.type === 'rendered') { this.renders++; this.drawn = m.drawn; return }
+      if (m && m.type === 'ready') {
+        if (written) { written = false; return }
+        if (this.view !== view) return
+        this.sent.clear()
+        this.flush()
+        return
+      }
       if (!m) {
         if (!this.warned) {
           this.warned = true
@@ -331,13 +345,13 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
       }
       this.onMessage(m)
     })
-    // postMessage to a hidden webview is dropped, and the view is rebuilt from scratch when
-    // it comes back — so the next push after a visibility change has to be a full one.
+    // Nothing is posted while the view is hidden (flush). 2.1.1 audit A5-5 (rewritten: it cleared `sent`, on the premise that
+    // the view is rebuilt from scratch when it comes back): the view is registered with retainContextWhenHidden, so its
+    // document — the page, its scroll offsets, its open explanations — is still there, and showing it again pushes only the
+    // sections that changed while it was hidden. A document that did not survive says so with its ready (A5-4) and gets
+    // the whole page then; a language switched meanwhile has cleared `sent` already (languageChanged).
     view.onDidChangeVisibility(() => {
-      if (view.visible) {
-        this.sent.clear()
-        this.flush()
-      }
+      if (view.visible) this.flush()
     })
     view.onDidDispose(() => {
       this.view = undefined
@@ -444,6 +458,14 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
         ;(delivered as PromiseLike<boolean>).then((ok) => {
           if (ok === false && this.wordsLang === words.lang && this.wordsLocale === words.locale) this.wordsLang = undefined
         }, () => { this.wordsLang = undefined })
+      }
+      // 2.1.1 audit A5-4: and a whole page not delivered was never drawn — the fragments after it would find no page to go
+      // into, so the next push is whole again — unless a newer whole push went out meanwhile.
+      if (delivered && typeof (delivered as PromiseLike<boolean>).then === 'function') {
+        const generation = ++this.wholeGeneration
+        ;(delivered as PromiseLike<boolean>).then((ok) => {
+          if (ok === false && this.wholeGeneration === generation) this.sent.clear()
+        }, () => undefined)
       }
       return
     }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Frederik Marx
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cacheRuleOf, freshInput } from './adapters'
+import { cacheRuleOf, freshInput } from './adapters/read'
 import { Bucket, Source } from './types'
 
 /**

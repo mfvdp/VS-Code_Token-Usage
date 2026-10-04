@@ -5,7 +5,7 @@ import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 // Value import, and safe: `adapters` imports this module for types only, so the cycle is erased.
-import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
+import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters/read'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf, rootsFor } from './discover'

@@ -67,6 +67,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   `shellQuote` (no caret on win32); `parseBridgeCommand` and `migratedCommand` read both quotings;
   `previousCommandOf` in src/statuslineBridge.ts decodes the new form and reads the old one (on win32 the caret
   escape removed).
+* Audit round 2 (C2, A6-13): the registry's read side moved to `src/adapters/read.ts`; `src/adapters/index.ts` adds
+  the usage page, the quota readers and the fetch to the same objects. The scan worker imports the read side alone:
+  `dist/scanWorker.js` 267,374 → 223,465 bytes, without the poller, the credentials, the app-server, the quota readers
+  and their URLs (its start, about 54 ms over empty folders, did not measurably change). `check-privacy` holds the
+  worker bundle to it.
 * Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
   re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the

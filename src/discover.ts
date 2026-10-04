@@ -3,7 +3,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import { ADAPTERS, SOURCES, adapterFor, tableOf } from './adapters'
+import { ADAPTERS, SOURCES, adapterFor, tableOf } from './adapters/read'
 import { Source } from './types'
 
 /**

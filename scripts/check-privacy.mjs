@@ -653,6 +653,42 @@ export function scanBridgeBundle(text) {
 }
 
 // ---------------------------------------------------------------------------
+// The scan worker's bundle (2.1.2 C2, audit A6-13)
+// ---------------------------------------------------------------------------
+
+/** 2.1.2 C2 (audit A6-13): the bundle the cold scan runs in — `src/scanWorker.ts` and what it imports. */
+export const WORKER_BUNDLE = join('dist', 'scanWorker.js')
+/**
+ * The modules of the quota side the worker never runs: the registry's host side, the quota readers, the poller, the
+ * credentials and the app-server — `src/adapters/read.ts` is what the scan needs of the registry.
+ */
+export const WORKER_FORBIDDEN_SOURCES = [
+  'src/adapters/index.ts', 'src/quota.ts', 'src/quotaSources.ts', 'src/poller.ts', 'src/credentials.ts', 'src/appServer.ts',
+]
+/** The modules it may never load: the network, a process of its own. */
+export const WORKER_FORBIDDEN_MODULES = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'child_process']
+
+/**
+ * The scan worker's bundle against its rule: the source files it carries (esbuild's `// src/<file>` marker above each
+ * module), every forbidden one an offender; every http(s) literal; every forbidden module it loads; a `fetch(`. Pure,
+ * for the tests.
+ *
+ * @param {string} text
+ * @returns {{ sources: string[], offenders: string[] }}
+ */
+export function scanWorkerBundle(text) {
+  const sources = new Set()
+  for (const m of text.matchAll(/^\/\/ (src\/[\w./-]+\.ts)$/gm)) sources.add(m[1])
+  const offenders = new Set()
+  for (const s of sources) if (WORKER_FORBIDDEN_SOURCES.includes(s)) offenders.add(`carries ${s}`)
+  for (const u of scanBundle(text, []).urls) offenders.add(`spells ${u.url}`)
+  const { modules } = scanHookBundle(text, [], [])
+  for (const mod of modules) if (WORKER_FORBIDDEN_MODULES.includes(mod)) offenders.add(`loads ${mod}`)
+  if (/\bfetch\s*\(/.test(text)) offenders.add('calls fetch(')
+  return { sources: [...sources].sort(), offenders: [...offenders].sort() }
+}
+
+// ---------------------------------------------------------------------------
 // The network's call sites (1.12 C11)
 // ---------------------------------------------------------------------------
 
@@ -1047,6 +1083,18 @@ function main() {
     if (bridge.offenders.length > 0) bridgeBad = bridge.offenders
   }
 
+  // 2.1.2 C2 (audit A6-13): the scan worker's bundle carries the registry's read side alone — no quota code, no URL.
+  let workerBad = null
+  if (!existsSync(WORKER_BUNDLE)) {
+    console.log(`\nscan worker: ${WORKER_BUNDLE} is missing`)
+    workerBad = [`${WORKER_BUNDLE} is missing — run \`npm run build\` first`]
+  } else {
+    const worker = scanWorkerBundle(readFileSync(WORKER_BUNDLE, 'utf8'))
+    console.log(`scan worker: ${WORKER_BUNDLE} carries ${worker.sources.length} source file(s)`)
+    for (const o of worker.offenders) console.log(`  DENY  ${o}`)
+    if (worker.offenders.length > 0) workerBad = worker.offenders
+  }
+
   // 1.12 C11: every network call site of src/ has its row in NETWORK_SITES, and every row still holds.
   const net = scanNetworkSites()
   console.log(`\nnetwork sites: ${NETWORK_SITES.length} row(s)`)
@@ -1078,6 +1126,11 @@ function main() {
   if (bridgeBad !== null) {
     console.error(`\ncheck-privacy: the status-line bridge's bundle breaks its rule: ${bridgeBad.join('; ')}.`)
     console.error('It may load child_process, fs and path only — never a network module, a worker, never fetch(.')
+    failed = true
+  }
+  if (workerBad !== null) {
+    console.error(`\ncheck-privacy: the scan worker's bundle breaks its rule: ${workerBad.join('; ')}.`)
+    console.error('It imports the registry\'s read side (src/adapters/read.ts) — never the quota readers, the poller, the credentials or the app-server.')
     failed = true
   }
   if (hookBad !== null) {

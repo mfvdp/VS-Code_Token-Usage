@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import * as assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -382,6 +382,9 @@ const contract = require('../scripts/check-privacy.mjs') as {
   BRIDGE_BUNDLE: string
   BRIDGE_ALLOWED_MODULES: string[]
   BRIDGE_FORBIDDEN_MODULES: string[]
+  scanWorkerBundle: (text: string) => { sources: string[]; offenders: string[] }
+  WORKER_BUNDLE: string
+  WORKER_FORBIDDEN_SOURCES: string[]
 }
 
 const REPO = join(__dirname, '..')
@@ -662,6 +665,47 @@ test('the status-line bridge\'s bundle may load child_process, fs and path, and 
   }
 })
 
+// 2.1.2 C2 (audit A6-13): the scan worker bundled the poller, the credentials, the app-server and the quota readers
+// through the registry, with their URLs, though it only scans.
+test('2.1.2 C2 (audit A6-13): the scan worker carries the registry\'s read side alone — src/scanWorker.ts\'s import closure reaches none of the quota modules, the built bundle carries none of them and no URL, and check-privacy\'s rule names each breach', () => {
+  assert.equal(contract.WORKER_BUNDLE.replace(/\\/g, '/'), 'dist/scanWorker.js')
+  // The import closure from the sources (no build needed): value imports only, `import type` is erased.
+  const seen = new Set<string>()
+  const walk = (file: string): void => {
+    if (seen.has(file)) return
+    seen.add(file)
+    const text = readFileSync(join(REPO, file), 'utf8')
+    for (const m of text.matchAll(/^(?:import|export)\s+(?!type\b)[^'"]*?from\s+'(\.{1,2}\/[^']+)'/gm)) {
+      const target = join(file, '..', m[1]).replace(/\\/g, '/')
+      const ts = [`${target}.ts`, `${target}/index.ts`].find((f) => existsSync(join(REPO, f)))
+      if (ts !== undefined) walk(ts)
+    }
+  }
+  walk('src/scanWorker.ts')
+  assert.ok(seen.has('src/adapters/read.ts') && seen.has('src/agg.ts'), [...seen].join(' '))
+  for (const f of contract.WORKER_FORBIDDEN_SOURCES) assert.equal(seen.has(f), false, `src/scanWorker.ts reaches ${f}`)
+  // The rule itself, on a synthetic bundle.
+  const clean = '// src/scanWorker.ts\nvar import_worker_threads = require("worker_threads");\n// src/adapters/read.ts\nvar fs = require("fs");\n'
+  assert.deepEqual(contract.scanWorkerBundle(clean), { sources: ['src/adapters/read.ts', 'src/scanWorker.ts'], offenders: [] })
+  const cases: Array<[string, string]> = [
+    ['// src/poller.ts\n', 'carries src/poller.ts'], ['// src/adapters/index.ts\n', 'carries src/adapters/index.ts'],
+    ['var u = "https://api.anthropic.com/api/oauth/usage";\n', 'spells https://api.anthropic.com/api/oauth/usage'],
+    ['require("child_process")\n', 'loads child_process'], ['require("node:https")\n', 'loads https'], ['fetch(u)\n', 'calls fetch('],
+  ]
+  for (const [text, finding] of cases) {
+    assert.ok(contract.scanWorkerBundle(clean + text).offenders.includes(finding), `${text}: ${JSON.stringify(contract.scanWorkerBundle(clean + text))}`)
+  }
+  // The shipped bundle, when it is built.
+  try {
+    const text = readFileSync(join(REPO, contract.WORKER_BUNDLE), 'utf8')
+    const r = contract.scanWorkerBundle(text)
+    assert.deepEqual(r.offenders, [])
+    assert.ok(r.sources.includes('src/adapters/read.ts') && r.sources.includes('src/agg.ts'), r.sources.join(' '))
+  } catch (err) {
+    if ((err as { code?: string }).code !== 'ENOENT') throw err
+  }
+})
+
 test('the agent hook\'s bundle may load fs and path, and never a network module, a process, a thread or fetch( (§0a.13)', () => {
   assert.deepEqual(contract.HOOK_ALLOWED_MODULES, ['fs', 'path'])
   assert.deepEqual(contract.HOOK_FORBIDDEN_MODULES, ['http', 'https', 'net', 'tls', 'dgram', 'child_process', 'worker_threads'])
@@ -784,6 +828,8 @@ test('the CLI fails on a broken read contract and passes on a kept one', () => {
     // mirror's reader is a row of the contract.
     const bridgeBundle = 'var cp = require("child_process");\nvar fs = require("fs");\nvar path = require("path");\n'
     writeFileSync(join(dir, 'dist', 'statusline-bridge.js'), bridgeBundle)
+    // 2.1.2 C2 (audit A6-13, pinned and changed): the CLI checks the scan worker's bundle as well.
+    writeFileSync(join(dir, 'dist', 'scanWorker.js'), '// src/scanWorker.ts\nvar wt = require("worker_threads");\n// src/adapters/read.ts\nvar fs = require("fs");\n')
     const quota = fromRepo('src/quota.ts')
     writeFileSync(join(dir, 'src', 'quota.ts'), quota)
     // 1.8 review 2: the narrowing of an older mirror at activation is the mirror's second reader.

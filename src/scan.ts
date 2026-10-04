@@ -3,7 +3,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
-import { ADAPTERS, adapterFor, sourceHasAgentTree } from './adapters'
+import { ADAPTERS, adapterFor, sourceHasAgentTree } from './adapters/read'
 import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS, recentWithin } from './agentTree'
 import { Aggregator, IngestContext, cleanRunId, isWorkflowJournal, parseAgentMeta } from './agg'
 import { agentTranscriptsOf, rootOf, rootsFor, walkTranscripts } from './discover'

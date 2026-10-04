@@ -163,6 +163,15 @@ directory is a recording), reads a line (`ingest`), and states its facts as fiel
 * **No pair left.** Every record keyed by provider is built from the list (`tableOf`), the quota manager's tables,
   the roots, the scan worker's message, the watchers, the diagnostics and the split of the key figures included, so
   a fourth entry is one more row everywhere.
+* **Two modules, one entry (2.1.2).** `src/adapters/read.ts` holds the read side — the names, `roots`, `matches`,
+  `layoutOwns`, `isSub`, `ingest`, `resetCursor`, the cache rule and the facts the views ask (`quota`, the notes,
+  `quotaSourceIds`, the capabilities) —, and `src/adapters/index.ts` adds the host's side to the same objects
+  (`Object.assign`): `usagePageUrl`, `readQuota`, `poll`, `pollVia` and `fingerprintHint`. The extension imports
+  `index.ts` and sees one entry per provider as before; the scan worker's modules (`agg.ts`, `scan.ts`, `discover.ts`,
+  `prices.ts`) import `read.ts`, so `dist/scanWorker.js` carries no quota reader, poller, credentials, app-server or
+  URL — 223,465 bytes instead of 267,374. `check-privacy` holds the built bundle to that (`scanWorkerBundle`: none of
+  those modules by esbuild's `// src/…` markers, no http(s) literal, no `child_process` or network module, no
+  `fetch(`), and `test/privacy.test.ts` walks `src/scanWorker.ts`'s imports without a build.
 
 **The purity tests** hold that. One finds no title, name or short label spelled out again outside the registry,
 one no array literal of two ids, and since 2.0 a third every comparison of a provider id outside it — `=== '<id>'`,

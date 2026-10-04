@@ -357,3 +357,50 @@ test('2.1.1 audit A1-5: a watcher event naming a symlinked .jsonl is not read th
   assert.equal(await scan(listed, { files: [link] }), 0)
   assert.equal(listed.all().reduce((n, b) => n + b.input, 0), 0, 'nothing is read through the link')
 })
+
+test('2.1.2 C1 (audit L-1): a new rollout on the inode of a deleted one is read from its first byte — the take-over needs the same rollout: the same file name, or under another name the first record\'s time the cursor kept; a cursor without that time is taken over as 2.1.1 did', async () => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '03', '11')
+  fs.mkdirSync(day, { recursive: true })
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] })
+  const T0 = Date.UTC(2026, 2, 11, 9, 0)
+  const rollout = (id: string, t0: number, turns: number): string => [
+    codexMeta({ ts: t0, id }),
+    codexTurnContext(t0, 'gpt-5.4'),
+    ...Array.from({ length: turns }, (_, i) => codexTokenCount({
+      ts: t0 + 1000 * (i + 1), total: { input: 100 * (i + 1), output: 10 * (i + 1), total: 110 * (i + 1) }, last: { input: 100, output: 10, total: 110 },
+    })),
+  ].map((l) => `${l}\n`).join('')
+  const input = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.input, 0)
+  /**
+   * Rollout `a` read, then deleted, and `b` written — and `b` given `a`'s inode in the cursor (a file system that hands
+   * the freed inode to the next file does exactly that; asked for here, so the test does not wait for the kernel).
+   */
+  const reuse = async (nameB: string, idB: string, t0B: number, stale?: (cur: Record<string, unknown>) => void): Promise<number> => {
+    const a = path.join(day, 'rollout-2026-03-11T09-00-00-thread-0101.jsonl')
+    const b = path.join(day, nameB)
+    fs.writeFileSync(a, rollout('thread-0101', T0, 2))
+    const agg = new Aggregator()
+    await scan(agg)
+    assert.equal(input(agg), 200)
+    fs.rmSync(a)
+    fs.writeFileSync(b, rollout(idB, t0B, 5))
+    const cur = agg.cursors.get(a)!
+    const st = fs.statSync(b)
+    cur.ino = st.ino
+    cur.dev = st.dev
+    stale?.(cur as unknown as Record<string, unknown>)
+    await scan(agg)
+    const counted = input(agg) - 200
+    fs.rmSync(b)
+    return counted
+  }
+  // A new rollout (another thread, another name, another first record): all five turns of it — before, the first two
+  // lines' worth of offset were skipped and its first turns went uncounted.
+  assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0202.jsonl', 'thread-0202', T0 + 3_600_000), 500)
+  // The same rollout under another name (its first record the one the cursor kept): taken over, read on.
+  assert.equal(await reuse('rollout-2026-03-11T09-00-00-thread-0101-moved.jsonl', 'thread-0101', T0), 300)
+  // A cursor written without the first record's time has nothing to compare: taken over as 2.1.1 did.
+  assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0303.jsonl', 'thread-0303', T0 + 3_600_000, (c) => { delete c.startTs }), 300)
+})

@@ -120,8 +120,9 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
  * renaming its rollout from `sessions/YYYY/MM/DD/` into `archived_sessions/` (and an unarchive renames it back):
  * the same file and inode under a path no cursor knows, which the scan would otherwise read from byte 0 and
  * count a second time. A cursor is taken over only when it is of the same provider, its inode is the new
- * file's, it has not read past the new file's end (the tail's `sameFile` rule), and its own path is gone — a
- * hard link or a copy is still a file of its own. The session record keyed by the old path moves with it.
+ * file's, it has not read past the new file's end (the tail's `sameFile` rule), its own path is gone — a
+ * hard link or a copy is still a file of its own — and the new file is the same rollout (2.1.2, `sameRollout`): a
+ * new rollout on the inode a deleted one freed is read from its first byte. The session record keyed by the old path moves with it.
  * The inode index is built once per scan, and only when a scan meets a path it does not know. Only for the
  * providers without the agent tables: those key their agent records by path as well, and a moved Claude
  * transcript is no known event.
@@ -152,11 +153,53 @@ class MovedCursors {
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') continue
       }
+      if (!await this.sameRollout(old, file, cur)) continue
       this.agg.moveFile(old, file)
       this.index.set(st.ino, (this.index.get(st.ino) ?? []).filter((p) => p !== old).concat(file))
       return cur
     }
     return undefined
+  }
+
+  /**
+   * 2.1.2 C1 (audit L-1): the inode alone is no identity — a rollout deleted and a new one created on the inode it freed
+   * would take over its read position and lose its first lines. Codex names a rollout `rollout-<time>-<thread id>.jsonl`
+   * and moves it into `archived_sessions/` and back under that name: the same file name is the same rollout. Under
+   * another name the file's first record must carry the time the cursor kept of its own first record (`startTs`, kept
+   * on every Codex cursor since 1.0, so a cursor written by 2.1.1 has it); one that cannot be read, or a different time,
+   * is a file of its own and is read from its first byte. A cursor without that time has nothing to compare and is
+   * taken over as 2.1.1 did.
+   */
+  private async sameRollout(old: string, file: string, cur: Cursor): Promise<boolean> {
+    if (path.basename(old) === path.basename(file)) return true
+    if (cur.startTs === undefined) return true
+    return await firstRecordTime(file) === cur.startTs
+  }
+}
+
+/** The most of a file's head `firstRecordTime` reads for its first line. */
+const FIRST_RECORD_MAX_BYTES = 1024 * 1024
+
+/**
+ * 2.1.2 C1 (audit L-1): the `timestamp` of a file's first line, in ms — null when the head cannot be read, the first
+ * line does not end within FIRST_RECORD_MAX_BYTES, is no JSON object or carries no time that parses. Only the time is
+ * kept; never through a link.
+ */
+async function firstRecordTime(file: string): Promise<number | null> {
+  let fh: fs.promises.FileHandle
+  try { fh = await fs.promises.open(file, fs.constants.O_RDONLY | NO_FOLLOW) } catch { return null }
+  try {
+    const buf = Buffer.allocUnsafe(FIRST_RECORD_MAX_BYTES)
+    const { bytesRead } = await fh.read(buf, 0, FIRST_RECORD_MAX_BYTES, 0)
+    const nl = buf.subarray(0, bytesRead).indexOf(0x0a)
+    if (nl < 0) return null
+    const d = JSON.parse(buf.toString('utf8', 0, nl)) as { timestamp?: unknown } | null
+    const t = d && typeof d === 'object' && typeof d.timestamp === 'string' ? Date.parse(d.timestamp) : NaN
+    return Number.isFinite(t) ? t : null
+  } catch {
+    return null
+  } finally {
+    await fh.close()
   }
 }
 

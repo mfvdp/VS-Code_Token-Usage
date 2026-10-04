@@ -13,12 +13,18 @@ This project follows [Semantic Versioning](https://semver.org/).
   switch. The figures the snapshot held beyond what the transcripts still give are now kept, under *no project*; the
   same holds when the switch was made while VS Code was closed, and when VS Code is closed while the transcripts are
   being read again.
+* **A new Codex rollout is no longer read from the middle when it reuses a deleted rollout's file number.** 2.1.1
+  recognised an archived rollout by its file system number (inode) alone; a new rollout that got the number of a
+  deleted one took over its read position and its first turns went uncounted. A moved rollout must now also be the
+  same rollout — the same file name, or the same first record.
 
 ### Internal
 
 * Audit round 2 (C1, A3-2): the re-read after an attribution or names switch carries the stored history over
   (`Aggregator.carryHistory`, per hour, day or month cell the larger of the stored and the re-read figure); until the
   re-read has read every file, every save writes the stored snapshot.
+* Audit round 2 (C1, L-1): `MovedCursors` in src/scan.ts takes a cursor over only for the same rollout
+  (`sameRollout`: the file name, else the first record's time against the cursor's `startTs`).
 
 ## 2.1.1 — <date set at publish>
 

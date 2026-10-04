@@ -8,7 +8,7 @@ import * as path from 'path'
 import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters/read'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
-import { rootOf, rootsFor } from './discover'
+import { rootOf, rootsFor, transcriptMayBeThere } from './discover'
 import { PricingOptions, costOfBucket, isCustomPricing, longContextAbove } from './prices'
 import {
   OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, foldedKeyPair, isProjectKey, keyCaseFolds, keySlug,
@@ -4632,10 +4632,14 @@ export class Aggregator {
       if (r === null || cur.ino < 0 || sourceHasAgentTree(r.source)) continue
       movedTo.set(`${r.source}|${cur.ino}`, file)
     }
+    // 2.1.2 C5 (audit T-7): and, as `MovedCursors.adopt` asks, only a stored path that is gone — not one under a configured
+    // directory that is away (a second Codex directory on a share: another file system numbers its files on its own, and
+    // its rollout's inode can be a local one's) nor one whose stat is refused (`transcriptMayBeThere`). The device number
+    // is not asked: a boot that enumerates the disk anew gives every file another one (src/tail.ts).
     const readElsewhere = (file: string, cur: Cursor): boolean => {
       const r = rootOf(file)
       const moved = r !== null && cur.ino >= 0 ? movedTo.get(`${r.source}|${cur.ino}`) : undefined
-      return moved !== undefined && moved !== file
+      return moved !== undefined && moved !== file && !transcriptMayBeThere(file)
     }
     if (rule === 'before' && exists !== undefined) {
       // 2.1.2 C4 (audit V-5): counted per provider for the log line.

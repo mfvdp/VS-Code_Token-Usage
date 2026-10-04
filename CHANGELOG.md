@@ -209,6 +209,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C5, T-6): an extension test holds the host's check at *Re-read Token History* (`transcriptMayBeThere`,
   C4's F-2): a stored file in a directory without the right to search it keeps its usage and the log names Claude Code;
   the host handing `fs.existsSync` instead passed every extension test before.
+* Audit round 2 (C5, T-7): `carryHistory`'s `readElsewhere` (V-2) takes a stored read position for a file the re-read
+  read under another path only when the stored path is gone (`transcriptMayBeThere` says no: no such file under a
+  configured directory that is there), as `MovedCursors.adopt` asks. Before, it matched the inode alone: a second Codex
+  directory on another file system, away during the re-read, lost its read position when a local rollout had the same
+  inode number, and was read again from its first byte once back. The device number is not asked (a boot that
+  enumerates the disk anew changes it, src/tail.ts).
 
 ## 2.1.1 — <date set at publish>
 

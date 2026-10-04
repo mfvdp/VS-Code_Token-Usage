@@ -719,6 +719,63 @@ for (const rule of ['max', 'before'] as const) {
   })
 }
 
+// 2.1.2 C5 (audit T-7): V-2's check matched by inode alone and did not ask whether the stored path was gone.
+for (const rule of ['max', 'before'] as const) {
+  test(`2.1.2 C5 (audit T-7): a second Codex directory on another device (a share), away during the re-read, whose stored rollout has the inode of a local one (rule ${rule}) — its read position is handed over, not taken for the local file; a rollout archived in between still is, also when a boot renumbered the disk's device`, async () => {
+    const dir = tmpDir('scan')
+    const local = path.join(dir, 'codex-local')
+    const share = path.join(dir, 'codex-share')
+    const localDay = path.join(local, 'sessions', '2026', '10', '01')
+    const shareDay = path.join(share, 'sessions', '2026', '10', '01')
+    fs.mkdirSync(localDay, { recursive: true })
+    fs.mkdirSync(shareDay, { recursive: true })
+    fs.mkdirSync(path.join(local, 'archived_sessions'), { recursive: true })
+    configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [local, share], gemini: [path.join(dir, 'gemini-home')] })
+    const T0 = Date.now() - 3 * 3_600_000
+    const tc = (k: number): string => codexTokenCount({ ts: T0 + k * 60_000, total: { input: 1000 * k, output: 100 * k, total: 1100 * k }, last: { input: 1000, output: 100, total: 1100 } })
+    const rollout = (id: string, turns: number): string =>
+      [codexMeta({ ts: T0, id, cwd: '/home/t/p' }), codexTurnContext(T0, 'gpt-5.4'), ...Array.from({ length: turns }, (_, i) => tc(i + 1))].map((l) => `${l}\n`).join('')
+    const mine = path.join(localDay, 'rollout-2026-10-01T09-00-00-thread-t7a.jsonl')
+    const theirs = path.join(shareDay, 'rollout-2026-10-01T09-00-00-thread-t7b.jsonl')
+    fs.writeFileSync(mine, rollout('thread-t7a', 1))
+    fs.writeFileSync(theirs, rollout('thread-t7b', 2))
+    const ctx = { attribution: 'project' as const, projectSalt: 'salt', hashProjects: true }
+    const stored = new Aggregator()
+    await scan(stored)
+    const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+    // Another file system numbers its files on its own: the share's rollout has the local one's inode, another device.
+    const own = snap.cursors[mine]
+    snap.cursors[theirs] = { ...snap.cursors[theirs], ino: own.ino, dev: own.dev + 1 }
+    // The share is away during the re-read.
+    const away = `${share}-away`
+    fs.renameSync(share, away)
+    const reread = Aggregator.fromSnapshot(undefined, 'project')
+    let kept: unknown
+    try {
+      await scan(reread, { ctx })
+      kept = reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), rule, transcriptMayBeThere).keptByMax
+    } finally {
+      fs.renameSync(away, share)
+    }
+    assert.deepEqual([...reread.cursors.keys()].sort(), [mine, theirs].sort(), 'the share\'s read position was taken for the local file')
+    assert.deepEqual(reread.cursors.get(theirs)?.offset, snap.cursors[theirs].offset)
+    // Under before the share's rollout may be there: Codex keeps the larger of the two, its usage is not dropped.
+    if (rule === 'before') assert.deepEqual(kept, [{ source: 'codex', files: 1 }])
+    assert.equal(reread.all().reduce((n, b) => n + b.input, 0), 3000)
+
+    // V-2's case under a renumbered device: the rollout archived between the save and the re-read, the stored read
+    // position's device from the boot before — the stale position of the old path is still not handed over.
+    const archived = path.join(local, 'archived_sessions', path.basename(mine))
+    const snap2 = JSON.parse(JSON.stringify(stored.toSnapshot()))
+    snap2.cursors[mine] = { ...snap2.cursors[mine], dev: snap2.cursors[mine].dev + 7 }
+    fs.renameSync(mine, archived)
+    const again = Aggregator.fromSnapshot(undefined, 'project')
+    await scan(again, { ctx })
+    again.carryHistory(Aggregator.carryFrom(snap2), Date.now(), rule, transcriptMayBeThere)
+    assert.deepEqual([...again.cursors.keys()].sort(), [archived, theirs].sort(), 'the stale read position of the old path was handed over')
+  })
+}
+
 for (const rule of ['max', 'before'] as const) {
   test(`2.1.2 C4 (audit V-3): a reply still streaming at the stored save, its transcript unreadable during the re-read (rule ${rule}) — the stored open message is carried, so its later lines add their growth, its tool call and its final mark as without a re-read`, async (t) => {
     const dir = tmpDir('scan')

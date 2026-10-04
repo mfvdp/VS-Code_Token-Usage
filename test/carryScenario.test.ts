@@ -25,7 +25,13 @@
  *      the re-read's first day);
  *  (d) a second identical carry over the result changes no total;
  *  (e) lines appended after a carry are each counted once — (c) after the following scans;
- * and a roll-up, a save and a restore change no total.
+ * and a roll-up, a save and a restore change no total. 2.1.2 C5 (audit T-1) adds where the usage lies, not only how much:
+ *  (b') per provider, the months wholly before the re-read's first month hold after a carry exactly what the stored table
+ *       held there, under both rules (the verifier's block; a `before` that dropped them passed (a)–(e));
+ *  (c') after every full scan, per provider whose lag is 0, each month holds the truth of the replies of that month;
+ *  (f)  with attribution on, per provider whose lag is 0, that never lost a transcript and whose files a carry always
+ *       read, each project holds exactly the truth of its transcripts, and no figure lies under no project;
+ *  (g)  a session record never holds more than its transcript gave.
  *
  * Excluded by design, each with the sentence of docs/counting.md that says so:
  *  - a 2.1.1-shaped snapshot after a change of zone or day boundary, and a zone change before the first roll-up after it
@@ -44,7 +50,13 @@
  *  - a 2.1.1 window's save followed by a fork, or before a fork's copy is read, once 4000 newer replies pushed the copied ones out of the open messages
  *    ("A 2.1.1 window passes over the table and counts a copy as before");
  *  - the tool table ("the tool calls of the hours near midnight in the last 90 days can be counted twice in the tool
- *    table — the token figures are not affected"): only the token figures are compared.
+ *    table — the token figures are not affected"): only the token figures are compared;
+ *  - (b') and (c') after any change of zone or day boundary: the months are compared under UTC with the day from 00:00
+ *    (the months a roll-up formed under another zone hold its days — "The roll-up folds hours into local days under the
+ *    time zone and `tokenPace.dayBoundaryHour` of that moment, and a day it has formed keeps its date");
+ *  - (f) and (g) for Claude Code after a fork: a reply's later lines grow the project and the session record of the file
+ *    its first line was read in, the copy's or the original's ("A reply whose lines span two hours stays with its
+ *    project"); (f) for a provider with a project folded ("the figures fold into *other projects* with their sums exact").
  *
  * A failing scenario prints its seed and its steps. TP_CARRY_SEEDS=<first>:<count> runs other seeds (a fresh batch).
  */
@@ -57,6 +69,7 @@ import { Aggregator, CarryRule } from '../src/agg'
 import { configureRoots, transcriptMayBeThere } from '../src/discover'
 import { scan, ScanContext } from '../src/scan'
 import { Source } from '../src/types'
+import { OTHER_PROJECTS } from '../src/project'
 import { TimeConfig } from '../src/time'
 import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, iso, tmpDir } from './fixtures/helpers'
 
@@ -140,6 +153,7 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
   const lag: Record<Source, Figures> = { claude: zero(), codex: zero(), gemini: zero() }
   const deletedEver: Record<Source, boolean> = { claude: false, codex: false, gemini: false }
   const claudeMsgs = new Map<string, { input: number; output: number }>()
+  const msgFirst = new Map<string, number>()
   let n = 0
   let tcfg: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
   let hourRet = 45
@@ -150,6 +164,10 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
   let legacyNoZoneUntilRollup = false
   let fillerUsed = false
   let legacySaved = false
+  /** 2.1.2 C5 (audit T-1): a Claude transcript was ever forked. */
+  let forked = false
+  /** 2.1.2 C5 (audit T-1): a carry with attribution on met a stored file of the provider it could not read. */
+  const unattributedRisk: Record<Source, boolean> = { claude: false, codex: false, gemini: false }
   const ctx = (): ScanContext => ({ attribution, projectSalt: 'salt', hashProjects: !names })
   const restore = (s: unknown): Aggregator => {
     const a = Aggregator.fromSnapshot(s === undefined ? undefined : JSON.parse(JSON.stringify(s)), attribution, names)
@@ -189,6 +207,85 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
       const want = sub(sub(truth[p], out[p]), lag[p])
       if (!eq(r[p], want)) fail(`${where}: ${p} result ${show(r[p])} ≠ truth ${show(truth[p])} − out ${show(out[p])} − lag ${show(lag[p])} = ${show(want)}`)
     }
+    // 2.1.2 C5 (audit T-1): with attribution on, where nothing of the provider was lost, deleted or carried from a file
+    // the reading could not read, every figure lies under the project of the transcript it came from — none under no
+    // project. Excluded: Claude Code after a fork (a reply's later lines grow the project of the file its first line was
+    // read in, the copy's or the original's — "a later line of the message grows that bucket, whichever file it is in"),
+    // and a provider with a project folded into other projects.
+    if (attribution !== 'none') {
+      const internals = agg as unknown as { cursors: Map<string, { project?: string }>; sessionMap: Map<string, { project: string }> }
+      for (const p of PROVIDERS) {
+        if (!eq(lag[p], zero()) || deletedEver[p] || unattributedRisk[p] || (p === 'claude' && forked)) continue
+        const want = new Map<string, Figures>()
+        let mapped = true
+        for (const f of files) {
+          if (f.provider !== p || f.deleted) continue
+          const seen = zero()
+          for (const l of f.lines) if (l.seen) addTo(seen, l.delta)
+          if (eq(seen, zero())) continue
+          const key = internals.cursors.get(f.path)?.project ?? internals.sessionMap.get(f.path)?.project
+          if (key === undefined) { mapped = false; break }
+          if (!want.has(key)) want.set(key, zero())
+          addTo(want.get(key)!, seen)
+        }
+        const got = new Map<string, Figures>()
+        for (const b of agg.all()) {
+          if (b.source !== p) continue
+          const key = b.project ?? '(none)'
+          if (key === OTHER_PROJECTS) mapped = false
+          if (!got.has(key)) got.set(key, zero())
+          addTo(got.get(key)!, { input: b.input, output: b.output, requests: b.requests })
+        }
+        if (!mapped) continue
+        for (const k of new Set([...want.keys(), ...got.keys()])) {
+          const a = want.get(k) ?? zero(), b = got.get(k) ?? zero()
+          if (!eq(a, b)) fail(`${where}: ${p} project ${JSON.stringify(k)}: result ${show(b)} ≠ truth ${show(a)}`)
+        }
+      }
+    }
+    // 2.1.2 C5 (audit T-1): a session record never holds more than its transcript gave (not Claude Code after a fork, above).
+    {
+      const sessions = (agg as unknown as { sessionMap: Map<string, { source: Source; input: number; output: number; requests: number }> }).sessionMap
+      for (const f of files) {
+        if (f.deleted || (f.provider === 'claude' && forked)) continue
+        const rec = sessions.get(f.path)
+        if (rec === undefined) continue
+        const seen = zero()
+        for (const l of f.lines) if (l.seen) addTo(seen, l.delta)
+        const has = { input: rec.input, output: rec.output, requests: rec.requests }
+        if (!le(has, seen)) fail(`${where}: the session record of ${path.basename(f.path)} holds ${show(has)} > its transcript's ${show(seen)}`)
+      }
+    }
+    // 2.1.2 C5 (audit T-1, the verifier's (c')): where nothing was lost, the usage lies in the month it was used in (UTC,
+    // boundary 0 throughout).
+    if (zoneChanged) return
+    for (const p of PROVIDERS) {
+      if (!eq(lag[p], zero())) continue
+      const tm = new Map<string, Figures>()
+      for (const f of files) {
+        if (f.provider !== p) continue
+        for (const l of f.lines) {
+          if (!l.seen || eq(l.delta, zero())) continue
+          const j = JSON.parse(l.text)
+          const id = j.message?.id
+          const ts = (id !== undefined ? msgFirst.get(id) : undefined) ?? Date.parse(j.timestamp)
+          const m = new Date(ts).toISOString().slice(0, 7)
+          if (!tm.has(m)) tm.set(m, zero())
+          addTo(tm.get(m)!, l.delta)
+        }
+      }
+      const rm = new Map<string, Figures>()
+      for (const b of agg.all()) {
+        if (b.source !== p) continue
+        const m = b.res === 'm' ? b.day : b.day.slice(0, 7)
+        if (!rm.has(m)) rm.set(m, zero())
+        addTo(rm.get(m)!, { input: b.input, output: b.output, requests: b.requests })
+      }
+      for (const m of new Set([...tm.keys(), ...rm.keys()])) {
+        const a = tm.get(m) ?? zero(), b = rm.get(m) ?? zero()
+        if (!eq(a, b)) fail(`${where}: ${p} month ${m}: result ${show(b)} ≠ truth ${show(a)}`)
+      }
+    }
   }
   const unchanged = (before: Record<Source, Figures>, where: string): void => {
     const r = totalsOf(agg)
@@ -220,6 +317,7 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
       ? { input: Math.max(0, input - prev.input), output: Math.max(0, output - prev.output), requests: 0 }
       : { input, output, requests: 1 }
     claudeMsgs.set(id, { input: Math.max(prev?.input ?? 0, input), output: Math.max(prev?.output ?? 0, output) })
+    if (!prev) msgFirst.set(id, ts)
     // A reply streams over seconds: only one written now stays open (a late or old one is written whole).
     const open = !final && ts >= now - HOUR
     writeLine(f, claudeLine({ id, ts, final: !open, cwd: null, sessionId: null, model: pick(['claude-opus-4-6', 'claude-sonnet-4-5']), usage: { input, output } }), delta)
@@ -333,6 +431,7 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
     // A provider with a stored file the re-read cannot read: its usage there is held by the stored cells alone.
     const unread: Record<Source, boolean> = { claude: false, codex: false, gemini: false }
     for (const f of files) if (!f.deleted && !readable(f) && f.lines.some((l) => l.seen)) unread[f.provider] = true
+    for (const p of PROVIDERS) if (unread[p]) unattributedRisk[p] = true
     const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
     if (legacy) { delete snap.goneFiles; delete snap.claudeSeen; delete snap.dayLabels }
     appendSome(between)
@@ -352,8 +451,39 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
     markSeen()
     const outAfter = outOf()
     const own = totalsOf(re)
+    // 2.1.2 C5 (audit T-1, the verifier's (b')): the months wholly before the re-read's first month hold exactly what the
+    // stored table held there —
+    // under both rules (the re-read has nothing there). UTC, boundary 0 throughout only.
+    const monthsOf = (a: Aggregator, p: Source): Map<string, Figures> => {
+      const m = new Map<string, Figures>()
+      for (const b of a.all()) {
+        if (b.source !== p) continue
+        const k = b.res === 'm' ? b.day : b.day.slice(0, 7)
+        if (!m.has(k)) m.set(k, zero())
+        addTo(m.get(k)!, { input: b.input, output: b.output, requests: b.requests })
+      }
+      return m
+    }
+    const firstMonth = new Map<Source, string>()
+    for (const b of re.all()) {
+      const k = b.res === 'm' ? b.day : b.day.slice(0, 7)
+      const have = firstMonth.get(b.source)
+      if (have === undefined || k < have) firstMonth.set(b.source, k)
+    }
+    const storedMonths = Object.fromEntries(PROVIDERS.map((p) => [p, monthsOf(agg, p)])) as Record<Source, Map<string, Figures>>
     re.carryHistory(Aggregator.carryFrom(snap), now, rule, transcriptMayBeThere)
     const result = totalsOf(re)
+    if (!zoneChanged) {
+      for (const p of PROVIDERS) {
+        const fm = firstMonth.get(p)
+        const rm = monthsOf(re, p)
+        for (const [m, s] of storedMonths[p]) {
+          if (fm !== undefined && m >= fm) continue
+          const r = rm.get(m) ?? zero()
+          if (!eq(r, s)) fail(`carry ${rule}: ${p} month ${m} before the re-read's first month ${fm}: stored ${show(s)} → result ${show(r)}`)
+        }
+      }
+    }
     for (const p of PROVIDERS) {
       if (!le(result[p], truth[p])) fail(`carry ${rule}: ${p} counted twice — ${show(result[p])} > truth ${show(truth[p])}`)
       if (!le(own[p], result[p])) fail(`carry ${rule}: ${p} the re-read's own ${show(own[p])} undercut — ${show(result[p])}`)
@@ -490,6 +620,7 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
         if (!f || (legacySaved && fillerUsed)) continue
         const g = newFile('claude', now)
         g.forkCopy = true
+        forked = true
         withWritable(g, () => fs.appendFileSync(g.path, f.lines.map((l) => `${l.text}\n`).join('')))
         for (const l of f.lines) g.lines.push({ text: l.text, delta: zero(), seen: false })
         g.oldest = f.oldest
@@ -632,6 +763,23 @@ const PINNED_LONG: Array<[number, number, string]> = [
   [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone'],
   [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures'],
 ]
+
+/** 2.1.2 C5 (audit T-1): a short batch of longer histories in the suite — fresh seeds, 120 steps each (about 9 s). */
+const LONG_BATCH: [number, number, number] = [610001, 6, 120]
+
+test(`2.1.2 C5 (audit T-1): ${LONG_BATCH[1]} longer generated histories (seeds ${LONG_BATCH[0]}–${LONG_BATCH[0] + LONG_BATCH[1] - 1}, ${LONG_BATCH[2]} steps each) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {
+  const faults = faultsPossible()
+  const failures: string[] = []
+  for (let seed = LONG_BATCH[0]; seed < LONG_BATCH[0] + LONG_BATCH[1]; seed++) {
+    try {
+      await runScenario(seed, { faults }, LONG_BATCH[2])
+    } catch (e) {
+      if (!(e instanceof CarryFailure)) throw e
+      failures.push(e.message)
+    }
+  }
+  assert.deepEqual(failures, [], failures.join('\n\n'))
+})
 
 for (const [seed, steps, what] of PINNED_LONG) {
   test(`2.1.2 C5: the generated history of seed ${seed} at ${steps} steps (${what}) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {

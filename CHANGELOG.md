@@ -182,6 +182,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   re-read's figure of the cell was larger) —, final when the carry added the stored final reply; tool calls the larger
   per name. Before, the re-read had read a fork's copy of the reply's first lines, the buckets kept the stored larger
   figures, and the original's next line added its growth from the copy's: output 442 → 692 for a truth of 478.
+* Audit round 2 (C5, T-1): test/carryScenario.test.ts checks where the usage lies, not only how much — after a carry the
+  months before the re-read's first month hold what the stored table held (both rules, also after deletions), after a
+  full scan each month the truth of its replies, with attribution on each project the truth of its transcripts and none
+  under no project, and no session record more than its transcript gave (each with its exclusion and the docs sentence);
+  the suite adds six fresh histories of 120 steps and the two pinned ones (about 49 s for the file).
 
 ## 2.1.1 — <date set at publish>
 

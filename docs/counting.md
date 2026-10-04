@@ -230,7 +230,9 @@ repeated its lines with the same `message.id` — Claude Code copies a conversat
 with `--fork-session`, and other tools found the same id in several session files (a ccusage release that
 deduplicated per session file counted about twice as much). Since 2.1.2 every counted reply's id is also kept as the first 48 bits of a SHA-256, never
 the id, per UTC day of the reply, six bytes each (base64); a reply whose id is there and no longer open is passed over
-whole. Days older than **45** are dropped — a transcript older than Claude Code's 30 days cannot be copied any more —
+whole. A reply copied into a fork while it was still being written, read again more than seven days later in a
+re-read behind 4,000 replies of other files, keeps the copy's figures: what the original added to it after the fork
+is not counted (2.1.1 counted the copied part twice). Days older than **45** are dropped — a transcript older than Claude Code's 30 days cannot be copied any more —
 and at most **200,000** ids are kept, the oldest days first: about 32 KB at 4,000 ids, 320 KB at 40,000 and 1.6 MB at
 200,000. Reading a reply costs about 2 to 8 microseconds more (measured on 4,000 to 200,000 new replies; 10 before).
 The open messages stay as they are. A copy of a reply older than 45 days — a session kept longer than Claude Code's

@@ -220,6 +220,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   C4's form let it go in its turn. A reply whose last line came nine days after its first, behind a burst of 4,100
   replies, was let go by the first few new ones and its growth passed over as a copy. It now joins the others as their
   newest and goes in its turn.
+* Audit round 2 (C5, L-6, seed 2000644 of the dry run): a limit the generated histories met and docs/counting.md now
+  states — a reply copied into a fork while it was still being written, read again more than seven days later in a
+  re-read that meets the copy, then 4,000 replies of other files, then the original, keeps the copy's figures (the
+  original's later lines are passed over as a copy; 2.1.1 counted the copied part twice). Pre-existing since C1 (the
+  same seed fails on 9088a65); the generator excludes a fork of a reply still being written in a history with the
+  4100-reply burst, with that sentence, and a test pins the limit.
 
 ## 2.1.1 — <date set at publish>
 

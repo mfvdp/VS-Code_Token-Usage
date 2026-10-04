@@ -1431,6 +1431,29 @@ test('2.1.2 C5 (F-6, found by the generated histories after T-2): an unfinished 
   }
 })
 
+test('2.1.2 C5 (L-6, found by the generated histories at seed 2000644, a documented limit): a reply copied into a fork while it was still being written, read again more than seven days later — the copy first, 4000 replies of other files, then the original — keeps the copy\'s figures; nothing is counted twice', () => {
+  const realNow = Date.now
+  const start = Date.UTC(2026, 2, 10, 12)
+  Date.now = () => start + 8 * 86_400_000
+  try {
+    const original = ctxFor({ file: CLAUDE_MAIN })
+    const copy = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'ffff-fork.jsonl') })
+    const other = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'bbbb-other.jsonl') })
+    const x = (output: number, final = false): string => claudeLine({ id: 'msg_l6_X', ts: start, final, usage: { input: 100, output } })
+    const agg = new Aggregator()
+    agg.addClaudeLine(x(5), copy)
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_l6_burst_${i}`, ts: start + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+    for (const l of [x(5), x(120), x(240, true)]) agg.addClaudeLine(l, original)
+    const output = agg.all().reduce((n, b) => n + b.output, 0)
+    // docs/counting.md: "keeps the copy's figures: what the original added to it after the fork is not counted".
+    assert.equal(output, 4000 + 5)
+    assert.equal(agg.all().reduce((n, b) => n + b.requests, 0), 4001, 'counted twice')
+    assert.equal(agg.claudeCopiesSkipped, 3)
+  } finally {
+    Date.now = realNow
+  }
+})
+
 test('2.1.2 C5 (audit T-2): a reply still being written is kept while finished replies are there to drop, however many unfinished replies of the last week were read before it (255, 256, 257, 513, 3000, 5000 — the verifier\'s case let the 257th go); its next line adds its growth; the table stays at 4000, also over a save and a restore, and the agent replay\'s table the same', () => {
   const now = Date.now()
   const parent = ctxFor({ file: CLAUDE_MAIN })

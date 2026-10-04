@@ -47,8 +47,11 @@
  *    usage lies after that day loses that usage"): no bound beyond (a) and (b);
  *  - a reply's last lines read more than seven days after they were written, behind 4000 replies of other files ("a
  *    reply of the last seven days whose last line has not come yet is let go after the finished ones");
- *  - a 2.1.1 window's save followed by a fork, or before a fork's copy is read, once 4000 newer replies pushed the copied ones out of the open messages
- *    ("A 2.1.1 window passes over the table and counts a copy as before");
+ *  - a 2.1.1 window's save followed by a fork, or before a fork's copy is read, once 4000 newer replies pushed the copied
+ *    ones out of the open messages ("A 2.1.1 window passes over the table and counts a copy as before");
+ *  - (2.1.2 C5, L-6) a fork of a reply still being written in a history with the 4100-reply burst ("A reply copied into a
+ *    fork while it was still being written, read again more than seven days later in a re-read behind 4,000 replies of
+ *    other files, keeps the copy's figures");
  *  - the tool table ("the tool calls of the hours near midnight in the last 90 days can be counted twice in the tool
  *    table — the token figures are not affected"): only the token figures are compared;
  *  - (b') and (c') after any change of zone or day boundary: the months are compared under UTC with the day from 00:00
@@ -166,6 +169,8 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
   let legacySaved = false
   /** 2.1.2 C5 (audit T-1): a Claude transcript was ever forked. */
   let forked = false
+  /** 2.1.2 C5 (L-6, seed 2000644): a fork copied a reply still being written. */
+  let forkOfOpen = false
   /** 2.1.2 C5 (audit T-1): a carry with attribution on met a stored file of the provider it could not read. */
   const unattributedRisk: Record<Source, boolean> = { claude: false, codex: false, gemini: false }
   const ctx = (): ScanContext => ({ attribution, projectSalt: 'salt', hashProjects: !names })
@@ -616,8 +621,12 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
         // A fork: a Claude transcript copied whole into a new file (claude --resume --fork-session), then written on.
         // Excluded: a 2.1.1 window drops the counted ids, and once 4000 newer replies pushed a reply out of the open ones
         // its copy counts again ("A 2.1.1 window passes over the table and counts a copy as before").
+        // Excluded too (2.1.2 C5, found at seed 2000644): a fork of a reply still being written, in a history with the
+        // 4100-reply burst — a re-read more than seven days later may read the copy, then the burst, then the original,
+        // whose later lines are then passed over ("A reply copied into a fork while it was still being written …").
         const f = live('claude').find((x) => readable(x) && x.lines.every((l) => l.seen) && now - x.oldest < 40 * DAY)
-        if (!f || (legacySaved && fillerUsed)) continue
+        if (!f || (legacySaved && fillerUsed) || (fillerUsed && f.open.length > 0)) continue
+        if (f.open.length > 0) forkOfOpen = true
         const g = newFile('claude', now)
         g.forkCopy = true
         forked = true
@@ -669,7 +678,7 @@ async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Pro
         }
         agg = restore(s)
         unchanged(before, 'a save and a restore')
-      } else if (r < 0.86 && !fillerUsed && !(legacySaved && files.some((f) => f.forkCopy === true && !f.deleted && f.lines.some((l) => !l.seen)))) {
+      } else if (r < 0.86 && !fillerUsed && !forkOfOpen && !(legacySaved && files.some((f) => f.forkCopy === true && !f.deleted && f.lines.some((l) => !l.seen)))) {
         // 4100 replies of two to five days ago in one new transcript (a history restored, a burst of agents): more than
         // the open messages hold, so a reply read before them is let go — one still streaming is kept (F-3).
         fillerUsed = true
@@ -762,6 +771,8 @@ test(`2.1.2 C4 (audit L-5): ${COUNT} generated histories (seeds ${FIRST}–${FIR
 const PINNED_LONG: Array<[number, number, string]> = [
   [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone'],
   [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures'],
+  [1001895, 40, 'F-6: an unfinished reply aged out of the seven days, its last line behind a burst'],
+  [2000644, 40, 'L-6: a fork of a reply still being written and the burst — excluded, the documented limit'],
 ]
 
 /** 2.1.2 C5 (audit T-1): a short batch of longer histories in the suite — fresh seeds, 120 steps each (about 9 s). */

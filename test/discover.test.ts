@@ -831,3 +831,46 @@ test('2.1.2 C4 (audit F-2): transcriptMayBeThere — a file there, and one whose
     fs.chmodSync(path.join(root, 'projects'), 0o755)
   }
 })
+
+test('2.1.2 C4 (audit F-4, found by the generated histories): Re-read Token History (before) after a Codex rollout was archived and before its new path could be read — the stored read position of its old path, which no sweep found gone, keeps Codex on the larger-of-two rule; once readable, the rollout is taken over and read on, a new turn counted once', async (t) => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '10', '01')
+  const archive = path.join(codexHome, 'archived_sessions')
+  fs.mkdirSync(day, { recursive: true })
+  fs.mkdirSync(archive, { recursive: true })
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] })
+  const T0 = Date.now() - 3 * 3_600_000
+  const tc = (k: number): string => codexTokenCount({ ts: T0 + k * 60_000, total: { input: 1000 * k, output: 100 * k, total: 1100 * k }, last: { input: 1000, output: 100, total: 1100 } })
+  const rollout = (id: string, turns: number): string =>
+    [codexMeta({ ts: T0, id, cwd: '/home/t/p' }), codexTurnContext(T0, 'gpt-5.4'), ...Array.from({ length: turns }, (_, i) => tc(i + 1))].map((l) => `${l}\n`).join('')
+  const name = 'rollout-2026-10-01T09-00-00-thread-f4a.jsonl'
+  const live = path.join(day, name)
+  const archived = path.join(archive, name)
+  fs.writeFileSync(live, rollout('thread-f4a', 2))
+  fs.writeFileSync(path.join(day, 'rollout-2026-10-01T09-00-00-thread-f4b.jsonl'), rollout('thread-f4b', 1))
+  const ctx = { attribution: 'project' as const, projectSalt: 'salt', hashProjects: true }
+  const input = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input, 0)
+  const stored = new Aggregator()
+  await scan(stored)
+  assert.equal(input(stored), 3000)
+  const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+  // Codex archives the thread; its new path cannot be read when the re-read comes.
+  fs.renameSync(live, archived)
+  fs.chmodSync(archived, 0o000)
+  const reread = Aggregator.fromSnapshot(undefined, 'project')
+  try {
+    try { fs.closeSync(fs.openSync(archived, 'r')); t.skip('running with the right to read any file: the fault cannot be made'); return } catch { /* the fault */ }
+    await scan(reread, { ctx })
+    assert.equal(input(reread), 1000)
+    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere)
+  } finally {
+    fs.chmodSync(archived, 0o644)
+  }
+  assert.equal(input(reread), 3000, 'the stored usage of the archived rollout was dropped')
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 3000)
+  fs.appendFileSync(archived, `${tc(3)}\n`)
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 4000)
+})

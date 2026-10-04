@@ -4522,11 +4522,28 @@ export class Aggregator {
     const firstDays = rule === 'before' ? this.firstDays(dayOfH) : new Map<Source, string>()
     // 2.1.2 C3 (audit R-1): a provider with a stored file the re-read did not read although it is there — a file it could
     // not open, a directory it could not walk — keeps the `max` rule: the re-read lacks that file's usage after the first day.
+    // 2.1.2 C4 (audit V-2): the stored read positions of files the re-read read under another path (a Codex rollout
+    // archived or unarchived in between) — by inode, for the providers whose moves the scan follows (`MovedCursors` in
+    // src/scan.ts: those without the agent tables).
+    const movedTo = new Map<string, string>()
+    for (const [file, cur] of this.cursors) {
+      const r = rootOf(file)
+      if (r === null || cur.ino < 0 || sourceHasAgentTree(r.source)) continue
+      movedTo.set(`${r.source}|${cur.ino}`, file)
+    }
+    const readElsewhere = (file: string, cur: Cursor): boolean => {
+      const r = rootOf(file)
+      const moved = r !== null && cur.ino >= 0 ? movedTo.get(`${r.source}|${cur.ino}`) : undefined
+      return moved !== undefined && moved !== file
+    }
     if (rule === 'before' && exists !== undefined) {
-      for (const file of old.cursors.keys()) {
-        if (this.cursors.has(file)) continue
+      for (const [file, cur] of old.cursors) {
+        if (this.cursors.has(file) || readElsewhere(file, cur)) continue
         const r = rootOf(file)
-        if (r !== null && firstDays.has(r.source) && exists(file)) firstDays.delete(r.source)
+        if (r === null || !firstDays.has(r.source)) continue
+        // 2.1.2 C4 (audit F-4): for a provider whose files move, one no sweep found gone may have moved where the re-read
+        // could not read it (a Codex rollout archived, its new path unreadable): it keeps the `max` rule too.
+        if (exists(file) || (!sourceHasAgentTree(r.source) && cur.goneSince === undefined)) firstDays.delete(r.source)
       }
     }
     const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? dayOfH(c.hour) : c.res === 'm' ? monthBounds(c.day).first : c.day)
@@ -4651,21 +4668,11 @@ export class Aggregator {
     // read position the re-read has none for, as it was — a file the re-read missed for a passing reason (it could not
     // be opened, its directory could not be walked) is read on from where it was, and one that is gone is marked by the
     // next sweep that walks its directory without a fault and fingerprinted by the roll-up after GONE_PRUNE_DAYS.
-    // 2.1.2 C4 (audit V-2): not the read position of a file the re-read read under another path — a Codex rollout archived
-    // or unarchived between the stored save and the re-read holds its inode under its new path, and the stale position of
-    // its old one would read it again from there once it is moved back. The providers whose moves the scan follows
-    // (`MovedCursors` in src/scan.ts: those without the agent tables) only.
-    const movedTo = new Map<string, string>()
-    for (const [file, cur] of this.cursors) {
-      const r = rootOf(file)
-      if (r === null || cur.ino < 0 || sourceHasAgentTree(r.source)) continue
-      movedTo.set(`${r.source}|${cur.ino}`, file)
-    }
+    // 2.1.2 C4 (audit V-2): not the read position of a file the re-read read under another path (`readElsewhere`, above) —
+    // a Codex rollout archived or unarchived between the stored save and the re-read holds its inode under its new path,
+    // and the stale position of its old one would read it again from there once it is moved back.
     for (const [file, cur] of old.cursors) {
-      if (this.cursors.has(file)) continue
-      const r = rootOf(file)
-      const moved = r !== null && cur.ino >= 0 ? movedTo.get(`${r.source}|${cur.ino}`) : undefined
-      if (moved !== undefined && moved !== file) continue
+      if (this.cursors.has(file) || readElsewhere(file, cur)) continue
       this.cursors.set(file, { ...cur })
     }
     return result

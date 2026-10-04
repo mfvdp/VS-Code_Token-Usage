@@ -289,7 +289,8 @@ the two figures. A provider whose transcripts are all gone keeps all of its hist
 its first byte; the read positions the reading did not meet and the fingerprints follow the rule above. A file that is
 there but could not be read — locked, without permission, in a directory that could not be walked — keeps its
 provider's figures from that day on by the larger of the two, and so does one under a configured directory that is
-away (a disk, a share), as a switch does, so its usage is not dropped while it
+away (a disk, a share), and a Codex rollout or Gemini CLI recording no sweep has found gone yet (an archived rollout
+may lie where the reading could not read it), as a switch does, so its usage is not dropped while it
 is read on from where it was; the next *Re-read Token History*, with the file readable, takes them from the
 transcripts again. The stored
 snapshot is written by every save until the reading is done, as above, so closing VS Code during it loses nothing. A

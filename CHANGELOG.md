@@ -139,6 +139,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   in the walk's order), at most `PENDING_KEPT_OPEN` (256) per trim; since C1 the later lines of such a reply were passed
   over as a copy, before C1 counted as a new reply. 100,000 replies read into an empty table, a third never finished
   (1,000 of them in the last week): 1.24–1.37 s before, 1.22–1.35 s after (three rounds, twice, the same script).
+* Audit round 2 (C4, F-4, found by the generated histories): under `before`, a stored read position of a provider whose
+  files move (no agent tables) that the re-read did not meet and no sweep marked gone (`goneSince`) keeps the provider on
+  `max` too — a Codex rollout archived after the last read whose new path could not be read lost its usage from the
+  first day on, and was then taken over and read on after it. `readElsewhere` (V-2's inode check) is shared by both loops.
 
 ## 2.1.1 — <date set at publish>
 

@@ -1397,12 +1397,46 @@ test('2.1.2 C4 (audit F-3, found by the generated histories): a scan that reads 
   const old = run(now - 8 * 86_400_000)
   assert.equal(output(old), 4000 + 5)
   assert.equal(old.claudeCopiesSkipped, 1)
-  // Only unfinished replies, 4001 of them: one trim passes over 256 (PENDING_KEPT_OPEN) and lets the 257th read go — the
-  // work stays bounded, and the replies passed over keep growing.
+  // Only unfinished replies, 4001 of them: the oldest read goes, the others keep growing. 2.1.2 (pinned and changed) by
+  // C5 (audit T-2): no longer the 257th after 256 passed over — the unfinished ones are kept apart.
   const open = new Aggregator()
   for (let i = 0; i <= 4000; i++) open.addClaudeLine(claudeLine({ id: `msg_f3_open_${i}`, ts: now - 86_400_000 + i * 1000, usage: { input: 1, output: 1 } }), other)
   for (const i of [0, 255, 256]) open.addClaudeLine(claudeLine({ id: `msg_f3_open_${i}`, ts: now - 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 9 } }), other)
   assert.equal(open.all().reduce((n, b) => n + b.requests, 0), 4001)
-  assert.equal(output(open), 4001 + 8 + 8, 'a reply passed over was let go, or the 257th kept')
+  assert.equal(output(open), 4001 + 8 + 8, 'a reply still open was let go, or the oldest kept')
   assert.equal(open.claudeCopiesSkipped, 1)
+})
+
+test('2.1.2 C5 (audit T-2): a reply still being written is kept while finished replies are there to drop, however many unfinished replies of the last week were read before it (255, 256, 257, 513, 3000, 5000 — the verifier\'s case let the 257th go); its next line adds its growth; the table stays at 4000, also over a save and a restore, and the agent replay\'s table the same', () => {
+  const now = Date.now()
+  const parent = ctxFor({ file: CLAUDE_MAIN })
+  const other = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'bbbb-other.jsonl') })
+  const third = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'cccc-third.jsonl') })
+  const output = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.output, 0)
+  for (const U of [0, 255, 256, 257, 513, 3000, 5000]) {
+    for (const restore of [false, true]) {
+      let agg = new Aggregator()
+      // U replies of two days ago that never got their last line (agents cut off), read first; then X, still being written.
+      for (let i = 0; i < U; i++) agg.addClaudeLine(claudeLine({ id: `msg_t2_u_${i}`, ts: now - 2 * 86_400_000 + i * 1000, usage: { input: 1, output: 1 } }), third)
+      agg.addClaudeLine(claudeLine({ id: 'msg_t2_X', ts: now - 60_000, usage: { input: 100, output: 5 } }), parent)
+      if (restore) {
+        const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
+        assert.ok(Object.keys(snap.pending).length <= 4000)
+        agg = Aggregator.fromSnapshot(snap)
+      }
+      // 4100 finished replies of three days ago in other files.
+      for (let i = 0; i < 4100; i++) agg.addClaudeLine(claudeLine({ id: `msg_t2_f_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+      const kept = U + 4100
+      assert.equal(output(agg), kept + 5, `U=${U}`)
+      agg.addClaudeLine(claudeLine({ id: 'msg_t2_X', ts: now - 40_000, final: true, usage: { input: 100, output: 400 } }), parent)
+      assert.equal(output(agg), kept + 400, `U=${U}${restore ? ', restored' : ''}: the reply still being written was let go`)
+      assert.equal(agg.claudeCopiesSkipped, 0, `U=${U}`)
+      assert.equal(Object.keys(agg.toSnapshot().pending ?? {}).length, 4000)
+    }
+  }
+  // The agent replay's own open messages are kept the same way, at most 4000.
+  const replay = new Aggregator()
+  const sub = ctxFor({ file: CLAUDE_MAIN.replace(/\.jsonl$/, '/subagents/agent-a1.jsonl'), isSub: true, agentsOnly: true })
+  for (let i = 0; i < 5000; i++) replay.addClaudeLine(claudeLine({ id: `msg_t2_r_${i}`, ts: now - 86_400_000 + i, final: i % 2 === 0, agentId: 'a1', usage: { input: 1, output: 1 } }), sub)
+  assert.equal((replay as unknown as { replayPending: { size: number } }).replayPending.size, 4000)
 })

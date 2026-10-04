@@ -187,6 +187,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   full scan each month the truth of its replies, with attribution on each project the truth of its transcripts and none
   under no project, and no session record more than its transcript gave (each with its exclusion and the docs sentence);
   the suite adds six fresh histories of 120 steps and the two pinned ones (about 49 s for the file).
+* Audit round 2 (C5, T-2, T-3): the open messages are a `PendingTable` in src/agg.ts — the replies still being written of
+  the last seven days in an insertion-ordered map of their own, the rest in another; a trim drops a head of the first
+  that has finished or aged out, then the oldest of the rest, then (nothing else left) the oldest unfinished, each in
+  O(1); both together hold at most 4000 (`PENDING_CAP`). The snapshot keeps its one `pending` list (the rest first),
+  and a restore sorts it again by `final` and the hour; the agent replay's table is one too. Before (C4, F-3), a trim
+  passed over at most 256 unfinished replies, so the 257th (513th, …) of the last week was let go ahead of finished ones,
+  and reading took 2.7 times as long once they filled the table. Measured with the verifier's script (two rounds,
+  dd01a90 / 9088a65 / now, ms): 100,000 replies a third unfinished 1683–1606 / 4632–5094 / 1566–1646; all unfinished
+  1731–1642 / 5052–5686 / 1522–1652; the clock a year behind 1523–1599 / 4979–5138 / 1520–1624; a year ahead
+  1544–1664 / 1672–1721 / 1606–1524; 300,000 all unfinished 4717–5067 / 16230–15788 / 5039–4791.
 
 ## 2.1.1 — <date set at publish>
 

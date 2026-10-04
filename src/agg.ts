@@ -328,13 +328,72 @@ export const GONE_PRUNE_DAYS = 45
 /** 2.1.2 C1 (audit A1-3): the months a fingerprint is kept; after them a file restored from a backup is read again. */
 export const GONE_KEEP_MONTHS = 13
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
-/**
- * 2.1.2 C4 (audit F-3): how many unfinished Claude replies one trim of the open messages passes over before it drops the
- * oldest read whatever it is — a bound on the work, not on what is kept.
- */
-const PENDING_KEPT_OPEN = 256
 /** 2.1.2 C4 (audit F-3): an unfinished Claude reply of these last days may still get its next lines. */
 const PENDING_OPEN_DAYS = 7
+/** The open messages kept at most (`Snapshot.pending`): the newest replies, so their streamed lines take their maximum. */
+const PENDING_CAP = 4000
+
+/**
+ * 2.1.2 C5 (audit T-2, T-3): the open messages (`Snapshot.pending`) as two insertion-ordered maps — the replies still
+ * being written of the last `PENDING_OPEN_DAYS` days of the clock (`final` false), and the rest (finished, or
+ * unfinished from before: an answer interrupted for good). A trim drops the oldest of the rest first and an unfinished
+ * one only when nothing else is left, each in O(1): before, one list was searched past at most 256 unfinished replies
+ * per trim (2.1.2 C4, F-3), which cost 2.7 times the reading time once they filled it and let the 257th go ahead of
+ * finished ones. Both together hold at most `PENDING_CAP`; nothing is added to the snapshot: it keeps one list (the
+ * rest first, then the unfinished), and a restore sorts it again by `final` and the hour.
+ */
+class PendingTable {
+  /** Finished, or unfinished from before the last `PENDING_OPEN_DAYS` days when it was read. */
+  private done = new Map<string, PendingMessage>()
+  /** Unfinished of the last `PENDING_OPEN_DAYS` days when it was read. */
+  private open = new Map<string, PendingMessage>()
+
+  get size(): number { return this.done.size + this.open.size }
+  has(id: string): boolean { return this.open.has(id) || this.done.has(id) }
+  get(id: string): PendingMessage | undefined { return this.open.get(id) ?? this.done.get(id) }
+  /** A known id keeps its place (a finished one moves out of the unfinished); a new one goes by `final` and its hour. */
+  set(id: string, p: PendingMessage): this {
+    if (this.open.has(id)) {
+      if (p.final) { this.open.delete(id); this.done.set(id, p) } else this.open.set(id, p)
+    } else if (this.done.has(id) || p.final || p.hour < PendingTable.recentHour()) this.done.set(id, p)
+    else this.open.set(id, p)
+    return this
+  }
+  /** Its last line came: the message joins the finished ones (as the newest of them). */
+  markFinal(id: string): void {
+    const p = this.open.get(id)
+    if (p === undefined) return
+    this.open.delete(id)
+    this.done.set(id, p)
+  }
+  delete(id: string): boolean { return this.open.delete(id) || this.done.delete(id) }
+  clear(): void { this.done.clear(); this.open.clear() }
+  values(): IterableIterator<PendingMessage> { return this.entriesOf(1) }
+  keys(): IterableIterator<string> { return this.entriesOf(0) }
+  [Symbol.iterator](): IterableIterator<[string, PendingMessage]> { return this.entriesOf(2) }
+  private *entriesOf<K extends 0 | 1 | 2>(k: K): Generator<K extends 0 ? string : K extends 1 ? PendingMessage : [string, PendingMessage]> {
+    for (const m of [this.done, this.open]) for (const e of m) yield (k === 0 ? e[0] : k === 1 ? e[1] : e) as never
+  }
+
+  /**
+   * Down to `limit`: an unfinished one first that has aged out of the window or finished meanwhile at the head of the
+   * unfinished (its place there was taken when it was read), then the oldest of the rest, and only then the oldest
+   * unfinished. O(1) per message dropped.
+   */
+  trim(limit = PENDING_CAP): void {
+    if (this.size <= limit) return
+    const recent = PendingTable.recentHour()
+    while (this.size > limit) {
+      const head = this.open.entries().next()
+      if (!head.done && (head.value[1].final || head.value[1].hour < recent)) { this.open.delete(head.value[0]); continue }
+      const oldest = this.done.keys().next()
+      if (!oldest.done) { this.done.delete(oldest.value); continue }
+      if (!head.done) this.open.delete(head.value[0])
+    }
+  }
+
+  private static recentHour(): number { return hourIndex(Date.now()) - PENDING_OPEN_DAYS * 24 }
+}
 /**
  * 2.1.2 C3 (audit R-2): the segments of `Snapshot.dayLabels` kept at most — one per change of the time configuration.
  * 2.1.2 C4 (audit V-4): 512 (was 64; a traveller with the default `system` zone adds two per trip) — about 28 KB at the
@@ -1901,7 +1960,7 @@ export interface GeminiQuality {
 
 export class Aggregator {
   private buckets = new Map<string, Bucket>()
-  private pending = new Map<string, PendingMessage>()
+  private pending = new PendingTable()
   private sessionMap = new Map<string, SessionRec>()
   /**
    * 1.14 §0a.6: the label table — per project key the newest line and, under `showProjectNames: basename`, the
@@ -1949,7 +2008,7 @@ export class Aggregator {
   private agentFileByToolUse = new Map<string, string>()
   private launchByAgent = new Map<string, string>()
   /** A replay's own open messages. `pending` belongs to the counting and a replay never touches it. */
-  private replayPending = new Map<string, PendingMessage>()
+  private replayPending = new PendingTable()
   /** What a replay keeps of the records it rebuilds (identity, spawner, outcome), keyed by path. */
   private replayKept = new Map<string, AgentRec>()
   /** Tool side table, keyed `source|day|model|name`. */
@@ -2785,6 +2844,7 @@ export class Aggregator {
     prev.webSearch = next.webSearch
     prev.webFetch = next.webFetch
     prev.final = prev.final || final
+    if (newlyFinal) pending.markFinal(id)
     return true
   }
 
@@ -2856,18 +2916,11 @@ export class Aggregator {
    * after the finished ones — a scan reads the files in the walk's order, not the replies' time, and a reply still being
    * written (or written while VS Code was closed) whose file came before 4000 replies of other files was let go, its next
    * lines then passed over as a copy (`claudeSeen`; before 2.1.2 counted as a new reply). An older unfinished one is an
-   * answer interrupted for good. At most `PENDING_KEPT_OPEN` are passed over per trim, then the oldest read goes.
+   * answer interrupted for good. 2.1.2 C5 (audit T-2, T-3): the unfinished ones of the last days are kept apart
+   * (`PendingTable`), so every finished one goes before any of them, in O(1).
    */
-  private trimPending(map: Map<string, PendingMessage> = this.pending, limit = 4000): void {
-    if (map.size <= limit) return
-    const recent = hourIndex(Date.now()) - PENDING_OPEN_DAYS * 24
-    let passed = 0
-    for (const [k, p] of map) {
-      if (map.size <= limit) return
-      map.delete(k)
-      // Passed over: an unfinished message goes to the end of the order, behind the finished ones.
-      if (!p.final && p.hour >= recent && passed++ < PENDING_KEPT_OPEN) map.set(k, p)
-    }
+  private trimPending(map: PendingTable = this.pending, limit = PENDING_CAP): void {
+    map.trim(limit)
   }
 
   // ---------------------------------------------------------------- Agents
@@ -4701,7 +4754,7 @@ export class Aggregator {
           left[f] -= take
           q[f] = (q[f] ?? 0) + take
         }
-        if (p.final && !q.final && left.outputFinal > 0) { q.final = true; left.outputFinal-- }
+        if (p.final && !q.final && left.outputFinal > 0) { q.final = true; left.outputFinal--; this.pending.markFinal(id) }
       }
       if (p.tools !== undefined) {
         const tools = q.tools ?? (q.tools = {})

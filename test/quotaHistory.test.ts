@@ -549,3 +549,48 @@ test('2.1.1 audit A2-4: a sample dated more than five minutes ahead of the clock
   assert.equal(h.add(state(BASE + 60_000, [win('session:300', 13, null)]), FP, BASE), 1)
   assert.equal(h.samples('claude', 'session:300', FP).length, 1)
 })
+
+// 2.1.1 audit A6-6: the leader saves the history every five minutes, and save() rewrote the file with the same content — a
+// new inode each time, which every other window's watcher answered with a reload of everything.
+test('2.1.1 audit A6-6: a save that would write what the file already holds leaves it alone; a new sample, a pruned one or a sample another window merged in writes it', () => {
+  const file = tmpFile('h.json')
+  const h = new QuotaHistory(file, 30)
+  h.load()
+  h.add(state(BASE, [win('w', 10, null)]), FP, BASE)
+  h.prune(BASE)
+  h.save()
+  const ino = (): number => fs.statSync(file).ino
+  const first = ino()
+  const text = fs.readFileSync(file, 'utf8')
+  // Five minutes later, nothing new: the timer's prune and save.
+  h.prune(BASE + 300_000)
+  h.save()
+  assert.equal(ino(), first, 'an unchanged history was rewritten')
+  assert.equal(fs.readFileSync(file, 'utf8'), text)
+  // A new reading is written.
+  h.add(state(BASE + H, [win('w', 20, null)]), FP, BASE + H)
+  h.save()
+  assert.notEqual(ino(), first)
+  // Another window's sample in the file, none of ours new: the merge is what the file holds — nothing to write.
+  const other = new QuotaHistory(file, 30)
+  other.load()
+  other.add(state(BASE + 2 * H, [win('w', 30, null)]), FP, BASE + 2 * H)
+  other.save()
+  const merged = ino()
+  h.save()
+  assert.equal(ino(), merged)
+  const c = new QuotaHistory(file, 30)
+  c.load()
+  assert.deepEqual(c.samples('claude', 'w', FP).map((s) => s.p), [10, 20, 30])
+  // A prune that drops a sample writes the file without it.
+  h.prune(BASE + 40 * 24 * H)
+  h.save()
+  const d = new QuotaHistory(file, 30)
+  d.load()
+  assert.deepEqual(d.samples('claude', 'w', FP).map((s) => s.p), [])
+  // A file that went missing is written again.
+  fs.unlinkSync(file)
+  h.add(state(BASE + 41 * 24 * H, [win('w', 50, null)]), FP, BASE + 41 * 24 * H)
+  h.save()
+  assert.ok(fs.existsSync(file))
+})

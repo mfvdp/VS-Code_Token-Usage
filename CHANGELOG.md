@@ -127,6 +127,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   did not write the document for with the whole page; shown again, the retained view gets only the changed sections
   (66 KB → 0 bytes in the full test fixture with nothing changed).
 * docs/export.md says what the `hour` column holds: the hour's start as hours since 1970-01-01 UTC.
+* **Less work while Claude Code writes.** The leading window saves the token snapshot at most every 30 seconds while a
+  session writes (it was every 5 s, every 10 s while agents ran; the first change after a quiet spell still at the
+  next tick, the exit save as before), and a following window reads the snapshot again only when it changed; the
+  quota history is not rewritten when nothing in it changed. `~/.claude.json` is parsed again only when it changed
+  (a 20 MB file: 79 ms every 5 s in every window before), and a transcript's placement is worked out once per file,
+  not per line (a cold scan with attribution on: about a third faster on synthetic data).
 
 ## 2.1.0 — <date set at publish>
 

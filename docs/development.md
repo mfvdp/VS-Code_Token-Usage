@@ -653,3 +653,14 @@ large agent run 15 ms instead of 17 — measured on the developer's machine, not
   31 in UTC, before and after measured on one day (the machine's figures move from day to day). And a
   cost series asked for without pricing options is priced through one frozen empty options object
   (`NO_PRICING`), not a new one per bucket, so `priceOf` keeps one memo for it.
+* **2.1.1: a transcript's placement, `~/.claude.json`, the history file.** `claudePlacement` (`src/agg.ts`) keeps its
+  last answer — a transcript's session, run and project segment are the same for every line of it — for the roots it
+  was found under: a cold scan of 200 synthetic transcripts with attribution on took a median 3.6–3.8 s instead of
+  5.1–5.3 s. `readClaudeJsonUtilization` (`src/quota.ts`) parses `~/.claude.json` again only when its inode, size or
+  modification time moved, and decides the 24 h staleness on every call: on a synthetic 20 MB file a read every five
+  seconds took a median 79 ms, now under 0.1 ms. And `QuotaHistory.save()` leaves a file alone that already holds what
+  it would write, so the five-minute save of a quiet machine no longer gives `quotaHistory.json` a new inode that
+  every other window answered with a reload. The leader's timed save of the token snapshot runs at most every 30
+  seconds while a session writes (`AGENT_SAVE_MS`; 2 writes a minute where there were 12, 14 MB a minute instead of
+  86 MB on a 7.2 MB snapshot), and a following window reads the snapshot again only when `state.json` changed —
+  not for a write of the quota files.

@@ -613,3 +613,45 @@ test('an expired token is reported as such, a missing one as missing — never w
       assert.ok((none as { error: string }).error.includes(file))
     })
 })
+
+// 2.1.1 audit A6-5: ~/.claude.json grows with Claude Code's project history to many MB, and every window read and parsed it
+// whole every few seconds, unchanged or not.
+test('2.1.1 audit A6-5: claude.json is read again only when its stamp moved — the staleness still follows the clock; a rewrite of another size or time is read', () => {
+  const file = path.join(scratchDir('tp-claudejson'), '.claude.json')
+  const body = (percent: number): string => JSON.stringify({ cachedUsageUtilization: {
+    fetchedAtMs: BASE - 60_000,
+    utilization: { limits: [{ kind: 'session', group: 'session', percent, resets_at: null, scope: null }] },
+  } })
+  fs.writeFileSync(file, body(7))
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const real = nodeFs.readFileSync
+  let reads = 0
+  nodeFs.readFileSync = function (this: unknown, ...args: unknown[]) {
+    if (args[0] === file) reads++
+    return (real as (...a: unknown[]) => unknown).apply(this, args)
+  } as typeof fs.readFileSync
+  try {
+    const percentOf = (r: ReturnType<typeof readClaudeJsonUtilization>): number | undefined => r.state.windows[0]?.percent
+    assert.equal(percentOf(readClaudeJsonUtilization(file, BASE)), 7)
+    assert.equal(percentOf(readClaudeJsonUtilization(file, BASE + 5_000)), 7)
+    assert.equal(reads, 1, 'an unchanged file was read again')
+    // A day later the same reading is stale — decided by the clock, without a read.
+    const later = readClaudeJsonUtilization(file, BASE + 25 * 3_600_000)
+    assert.ok(later.state.problem?.startsWith('stale'), later.state.problem ?? '')
+    assert.equal(reads, 1)
+    // Claude Code rewrites it: another size, and the same size at another time — each is read.
+    fs.writeFileSync(file, body(42))
+    assert.equal(percentOf(readClaudeJsonUtilization(file, BASE)), 42)
+    assert.equal(reads, 2)
+    fs.writeFileSync(file, body(43))
+    const t = new Date(BASE + 3_600_000)
+    fs.utimesSync(file, t, t)
+    assert.equal(percentOf(readClaudeJsonUtilization(file, BASE)), 43)
+    assert.equal(reads, 3)
+    // Gone: no file, whatever was read before.
+    fs.unlinkSync(file)
+    assert.equal(readClaudeJsonUtilization(file, BASE).state.problemKind, 'noFile')
+  } finally {
+    nodeFs.readFileSync = real
+  }
+})

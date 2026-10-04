@@ -112,15 +112,21 @@ const TICK_MS = 1000
  * ingest at once, the rest of the page the next whole rebuild.
  */
 export const VM_MIN_INTERVAL_MS = 5000
-/** The timed save's period. */
+/** The timed save's period: how often the timer looks whether there is something to save. */
 export const SAVE_MS = 5000
 /**
  * 1.6 L5: while the agent poll is on — agents at work, their lines arriving every few seconds —
  * the timed save runs at most this often. The replay's save, the exit save and a lost lease are
  * not affected: the snapshot's cursors and counts are always saved together, so the next leader
- * reads on from whatever the last save held.
+ * reads on from whatever the last save held. 2.1.1 audit A6-4 (pinned and changed: 10 s while agents ran, every 5 s
+ * otherwise): at most every 30 s whenever a session writes, agents or not — each save stringifies and writes the whole
+ * snapshot (7.2 MB on a heavy synthetic profile, about 60 ms of the leader's main thread) and makes every other window
+ * read and parse it again (about 70 ms each). A first change after a quiet spell is still saved at the next tick. What a
+ * longer interval costs is only time: a window that crashes loses at most the last 30 s of progress, which the next
+ * leader reads again from the saved cursors — nothing is lost and nothing counted twice —, and the other windows show
+ * the counts up to about 31 s late.
  */
-export const AGENT_SAVE_MS = 10_000
+export const AGENT_SAVE_MS = 30_000
 const INGEST_DEBOUNCE_MS = 400
 const SWEEP_MS = 60_000
 const QUOTA_TICK_MS = 30_000
@@ -1507,9 +1513,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
   }
 
-  function followerReload(): void {
-    agg = restoreFollowerAgg(loadSnapshot(paths.state))
-    snapshotBytes = fileSize(paths.state)
+  /**
+   * 2.1.1 audit A6-4: the leader's state.json as a follower last read it — its inode, size and modification time. A
+   * reload the watcher started for quota.json or quotaHistory.json (the quota poll, the five-minute history save) reads
+   * the token snapshot again only when it changed: the parse and the restore of a large snapshot take tens of
+   * milliseconds of the window's main thread, every time.
+   */
+  let followerStateStamp: string | null = null
+  function stateStamp(): string | null {
+    try {
+      const st = fs.statSync(paths.state)
+      return `${st.ino}:${st.size}:${st.mtimeMs}`
+    } catch {
+      return null
+    }
+  }
+
+  /** `onlyChanged`: the watcher's call — the token snapshot is read again only when its stamp moved (see above). */
+  function followerReload(onlyChanged = false): void {
+    const stamp = stateStamp()
+    if (!onlyChanged || stamp === null || stamp !== followerStateStamp) {
+      agg = restoreFollowerAgg(loadSnapshot(paths.state))
+      snapshotBytes = fileSize(paths.state)
+      followerStateStamp = stamp
+    }
     history.load()
     // The leader has just written; whatever the manager last read is one step behind — quota.json's poll readings
     // included (2.1.1 audit A2-1: they were read once, at activation).
@@ -1522,7 +1549,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     if (followerWatchers.length > 0) return
     followerWatchers.push(...watchFiles([paths.state, paths.quota, paths.history], () => {
       if (followerTimer) clearTimeout(followerTimer)
-      followerTimer = setTimeout(() => { followerTimer = undefined; followerReload() }, FOLLOWER_DEBOUNCE_MS)
+      followerTimer = setTimeout(() => { followerTimer = undefined; followerReload(true) }, FOLLOWER_DEBOUNCE_MS)
     }))
   }
 
@@ -2469,9 +2496,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // keeps the state dirty for the next tick: it would refuse this one and lose the change.
     if (!dirty || scanning || ingesting || replayRun !== null || saving) return
     // 1.6 L5: while agents run, every few seconds brings a line, and the state file is rewritten
-    // at most every AGENT_SAVE_MS instead of at every tick of this timer.
+    // at most every AGENT_SAVE_MS instead of at every tick of this timer — 2.1.1 audit A6-4: while any session writes.
     const now = Date.now()
-    if (!timedSaveDue(now, lastTimedSave, agentPoll.on)) return
+    if (!timedSaveDue(now, lastTimedSave)) return
     lastTimedSave = now
     dirty = false
     void saveState()
@@ -2796,13 +2823,13 @@ export class LiveCadence {
 }
 
 /**
- * Whether a tick of the timed save may write the state: always while the agent poll is off; while
- * it is on, once AGENT_SAVE_MS have passed since the last timed save. The timer ticks every
- * SAVE_MS and a tick comes a little early or late: half a period of slack keeps the cadence at
- * every second tick rather than every third.
+ * Whether a tick of the timed save may write the state: once AGENT_SAVE_MS have passed since the last timed save (2.1.1
+ * audit A6-4: whether the agent poll is on or not — the poll's flag no longer decides it). The timer ticks every SAVE_MS and a
+ * tick comes a little early or late: half a period of slack keeps the cadence at every sixth tick rather than every
+ * seventh.
  */
-export function timedSaveDue(now: number, lastSave: number | null, pollOn: boolean): boolean {
-  if (!pollOn || lastSave === null || now < lastSave) return true
+export function timedSaveDue(now: number, lastSave: number | null): boolean {
+  if (lastSave === null || now < lastSave) return true
   return now - lastSave >= AGENT_SAVE_MS - SAVE_MS / 2
 }
 

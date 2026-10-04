@@ -445,3 +445,25 @@ test('2.1 §3 A3 rule 7 (win32 only — skipped elsewhere): real C:\\Users\\U\\A
     configureRoots()
   }
 })
+
+// 2.1.1 audit A6-7: claudePlacement is constant per file and was computed again for every counted line (path walk, roots,
+// path.relative) — about a tenth of a cold scan with attribution on. Its last answer is kept, for the roots it was found under.
+test('2.1.1 audit A6-7: claudePlacement answers a file it just placed from its last answer — the same placement, a copy the caller may change —, and places it again under other roots', () => {
+  const v = (name: string): string => path.join(path.sep, 'virtual', name)
+  const { claude } = configureRoots({ claude: [v('a6-7-a')], codex: [v('a6-7-codex')], gemini: [v('a6-7-gemini')] })
+  try {
+    const file = path.join(claude[0], '-home-u-proj', 'sub', 'sess-1.jsonl')
+    const first = claudePlacement(file, false)
+    assert.equal(first.slug, '-home-u-proj')
+    first.slug = 'changed by the caller'
+    assert.equal(claudePlacement(file, false).slug, '-home-u-proj')
+    assert.deepEqual(claudePlacement(file, false), { ...first, slug: '-home-u-proj' })
+    // The same file as a subagent's is another question.
+    assert.notDeepEqual(claudePlacement(file, true), claudePlacement(file, false))
+    // Under a root one level further down, the segment below it is another one.
+    configureRoots({ claude: [path.join(claude[0], '-home-u-proj')], codex: [v('a6-7-codex')], gemini: [v('a6-7-gemini')] })
+    assert.equal(claudePlacement(file, false).slug, 'sub')
+  } finally {
+    configureRoots()
+  }
+})

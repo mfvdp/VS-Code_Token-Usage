@@ -11,6 +11,11 @@ import { QUOTA_FUTURE_SLACK_MS, QuotaOrigin, QuotaSample, QuotaState, Source } f
 /** Schema of `quotaHistory.json`. A file with any other version is not ours to edit. */
 export const HISTORY_VERSION = 1
 
+/** The file's text for a list of samples — what writeFile writes, and what save() compares the file with (2.1.1 audit A6-6). */
+function historyText(list: QuotaSample[]): string {
+  return JSON.stringify({ version: HISTORY_VERSION, samples: list })
+}
+
 /** Hard ceiling independent of retention: 20 000 samples are roughly 1.5 MB of JSON. */
 const DEFAULT_MAX_SAMPLES = 20_000
 
@@ -318,6 +323,8 @@ export class QuotaHistory {
   private loaded = false
   /** At most one `.corrupt-<ts>` copy per instance — a broken file must not breed copies. */
   private corruptKept = false
+  /** 2.1.1 audit A6-6: the file's text as the last readFile() found it; null when it could not be read. */
+  private lastRead: string | null = null
   /**
    * The `now` of the last `prune`. A save merges the file back in, and without the horizon the
    * merge would resurrect every sample the prune had just dropped — retention and thinning
@@ -380,6 +387,9 @@ export class QuotaHistory {
     let list = [...merged.values()].sort((a, b) => a.t - b.t)
     list = this.horizon === null ? this.capped(list) : this.trimmed(list, this.horizon)
     this.setItems(list)
+    // 2.1.1 audit A6-6: the file already says exactly this — the five-minute save of a quiet machine — so it is left
+    // alone: a rewrite gave it a new inode, and every other window's watcher answered that with a reload.
+    if (this.lastRead !== null && this.lastRead === historyText(list)) return
     this.writeFile(list)
   }
 
@@ -526,11 +536,13 @@ export class QuotaHistory {
 
   private readFile(): QuotaSample[] {
     let raw: string
+    this.lastRead = null
     try {
       raw = fs.readFileSync(this.file, 'utf8')
     } catch {
       return []
     }
+    this.lastRead = raw
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
@@ -560,7 +572,7 @@ export class QuotaHistory {
     const tmp = `${this.file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      fs.writeFileSync(tmp, JSON.stringify({ version: HISTORY_VERSION, samples: list }))
+      fs.writeFileSync(tmp, historyText(list))
       fs.renameSync(tmp, this.file)
     } catch {
       try {

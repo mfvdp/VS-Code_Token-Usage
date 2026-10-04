@@ -2742,27 +2742,32 @@ test('a whole rebuild that failed leaves the bucket change stale and is tried ag
   assert.deepEqual(full, [0, 6_000, 3_000])
 })
 
-test('the timed save runs every 10 s while the agent poll is on and every 5 s while it is off (1.6 L5)', () => {
+// 2.1.1 audit A6-4 (pinned and changed: every 10 s while the agent poll was on and every 5 s while it was off): each save
+// writes the whole snapshot and makes every other window parse it again, so the timer saves at most every 30 s while any
+// session writes; a first change after a quiet spell is saved at the next tick.
+test('the timed save runs at most every 30 s while a session writes, the agent poll on or off; the first tick after a quiet spell saves (1.6 L5, 2.1.1 audit A6-4)', () => {
   const { ext } = lazy()
   assert.equal(ext.SAVE_MS, 5000)
-  assert.equal(ext.AGENT_SAVE_MS, 10_000)
-  const saves = (pollOn: boolean): number[] => {
+  assert.equal(ext.AGENT_SAVE_MS, 30_000)
+  const saves = (): number[] => {
     const out: number[] = []
     let last: number | null = null
-    // The save timer's ticks, a few milliseconds early or late each.
-    for (let i = 1; i <= 12; i++) {
+    // A minute of the save timer's ticks, a few milliseconds early or late each, with something to save at every one.
+    for (let i = 1; i <= 24; i++) {
       const at = i * ext.SAVE_MS + (i % 2 === 0 ? 7 : -7)
-      if (ext.timedSaveDue(at, last, pollOn)) { out.push(at); last = at }
+      if (ext.timedSaveDue(at, last)) { out.push(at); last = at }
     }
     return out
   }
-  const on = saves(true)
-  assert.equal(on.length, 6)
-  for (let i = 1; i < on.length; i++) assert.ok(Math.abs(on[i] - on[i - 1] - 10_000) <= 20, on.join(', '))
-  assert.equal(saves(false).length, 12)
-  // The first tick always saves, and a clock that went back is no reason to wait.
-  assert.equal(ext.timedSaveDue(1_000, null, true), true)
-  assert.equal(ext.timedSaveDue(1_000, 50_000, true), true)
+  const two = saves()
+  assert.equal(two.length, 4, two.join(', '))
+  for (let i = 1; i < two.length; i++) assert.ok(Math.abs(two[i] - two[i - 1] - 30_000) <= 20, two.join(', '))
+  // The first tick always saves, a quiet spell longer than the interval saves at once, and a clock that went back is no
+  // reason to wait.
+  assert.equal(ext.timedSaveDue(1_000, null), true)
+  assert.equal(ext.timedSaveDue(100_000, 60_000), true)
+  assert.equal(ext.timedSaveDue(70_000, 60_000), false)
+  assert.equal(ext.timedSaveDue(1_000, 50_000), true)
 })
 
 test('a journal line pushes the Agents section and the status bar entry alone; a whole rebuild would have pushed more (1.6 L5, O1)', async () => {
@@ -2811,7 +2816,9 @@ test('a journal line pushes the Agents section and the status bar entry alone; a
   }
 })
 
-test('while the agent poll is on the state is saved every 10 s, while it is off every 5 s, and the exit save writes what is left (1.6 L5)', async () => {
+// 2.1.1 audit A6-4 (pinned and changed: every 10 s with the poll on — ticks 1 and 3 —, every 5 s with it off — every tick):
+// at most every 30 s either way, so of seven ticks five seconds apart the first and the seventh save.
+test('while a session writes the state is saved at most every 30 s, the agent poll on or off, and the exit save writes what is left (1.6 L5, 2.1.1 audit A6-4)', async () => {
   const promises = (require('fs') as typeof fs).promises as unknown as {
     writeFile: (...args: unknown[]) => Promise<void>
     rename: (...args: unknown[]) => Promise<void>
@@ -2846,7 +2853,7 @@ test('while the agent poll is on the state is saved every 10 s, while it is off 
       }
       const timed: number[] = []
       const rollups = (): number => state.logText().split('Roll-up:').length
-      for (let tick = 1; tick <= 4; tick++) {
+      for (let tick = 1; tick <= 7; tick++) {
         offset += 5000
         // The roll-up leaves the state to be saved, as an ingest would. The ingest a leader's start
         // schedules (400 ms after it) may still be reading when the ticks begin, after a fast cold
@@ -2883,20 +2890,20 @@ test('while the agent poll is on the state is saved every 10 s, while it is off 
   }
   Date.now = () => realNow() + offset
   try {
-    // An agent at work in an active session: the poll is on, and every second tick saves.
+    // An agent at work in an active session: the poll is on, and the first and the seventh tick save.
     const busy = makeFixture()
     writeAgentWorld(busy)
     const on = await run(busy, true)
-    assert.deepEqual(on.timed, [1, 3], `timed saves at ticks ${on.timed.join(', ')}`)
+    assert.deepEqual(on.timed, [1, 7], `timed saves at ticks ${on.timed.join(', ')}`)
     assert.equal(on.exit, 1, 'no exit save')
     assert.ok(readState(busy)?.agents, 'the exit state is not whole')
 
-    // Every session quiet for eleven minutes and no agent: the poll is off, and every tick saves.
+    // Every session quiet for eleven minutes and no agent: the poll is off, and the same ticks save.
     const quiet = makeFixture()
     const own = path.join(quiet.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
     fs.writeFileSync(own, fs.readFileSync(own, 'utf8').split(new Date(T).toISOString()).join(new Date(T - 11 * MINUTE).toISOString()))
     const off = await run(quiet, false)
-    assert.deepEqual(off.timed, [1, 2, 3, 4], `timed saves at ticks ${off.timed.join(', ')}`)
+    assert.deepEqual(off.timed, [1, 7], `timed saves at ticks ${off.timed.join(', ')}`)
     assert.equal(off.exit, 1, 'no exit save')
   } finally {
     promises.writeFile = realWrite
@@ -6814,6 +6821,41 @@ test('2.1.1 audit A3-4 (a): a follower never reads the transcripts — Rescan, C
   } finally {
     intervals.restore()
   }
+})
+
+// 2.1.1 audit A6-4: a follower watches state.json, quota.json and quotaHistory.json and reloaded all three on a change of
+// any — the leader's five-minute history save and every quota write made each follower parse the whole token snapshot again.
+test('2.1.1 audit A6-4: a follower reads the token snapshot again only when state.json changed — a write of quota.json or of the quota history reloads those alone; a new state.json is read', async () => {
+  const fx = makeFixture()
+  await seedSnapshot(fx, 8)
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  // The module object itself (the bundle's namespace of it reads its properties at each call).
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const realRead = nodeFs.readFileSync
+  let stateReads = 0
+  const counting = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(fx.stateFile)) stateReads++
+    return (realRead as (...a: unknown[]) => unknown).apply(this, args)
+  }
+  nodeFs.readFileSync = counting as typeof fs.readFileSync
+  try {
+    await activateHost(fx, REPO)
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(1_500)
+    stateReads = 0
+    // The leader's history save and a quota write: the watcher fires, the follower reloads after its debounce.
+    fs.writeFileSync(path.join(fx.storage, 'quotaHistory.json'), JSON.stringify({ version: 1, samples: [] }))
+    fs.writeFileSync(path.join(fx.storage, 'quota.json'), JSON.stringify({}))
+    await sleep(1_600)
+    assert.equal(stateReads, 0, 'a quota or history write made the follower parse the token snapshot again')
+    // The leader saves: the snapshot is read.
+    const text = String(realRead(fx.stateFile, 'utf8'))
+    fs.writeFileSync(fx.stateFile, text + ' ')
+    await waitFor('the follower read the new snapshot', () => stateReads > 0)
+  } finally {
+    nodeFs.readFileSync = realRead
+  }
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
 
 test('2.1.1 audit A3-5: a token snapshot that is cut short, or of a version this build does not read, is kept as state.json.unreadable-<ms> before the transcripts are read again, and the log says so; a readable one is left alone', async () => {

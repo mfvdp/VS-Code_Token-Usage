@@ -25,7 +25,8 @@ token snapshot like every provider's ([Quota sources](quota-sources.md)).
   leaves no sample, so a quiet hour shows one reading, not four; the quota card's age is the
   fetch's, the sparkline's last dot the last change. A sample that is kept is on disk right after
   the fetch that brought it — the file is saved at once, and again every five minutes and when
-  the window closes.
+  the window closes; since 2.1.1 a save that would write what the file already holds leaves it
+  alone, so the other windows do not reload for nothing.
 * **Identity.** Streams of different accounts never mix. The fingerprint is derived from the
   hashed account uuid in `~/.claude.json` where that is readable, otherwise the plan type — and
   for Codex from the plan type plus the set of limit ids. Never from the token.

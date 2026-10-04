@@ -8,7 +8,7 @@ import * as path from 'path'
 import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgentTree } from './adapters'
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
-import { rootOf } from './discover'
+import { rootOf, rootsFor } from './discover'
 import { PricingOptions, costOfBucket, isCustomPricing, longContextAbove } from './prices'
 import {
   OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, foldedKeyPair, isProjectKey, keyCaseFolds, keySlug,
@@ -514,12 +514,22 @@ export interface ClaudePlacement {
  * (1.14 §0a.1), at any depth.
  */
 export function claudePlacement(file: string, isSub: boolean): ClaudePlacement {
-  const place = placementByLayout(file, isSub)
+  // 2.1.1 audit A6-7: constant per file, and asked for every counted line of it with attribution on — the last answer is
+  // kept, for the roots it was found under (configureRoots makes every provider's list anew).
+  const m = placementMemo
+  const roots = rootsFor('claude')
+  if (m !== null && m.file === file && m.isSub === isSub && m.roots === roots) return { ...m.place }
+  const layout = placementByLayout(file, isSub)
   // 1.14 §0a.1 (Review 2 F2): the key's segment is the first below the root — a `.jsonl` deeper in a project
   // directory than Claude Code writes one (a fixture, a copied transcript) belongs to that directory, never to its own.
   const r = rootOf(file)
-  return r !== null && r.source === 'claude' ? { ...place, slug: claudeProjectSegment(r.root, file) } : place
+  const place = r !== null && r.source === 'claude' ? { ...layout, slug: claudeProjectSegment(r.root, file) } : layout
+  placementMemo = { file, isSub, roots, place }
+  return { ...place }
 }
+
+/** 2.1.1 audit A6-7: claudePlacement's last answer and what it was asked. */
+let placementMemo: { file: string; isSub: boolean; roots: readonly string[]; place: ClaudePlacement } | null = null
 
 /** claudePlacement's reading of the path's own layout: the session, the workflow run and the directory above them. */
 function placementByLayout(file: string, isSub: boolean): ClaudePlacement {

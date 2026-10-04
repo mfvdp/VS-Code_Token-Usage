@@ -692,7 +692,9 @@ test('docs/agents.md states the limits the tree, the push and the sanitisers wor
     [`The largest usage first, at most **${WEEK_ROWS}** rows`, 'the rows of the 7-day block'],
     // 1.6 L5 (P11): how often the other sections follow while agents write, and the save cadence.
     [`at most once every **${Number(wholeEvery[1]) / 1000} seconds**, the tree and the status bar at every read`, 'the whole rebuild\'s interval'],
-    [`the state is saved at most once every **${Number(agentSave[1]) / 1000} seconds** instead of every ${Number(saveEvery[1]) / 1000}`, 'the save cadence while agents run'],
+    // 2.1.1 audit (pinned and changed: "… seconds** instead of every 5" while agents ran): A6-4 — the cadence whenever a
+    // session writes, and what it was.
+    [`the state is saved at most once every **${Number(agentSave[1]) / 1000} seconds** while lines arrive — agents running or not; until then every ${Number(saveEvery[1]) / 1000} seconds`, 'the save cadence while a session writes'],
     [`**The ${TOP_AGENTS} largest agents** by usage`, 'the largest agents the 7-day block names'],
     [`at most ${AGENT_META_MAX_BYTES / 1024} KB`, 'the sidecar size cap'],
     [`at most ${AGENT_NAME_MAX_CHARS} characters of \`${name[1]}\``, 'the type and alias cap'],
@@ -5789,7 +5791,8 @@ test('the pages carry the sentences of the 1.15 documentation package, held to t
   assert.equal(Math.round(0.2 * 168 * 10) / 10, 33.6)
   assert.ok(flatText(doc.promptCache).includes('`prompt cache · expired at 21:40 (last reading)`, with the day in front — `expired at 2026-09-28 22:10` — when that expiry lay on an earlier day.'))
   assert.ok(flatText(doc.history).includes('A fetch whose windows all repeat the previous reading therefore leaves no sample, so a quiet hour shows one reading, not four'))
-  assert.ok(flatText(doc.history).includes('A sample that is kept is on disk right after the fetch that brought it — the file is saved at once, and again every five minutes and when the window closes.'))
+  // 2.1.1 audit (pinned and changed: the sentence ended at "closes"): A6-6 — a save that changes nothing writes nothing.
+  assert.ok(flatText(doc.history).includes('A sample that is kept is on disk right after the fetch that brought it — the file is saved at once, and again every five minutes and when the window closes; since 2.1.1 a save that would write what the file already holds leaves it alone, so the other windows do not reload for nothing.'))
   assert.ok(readDoc('src/quotaManager.ts').includes('if (this.history.add('), 'the history is no longer saved at the fetch: say so in docs/history.md')
 
   // sessions.md: the Quick Pick's rows (told apart by their key), the closed switch, the follower, the folded line's places.

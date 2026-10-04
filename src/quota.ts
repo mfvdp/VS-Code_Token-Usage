@@ -757,16 +757,36 @@ export interface ClaudeJsonReading {
  * and reading it would break a published promise, so the plan stays absent until
  * a usage response carries one — or the user names it in the settings.
  */
+/** 2.1.1 audit A6-5: the last read of `~/.claude.json` — the file, its stamp, and the one block taken from it. */
+let claudeJsonMemo: { file: string; stamp: string; valid: boolean; cached: unknown } | null = null
+
 export function readClaudeJsonUtilization(file: string, now = Date.now()): ClaudeJsonReading {
-  let txt: string
-  try { txt = fs.readFileSync(file, 'utf8') } catch {
+  // 2.1.1 audit A6-5: the file grows with Claude Code's project history to many MB, and the quota manager asks every few
+  // seconds in every window: it is read and parsed again only when its inode, size or modification time moved. What
+  // depends on `now` — the 24 h staleness — is decided on every call.
+  let stamp: string
+  try {
+    const st = fs.statSync(file)
+    stamp = `${st.ino}:${st.size}:${st.mtimeMs}`
+  } catch {
     return { state: problemState('claude', 'noFile', t('No {0}', file)), identityHint: null }
   }
-  let parsed: any
-  try { parsed = JSON.parse(txt) } catch {
+  let memo = claudeJsonMemo !== null && claudeJsonMemo.file === file && claudeJsonMemo.stamp === stamp ? claudeJsonMemo : null
+  if (memo === null) {
+    let txt: string
+    try { txt = fs.readFileSync(file, 'utf8') } catch {
+      return { state: problemState('claude', 'noFile', t('No {0}', file)), identityHint: null }
+    }
+    let parsed: any
+    let valid = true
+    try { parsed = JSON.parse(txt) } catch { valid = false }
+    memo = { file, stamp, valid, cached: valid ? parsed?.cachedUsageUtilization : undefined }
+    claudeJsonMemo = memo
+  }
+  if (!memo.valid) {
     return { state: problemState('claude', 'empty', t('claude.json is not valid JSON')), identityHint: null }
   }
-  const cached = parsed?.cachedUsageUtilization
+  const cached: any = memo.cached
   if (!cached || typeof cached !== 'object') {
     return { state: problemState('claude', 'empty', t('No cachedUsageUtilization in claude.json')), identityHint: null }
   }

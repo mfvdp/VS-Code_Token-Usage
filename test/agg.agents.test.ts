@@ -1968,3 +1968,75 @@ test('takeChanges says what the reads changed — the buckets or the agent table
   agg.endAgentReplay()
   assert.deepEqual(agg.takeChanges(), { buckets: false, agents: true })
 })
+
+test('2.1.1 audit A1b-4: a hand-edited snapshot cannot restore a negative or fractional counter or a negative sidecar try count into an agent\'s or a main session\'s record', () => {
+  const snap = JSON.parse(JSON.stringify(sampleAgg().toSnapshot())) as Snapshot
+  const raw = snap as unknown as Record<string, Record<string, Record<string, unknown>>>
+  Object.assign(raw.agents[AGENT], { input: -1_000_000, cacheRead: Number.MAX_VALUE * -1, output: 12.5, requests: 2.5, outputFinal: -3, toolCalls: 0.25, metaTries: -1e9 })
+  Object.assign(raw.mains[MAIN], { input: -5, requests: 1.5, outputFinal: -1, toolCalls: -7, reasoning: 'x' })
+  const back = Aggregator.fromSnapshot(snap)
+  const a = agentOf(back, AGENT)
+  assert.deepEqual([a.input, a.cacheRead, a.output, a.requests, a.outputFinal, a.toolCalls, a.metaTries], [0, 0, 12.5, 0, 0, 0, 0])
+  const m = back.mainEntries().find(([f]) => f === MAIN)![1]
+  assert.deepEqual([m.input, m.requests, m.outputFinal, m.toolCalls, m.reasoning], [0, 0, 0, 0, 0])
+  // An honest snapshot round-trips unchanged.
+  const honest = sampleAgg().toSnapshot()
+  assert.deepEqual(Aggregator.fromSnapshot(JSON.parse(JSON.stringify(honest))).toSnapshot().agents, JSON.parse(JSON.stringify(honest.agents)))
+  assert.deepEqual(Aggregator.fromSnapshot(JSON.parse(JSON.stringify(honest))).toSnapshot().mains, JSON.parse(JSON.stringify(honest.mains)))
+})
+
+test('2.1.1 audit A4-9: a hand-edited session record is checked field by field — no record without an id, a known provider and two times a Date can hold; models and gaps kept as far as they are strings and figures, counters at least 0 — and the dashboard and the JSON export are built over what remains', () => {
+  const agg = new Aggregator()
+  const ctx = ctxFor({ file: MAIN, attribution: 'session', projectSalt: 'salt', hashProjects: true })
+  agg.addClaudeLine(claudeLine({ id: 'm1', ts: T0, usage: { input: 10, output: 5 }, final: true }), ctx)
+  agg.addClaudeLine(claudeLine({ id: 'm2', ts: T0 + 60_000, usage: { input: 20, output: 5 }, final: true }), ctx)
+  const honest = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+  const sessions = honest.sessions as unknown as Record<string, Record<string, unknown>>
+  assert.equal(Object.keys(sessions).length, 1)
+  // An honest record round-trips unchanged.
+  assert.deepEqual(Aggregator.fromSnapshot(JSON.parse(JSON.stringify(honest)), 'session').toSnapshot().sessions, honest.sessions)
+  const base = sessions[MAIN]
+  const edited = JSON.parse(JSON.stringify(honest)) as Snapshot
+  const rows = edited.sessions as unknown as Record<string, Record<string, unknown>>
+  rows[MAIN] = { ...base, models: undefined, turnGapsMs: [1000, 'x', -5, Infinity], input: -100, requests: 'many', lastCacheTtl: '2h', lastCacheWriteTs: 1e17 }
+  rows['/x/far.jsonl'] = { ...base, firstTs: 1e17 }
+  rows['/x/noid.jsonl'] = { ...base, sessionId: 7 }
+  rows['/x/nosource.jsonl'] = { ...base, source: 'elsewhere' }
+  const back = Aggregator.fromSnapshot(edited, 'session')
+  const kept = back.sessions()
+  assert.equal(kept.length, 1)
+  assert.deepEqual([kept[0].models, kept[0].turnGapsMs, kept[0].input, kept[0].requests, kept[0].lastCacheTtl, kept[0].lastCacheWriteTs],
+    [[], [1000], 0, 0, null, null])
+  const cfg = makeConfig({ 'tokenPace.attribution': 'session' })
+  assert.doesNotThrow(() => buildViewModel(makeInput({ agg: back, cfg })))
+  assert.doesNotThrow(() => toJson(back, { from: '2026-09-01', to: '2026-09-30' }, cfg, utc, VNOW))
+})
+
+test('2.1.1 audit A3-8: a snapshot whose read position or open message is null, a number or a list restores under every attribution — the position is none, the file read from its start', () => {
+  for (const attribution of ['none', 'project', 'session'] as const) {
+    const snap = JSON.parse(JSON.stringify(sampleAgg().toSnapshot())) as Snapshot
+    const cursors = snap.cursors as unknown as Record<string, unknown>
+    cursors['/x/null.jsonl'] = null
+    cursors['/x/five.jsonl'] = 5
+    cursors['/x/list.jsonl'] = []
+    ;(snap as unknown as { pending: Record<string, unknown> }).pending = { ...(snap.pending ?? {}), 'p-null': null, 'p-str': 'x' }
+    let back: Aggregator | undefined
+    assert.doesNotThrow(() => { back = Aggregator.fromSnapshot(snap, attribution) }, attribution)
+    for (const k of ['/x/null.jsonl', '/x/five.jsonl', '/x/list.jsonl']) assert.equal(back!.cursors.has(k), false, `${attribution}: ${k}`)
+  }
+})
+
+test('2.1.1 audit A1b-2: the roll-up keeps a workflow agent older than the seven days while its run\'s journal is within them, and drops it with the run', () => {
+  const now = T0
+  const agg = new Aggregator()
+  // The agent's last line eight days ago, its run's journal changed a day ago.
+  agg.addClaudeLine(claudeLine({ id: 'w1', ts: now - 8 * DAY, agentId: 'def456', usage: { input: 1 } }), WF_CTX)
+  agg.addWorkflowJournalLine(journalLine({ type: 'started', agentId: 'def456' }), JOURNAL_CTX)
+  agg.noteJournalRead(JOURNAL, now - DAY)
+  agg.rollup(now, 45, 400, utc)
+  assert.deepEqual(agg.agentEntries().map(([f]) => f), [WF_AGENT])
+  // Six more days: the journal is past the retention as well — the run and its agent go together.
+  agg.rollup(now + 7 * DAY, 45, 400, utc)
+  assert.deepEqual(agg.runs(), [])
+  assert.deepEqual(agg.agentEntries(), [])
+})

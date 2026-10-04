@@ -4061,3 +4061,31 @@ test('1.14 §3 A4 rule 12: a session root names its project by projectLabel of i
   // The tree reads the label table through its input: its own tables are 1.13's.
   assert.equal(AGENT_TABLES_REVISION, 10)
 })
+
+test('2.1.1 audit A1b-1: a line dated ahead of the clock (a clock that ran ahead while Claude Code wrote) is not "just now" — the agent reads unknown, its session idle, nothing counts as running; a minute ahead still runs', () => {
+  const future = { mains: [main({ lastTs: NOW - 5 * HOUR })], agents: [rec('aaaa0001', { lastTs: NOW + 3 * DAY })] }
+  const vm = build(future)
+  assert.equal(vm.running, 0)
+  assert.equal(node(vm, agentKey('aaaa0001')).state, 'unknown')
+  assert.equal(sessionsOf(vm)[0].state, 'idle')
+  // A launch dated ahead, and a session whose own last line is: neither runs nor is active.
+  assert.equal(build({ mains: [main({ lastTs: NOW + 2 * HOUR })] }).roots[0].kind, 'group')
+  // Within the minute of tolerance (a write-to-read delay): still running, still active.
+  const near = build({ mains: [main({ lastTs: NOW + 30_000 })], agents: [rec('aaaa0002', { lastTs: NOW + 30_000 })] })
+  assert.equal(near.running, 1)
+  assert.equal(sessionsOf(near)[0].state, 'active')
+})
+
+test('2.1.1 audit A1b-2: a run\'s early agent older than the seven days is kept while its run is — no collector of agents "without a counted reply", and its tokens stay in the run\'s usage', () => {
+  // Agent A ran three hours at the start of the run; its last line is 7 d 1 h old. Agent B's and the journal's: 6 d 23 h.
+  const a = wfRec('aaaa0001', { firstTs: NOW - 7 * DAY - 4 * HOUR, lastTs: NOW - 7 * DAY - HOUR, input: 1000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 })
+  const b = wfRec('aaaa0002', { firstTs: NOW - 7 * DAY, lastTs: NOW - 7 * DAY + HOUR, input: 2000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 })
+  const journal = [jagent('aaaa0001', { step: 1, outcome: 'completed' }), jagent('aaaa0002', { step: 2, outcome: 'completed' })]
+  const both = build({ agents: [a, b], runs: [run(journal, { lastTs: NOW - 7 * DAY + HOUR })], mains: [main({ lastTs: NOW - 7 * DAY + HOUR })] })
+  assert.equal(all(both.roots).some((n) => n.kind === 'noreply'), false)
+  assert.equal(node(both, wfKey).usage, '3K')
+  assert.ok(all(both.roots).some((n) => n.key === agentKey('aaaa0001')))
+  // Once the run itself leaves the retention, its agents go with it.
+  const gone = build({ agents: [a], runs: [run(journal, { lastTs: NOW - 7 * DAY - HOUR })], mains: [] })
+  assert.equal(all(gone.roots).some((n) => n.key === agentKey('aaaa0001')), false)
+})

@@ -887,8 +887,8 @@ clipboard summary and the diagnostics report carry none of it. The tables do not
 ## Kept for seven days
 
 A record is dropped at the first roll-up **7 days** after its last line — a workflow run 7 days
-after its journal last changed — whatever `tokenPace.retentionDays` says, and the tree never shows
-an older one. There is no setting for
+after its journal last changed, and since 2.1.1 a workflow run's agent not before its run — whatever
+`tokenPace.retentionDays` says, and the tree never shows an older one. There is no setting for
 it: the tree has nothing to show for older agents, and the snapshot would carry them along on
 every save.
 

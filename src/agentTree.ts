@@ -52,6 +52,17 @@ export const MAX_RUNNING_LIST = 20
  * recorded the end means the agent went on, and its state is inferred from its lines again.
  */
 export const RESUMED_AFTER_MS = 60_000
+
+/**
+ * 2.1.1 audit A1b-1: whether a time read from a transcript or a journal lies within `window` before `now` — and not ahead of
+ * it by more than RESUMED_AFTER_MS. A line written while the clock ran ahead (a clock kept in local time before NTP,
+ * a VM resumed with a stale one) carries a future time, which a one-sided `now - last <= window` took for "just now"
+ * for as long as the skew lasted: the agent running, its session active, the hot poll listing it. Such a time is not
+ * current; the state reads as the silence it is.
+ */
+export function recentWithin(last: number, now: number, window: number): boolean {
+  return last <= now + RESUMED_AFTER_MS && now - last <= window
+}
 /**
  * N5 (1.6): how long a running agent's transcript may stay unchanged before its row says so —
  * "silent for 4 min", ticking in the page. Below it a pause between two replies is ordinary: a

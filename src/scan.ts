@@ -4,7 +4,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { ADAPTERS, adapterFor, sourceHasAgentTree } from './adapters'
-import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS } from './agentTree'
+import { AGENT_RETENTION_DAYS, SESSION_ACTIVE_MS, recentWithin } from './agentTree'
 import { Aggregator, IngestContext, cleanRunId, isWorkflowJournal, parseAgentMeta } from './agg'
 import { agentTranscriptsOf, findTranscripts, rootOf, rootsFor } from './discover'
 import { readRunRecord, runRecordEnded } from './runRecord'
@@ -331,10 +331,11 @@ export function agentReplayFiles(agg: Aggregator, now: number): string[] {
  */
 export function activeAgentSessions(agg: Aggregator, now: number): string[] {
   const out = new Set<string>()
-  for (const [file, main] of agg.mainEntries()) if (now - main.lastTs <= SESSION_ACTIVE_MS) out.add(file)
+  // 2.1.1 audit A1b-1: a time ahead of the clock is not "active" (`recentWithin`).
+  for (const [file, main] of agg.mainEntries()) if (recentWithin(main.lastTs, now, SESSION_ACTIVE_MS)) out.add(file)
   for (const rec of agg.agents()) {
     const rejected = rec.rejected !== null && Number.isFinite(rec.rejected.at) ? rec.rejected.at : 0
-    if (now - Math.max(rec.lastTs, rejected) <= SESSION_ACTIVE_MS) out.add(rec.sessionFile)
+    if (recentWithin(Math.max(rec.lastTs, rejected), now, SESSION_ACTIVE_MS)) out.add(rec.sessionFile)
   }
   return [...out].filter((file) => sourceHasAgentTree(rootOf(file)?.source)).sort()
 }

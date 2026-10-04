@@ -57,6 +57,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 * **Uninstalling Token Pace from one editor leaves its storage in the others.** The uninstall step removed the stored
   data of VS Code, VS Code Insiders, VSCodium, Cursor and Windsurf alike; now only that of the editor it is removed
   from.
+* **An agent whose lines are dated ahead of the clock no longer shows as running.** Lines written while the clock ran
+  ahead (a machine that boots with its clock in local time, a resumed virtual machine) kept the agent *Running*, its
+  session active and the agent poll busy for as long as the difference lasted; such a time now reads as silence.
+* **A long workflow run keeps its early agents.** An agent whose last line was more than seven days old was dropped
+  while its run was still listed, and the tree then called it an agent "without a counted reply" and left its tokens
+  out of the run's usage; a run's agents now stay as long as the run does.
+* **A token snapshot edited by hand, or written by another build, can no longer stop the extension or the
+  dashboard.** A read position of `null` stopped Token Pace from starting under `tokenPace.attribution: "none"`; a
+  session record without its models broke the dashboard, one with a time beyond the calendar the JSON export, and
+  negative or fractional counters of an agent were added onto. Each such field is now checked when the snapshot is read.
 * **"Not today" lasts until midnight on the days the clocks change.** On the autumn day the alerts spoke again at
   23:00, on the spring day only at 01:00 the next morning.
 

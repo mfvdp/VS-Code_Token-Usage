@@ -6839,3 +6839,23 @@ test('2.1.1 audit A3-5: a token snapshot that is cut short, or of a version this
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
   }
 })
+
+test('2.1.1 audit A1b-1: a session whose lines are dated ahead of the clock is not active — the hot poll does not list it for as long as the skew lasts; within a minute ahead it is', async () => {
+  const { scan, agg, discover } = lazy()
+  const home = tmpDir('tp-poll-future')
+  const at = (...p: string[]): string => path.join(home, 'projects', '-tmp-poll', ...p)
+  const now = Date.now()
+  const line = (id: string, ts: number, agentId?: string): string => claudeLine({ id, ts, agentId, usage: { input: 1 } })
+  const ahead = at('s-ahead.jsonl')
+  const agentAhead = at('s-quiet', 'subagents', 'agent-a1.jsonl')
+  const quiet = at('s-quiet.jsonl')
+  const near = at('s-near.jsonl')
+  writeLines(ahead, [line('m1', now + 2 * HOUR)])
+  writeLines(quiet, [line('m2', now - 5 * HOUR)])
+  writeLines(agentAhead, [line('a1', now + 2 * HOUR, 'a1')])
+  writeLines(near, [line('m3', now + 30_000)])
+  discover.configureRoots({ claude: [home], codex: [path.join(home, 'codex')], gemini: [path.join(home, 'gemini')] })
+  const a = new agg.Aggregator()
+  await scan.scan(a)
+  assert.deepEqual(scan.activeAgentSessions(a, now), [near])
+})

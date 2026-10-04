@@ -36,7 +36,7 @@ import {
   AGENT_RETENTION_DAYS, AgentTally, AgentTreeVm, AgentWeek, AgentWeekRow, AgentWeekTop, DetailRow, EARLIER_KEY, HOOK_MAX_AGE_MS, HookEntry,
   HookWait, MAX_GROUP_CHILDREN, MAX_MORE_PAGES, MAX_PAGE_NODES, MAX_ROOTS, MAX_RUNNING_LIST, MAX_TREE_DEPTH, MIN_SHORT_ID, MixPart,
   NodeDetails, NodeState, PER_MINUTE_FROM_MS, RESUMED_AFTER_MS, ROOT_WINDOW_MS, RUNNING_WINDOW_MS, RunningItem, SESSION_ACTIVE_MS,
-  SPAN_IN_DAYS_FROM_MS, TOP_AGENTS, TallyPart, TreeNode, WEEK_ROWS, WEEKDAY_NAMES_WITHIN_MS, hookKey,
+  SPAN_IN_DAYS_FROM_MS, TOP_AGENTS, TallyPart, TreeNode, WEEK_ROWS, WEEKDAY_NAMES_WITHIN_MS, hookKey, recentWithin,
 } from './agentTree'
 import { sourceHasAgentTree } from './adapters'
 import { billable, outcomeOfStatus } from './agg'
@@ -726,7 +726,7 @@ function agentState(
   const last = Math.max(activity, launch ? launch.ts : 0)
   if (o && o.at !== null && resumedAfter(o, activity)) {
     const at = stamp(o.at, now, tcfg)
-    if (now - last <= RUNNING_WINDOW_MS) {
+    if (recentWithin(last, now, RUNNING_WINDOW_MS)) {
       return {
         state: 'running',
         stateText: t('Running — inferred: the transcript changed {0}, after an outcome was recorded at {1}.', ago(last, now), at),
@@ -743,7 +743,7 @@ function agentState(
   if (o) return outcomeState(o, now, tcfg)
   if (journal) return journal
   const why = rejected !== null ? rejectionText(rejected) : null
-  if (now - last <= RUNNING_WINDOW_MS) {
+  if (recentWithin(last, now, RUNNING_WINDOW_MS)) {
     if (rejected !== null) {
       return {
         state: 'running',
@@ -787,7 +787,7 @@ function agentState(
 function pendingState(l: AgentLaunch, now: number, tcfg: TimeConfig): StateOf {
   const o = launchOutcome(l)
   if (o) return outcomeState({ ...o, at: stampOf(l.outcomeTs) }, now, tcfg)
-  if (now - l.ts <= RUNNING_WINDOW_MS) {
+  if (recentWithin(l.ts, now, RUNNING_WINDOW_MS)) {
     return {
       state: 'running',
       stateText: t("Running — inferred: the parent recorded the launch {0} and no result yet; the agent's transcript has not been seen yet.",
@@ -805,7 +805,7 @@ function sessionState(main: MainRec | null, now: number, tcfg: TimeConfig): Stat
   if (!main) {
     return { state: 'unknown', stateText: t("Unknown — inferred: the session's own transcript has not been read; only its agents were.") }
   }
-  if (now - main.lastTs <= SESSION_ACTIVE_MS) {
+  if (recentWithin(main.lastTs, now, SESSION_ACTIVE_MS)) {
     return { state: 'active', stateText: t('Active — inferred: the session transcript changed {0}.', ago(main.lastTs, now)) }
   }
   return {
@@ -1087,7 +1087,7 @@ function runState(
   const record = recordRunEnd(recordOf(run), lastActivity)
   if (record !== null) return record
   if (tally.started === 0 && latest !== null) {
-    if (now - latest.ts <= RUNNING_WINDOW_MS) {
+    if (recentWithin(latest.ts, now, RUNNING_WINDOW_MS)) {
       return {
         state: 'running',
         stateText: t('Running — inferred: the parent launched this run {0} and no agent has written yet.', ago(latest.ts, now)),
@@ -1121,7 +1121,7 @@ function journalOnlyState(j: JournalAgent, run: RunRec, siblingRuns: boolean, no
   if (outcome === 'completed') return 'done'
   if (outcome !== null) return outcome
   const last = stampOf(run.lastTs)
-  return siblingRuns || (last !== null && now - last <= RUNNING_WINDOW_MS) ? 'running' : 'unknown'
+  return siblingRuns || (last !== null && recentWithin(last, now, RUNNING_WINDOW_MS)) ? 'running' : 'unknown'
 }
 
 // ---------------------------------------------------------------------------
@@ -1782,9 +1782,16 @@ function settle(e: Entry, up: Map<Entry, Entry | null>): void {
 function buildForest(input: AgentTreeInput, now: number): Forest {
   const tcfg = input.tcfg
   const since = now - AGENT_RETENTION_DAYS * DAY_MS
+  // 2.1.1 audit A1b-2: the runs in the retention by their journal — a workflow agent of one stays with it.
+  const keptRuns = new Set<string>()
+  for (const run of input.runs ?? []) {
+    const last = validRun(run) ? stampOf(run.lastTs) : null
+    if (last !== null && last >= since) keptRuns.add(`${run.sessionId}|${run.workflowId}`)
+  }
   // An agent is in the retention while its transcript is: its last counted reply, or the request
-  // the API rejected after it (N3).
-  const agents = (input.agents ?? []).filter((r) => validAgent(r) && activityOf(r, rejectionOf(r)) >= since)
+  // the API rejected after it (N3) — or, a workflow agent, while its run is.
+  const agents = (input.agents ?? []).filter((r) => validAgent(r)
+    && (activityOf(r, rejectionOf(r)) >= since || (r.workflowId !== null && keptRuns.has(`${r.sessionId}|${r.workflowId}`))))
   const launches = (input.launches ?? []).filter((l) => validLaunch(l) && l.ts >= since)
   const mains = (input.mains ?? []).filter((m) => validMain(m) && m.lastTs >= since)
 

@@ -276,14 +276,37 @@ function storedNamesMode(v: unknown): 'basename' | 'hash' | null {
 /**
  * A stored session record (version 9, attribution on): its project key checked (§0a.6 — anything else is the
  * unattributed key), and 1.0–1.13's `projectHash` and `hourUsage` left behind (§3 A3 rule 4). Null for no record.
+ *
+ * 2.1.1 audit A4-9: every other field checked as well, as the agent tables' records are — a record without a string id,
+ * a known provider and two times a Date can hold is no record; the models and the gaps are kept as far as they are
+ * strings and finite figures, a counter that is not a finite figure of at least 0 is 0, a TTL outside its two values
+ * none. A record without `models` broke the dashboard's model table, a time past Date's range the JSON export.
  */
 function restoreSession(v: unknown): SessionRec | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null
   const rec = { ...(v as SessionRec & { projectHash?: unknown; hourUsage?: unknown }) }
   delete rec.projectHash
   delete rec.hourUsage
+  if (typeof rec.sessionId !== 'string' || !isKnownSource(rec.source)) return null
+  if (!dateTime(rec.firstTs) || !dateTime(rec.lastTs)) return null
   rec.project = storedProjectKey(rec.project) ?? UNATTRIBUTED
+  rec.isSub = rec.isSub === true
+  rec.parent = typeof rec.parent === 'string' ? rec.parent : null
+  rec.models = Array.isArray(rec.models) ? rec.models.filter((m): m is string => typeof m === 'string') : []
+  rec.turnGapsMs = Array.isArray(rec.turnGapsMs)
+    ? rec.turnGapsMs.filter((g): g is number => typeof g === 'number' && Number.isFinite(g) && g >= 0)
+    : []
+  for (const k of ['input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'requests', 'outputFinal'] as const) {
+    rec[k] = tokenFigure(rec[k]) ?? 0
+  }
+  rec.lastCacheTtl = rec.lastCacheTtl === '5m' || rec.lastCacheTtl === '1h' ? rec.lastCacheTtl : null
+  rec.lastCacheWriteTs = dateTime(rec.lastCacheWriteTs) ? rec.lastCacheWriteTs : null
   return rec
+}
+
+/** 2.1.1 audit A4-9: a finite time a `Date` can hold (±8.64e15 ms) — what `toISOString` needs. */
+function dateTime(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 8.64e15
 }
 
 /** A project key as stored, or null for anything this build does not accept (§0a.6's allow-list). */
@@ -1248,14 +1271,18 @@ function restoreAgent(v: unknown): AgentRec | null {
     sessionFile: r.sessionFile,
     workflowId: cleanAgentId(r.workflowId),
     meta: cleanMeta(r.meta),
-    metaTries: num(r.metaTries),
+    // 2.1.1 audit A1b-4: whole counts of at least 0, as at ingest — a negative try count kept the sidecar asked for
+    // after every read of the file.
+    metaTries: count(r.metaTries),
     spawnerFile: typeof r.spawnerFile === 'string' && r.spawnerFile ? r.spawnerFile : null,
     firstTs,
     lastTs,
     models: restoreModels(r.models),
-    input: num(r.input), cacheWrite: num(r.cacheWrite), cacheWrite1h: num(r.cacheWrite1h),
-    cacheRead: num(r.cacheRead), output: num(r.output), reasoning: num(r.reasoning),
-    requests: num(r.requests), outputFinal: num(r.outputFinal), toolCalls: num(r.toolCalls),
+    // 2.1.1 audit A1b-4: the token counters finite and at least 0, the request and call counts whole — a snapshot edited
+    // by hand restored -1,000,000 tokens or 2.5 requests, and later lines were added onto them.
+    input: tokenCounter(r.input), cacheWrite: tokenCounter(r.cacheWrite), cacheWrite1h: tokenCounter(r.cacheWrite1h),
+    cacheRead: tokenCounter(r.cacheRead), output: tokenCounter(r.output), reasoning: tokenCounter(r.reasoning),
+    requests: count(r.requests), outputFinal: count(r.outputFinal), toolCalls: count(r.toolCalls),
     outcome,
     // A stop dropped for want of its word takes its time along.
     outcomeTs: known !== outcome ? null : finiteOrNull(r.outcomeTs),
@@ -1354,9 +1381,11 @@ function restoreMain(v: unknown): MainRec | null {
     firstTs,
     lastTs,
     models: restoreModels(r.models),
-    input: num(r.input), cacheWrite: num(r.cacheWrite), cacheWrite1h: num(r.cacheWrite1h),
-    cacheRead: num(r.cacheRead), output: num(r.output), reasoning: num(r.reasoning),
-    requests: num(r.requests), outputFinal: num(r.outputFinal), toolCalls: num(r.toolCalls),
+    // 2.1.1 audit A1b-4: the token counters finite and at least 0, the request and call counts whole — a snapshot edited
+    // by hand restored -1,000,000 tokens or 2.5 requests, and later lines were added onto them.
+    input: tokenCounter(r.input), cacheWrite: tokenCounter(r.cacheWrite), cacheWrite1h: tokenCounter(r.cacheWrite1h),
+    cacheRead: tokenCounter(r.cacheRead), output: tokenCounter(r.output), reasoning: tokenCounter(r.reasoning),
+    requests: count(r.requests), outputFinal: count(r.outputFinal), toolCalls: count(r.toolCalls),
     ...restoreWriterFields(r),
     lastRequest: restoreLastRequest(r.lastRequest),
     // 1.9 §0a.1: a time finite and above 0, else none — a 1.8 snapshot has none, and the revision 10
@@ -1403,6 +1432,11 @@ function restoreCodexTurn(v: unknown): CodexTurn | null {
 
 function count(v: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0
+}
+
+/** 2.1.1 audit A1b-4: a stored token counter — a finite figure of at least 0 (`tokenFigure`), else 0. */
+function tokenCounter(v: unknown): number {
+  return tokenFigure(v) ?? 0
 }
 
 function restoreJournalAgent(v: unknown): JournalAgent | null {
@@ -3250,10 +3284,17 @@ export class Aggregator {
    * Drops what the agent tables hold beyond their retention: an agent or a main session whose
    * last line, a launch whose last news, and a run whose journal last changed before `horizon` —
    * the run with its step map.
+   *
+   * 2.1.1 audit A1b-2: a workflow agent stays as long as its run does — the run is kept by its journal's last change,
+   * and an early agent of a long run dropped before it read in the tree as one "without a counted reply", its tokens
+   * gone from the run's usage.
    */
   private pruneAgents(horizon: number): void {
     for (const [file, rec] of this.agentMap) {
-      if (Math.max(rec.lastTs, rec.outcomeTs ?? 0, rec.rejected?.at ?? 0) < horizon) this.dropAgent(file, rec)
+      if (Math.max(rec.lastTs, rec.outcomeTs ?? 0, rec.rejected?.at ?? 0) >= horizon) continue
+      const run = rec.workflowId === null ? undefined : this.runMap.get(`${rec.sessionId}|${rec.workflowId}`)
+      if (run !== undefined && run.lastTs >= horizon) continue
+      this.dropAgent(file, rec)
     }
     for (const [id, launch] of this.launchMap) {
       if (Math.max(launch.ts, launch.outcomeTs ?? 0) < horizon) this.dropLaunch(id, launch)
@@ -3783,6 +3824,10 @@ export class Aggregator {
     }
     for (const [k, v] of Object.entries(s.cursors ?? {})) {
       if (unreadFile(k)) continue
+      // 2.1.1 audit A3-8: a read position that is no object (a hand edit, a foreign writer) is none — the file is read
+      // from its start, as a scan does with a position it cannot use; under `none` it threw in `dropSessionFields`,
+      // and the window did not start until the file was deleted.
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue
       // §0a.6's allow-list: a cursor's project key as stored, or none at all — a Codex rollout's later lines then
       // go to the unattributed key, a Claude transcript's key is hashed again from its path.
       if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) delete v.project
@@ -3797,6 +3842,8 @@ export class Aggregator {
       a.cursors.set(k, v)
     }
     for (const [k, v] of Object.entries(dropsTree ? {} : s.pending ?? {})) {
+      // 2.1.1 audit A3-8: the same for an open message that is no object.
+      if (!v || typeof v !== 'object' || Array.isArray(v)) continue
       if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) v.project = UNATTRIBUTED
       a.pending.set(k, v)
     }

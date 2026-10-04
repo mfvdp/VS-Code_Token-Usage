@@ -4610,8 +4610,21 @@ export class Aggregator {
     // read position the re-read has none for, as it was — a file the re-read missed for a passing reason (it could not
     // be opened, its directory could not be walked) is read on from where it was, and one that is gone is marked by the
     // next sweep that walks its directory without a fault and fingerprinted by the roll-up after GONE_PRUNE_DAYS.
+    // 2.1.2 C4 (audit V-2): not the read position of a file the re-read read under another path — a Codex rollout archived
+    // or unarchived between the stored save and the re-read holds its inode under its new path, and the stale position of
+    // its old one would read it again from there once it is moved back. The providers whose moves the scan follows
+    // (`MovedCursors` in src/scan.ts: those without the agent tables) only.
+    const movedTo = new Map<string, string>()
+    for (const [file, cur] of this.cursors) {
+      const r = rootOf(file)
+      if (r === null || cur.ino < 0 || sourceHasAgentTree(r.source)) continue
+      movedTo.set(`${r.source}|${cur.ino}`, file)
+    }
     for (const [file, cur] of old.cursors) {
       if (this.cursors.has(file)) continue
+      const r = rootOf(file)
+      const moved = r !== null && cur.ino >= 0 ? movedTo.get(`${r.source}|${cur.ino}`) : undefined
+      if (moved !== undefined && moved !== file) continue
       this.cursors.set(file, { ...cur })
     }
     return result

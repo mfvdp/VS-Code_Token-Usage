@@ -260,7 +260,8 @@ larger of the two. Usage of a transcript that is still on disk is counted once, 
 usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
 under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay
 too, and the first day of the coverage stays the first day the snapshot had, and so do the fingerprints. Every read
-position the reading did not meet is kept as it was: a file it could not open (locked, no permission) or whose
+position the reading did not meet is kept as it was — not the one of a Codex rollout archived or unarchived in
+between, which the reading met under its new path —: a file it could not open (locked, no permission) or whose
 directory it could not walk (a share or a disk away) is read on from where it was, so only what is added to it is
 counted, and a file that is gone is marked by the next sweep and replaced by its fingerprint after 45 days, as above.
 Switching off and on again changes no total. The hours are compared with the stored days they were folded into, so a

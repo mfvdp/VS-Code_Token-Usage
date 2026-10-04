@@ -115,6 +115,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   a day or a month either side holds as a bucket of a provider whole (a 2.1.1 snapshot has no `dayLabels`). Before, a
   raised `tokenPace.hourRetentionDays` or `tokenPace.retentionDays` followed by a switch counted the history between
   the new and the old horizon twice (the verifier's 6000 → 7500).
+* Audit round 2 (C4, V-2): `carryHistory` hands no stored read position over whose inode a re-read position of the same
+  provider (one without the agent tables, as `MovedCursors`) holds under another path. Before (since C3), a Codex
+  rollout archived between the stored save and the re-read, and unarchived later, was read again from the stored offset.
 
 ## 2.1.1 — <date set at publish>
 

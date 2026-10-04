@@ -648,3 +648,42 @@ for (const mode of ['directory', 'file'] as const) {
     })
   }
 }
+
+for (const rule of ['max', 'before'] as const) {
+  test(`2.1.2 C4 (audit V-2): a Codex rollout archived between the stored save and the re-read (rule ${rule}), unarchived later — the stale read position of its old path is not handed over, so the unarchived file is read on from the re-read's position, not again from the stored one`, async () => {
+    const dir = tmpDir('scan')
+    const codexHome = path.join(dir, 'codex-home')
+    const day = path.join(codexHome, 'sessions', '2026', '10', '01')
+    const archive = path.join(codexHome, 'archived_sessions')
+    fs.mkdirSync(day, { recursive: true })
+    fs.mkdirSync(archive, { recursive: true })
+    configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] })
+    const T0 = Date.now() - 3 * 3_600_000
+    const name = 'rollout-2026-10-01T09-00-00-thread-v2.jsonl'
+    const live = path.join(day, name)
+    const archived = path.join(archive, name)
+    const tc = (k: number): string => codexTokenCount({ ts: T0 + k * 60_000, total: { input: 1000 * k, output: 100 * k, total: 1100 * k }, last: { input: 1000, output: 100, total: 1100 } })
+    fs.writeFileSync(live, [codexMeta({ ts: T0, id: 'thread-v2', cwd: '/home/t/p' }), codexTurnContext(T0, 'gpt-5.4'), tc(1), tc(2)].map((l) => `${l}\n`).join(''))
+    const ctx = { attribution: 'project' as const, projectSalt: 'salt', hashProjects: true }
+    const tot = (a: Aggregator) => a.all().reduce((n, b) => ({ input: n.input + b.input, requests: n.requests + b.requests }), { input: 0, requests: 0 })
+    const stored = new Aggregator()
+    await scan(stored)
+    const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+    // Codex goes on, and archives the thread before the re-read reaches it.
+    fs.appendFileSync(live, `${tc(3)}\n${tc(4)}\n`)
+    fs.renameSync(live, archived)
+    const reread = Aggregator.fromSnapshot(undefined, 'project')
+    await scan(reread, { ctx })
+    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), rule, (f) => fs.existsSync(f))
+    assert.deepEqual([...reread.cursors.keys()], [archived], 'the stale read position of the old path was handed over')
+    await scan(reread, { ctx })
+    assert.deepEqual(tot(reread), { input: 4000, requests: 4 })
+    // The user unarchives it.
+    fs.renameSync(archived, live)
+    await scan(reread, { ctx })
+    assert.deepEqual(tot(reread), { input: 4000, requests: 4 }, 'the unarchived rollout was read again from the stored offset')
+    fs.appendFileSync(live, `${tc(5)}\n`)
+    await scan(reread, { ctx })
+    assert.deepEqual(tot(reread), { input: 5000, requests: 5 })
+  })
+}

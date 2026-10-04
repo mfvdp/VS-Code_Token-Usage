@@ -37,6 +37,12 @@ scheduled instead — and `CC 7d ∞` means the window has no limit, so there is
 divide by and no pace to compute. The full matrix is in
 [status-bar-states.md](status-bar-states.md).
 
+**Re-read history** (*Token Pace: Re-read Token History*) is safe for your history since 2.1.2: it reads every
+transcript again and replaces the figures from the first day the transcripts on disk cover, per provider, and keeps
+the stored figures before that day — the usage of transcripts Claude Code and Gemini CLI have deleted after 30 days.
+Before 2.1.2 it kept only what the transcripts still held. Only *Clear Stored Data…* with the token snapshot starts
+from the transcripts alone ([What a re-read keeps](counting.md#what-a-re-read-keeps)).
+
 ## An old figure and a failed fetch
 
 With `quotaSource: poll`, a fetch of Token Pace's own can fail while an older reading is still on

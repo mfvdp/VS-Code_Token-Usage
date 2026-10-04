@@ -36,6 +36,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   for 45 days is now replaced by a 6-byte fingerprint, kept 13 months, so a file restored from a backup in that time is
   still not counted twice; the same year now ends at about 2.5 MB. A file that cannot be opened no longer gets a read
   position at all.
+* **Re-read Token History keeps your older history.** It read only the transcripts still on disk, so all usage of
+  transcripts Claude Code and Gemini CLI had deleted after 30 days was gone after it — and the troubleshooting page
+  recommends the command. Now, per provider, the stored figures before the first day the transcripts cover stay as
+  they were, and from that day on the transcripts alone count, so a wrong figure there is still corrected. *Clear
+  Stored Data…* remains the fresh start.
 
 ### Internal
 
@@ -53,6 +58,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   *Clear Stored Data…* takes the lease (`lease.tryAcquire()`) before it deletes them; `QuotaManager.unlistedPollers()` and
   `quotaSourcesSettingOf()` for *Fetch Quota Now*'s message. Two new strings, the 2.1 ledger's n=5 and n=6 (German
   written, the 27 other languages' lists pending until the join).
+* Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
+  re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
+  straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the
+  days before the re-read's first; `rescan()` holds the in-memory table (or a switch's waiting carry) as `carry` with
+  `carryRule` `before`, `rescan({ fresh: true })` after *Clear Stored Data…*.
 
 ## 2.1.1 — <date set at publish>
 

@@ -37,9 +37,9 @@ contains the whole month, because its days can no longer be told apart — and f
 *Active days* and *Avg per active day* (and the calendar card's Avg/day) count only the days of day and hour buckets,
 while the range's usage, requests and cost include the month (2.1.1). Note that Claude Code
 deletes its own transcripts after about 30 days, and Gemini CLI its chat recordings after 30 days by default, so
-anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. *Token Pace: Re-read Token
-History* and *Clear Stored Data…* start from the transcripts alone and lose it; a switch that reads every transcript
-again — `tokenPace.attribution` switched on, `tokenPace.showProjectNames` switched to `basename` — keeps it since
+anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. *Clear Stored Data…* starts
+from the transcripts alone and loses it; *Token Pace: Re-read Token History* and a switch that reads every transcript
+again — `tokenPace.attribution` switched on, `tokenPace.showProjectNames` switched to `basename` — keep it since
 2.1.2 ([What a re-read keeps](#what-a-re-read-keeps)). The Records section's *Hours with the most cache written*
 (1.11) ranks these UTC hour buckets — shown in the configured zone — by the tokens written to the prompt
 cache, hours rather than requests: the buckets keep no single request, an hour can hold several writes,
@@ -231,8 +231,9 @@ whole. Days older than **45** are dropped — a transcript older than Claude Cod
 and at most **200,000** ids are kept, the oldest days first: about 32 KB at 4,000 ids, 320 KB at 40,000 and 1.6 MB at
 200,000. Reading a reply costs about 2 to 8 microseconds more (measured on 4,000 to 200,000 new replies; 10 before).
 The open messages stay as they are. A copy of a reply older than 45 days — a session kept longer than Claude Code's
-default and forked — is counted again. *Re-read Token History*, *Clear Stored Data…* and a re-read after a switch
-start with an empty table, as with every other one. A 2.1.1 window passes over the table and counts a copy as before.
+default and forked — is counted again. *Clear Stored Data…* and a re-read after a switch start with an empty table, as
+with every other one; *Re-read Token History* keeps the stored ids of the days before the first reply it reads again,
+so a copy of a reply whose transcript is gone is not counted beside the history it keeps. A 2.1.1 window passes over the table and counts a copy as before.
 
 ## What a re-read keeps
 
@@ -250,5 +251,17 @@ positions under a directory no longer configured; a read position whose file the
 fingerprint, so the file, should it come back, is not counted beside the history carried for it. Switching off and on
 again changes no total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
 it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
-again; it shows the leading window's snapshot. *Token Pace: Re-read Token History* and *Clear Stored Data…* are a fresh
-start from the transcripts and carry nothing over.
+again; it shows the leading window's snapshot. *Clear Stored Data…* is a fresh start from the transcripts and carries
+nothing over.
+
+*Token Pace: Re-read Token History* (since 2.1.2) keeps the stored history by another rule, since nothing about the
+counting changed: per provider, the first local day the transcripts on disk give splits it. Before that day every
+stored figure stays as it was — with its project, its tool rows and, with attribution on, the session records of the
+transcripts that are gone. From that day on the transcripts alone count, so a figure that was wrong there (counted
+twice by an older build, say) is replaced, not kept beside the right one; a transcript deleted although its usage lies
+after that day loses that usage. A month the snapshot has rolled up that the first day falls in keeps the larger of
+the two figures. A provider whose transcripts are all gone keeps all of its history. The read positions and the
+fingerprints follow the rule above: a file the reading did not find becomes a fingerprint, so a copy restored from a
+backup is not counted beside its kept history, and a file on disk is read again from its first byte. The stored
+snapshot is written by every save until the reading is done, as above, so closing VS Code during it loses nothing. A
+second *Re-read Token History* changes no figure.

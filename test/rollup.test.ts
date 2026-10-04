@@ -533,3 +533,93 @@ test('2.1.2 C1 (audit A3-2): rereadsStoredHistory names exactly the snapshots fr
   }
   assert.ok(Aggregator.fromSnapshot(project as never, 'project', false).all().length > 0)
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C2 (audit L-2): Re-read Token History keeps what the transcripts no longer hold — the `before` rule.
+// ---------------------------------------------------------------------------
+
+test('2.1.2 C2 (audit L-2): Re-read Token History (before) — the stored cells before the re-read\'s first day are kept unchanged, with their tool rows and first ingest; from that day on the re-read alone counts, a wrong stored count replaced; the roll-up keeps the sums and a second re-read changes nothing', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  // Older than Claude Code's 30 days: in the snapshot only — a month, a day and an hour of the snapshot.
+  both(stored, null, NOW - 500 * DAY, { input: 7, tool: 'Read' })
+  both(stored, null, NOW - 60 * DAY, { input: 11, tool: 'Read' })
+  both(stored, null, NOW - 40 * DAY, { input: 13 })
+  // Still on disk: in both. The first of them makes the re-read's first day (20 days back).
+  const reread = rereadUnder('none')
+  both(stored, reread, NOW - 20 * DAY, { input: 17, tool: 'Read' })
+  both(stored, reread, NOW - 2 * 3_600_000, { input: 19 })
+  // A wrong count inside the period the transcripts cover: the snapshot holds a reply no transcript gives (counted twice
+  // by an older build, say). The re-read replaces it.
+  both(stored, null, NOW - 10 * DAY, { input: 1000 })
+  stored.rollup(NOW, 45, 400, utc)
+  const snapshot = snapOf(stored)
+  const kept = totals(stored.all().filter((b) => (b.res === 'h' && b.hour !== null ? dayOfHour(b.hour, utc) : b.day) < dayOf(NOW - 20 * DAY, utc)))
+  const r = reread.carryHistory(Aggregator.carryFrom(snapshot), NOW, 'before')
+  assert.equal(r.buckets, 3, JSON.stringify(r))
+  const after = totals(reread.all())
+  const fromDisk = totals(stored.all().filter((b) => b.input === 17 || b.input === 19))
+  for (const k of COUNTERS) assert.equal(after[k], kept[k] + fromDisk[k], k)
+  assert.equal(reread.all().reduce((s, b) => s + b.input, 0), 7 + 11 + 13 + 17 + 19, 'the wrong count of 1000 is gone')
+  // The carried cells keep their form: a month, a day and an hour.
+  assert.deepEqual(reread.all().filter((b) => b.input === 7 || b.input === 11 || b.input === 13).map((b) => b.res).sort(), ['d', 'h', 'm'])
+  // Tool rows: the stored one 60 days back comes back, the one 20 days back is the re-read's own (once).
+  assert.equal(reread.tools().rows.filter((t) => t.name === 'Read').reduce((s, t) => s + t.calls, 0), 2)
+  assert.equal(reread.firstIngest, stored.firstIngest)
+  reread.rollup(NOW, 45, 400, utc)
+  assert.deepEqual(totals(reread.all()), after)
+  // A second re-read of the same disk over the result: nothing changes.
+  const again = rereadUnder('none')
+  both(new Aggregator(), again, NOW - 20 * DAY, { input: 17, tool: 'Read' })
+  both(new Aggregator(), again, NOW - 2 * 3_600_000, { input: 19 })
+  again.carryHistory(Aggregator.carryFrom(snapOf(reread)), NOW, 'before')
+  again.rollup(NOW, 45, 400, utc)
+  assert.deepEqual(totals(again.all()), after)
+})
+
+test('2.1.2 C2 (audit L-2): before — a provider the re-read found nothing for keeps all its stored history; a stored month the re-read\'s first day falls in keeps the larger of the two; under max the same snapshot gives max per cell (C1 unchanged)', () => {
+  // A month of the snapshot: two replies in one month 500 days back, the first since deleted; the re-read holds the second.
+  const monthStart = Date.UTC(new Date(NOW - 500 * DAY).getUTCFullYear(), new Date(NOW - 500 * DAY).getUTCMonth(), 1, 12)
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  both(stored, null, monthStart + DAY, { input: 5 })
+  const reread = rereadUnder('none')
+  both(stored, reread, monthStart + 3 * DAY, { input: 9 })
+  stored.rollup(NOW, 45, 400, utc)
+  assert.deepEqual(stored.all().map((b) => b.res), ['m'])
+  const snapshot = snapOf(stored)
+  // Another provider's history the re-read found no file of (a Codex directory not configured any more): all of it kept.
+  const codex = { ...snapshot.buckets[0], source: 'codex', model: 'gpt-5.4-synthetic', input: 41 }
+  snapshot.buckets.push(codex)
+  reread.carryHistory(Aggregator.carryFrom(snapshot), NOW, 'before')
+  assert.equal(reread.all().filter((b) => b.source === 'claude').reduce((s, b) => s + b.input, 0), 5 + 9, 'the month keeps the deleted reply')
+  assert.equal(reread.all().filter((b) => b.source === 'codex').reduce((s, b) => s + b.input, 0), 41)
+})
+
+test('2.1.2 C2 (audit L-2): before — the counted Claude ids of the days before the re-read\'s first one are carried, so a copy of a carried reply (a resumed session) is not counted beside it; a session record of a deleted transcript is kept before the first day and dropped after it', () => {
+  const stored = rereadUnder('project')
+  stored.timeConfig = utc
+  const gone = claudeLine({ id: 'msg_c2_gone', ts: NOW - 40 * DAY, cwd: null, sessionId: null, final: true, usage: { input: 23, output: 2 } })
+  stored.addClaudeLine(gone, projectCtx('-home-u-gone', 'gone.jsonl'))
+  // A transcript deleted although its reply lies inside the period the re-read covers.
+  stored.addClaudeLine(claudeLine({ id: 'msg_c2_late', ts: NOW - 5 * DAY, cwd: null, sessionId: null, final: true, usage: { input: 3, output: 1 } }), projectCtx('-home-u-late', 'late.jsonl'))
+  const reread = rereadUnder('project')
+  const disk = claudeLine({ id: 'msg_c2_disk', ts: NOW - 20 * DAY, cwd: null, sessionId: null, final: true, usage: { input: 29, output: 2 } })
+  stored.addClaudeLine(disk, projectCtx('-home-u-kept', 'kept.jsonl'))
+  reread.addClaudeLine(disk, projectCtx('-home-u-kept', 'kept.jsonl'))
+  stored.rollup(NOW, 45, 400, utc)
+  const r = reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'before')
+  assert.equal(r.sessions, 1)
+  assert.deepEqual(reread.sessions().map((s) => s.sessionId).sort(), ['gone', 'kept'])
+  const sum = (): number => reread.all().reduce((s, b) => s + b.input, 0)
+  assert.equal(sum(), 23 + 29)
+  // The copy: the same reply in a new file (claude --resume --fork-session) — passed over.
+  reread.addClaudeLine(gone, projectCtx('-home-u-gone', 'fork.jsonl'))
+  assert.equal(sum(), 23 + 29, 'the copy of a carried reply was counted beside it')
+  // Under max (C1) the re-read's table alone: the same copy is counted (the behaviour C1 left, unchanged here).
+  const maxed = rereadUnder('project')
+  maxed.addClaudeLine(disk, projectCtx('-home-u-kept', 'kept.jsonl'))
+  maxed.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW)
+  maxed.addClaudeLine(gone, projectCtx('-home-u-gone', 'fork.jsonl'))
+  assert.equal(maxed.all().reduce((s, b) => s + b.input, 0), 23 + 3 + 29 + 23)
+})

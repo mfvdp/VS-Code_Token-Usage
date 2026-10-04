@@ -281,6 +281,14 @@ export function rereadsStoredHistory(s: Snapshot | undefined, attribution: Attri
   return needsProjectReread(s, attribution) || needsNamesReread(s, attribution, names)
 }
 
+/**
+ * 2.1.2 C2 (audit L-2): how `Aggregator.carryHistory` lays the stored history over a re-read. `max` (C1, a switch of
+ * attribution or names): every cell holds the larger of the two. `before` (*Re-read Token History*): per provider, the
+ * cells before the first local day the re-read produced are the stored ones, and from that day on the re-read alone
+ * counts — so a wrong count where transcripts exist is replaced, and what they no longer hold stays.
+ */
+export type CarryRule = 'max' | 'before'
+
 /** 2.1.2 C1 (audit A3-2): what `Aggregator.carryHistory` kept of a stored snapshot — counts for the log line. */
 export interface CarryResult {
   /** Buckets that received a remainder (a new bucket or one of the re-read's). */
@@ -4314,8 +4322,18 @@ export class Aggregator {
    * (a new name within `TOOL_NAME_CAP`, else the day is marked short); with attribution on, the session record of a
    * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions,
    * the open messages and the agent tables are the re-read's.
+   *
+   * 2.1.2 C2 (audit L-2), `rule` `before` (*Re-read Token History*): per provider, the first local day the re-read
+   * produced (`firstDays`) splits the history. A stored cell that begins on or after that day is dropped — the re-read
+   * alone counts there, so a wrong stored count is replaced, not max-merged —; one before it goes through the rule
+   * above, where the re-read has nothing, so it is carried unchanged under its project; a month a stored roll-up holds
+   * that reaches into that day keeps the larger of the two. A provider the re-read found nothing for keeps everything.
+   * Tool rows and the session records of transcripts the re-read did not meet are kept only before that day (a
+   * session by its last reply). The counted Claude message ids of the days before the re-read's first counted day are
+   * carried too, so a later copy of a carried reply is not counted beside it. The fingerprints and read positions are
+   * handled as under `max`.
    */
-  carryHistory(old: Aggregator, now = Date.now()): CarryResult {
+  carryHistory(old: Aggregator, now = Date.now(), rule: CarryRule = 'max'): CarryResult {
     const result: CarryResult = { buckets: 0, tools: 0, sessions: 0 }
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
@@ -4357,8 +4375,17 @@ export class Aggregator {
     }
     const reread = collect(this.buckets.values())
     const stored = collect(old.buckets.values())
+    // 2.1.2 C2 (audit L-2): under `before`, the first local day of the re-read per provider; a cell from there on is the
+    // re-read's alone.
+    const firstDays = rule === 'before' ? this.firstDays(tcfg) : new Map<Source, string>()
+    const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? this.dayOfHourMemo(c.hour, tcfg) : c.res === 'm' ? monthBounds(c.day).first : c.day)
+    const rereadAlone = (source: Source, day: string): boolean => {
+      const first = firstDays.get(source)
+      return first !== undefined && day >= first
+    }
     const touched = new Set<Bucket>()
     for (const [k, s] of stored) {
+      if (rereadAlone(s.cell.source, cellFirstDay(s.cell))) continue
       const r = reread.get(k)
       const projects = [...s.byProject.keys()].sort()
       for (const f of BUCKET_COUNTERS) {
@@ -4392,6 +4419,7 @@ export class Aggregator {
     if (touched.size > 0) this.changes.buckets = true
     if (old.firstIngest !== null && (this.firstIngest === null || old.firstIngest < this.firstIngest)) this.firstIngest = old.firstIngest
     for (const row of old.toolStats.values()) {
+      if (rereadAlone(row.source, row.day)) continue
       const k = toolKey(row)
       const have = this.toolStats.get(k)
       if (have) {
@@ -4414,6 +4442,7 @@ export class Aggregator {
     if (on) {
       for (const [file, rec] of old.sessionMap) {
         if (this.sessionMap.has(file)) continue
+        if (rereadAlone(rec.source, this.dayOfHourMemo(hourIndex(rec.lastTs), tcfg))) continue
         this.sessionMap.set(file, { ...rec, models: [...rec.models], turnGapsMs: [...rec.turnGapsMs] })
         const label = old.projectMap.get(rec.project)
         this.noteProject(rec.project, label ? label.lastTs : rec.lastTs, null)
@@ -4424,6 +4453,24 @@ export class Aggregator {
     // no longer configured is kept (its file resumes when the directory comes back, and its figures are the carried
     // ones); one under a configured directory whose file the re-read did not find becomes a fingerprint, so a file
     // that comes back is not counted beside the history carried for it.
+    // 2.1.2 C2 (audit L-2): the counted Claude message ids of the days before the re-read's own first one — the replies
+    // the carried history holds, so a copy of one in a resumed session is not counted beside it. Under `max` the
+    // re-read's table alone, as C1 left it.
+    if (rule === 'before') {
+      let firstSeen: string | null = null
+      for (const day of this.claudeSeen.keys()) if (firstSeen === null || day < firstSeen) firstSeen = day
+      for (const [day, set] of old.claudeSeen) {
+        if (firstSeen !== null && day >= firstSeen) continue
+        let mine = this.claudeSeen.get(day)
+        if (!mine) { mine = new Set(); this.claudeSeen.set(day, mine) }
+        for (const h of set) {
+          if (mine.has(h)) continue
+          mine.add(h)
+          this.claudeSeenSize++
+        }
+      }
+      if (this.claudeSeenSize > CLAUDE_SEEN_CAP) this.capClaudeSeen()
+    }
     for (const [month, set] of old.goneFiles) {
       const mine = this.goneFiles.get(month)
       if (mine) for (const h of set) mine.add(h)
@@ -4436,6 +4483,17 @@ export class Aggregator {
       else this.addGoneFile(r.source, file, now)
     }
     return result
+  }
+
+  /** 2.1.2 C2 (audit L-2): per provider, the first local day any bucket of this table covers (a month: its first day). */
+  private firstDays(tcfg: TimeConfig): Map<Source, string> {
+    const out = new Map<Source, string>()
+    for (const b of this.buckets.values()) {
+      const day = b.res === 'h' && b.hour !== null ? this.dayOfHourMemo(b.hour, tcfg) : b.res === 'm' ? monthBounds(b.day).first : b.day
+      const have = out.get(b.source)
+      if (have === undefined || day < have) out.set(b.source, day)
+    }
+    return out
   }
 
   /** Session identifiers and project keys also live on cursors and open messages; off means gone everywhere. */

@@ -7112,3 +7112,41 @@ test('2.1.2 C2 (audit A2-2): Fetch Quota Now under poll with Codex\'s list witho
     g.fetch = savedFetch
   }
 })
+
+// 2.1.2 C2 (audit L-2): Re-read Token History rebuilt from the transcripts on disk alone, so every bucket a deleted
+// transcript held was gone — and the troubleshooting page recommends the command.
+test('2.1.2 C2 (audit L-2): Re-read Token History keeps the usage of a deleted transcript before the first day the transcripts hold and replaces a wrong count after it; Clear Stored Data is still a fresh start', async () => {
+  const fx = makeFixture()
+  const dir = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic')
+  const old = path.join(dir, '1a2b3c4d-0000-4000-8000-00000000c2c2.jsonl')
+  fs.writeFileSync(old, claudeLine({ id: 'msg_syn_c2_old', ts: T - 40 * 86_400_000, usage: { input: 500, output: 7 }, final: true }) + '\n')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const claudeInput = (s: Snapshot): number => s.buckets.filter((b) => b.source === 'claude').reduce((n, b) => n + b.input, 0)
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.equal(claudeInput(stored()), 500 + 100 + 30 + 60)
+  // Claude Code deleted the old transcript; and the snapshot holds a wrong count today (an older build's double count).
+  fs.rmSync(old)
+  const s = stored()
+  const today = s.buckets.find((b) => b.source === 'claude' && b.input === 100 + 30)
+  assert.ok(today, JSON.stringify(s.buckets.map((b) => [b.source, b.res, b.input])))
+  today.input += 1000
+  fs.writeFileSync(fx.stateFile, JSON.stringify(s))
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.equal(claudeInput(stored()), 500 + 1000 + 190)
+  await state.execute('tokenPace.rescan')
+  assert.match(state.logText(), /Re-read: the stored history kept where the transcripts no longer hold it \(before the first day they hold\) — 1 bucket\(s\)/)
+  assert.equal(claudeInput(stored()), 500 + 190, 'the deleted transcript kept, the wrong count replaced')
+  // A second Re-read changes nothing.
+  await state.execute('tokenPace.rescan')
+  assert.equal(claudeInput(stored()), 500 + 190)
+  // Clear Stored Data with the token snapshot: what the transcripts hold, nothing carried.
+  await state.execute('tokenPace.clearStoredData')
+  const offered = state.quickPicks[state.quickPicks.length - 1]
+  state.answers.push([offered.items.find((i) => i.key === 'state')], 'Delete')
+  await state.execute('tokenPace.clearStoredData')
+  assert.equal(claudeInput(stored()), 190)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})

@@ -44,8 +44,8 @@ import {
 } from './agentHook'
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import {
-  AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges, needsNamesReread,
-  needsProjectReread, rereadsStoredHistory, sourcesToReread,
+  AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, CarryRule, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges,
+  needsNamesReread, needsProjectReread, rereadsStoredHistory, sourcesToReread,
 } from './agg'
 import { Alerts } from './alerts'
 import { isolate, itemAriaLabel } from './bidi'
@@ -438,9 +438,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * start or at a takeover of the lease. Held until the re-read has read every transcript, then carried over it
    * (`applyCarry`, `Aggregator.carryHistory`); until then every save writes it, not the half-read table, so a window
    * closed or a process ended during the re-read leaves the old history for the next start, which re-reads again. A
-   * follower holds none (it reads the leader's snapshot); *Re-read Token History* and *Clear Stored Data…* drop it.
+   * follower holds none (it reads the leader's snapshot); *Clear Stored Data…* drops it. 2.1.2 C2 (audit L-2):
+   * *Re-read Token History* holds one too, under `carryRule` `before` — per provider the stored cells before the re-read's
+   * first day are kept, from that day on the re-read alone counts; a switch's carry is laid over under `max`.
    */
   let carry: Snapshot | null = rereadsStoredHistory(stored, cfg.attribution, cfg.showProjectNames === 'basename') ? stored ?? null : null
+  let carryRule: CarryRule = 'max'
   let snapshotBytes = fileSize(paths.state)
 
   const history = new QuotaHistory(paths.history, cfg.quotaHistoryDays)
@@ -1086,8 +1089,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     if (carry === null) return false
     const old = Aggregator.carryFrom(carry)
     carry = null
-    const r = agg.carryHistory(old)
-    log.info(`Re-read: the stored history kept where the transcripts no longer hold it — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
+    const r = agg.carryHistory(old, Date.now(), carryRule)
+    log.info(`Re-read: the stored history kept where the transcripts no longer hold it${carryRule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
     dirty = true
     return true
   }
@@ -1628,7 +1631,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       const unread = sourcesToReread(snapshot)
       if (unread.length > 0) log.info(unreadLine(unread))
       // 2.1.2 C1 (audit A3-2): the ingest below reads every transcript into an empty table — the stored history goes over it.
-      if (rereadsStoredHistory(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')) carry = snapshot ?? null
+      if (rereadsStoredHistory(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')) { carry = snapshot ?? null; carryRule = 'max' }
       agg = restoreAgg(snapshot)
     }
     foldProjectKeysOnce()
@@ -2013,7 +2016,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     await vscode.commands.executeCommand('tokenPace.dashboard.focus')
   }
 
-  async function rescan(): Promise<void> {
+  /**
+   * *Re-read Token History* (2.1.2 C2, audit L-2): the transcripts read again from the first byte, the stored history
+   * kept where they no longer hold it — per provider the cells before the first day the re-read produces — and replaced
+   * from that day on. `fresh` (*Clear Stored Data…* after the snapshot was deleted): nothing carried.
+   */
+  async function rescan(opts: { fresh?: boolean } = {}): Promise<void> {
     // 2.1.1 audit A3-4 (a): a follower never scans — it reads the leader's table as it stands. A full read of every
     // transcript here was the read the role exists to rule out, and its result was never saved.
     if (role === 'follower') {
@@ -2027,8 +2035,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         // A replay still at work belongs to the aggregator about to be dropped: it ends first,
         // so that the replay below is this re-read's own.
         if (replayRun) await replayRun
-        // 2.1.2 C1 (audit A3-2): a deliberate fresh start — what the transcripts hold, nothing carried.
-        carry = null
+        // 2.1.2 C2 (audit L-2): the history before the re-read is held — every save meanwhile writes it, so a window
+        // closed during the re-read loses nothing — and laid under it by the `before` rule when the re-read is done. A
+        // switch's carry still waiting is the whole stored history (the table is half-read): it is the one kept. After
+        // *Clear Stored Data…* nothing is carried.
+        if (opts.fresh === true) carry = null
+        else carry ??= structuredClone(agg.toSnapshot())
+        carryRule = 'before'
         agg = restoreAgg(undefined)
         await coldScan()
         rollup(Date.now())
@@ -2277,7 +2290,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
     if (result.deleted.includes('state')) {
       dirty = false
-      await rescan()
+      await rescan({ fresh: true })
     } else {
       render(true)
     }
@@ -2372,7 +2385,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         (command, ...args) => vscode.commands.executeCommand(command, ...args),
       ),
     ),
-    vscode.commands.registerCommand('tokenPace.rescan', rescan),
+    // A command's arguments (a menu may pass one) never reach the options: the palette's re-read keeps the history.
+    vscode.commands.registerCommand('tokenPace.rescan', () => rescan()),
     vscode.commands.registerCommand('tokenPace.showOutput', () => log.show()),
     vscode.commands.registerCommand('tokenPace.refreshQuota', fetchNow),
     vscode.commands.registerCommand('tokenPace.resetNetworkConsent', async () => {
@@ -2494,7 +2508,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           : `Project names switched to "${cfg.showProjectNames}" — re-reading the transcripts.`)
         // 2.1.2 C1 (audit A3-2): the history before the switch, carried over the re-read — a copy, as an ingest still under
         // way goes on writing into the table it began with. A re-read already waiting keeps the history it holds.
-        carry ??= structuredClone(agg.toSnapshot())
+        // 2.1.2 C2 (audit L-2): a Re-read's carry already waiting keeps its rule — the cells before the first re-read day
+        // are the stored ones either way, and from that day on the re-read under the new setting is right.
+        if (carry === null) { carry = structuredClone(agg.toSnapshot()); carryRule = 'max' }
         agg = restoreAgg(undefined)
         void coldScan().then(() => { rollup(Date.now()); render(true); void replayAgentTables('re-read') })
       } else if (before.attribution !== 'none' && cfg.attribution === 'none') {

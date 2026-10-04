@@ -27,12 +27,19 @@ jobs:
         # handling actually differ.
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: '22'
           cache: npm
+          check-latest: true
+
+      # Which Node and which ICU/CLDR data ran: four date tests hold CLDR 48 output, and a red run
+      # should say what it ran on (2.1.1 audit A6-2, A6-3).
+      - name: Runtime
+        shell: bash
+        run: node -p "process.version + ' icu ' + process.versions.icu + ' cldr ' + process.versions.cldr"
 
       - run: npm ci
 
@@ -64,6 +71,11 @@ jobs:
             echo "No test.log — the run failed before the suite started."
             exit 0
           fi
+          # One annotation per failing test: a run's annotations are readable without a token
+          # (GET /repos/<owner>/<repo>/check-runs/<id>/annotations); its job log is not (2.1.1 audit A6-2).
+          grep -E '^ *not ok ' test.log | head -20 | while IFS= read -r line; do
+            echo "::error title=Failing test (${{ matrix.os }})::${line}"
+          done
           {
             echo "### Failing tests (${{ matrix.os }})"
             echo

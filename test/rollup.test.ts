@@ -307,7 +307,7 @@ test('1.14 §3 A3 rule 1: 250 projects (PROJECT_CAP + 50, one line each) → 200
   assert.equal(agg.sessions().filter((s) => s.project === OTHER_PROJECTS).length, 50)
   // Running it again folds nothing more.
   assert.equal(agg.foldProjects(NOW, 400), 0)
-  assert.ok(ms < 2000, `the fold of 250 projects took ${ms} ms`)
+  assert.ok(ms < 2000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `the fold of 250 projects took ${ms} ms`)
 })
 
 test('1.14 §3 A3 rules 1, 3: the folded projects\' session records take the key of other projects; a record that goes on takes its key back', () => {

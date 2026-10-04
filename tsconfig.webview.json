@@ -14,6 +14,8 @@
     // sloppy to strict is a change to the page, not to how it is built. Off, deliberately.
     "alwaysStrict": false,
     "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
     "skipLibCheck": true,
     "moduleResolution": "node"
   },

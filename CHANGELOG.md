@@ -133,6 +133,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   quota history is not rewritten when nothing in it changed. `~/.claude.json` is parsed again only when it changed
   (a 20 MB file: 79 ms every 5 s in every window before), and a transcript's placement is worked out once per file,
   not per line (a cold scan with attribution on: about a third faster on synthetic data).
+* **CI and release.** Gitleaks reads `.gitleaks.toml`: its catch-all rule `generic-api-key` is off under `test/` and
+  `test-e2e/` — the leak tests carry made-up secrets on purpose — and only that rule, so a provider's own token shape
+  is still reported there. Every workflow pins its actions by commit, takes the latest Node 22 and prints the Node,
+  ICU and CLDR versions it ran on; a failing test becomes an annotation, which can be read without a token. The
+  release job no longer leaves its write token in the checkout and runs a pinned `ovsx`.
+* **Build and tests.** The build fails when an entry or the test files are missing (it used to skip and pass);
+  `noFallthroughCasesInSwitch` and `noImplicitReturns` are on; six wall-clock budgets in tests are ten times wider on
+  a hosted runner; `npm audit fix` cleared three advisories of the development tree (the six that remain need the
+  next major of `@vscode/vsce`; nothing of that tree ships in the package).
 
 ## 2.1.0 — <date set at publish>
 

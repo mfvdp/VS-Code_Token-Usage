@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Frederik Marx
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# The tests carry made-up secrets on purpose: the leak tests assert that they never reach a log,
+# an export, the diagnostics or a webview. The default rule "generic-api-key" matches those
+# fixtures (key = '0123456789ab', HOOK_SECRET, a uuid pair …), so it is switched off under test/
+# and test-e2e/ — and only there, and only that rule: a provider's own token pattern (an Anthropic,
+# OpenAI, GitHub or Google key) is still reported in a test file (2.1.1 audit A6-1).
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "made-up secrets of the leak tests"
+paths = ['''^test/''', '''^test-e2e/''']

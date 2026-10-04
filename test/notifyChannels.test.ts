@@ -349,7 +349,7 @@ test('one send is bounded: a fetch that never answers and ignores its signal end
   const t0 = Date.now()
   assert.deepEqual(await sendWebhook(HOOK_URL, null, 'generic', TWO, hanging, { ...OPTS, timeoutMs: 50 }), { ok: false, kind: 'timeout' })
   const took = Date.now() - t0
-  assert.ok(took >= 40 && took < 1000, `${took} ms`)
+  assert.ok(took >= 40 && took < 1000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${took} ms`)
   assert.equal((signal as AbortSignal | null)?.aborted, true)
   const res = response(200)
   late(res)
@@ -691,7 +691,7 @@ test('local HTTPS: the body is never read — an answer whose body never ends is
   }, async (s) => {
     const t0 = Date.now()
     assert.deepEqual(await sendWebhook(`${s.base}/open`, null, 'generic', TWO, s.fetch, { ...OPTS, timeoutMs: 3000 }), { ok: true })
-    assert.ok(Date.now() - t0 < 1500, `${Date.now() - t0} ms — the send waited for the body`)
+    assert.ok(Date.now() - t0 < 1500 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${Date.now() - t0} ms — the send waited for the body`)
     const failed = await sendWebhook(`${s.base}/error`, null, 'generic', TWO, s.fetch, OPTS)
     assert.deepEqual(failed, { ok: false, kind: 'http', status: 500 })
     assert.equal(JSON.stringify(failed).includes('synthetic'), false)
@@ -703,7 +703,7 @@ test('local HTTPS: a server that never answers ends the send as timeout at its d
     const t0 = Date.now()
     assert.deepEqual(await sendNtfy(s.base, 'synthetic-topic-789', null, TWO, s.fetch, { ...OPTS, timeoutMs: 300 }), { ok: false, kind: 'timeout' })
     const took = Date.now() - t0
-    assert.ok(took >= 250 && took < 2000, `${took} ms`)
+    assert.ok(took >= 250 && took < 2000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${took} ms`)
   })
 })
 

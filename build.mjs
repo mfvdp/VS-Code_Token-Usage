@@ -119,8 +119,8 @@ function findTests(dir) {
 if (tests) {
   const files = findTests('test')
   if (files.length === 0) {
-    console.log('build: no test/**/*.test.ts found')
-    process.exit(0)
+    console.error('build: no test/**/*.test.ts found')
+    process.exit(1) // 2.1.1 audit A6-10: an empty test build is a failure, not a pass
   }
   rmSync('out-test', { recursive: true, force: true })
   mkdirSync('out-test', { recursive: true })
@@ -157,9 +157,9 @@ if (tests) {
 const present = []
 for (const e of entries) {
   if (existsSync(e.in)) present.push(e)
-  // During the parallel build-out a module may not exist yet; skipping it beats failing the
-  // whole build, as long as the omission is stated.
-  else console.log(`build: skipping ${e.out} — ${e.in} does not exist yet`)
+  // 2.1.1 audit A6-10: every entry ships (the scan worker, the hook, the bridge) — a missing source
+  // fails the build instead of producing a package without it.
+  else { console.error(`build: ${e.in} is missing — ${e.out} cannot be built`); process.exit(1) }
 }
 
 // The extension-host smoke test's suite (`npm run test:e2e`). Not shipped and not in dist/:

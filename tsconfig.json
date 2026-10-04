@@ -8,6 +8,8 @@
     "sourceMap": true,
     "strict": true,
     "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
     "skipLibCheck": true,
     "moduleResolution": "node"
   },

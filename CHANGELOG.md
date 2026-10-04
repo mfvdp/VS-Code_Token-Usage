@@ -203,6 +203,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   that could not be walked left every deleted recording unmarked and kept Gemini CLI on the larger of the two at every
   re-read (an older build's double count never replaced: 1,800 for 800). `CarryResult.keptByMax` counts such files as
   `moved`, and the log line says they "may have moved" instead of "are there but were not read".
+* Audit round 2 (C5, T-5): a rollup test holds V-1's hour part (`foldedHourBoundary`), which no test caught when reverted
+  to the horizon of the setting: replies at 20:30 UTC rolled up under Tokyo with 45 days, then under UTC with 90, then a
+  switch — 55,000, not 74,900.
 
 ## 2.1.1 — <date set at publish>
 

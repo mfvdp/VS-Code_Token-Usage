@@ -906,6 +906,31 @@ test('2.1.2 C4 (audit V-1): the verifier\'s case — 60 daily replies, rolled up
   assert.equal(inputOf(reread), 6000)
 })
 
+// 2.1.2 C5 (audit T-5): the hour part of V-1 (`foldedHourBoundary`), which the day and month witnesses hide unless the
+// raise comes with a change of zone — the verifier's v1z: reverting it to the horizon of the setting passed every test.
+for (const rule of ['max', 'before'] as const) {
+  test(`2.1.2 C5 (audit T-5): 100 daily replies at 20:30 UTC, rolled up under Tokyo with 45 days, then under UTC with hourRetentionDays raised to 90, then a re-read under UTC (${rule}) — 55000, not 74900`, () => {
+    const stored = new Aggregator()
+    stored.timeConfig = tokyo
+    const reread = rereadUnder(rule === 'max' ? 'project' : 'none')
+    let total = 0
+    for (let d = 100; d >= 1; d--) {
+      const input = d % 2 ? 1000 : 100
+      total += input
+      // 20:30 UTC: the next day in Tokyo.
+      const line = r2Line(`msg_t5_${rule}_${d}`, NOW - d * DAY + 8.5 * 3_600_000, input)
+      stored.addClaudeLine(line, CTX)
+      reread.addClaudeLine(line, rule === 'max' ? projectCtx('-home-u-a') : CTX)
+    }
+    assert.equal(total, 55000)
+    stored.rollup(NOW - 60_000, 45, 400, tokyo)
+    stored.rollup(NOW, 90, 400, utc)
+    assert.equal(inputOf(stored), 55000)
+    reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, rule)
+    assert.equal(inputOf(reread), 55000, 'the hours between the two horizons compared under UTC with the days Tokyo formed')
+  })
+}
+
 // 2.1.2 C5 (audit B-1, found by the generated histories at 120 steps, seed 600019): days folded before the record of day
 // labels existed, then the first 2.1.2 roll-up under a raised hourRetentionDays, then a change of zone, then a carry. The
 // record started at the raised horizon, before those days, so the carry took their hours under the zone of now.

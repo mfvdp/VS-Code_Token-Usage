@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "applied": 6,
+  "bundle": {
+    "Not deleted, because another VS Code window reads and writes this data: {0}. Run \"Token Pace: Clear Stored Data…\" in that window.": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "2.1.2 C2 (audit A3-4): a new key — translate. A warning after *Clear Stored Data…* in a window that does not read the transcripts itself: another VS Code window reads them and keeps the token snapshot, the quota cache and the quota history in memory, so it would write them again, and they were not deleted. {0} is the list of the items kept, in their names of the pick list (for example “Token snapshot (state.json)” and “Quota history (quotaHistory.json)”, joined by your list words). The command name in the quotes is the manifest’s title of *Clear Stored Data…* after “Token Pace: ” — write it as your package.nls value has it, in the quotes your language uses, as in your “Run \"Token Pace: Reset Network Access Decision\" to be asked again.”. Keep VS Code as written. German „Nicht gelöscht, weil ein anderes VS-Code-Fenster diese Daten liest und schreibt: {0}. Führen Sie „Token Pace: Gespeicherte Daten löschen…“ in jenem Fenster aus.“"
+    },
+    "Token Pace makes no fetch of its own while {0} leaves out “poll”. Add “poll” to it to fetch from the provider.": {
+      "parts": [
+        "host"
+      ],
+      "state": "translate",
+      "why": "2.1.2 C2 (audit A2-2): a new key — translate. The message of *Fetch Quota Now* when a provider’s list of quota sources does not name “poll”, so Token Pace does not fetch that provider’s quota. {0} is the setting’s id, tokenPace.claudeQuotaSources or tokenPace.codexQuotaSources, kept as written. “poll” is a setting value, kept in the quotes your language uses. Write it in the words of your “Token Pace makes no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.” — “Add … to it” means add the value to that setting’s list. An *Open Settings* button follows. German „Kein eigener Abruf, solange {0} „poll“ nicht enthält. Fügen Sie „poll“ hinzu, um beim Anbieter abzurufen.“"
+    }
+  },
+  "nls": {}
+}

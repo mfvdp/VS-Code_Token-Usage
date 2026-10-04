@@ -396,6 +396,12 @@ since `386c50c` and no list left, `l10n-rekey --check` exits 1 for a list left o
 (`RELEASED_2_1`: 4 entries, `STATE_VERSION` 9, `EXPORT_SCHEMA_VERSION` 6, `AGENT_TABLES_REVISION` 10) and reads no live
 figure, as `RELEASED_2_0` holds 2.0.0's.
 
+2.1.2 continues 2.1's ledger rather than starting one: a patch adds two sentences — *Clear Stored Data…*'s warning in a
+window that does not read, and *Fetch Quota Now*'s message for a list of quota sources without `poll` —, the ledger's
+n=5 and n=6. A language without a list has done everything, so `l10n-rekey.mjs` passes it over; each of the
+twenty-seven got a list at cursor 4 (`{ "v": 1, "applied": 4, "bundle": {}, "nls": {} }`) before the script applied the
+two entries, and `PENDING_ALLOWED` is true again until 2.1.2's join.
+
 **The product names of 2.0.** *Gemini CLI* and *Gemini* stand in `SAME_IN_EVERY_LANGUAGE` beside *Claude Code* and
 *Codex*, so T9 takes them out of a text as it takes the other names. That alone would let a translated name pass, so
 the join added a test of its own: `PRODUCT_NAMES_2_0` lists the 23 keys whose English writes the third provider — 11

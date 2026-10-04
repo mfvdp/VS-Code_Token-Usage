@@ -102,6 +102,13 @@ export const STORED_MEMENTO_KEYS: Readonly<Record<MementoItem, readonly string[]
 }
 
 /**
+ * 2.1.2 C2 (audit A3-4 (b)): the items the reading window (the lease's holder) keeps in memory and writes again — the
+ * token snapshot at its next save and at its exit, the quota state at its next persist, the quota history at its
+ * merge-on-save. A follower's *Clear Stored Data…* deletes them only once it holds the lease itself.
+ */
+export const LEADER_WRITES_BACK: ReadonlySet<StoredKey> = new Set<StoredKey>(['state', 'quota', 'history'])
+
+/**
  * 1.14 §0a.5 (§7a Q4): the memento key of the project keys' salt. It goes with the token snapshot — *Clear Stored
  * Data…*'s "Token snapshot (state.json)" deletes it after the file — so the pseudonyms of an earlier export cannot be
  * linked to the ones the re-read makes after it: the re-read, with attribution on, draws a new salt.

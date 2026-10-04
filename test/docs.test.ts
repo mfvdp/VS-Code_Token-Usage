@@ -6570,7 +6570,11 @@ test('the pages carry the sentences of the 2.1 documentation package, held to th
   }
   assert.ok(Object.keys(PROJECT_FILTER_IGNORED).length > 0)
   const frame = readDoc('test/l10n.languages.test.ts')
-  assert.ok(/export const PENDING_ALLOWED: boolean = false\b/.test(frame), 'the frame\'s switch is not false: the join\'s sentences are wrong')
+  // 2.1.2 (pinned and changed): 2.1.2 continues 2.1's ledger (n=5 …) and sets the switch true until its own join — the
+  // 2.1 join's sentences are history then; the switch is true only while the live ledger holds more than 2.1's 4 entries.
+  const liveLedger = (JSON.parse(readDoc('l10n/rekey.json')) as { entries: unknown[] }).entries.length
+  assert.ok(/export const PENDING_ALLOWED: boolean = false\b/.test(frame) || liveLedger > RELEASED_2_1.LEDGER,
+    'the frame\'s switch is not false and the ledger holds no entry beyond 2.1\'s: the join\'s sentences are wrong')
   const names21 = frame.slice(frame.indexOf('export const PRODUCT_NAMES_2_1'), frame.indexOf('\n]', frame.indexOf('export const PRODUCT_NAMES_2_1')))
   assert.ok(names21.includes('...PRODUCT_NAMES_2_0') && (names21.match(/^\s+\['bundle', /gm) ?? []).length === 2, 'PRODUCT_NAMES_2_1 is no longer 2.0\'s list and two 2.1 rows')
   const page = readDoc('src/webview/main.ts')

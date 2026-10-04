@@ -231,7 +231,9 @@ says so: it stays while the hook is installed — the entries in Claude Code's s
 and goes with the extension's storage when Token Pace is uninstalled. The status-line bridge's
 script, `statusline-bridge.js` — the copy Claude Code's `statusLine.command` runs since 1.8 — is not
 in the list either: it stays while the status line is connected, and activation replaces it with the
-shipped one when the two differ. The leader lease is never
+shipped one when the two differ. In a window that follows another one ([Several windows open](quota-sources.md#several-windows-open)) the token
+snapshot, the quota cache and the quota history are deleted only once that window has taken the lease over (2.1.2):
+while another window reads, it would write them again, so they stay and a message says to run the command there. The leader lease is never
 offered for deletion — it is live coordination between open windows, not stored data. The
 bridge's install record is kept too: it is the undo.
 

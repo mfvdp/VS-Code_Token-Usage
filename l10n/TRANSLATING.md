@@ -950,6 +950,26 @@ is not on your list.
    commit, the gates with their exit codes, per language the four values, the seven settled values old → new, and
    anything in the English that looked wrong (reported, not changed).
 
+## 2.1.2: your pending list
+
+For the twenty-seven languages beyond English and German. 2.1.2 continues 2.1's ledger (base `386c50c`): its four
+entries are done, and the two new ones, n=5 and n=6, put a list at cursor 4 on disk for each of you. Work it through as
+[the 1.10 section](#working-through-your-pending-list-110) says. No manifest value changes. Both keys are in the `host`
+part, both are **translate**:
+
+1. n=5 — the warning after *Clear Stored Data…* in a window that does not read the transcripts itself: `Not deleted,
+   because another VS Code window reads and writes this data: {0}. Run "Token Pace: Clear Stored Data…" in that
+   window.` {0} is the list of the items kept, in your names of the pick list (`Token snapshot (state.json)` and the
+   others). The command's name is your manifest title of *Clear Stored Data…* after `Token Pace: `, in the quotes of
+   your `Run "Token Pace: Reset Network Access Decision" to be asked again.` German „Nicht gelöscht, weil ein anderes
+   VS-Code-Fenster diese Daten liest und schreibt: {0}. Führen Sie „Token Pace: Gespeicherte Daten löschen…“ in jenem
+   Fenster aus."
+2. n=6 — *Fetch Quota Now*'s message for a provider whose list of quota sources leaves out `poll`: `Token Pace makes no
+   fetch of its own while {0} leaves out “poll”. Add “poll” to it to fetch from the provider.` {0} is the setting's id
+   (`tokenPace.claudeQuotaSources` or `tokenPace.codexQuotaSources`). Write it in the words of your `Token Pace makes
+   no fetch of its own while tokenPace.quotaSource is “cache”. Set it to “poll” to fetch from the provider.` German
+   „Kein eigener Abruf, solange {0} „poll“ nicht enthält. Fügen Sie „poll“ hinzu, um beim Anbieter abzurufen."
+
 ## The gates
 
 ```

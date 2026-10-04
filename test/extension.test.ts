@@ -6541,14 +6541,16 @@ test('1.15 A5: Fetch Quota Now under auto asks every time — Not now writes and
     assert.deepEqual(forced, [[true, 'mode']])
     assert.deepEqual(fetches, [])
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
-    // poll with a granted consent: no question, the fetch as before.
+    // poll with a granted consent: no question, the fetch as before. 2.1.2 (pinned and changed): Codex's list here leaves out
+    // poll, and 2.1.2 C2 (audit A2-2) says so in one message — the only one.
     host = await activateHost(makeFixture(), REPO, { settings: { ...settings, 'tokenPace.quotaSource': 'poll' }, globalState: new Map([['networkConsent', 'granted']]) })
     await waitOwnColdStart(state, 'the cold scan')
     shown = state.messages.length
     forced.length = 0
     await state.execute('tokenPace.refreshQuota')
     await settle()
-    assert.deepEqual(state.messages.slice(shown).map((m) => m.text), [])
+    assert.deepEqual(state.messages.slice(shown).map((m) => m.text),
+      ['Token Pace makes no fetch of its own while tokenPace.codexQuotaSources leaves out “poll”. Add “poll” to it to fetch from the provider.'])
     assert.deepEqual(forced, [[true, null]])
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
   } finally {
@@ -7005,5 +7007,108 @@ test('2.1.2 C1 (audit A3-2): a follower under project over its leader\'s none sn
     assert.equal(after.buckets.filter((b) => b.project === '').reduce((n, b) => n + b.input, 0), 190)
   } finally {
     intervals.restore()
+  }
+})
+
+// 2.1.2 C2 (audit A3-4 (b)): a follower's deletion of the token snapshot, the quota state or the quota history did not
+// hold — the reading window keeps them in memory and writes them again. The follower takes the lease first; while another
+// window holds it, those items stay, one message names them and where the command belongs, and the rest is deleted.
+test('2.1.2 C2 (audit A3-4 (b)): Clear Stored Data in a follower — while another window holds the lease the token snapshot, the quota cache and the quota history stay and one warning names them; the view state goes; with the lease free the window takes it, deletes them and re-reads as the leader', async () => {
+  const NOT_DELETED = 'Not deleted, because another VS Code window reads and writes this data: Token snapshot (state.json), Quota cache (quota.json), Quota history (quotaHistory.json). Run "Token Pace: Clear Stored Data…" in that window.'
+  const fx = makeFixture()
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const quotaFile = path.join(fx.storage, 'quota.json')
+  const historyFile = path.join(fx.storage, 'quotaHistory.json')
+  fs.writeFileSync(quotaFile, JSON.stringify({ v: 1 }))
+  fs.writeFileSync(historyFile, JSON.stringify({ v: 1, samples: [] }))
+  const snapshotBefore = fs.readFileSync(fx.stateFile, 'utf8')
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { globalState: new Map<string, unknown>([['tokenPace.ui', { range: 'week' }]]) })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    await sleep(200)
+    const pick = async (keys: string[]): Promise<void> => {
+      await state.execute('tokenPace.clearStoredData')
+      const offered = state.quickPicks[state.quickPicks.length - 1]
+      const chosen = keys.map((k) => offered.items.find((i) => i.key === k))
+      assert.ok(chosen.every((c) => c !== undefined), offered.items.map((i) => String(i.key)).join(' | '))
+      state.answers.push(chosen, 'Delete')
+      await state.execute('tokenPace.clearStoredData')
+      await settle()
+    }
+    // Held: the three the leader writes back stay; the view state, this window's, is deleted.
+    const shown = state.messages.length
+    await pick(['state', 'quota', 'history', 'ui'])
+    const said = state.messages.slice(shown).filter((m) => m.kind === 'warning' && m.options?.modal !== true)
+    assert.deepEqual(said.map((m) => m.text), [NOT_DELETED])
+    assert.equal(fs.readFileSync(fx.stateFile, 'utf8'), snapshotBefore, 'the follower deleted the shared snapshot')
+    assert.ok(fs.existsSync(quotaFile) && fs.existsSync(historyFile), 'the follower deleted the quota files')
+    assert.equal(LIVE[LIVE.length - 1].globalState.get('tokenPace.ui', undefined), undefined, 'the view state was not deleted')
+    assert.match(state.logText(), /Stored data kept: another window holds the lease and writes it \(3 item\(s\)\)\./)
+    assert.doesNotMatch(state.logText(), /Cold start done/, 'a follower read the transcripts')
+    // Only held items picked: nothing deleted, the same one warning, no dialog after it.
+    const shown2 = state.messages.length
+    await pick(['history'])
+    assert.deepEqual(state.messages.slice(shown2).filter((m) => m.kind === 'warning' && m.options?.modal !== true).map((m) => m.text),
+      ['Not deleted, because another VS Code window reads and writes this data: Quota history (quotaHistory.json). Run "Token Pace: Clear Stored Data…" in that window.'])
+    assert.ok(fs.existsSync(historyFile))
+    // The lease free (its holder gone): the window takes it, deletes the three and re-reads the transcripts as the leader.
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    const shown3 = state.messages.length
+    await pick(['state', 'quota', 'history'])
+    assert.match(state.logText(), /Lease taken over for Clear Stored Data\./)
+    assert.match(state.logText(), /Role: follower → leader/)
+    assert.deepEqual(state.messages.slice(shown3).filter((m) => m.text.startsWith('Not deleted')), [])
+    // Deleted as the reading window: the three removal lines (the new leader samples the current readings into a new
+    // history file at once, as any leader after this deletion does).
+    for (const item of ['Token snapshot (state.json)', 'Quota cache (quota.json)', 'Quota history (quotaHistory.json)']) {
+      assert.ok(state.logText().includes(`Stored data removed: ${item}`), item)
+    }
+    await waitFor('the re-read of the new leader', () => /Cold start done/.test(state.logText()))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    intervals.restore()
+  }
+})
+
+// 2.1.2 C2 (audit A2-2): a provider whose source list leaves out `poll` is not fetched (2.1.1) — Fetch Quota Now says so.
+test('2.1.2 C2 (audit A2-2): Fetch Quota Now under poll with Codex\'s list without "poll" names tokenPace.codexQuotaSources in one message with Open Settings and fetches Claude only; both lists with "poll": no such message; under cache the cache sentence alone', async () => {
+  const MSG = (setting: string): string => `Token Pace makes no fetch of its own while ${setting} leaves out “poll”. Add “poll” to it to fetch from the provider.`
+  const g = globalThis as unknown as { fetch: typeof fetch }
+  const savedFetch = g.fetch
+  const fetches: string[] = []
+  g.fetch = (async (url: string | URL | Request) => {
+    fetches.push(String(url))
+    return new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 20, resets_at: null } }),
+      { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  const run = async (over: Record<string, unknown>): Promise<Array<{ kind: string; text: string; actions: string[] }>> => {
+    const globalState = new Map<string, unknown>([['networkConsent', 'granted']])
+    await activateHost(makeFixture(), REPO, { settings: { 'tokenPace.quotaSource': 'poll', ...over }, globalState })
+    await waitOwnColdStart(state, 'the cold scan')
+    const shown = state.messages.length
+    fetches.length = 0
+    await state.execute('tokenPace.refreshQuota')
+    await settle()
+    const out = state.messages.slice(shown).map((m) => ({ kind: m.kind, text: m.text, actions: m.actions }))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    return out
+  }
+  try {
+    const codexOut = await run({ 'tokenPace.codexQuotaSources': ['cacheFile', 'transcript'] })
+    assert.deepEqual(codexOut.filter((m) => m.text.includes('leaves out')), [{ kind: 'info', text: MSG('tokenPace.codexQuotaSources'), actions: ['Open Settings'] }])
+    const claudeOut = await run({ 'tokenPace.claudeQuotaSources': ['cacheFile', 'statusline', 'claudeJson'] })
+    assert.deepEqual(claudeOut.filter((m) => m.text.includes('leaves out')).map((m) => m.text), [MSG('tokenPace.claudeQuotaSources')])
+    assert.deepEqual(fetches, [], 'Claude was fetched although its list leaves out poll')
+    // Both lists with poll: no such message — Codex's binary a path that is not there, so no child starts.
+    const both = await run({ 'tokenPace.codexBinary': path.join(os.tmpdir(), 'no-codex-binary-here-c2') })
+    assert.deepEqual(both.filter((m) => m.text.includes('leaves out')), [])
+    const cache = await run({ 'tokenPace.quotaSource': 'cache', 'tokenPace.codexQuotaSources': ['cacheFile', 'transcript'] })
+    assert.deepEqual(cache.filter((m) => m.text.includes('leaves out')), [])
+  } finally {
+    g.fetch = savedFetch
   }
 })

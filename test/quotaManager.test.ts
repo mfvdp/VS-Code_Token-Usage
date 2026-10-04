@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import * as path from 'node:path'
 import { test } from 'node:test'
 import { adapterFor } from '../src/adapters'
-import { sanitize } from '../src/config'
+import { quotaSourcesSettingOf, sanitize } from '../src/config'
 import { Aggregator } from '../src/agg'
 import { KeychainGate } from '../src/credentials'
 import { CLAUDE_VERSION_FALLBACK, PollOptions, PollResult, userAgentFor } from '../src/poller'
@@ -1959,6 +1959,20 @@ test('2.1.1 audit A2-2: a provider whose source list leaves out "poll" is not fe
   assert.equal(created, 1)
   h.mgr.setOptions({ ...OPTIONS, order: { claude: [...order.claude, 'poll'], codex: [...order.codex] }, appServerMode: 'persistent' })
   assert.equal(stopped, 1)
+})
+
+test('2.1.2 C2 (audit A2-2): unlistedPollers names the providers with a fetch of their own whose source list leaves out "poll", in the registry\'s order, and quotaSourcesSettingOf names each one\'s setting — a contributed setting id', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as { contributes: { configuration: Array<{ properties: Record<string, unknown> }> | { properties: Record<string, unknown> } } }
+  const conf = pkg.contributes.configuration
+  const props = Object.assign({}, ...(Array.isArray(conf) ? conf : [conf]).map((c) => c.properties)) as Record<string, unknown>
+  const h = harness({ order: { claude: ['cacheFile', 'statusline', 'claudeJson'], codex: ['cacheFile', 'transcript'] } })
+  assert.deepEqual(h.mgr.unlistedPollers(), ['claude', 'codex'])
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: ['poll'], codex: ['transcript'] } })
+  assert.deepEqual(h.mgr.unlistedPollers(), ['codex'])
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: ['poll'], codex: ['poll'] } })
+  assert.deepEqual(h.mgr.unlistedPollers(), [])
+  for (const src of ['claude', 'codex'] as const) assert.ok(quotaSourcesSettingOf(src) in props, quotaSourcesSettingOf(src))
+  assert.equal(quotaSourcesSettingOf('codex'), 'tokenPace.codexQuotaSources')
 })
 
 test('2.1.1 audit A2-3: the reset trigger — none for a reset more than eight days ahead (a timer cannot hold 24.8 days and fired at once), one for a reset written with sub-second jitter, none for the reset an idle rolling window carries along with the clock', async () => {

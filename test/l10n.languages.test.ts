@@ -348,7 +348,7 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * among them. `l10n-rekey.mjs --check` exits 1 for a list left on disk, and `nls-sources.mjs --check --strict` is the
  * gate again.
  */
-export const PENDING_ALLOWED: boolean = false
+export const PENDING_ALLOWED: boolean = true
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10

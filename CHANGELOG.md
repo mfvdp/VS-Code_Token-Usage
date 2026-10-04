@@ -21,6 +21,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   `claude --resume --fork-session` copies the conversation into a new transcript; when more than 4,000 other replies
   had come in between, Token Pace counted every copied reply again, in its original hour. Replies counted in the last
   45 days are now recognised wherever they appear again.
+* **Clear Stored Data in a second VS Code window no longer deletes data that comes straight back.** The window that
+  reads the transcripts keeps the token snapshot, the quota cache and the quota history in memory and wrote them again
+  within minutes. A window that only displays now takes over the reading first; while another window reads, those three
+  stay and a message says to run the command in that window.
+* **Fetch Quota Now says why a provider is not fetched** when its list of quota sources (`tokenPace.claudeQuotaSources`,
+  `tokenPace.codexQuotaSources`) leaves out `poll` — since 2.1.1 nothing is fetched for it, and only the log said so.
 
 ### Changed
 
@@ -43,6 +49,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   fingerprint in `Snapshot.goneFiles` (`GONE_KEEP_MONTHS`, 13); the A3-2 re-read carries both over.
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
+* Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's
+  *Clear Stored Data…* takes the lease (`lease.tryAcquire()`) before it deletes them; `QuotaManager.unlistedPollers()` and
+  `quotaSourcesSettingOf()` for *Fetch Quota Now*'s message. Two new strings, the 2.1 ledger's n=5 and n=6 (German
+  written, the 27 other languages' lists pending until the join).
 
 ## 2.1.1 — <date set at publish>
 

@@ -55,8 +55,8 @@ import {
 } from './bridge'
 import { CacheWatchEntry, watchCaches } from './cacheWatch'
 import {
-  affects, Config, CONFIG_KEYS, languageSetting, notifyOnly, quotaFilesOf, quotaOrdersOf, readAlertConfig, readConfig,
-  readPaceConfig, readTimeConfig, transcriptDirsOf,
+  affects, Config, CONFIG_KEYS, languageSetting, notifyOnly, quotaFilesOf, quotaOrdersOf, quotaSourcesSettingOf, readAlertConfig,
+  readConfig, readPaceConfig, readTimeConfig, transcriptDirsOf,
 } from './config'
 import { KeepWarmConsent, NetworkConsent, WriteConsent } from './consent'
 import { KeychainGate, watchCredentials, watchKeychain } from './credentials'
@@ -92,8 +92,8 @@ import { Role, showMenu, StatusBar, StatusInput } from './statusbar'
 import { buildItems } from './statusText'
 import { TerminalWatch } from './terminalWatch'
 import {
-  bridgeBlocksDelete, deleteItems, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory,
-  PROJECT_SALT_KEY, StoredKey, StoredPaths,
+  bridgeBlocksDelete, deleteItems, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory, labelOf,
+  LEADER_WRITES_BACK, PROJECT_SALT_KEY, StoredKey, StoredPaths,
 } from './storage'
 import { DayRange, dayOf, RangePreset, rangeFor } from './time'
 import { Forecast, PaceVerdict, ProjectLabel, QuotaState, READABLE_STATE_VERSIONS, Snapshot, Source } from './types'
@@ -1902,6 +1902,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         log.info('Another window holds the lease — fetching once anyway on explicit request.')
       }
     }
+    // 2.1.2 C2 (audit A2-2): a provider whose source list leaves out `poll` is not fetched (2.1.1) — the reader who asked
+    // is told why, with the setting named, as under `cache`. Only where the mode and the consent allow a fetch at all:
+    // under `auto` and `cache` the reader has just been told the reason that stands before this one.
+    const gate = quotaMgr.blocked()
+    if (gate !== 'mode' && gate !== 'consent') {
+      for (const src of quotaMgr.unlistedPollers()) {
+        const openSettings = t('Open Settings')
+        void showMessage('info',
+          t('Token Pace makes no fetch of its own while {0} leaves out “poll”. Add “poll” to it to fetch from the provider.',
+            quotaSourcesSettingOf(src)),
+          {},
+          openSettings,
+        ).then((pick) => {
+          if (!disposed && pick === openSettings) void vscode.commands.executeCommand('tokenPace.openSettings')
+        })
+      }
+    }
     // 1.12 B2 rule 2: *Fetch Quota Now* is a user action — its Claude read may open the Keychain.
     quotaMgr.forcePoll(onQuotaUpdate, { userAction: true })
   }
@@ -2194,7 +2211,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       placeHolder: t('Pick what to delete'),
     })
     if (!chosen || chosen.length === 0) return
-    const keys = chosen.map((c) => c.key).filter((k): k is StoredKey => k !== undefined)
+    let keys = chosen.map((c) => c.key).filter((k): k is StoredKey => k !== undefined)
     // The bridge line is pickable in some hosts; picking only it deletes nothing.
     if (keys.length === 0) return
     const detail = keys.includes('externalQuota')
@@ -2206,7 +2223,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       { modal: true, detail },
       deleteLabel,
     )
-    if (confirm !== deleteLabel) return
+    if (confirm !== deleteLabel || disposed) return
+    // 2.1.2 C2 (audit A3-4 (b)): the reading window keeps the token snapshot, the quota state and the quota history in
+    // memory and writes them again — a follower's deletion of them did not hold. It takes the lease the way *Fetch Quota
+    // Now* does and deletes them as the reading window; while another window holds the lease they stay, and the reader
+    // is told where the command belongs. The other items are this window's to delete either way.
+    if (lease && role === 'follower' && keys.some((k) => LEADER_WRITES_BACK.has(k))) {
+      if (lease.tryAcquire()) {
+        log.info('Lease taken over for Clear Stored Data.')
+        setRole('leader')
+      } else {
+        const held = keys.filter((k) => LEADER_WRITES_BACK.has(k))
+        keys = keys.filter((k) => !LEADER_WRITES_BACK.has(k))
+        log.info(`Stored data kept: another window holds the lease and writes it (${held.length} item(s)).`)
+        void showMessage('warning',
+          t('Not deleted, because another VS Code window reads and writes this data: {0}. Run "Token Pace: Clear Stored Data…" in that window.',
+            listOf(held.map(labelOf))),
+          {},
+        )
+        if (keys.length === 0) return
+      }
+    }
 
     const result = await deleteItems(keys, { ...paths, externalQuota: external }, context.globalState, say)
     // The markers of a deleted hook mirror go with it; the render below draws the tree without them.

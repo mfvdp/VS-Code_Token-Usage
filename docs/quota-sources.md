@@ -48,7 +48,10 @@ sources may be consulted:
 
 A list without `poll` also means no fetch of Token Pace's own for that provider (2.1.1): even under
 `tokenPace.quotaSource: "poll"` nothing is requested for it — not on the interval, not after a reset, not by
-*Fetch Quota Now* — and for Codex no standing app-server is started. The Output channel says so once.
+*Fetch Quota Now* — and for Codex no standing app-server is started. The Output channel says so once. Since 2.1.2
+*Fetch Quota Now* also tells you, in a message with *Open Settings*: *Token Pace makes no fetch of its own while
+tokenPace.codexQuotaSources leaves out “poll”. Add “poll” to it to fetch from the provider.* — one message per provider
+whose list leaves `poll` out, the setting named.
 
 **Gemini CLI has no quota source.** It writes no quota to disk, and its plans meter requests per day, not
 tokens — a figure that is no denominator of a token count. So Token Pace reads none, fetches none and asks
@@ -266,7 +269,11 @@ until ninety seconds after its last renewal, and another window takes it at its 
 within thirty seconds more. The governing rule is **in doubt, poll yourself**:
 an unreadable or stale lease looks acquirable, because a window that wrongly believes it leads costs
 one extra request, while a window that wrongly believes it follows shows stale figures forever. A
-follower says so in the tooltip and still fetches on an explicit *Fetch Quota Now*.
+follower says so in the tooltip and still fetches on an explicit *Fetch Quota Now*. The leading window keeps the token
+snapshot, the quota cache and the quota history in memory and writes them again, so since 2.1.2 *Clear Stored Data…* in a
+following window deletes those three only after it has taken the lease over, as *Fetch Quota Now* does; while another
+window leads they stay, and a message names them and says to run the command in that window. What else you picked is
+deleted.
 
 **Focus gating.** With `tokenPace.pollOnlyWhenFocused` (default on) a window that has been in
 the background for more than ten minutes stops its scheduled fetches; regaining focus after that

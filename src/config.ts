@@ -995,6 +995,11 @@ export function quotaOrdersOf(
   return { claude: cfg.claudeQuotaSources, codex: cfg.codexQuotaSources }
 }
 
+/** 2.1.2 C2 (audit A2-2): the setting that holds a provider's quota source order — `tokenPace.claudeQuotaSources` for `claude`. */
+export function quotaSourcesSettingOf(source: Source): string {
+  return `tokenPace.${source}QuotaSources`
+}
+
 /**
  * `plan Max 20x` or `plan Max 20x (as configured)`; null when no name is known.
  *

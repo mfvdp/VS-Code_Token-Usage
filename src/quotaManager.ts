@@ -842,6 +842,14 @@ export class QuotaManager {
     return (this.opts.order[src] ?? []).includes('poll')
   }
 
+  /**
+   * 2.1.2 C2 (audit A2-2): the providers with a fetch of their own whose source list leaves `poll` out — the ones a
+   * *Fetch Quota Now* does not fetch, which the command names to the reader (the registry's order).
+   */
+  unlistedPollers(): Source[] {
+    return QUOTA_SOURCES.filter((src) => adapterFor(src).poll !== undefined && !this.pollListed(src))
+  }
+
   /** 2.1.1 audit A2-2: one English log line per provider while its list leaves out `poll` and a fetch would be due. */
   private logUnlisted(src: Source): void {
     if (this.unlistedLogged.has(src)) return

@@ -528,34 +528,123 @@ test('2.1.2 C1 (audit A1-3): read positions are bounded — no position for a fi
   assert.equal(bad.toSnapshot().goneFiles, undefined)
 })
 
-test('2.1.2 C1 (audit A1-3 with A3-2): a re-read carries the stored fingerprints, keeps a read position under a directory no longer configured, and fingerprints the one whose file it did not find — so a file that comes back is not counted beside the history carried for it', async () => {
+// 2.1.2 C3 (audit R-1): C1 turned every stored read position the re-read had none for into a fingerprint — a file the
+// re-read could not open, or whose directory it could not walk, was then never read again, and every line appended to
+// it (the session in use) was lost. The read positions are handed over as they were.
+test('2.1.2 C1 (audit A1-3 with A3-2), 2.1.2 C3 (audit R-1, pinned and changed): a re-read hands over the read position of every file it did not meet as it was — the stored fingerprints carried, a position under a directory no longer configured kept; a file that is away is marked by the next complete sweep, and back it is read on from where it was, a line appended counted; a copy restored from a backup is not counted beside the history carried for it', async () => {
   const dir = tmpDir('scan')
   const claudeHome = path.join(dir, 'claude-home')
   const slugDir = path.join(claudeHome, 'projects', '-home-tester-proj')
+  const away = path.join(dir, 'away')
   fs.mkdirSync(slugDir, { recursive: true })
+  fs.mkdirSync(away)
   configureRoots({ claude: [claudeHome], codex: [path.join(dir, 'codex-home')], gemini: [path.join(dir, 'gemini-home')] })
+  const ctx = { attribution: 'project', projectSalt: 'salt', hashProjects: true } as const
+  const input = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input, 0)
   const T0 = Date.UTC(2026, 2, 13, 9, 0)
   const gone = path.join(slugDir, 'eeee-5.jsonl')
-  const line = `${claudeLine({ id: 'msg_carry_gone', ts: T0, usage: { input: 40, output: 1 }, final: true })}\n`
-  fs.writeFileSync(gone, line)
+  const copied = path.join(slugDir, 'eeee-7.jsonl')
+  fs.writeFileSync(gone, `${claudeLine({ id: 'msg_carry_gone', ts: T0, usage: { input: 40, output: 1 }, final: true })}\n`)
+  fs.writeFileSync(copied, `${claudeLine({ id: 'msg_carry_copy', ts: T0 + 60_000, usage: { input: 5, output: 1 }, final: true })}\n`)
   const stored = new Aggregator()
   await scan(stored)
+  assert.equal(input(stored), 45)
+  // A fingerprint the stored snapshot holds (a file gone 46 days, dropped by the roll-up's prune).
+  const fingerprinted = path.join(slugDir, 'dddd-9.jsonl')
+  stored.cursors.set(fingerprinted, { offset: 3, size: 3, ino: 3, dev: 1, goneSince: Date.now() - 46 * 86_400_000 })
+  assert.equal(stored.pruneGoneFiles(Date.now()), 1)
   const elsewhere = path.join(dir, 'elsewhere', 'projects', '-home-x', 'ffff-6.jsonl')
   stored.cursors.set(elsewhere, { offset: 9, size: 9, ino: 2, dev: 1 })
-  fs.rmSync(gone)
+  const goneCursor = { ...stored.cursors.get(gone)! }
+  // Both files are away while the re-read reads (moved out of the configured directory).
+  fs.renameSync(gone, path.join(away, 'eeee-5.jsonl'))
+  fs.renameSync(copied, path.join(away, 'eeee-7.jsonl'))
   const reread = Aggregator.fromSnapshot(undefined, 'project')
-  await scan(reread, { ctx: { attribution: 'project', projectSalt: 'salt', hashProjects: true } })
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 0)
   reread.carryHistory(Aggregator.carryFrom(JSON.parse(JSON.stringify(stored.toSnapshot()))))
-  assert.equal(reread.all().reduce((n, b) => n + b.input, 0), 40)
-  assert.equal(reread.cursors.has(gone), false)
+  assert.equal(input(reread), 45)
+  assert.deepEqual(reread.cursors.get(gone), goneCursor, 'the read position was not handed over as it was')
+  assert.equal(reread.isGoneFile('claude', gone), false, 'a file the re-read did not meet was fingerprinted')
+  assert.equal(reread.isGoneFile('claude', fingerprinted), true, 'the stored fingerprints were not carried')
   assert.deepEqual(reread.cursors.get(elsewhere), { offset: 9, size: 9, ino: 2, dev: 1 })
-  assert.equal(reread.isGoneFile('claude', gone), true)
-  // It comes back: not read beside the 40 carried for it.
-  fs.writeFileSync(gone, line)
-  await scan(reread, { ctx: { attribution: 'project', projectSalt: 'salt', hashProjects: true } })
-  assert.equal(reread.all().reduce((n, b) => n + b.input, 0), 40)
-  // And the fingerprints go on through a second re-read.
+  // Still away: the next sweep of the directory, walked without a fault, marks it — the roll-up's prune follows after 45 days.
+  await scan(reread, { ctx })
+  assert.equal(typeof reread.cursors.get(gone)?.goneSince, 'number')
+  assert.equal(input(reread), 45)
+  // Back (the same file): read on from where it was, not again; the mark goes; a line appended to it is counted.
+  fs.renameSync(path.join(away, 'eeee-5.jsonl'), gone)
+  await scan(reread, { ctx })
+  assert.equal(reread.cursors.get(gone)?.goneSince, undefined)
+  assert.equal(input(reread), 45, 'the file that came back was counted again')
+  fs.appendFileSync(gone, `${claudeLine({ id: 'msg_carry_next', ts: T0 + 120_000, usage: { input: 7, output: 1 }, final: true })}\n`)
+  await scan(reread, { ctx, files: [gone] })
+  assert.equal(input(reread), 52, 'a line appended after the carry was not counted')
+  // A copy restored from a backup (another file under the old path): read from its first line, and its reply — one the
+  // carried history holds — known by its id, so it is not counted beside it.
+  fs.copyFileSync(path.join(away, 'eeee-7.jsonl'), copied)
+  assert.notEqual(fs.statSync(copied).ino, reread.cursors.get(copied)?.ino)
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 52, 'a restored copy was counted beside the carried history')
+  // The fingerprints go on through a second re-read.
   const again = Aggregator.fromSnapshot(undefined, 'project')
   again.carryHistory(Aggregator.carryFrom(JSON.parse(JSON.stringify(reread.toSnapshot()))))
-  assert.equal(again.isGoneFile('claude', gone), true)
+  assert.equal(again.isGoneFile('claude', fingerprinted), true)
 })
+
+// 2.1.2 C3 (audit R-1): the reviewer's two faults — a directory that cannot be walked and a file that cannot be opened
+// while the re-read reads, both passing. Under `max` (a switch) and under `before` (Re-read Token History, with the
+// host's check of a path): the stored usage of the file stays, nothing is counted twice, and a reply appended later counts.
+for (const mode of ['directory', 'file'] as const) {
+  for (const rule of ['max', 'before'] as const) {
+    test(`2.1.2 C3 (audit R-1): a ${mode} that cannot be read during a re-read (rule ${rule}) — the live transcript's read position is handed over, its stored usage kept, and a reply appended after the carry is counted`, async (t) => {
+      const dir = tmpDir('scan')
+      const readable = path.join(dir, 'claude-a')
+      const faulty = path.join(dir, 'claude-b')
+      const slugA = path.join(readable, 'projects', '-home-t-a')
+      const slugB = path.join(faulty, 'projects', '-home-t-b')
+      fs.mkdirSync(slugA, { recursive: true })
+      fs.mkdirSync(slugB, { recursive: true })
+      configureRoots({ claude: [readable, faulty], codex: [path.join(dir, 'cx')], gemini: [path.join(dir, 'gm')] })
+      const ctx = { attribution: 'project', projectSalt: 'salt', hashProjects: true } as const
+      const input = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input, 0)
+      const T0 = Date.now() - 3_600_000
+      const other = path.join(slugA, 'other-1.jsonl')
+      const live = path.join(slugB, 'live-1.jsonl')
+      fs.writeFileSync(other, `${claudeLine({ id: 'm_other', ts: T0, usage: { input: 10, output: 1 }, final: true })}\n`)
+      fs.writeFileSync(live, `${claudeLine({ id: 'm_live_1', ts: T0, usage: { input: 100, output: 1 }, final: true })}\n`)
+      const stored = new Aggregator()
+      await scan(stored)
+      assert.equal(input(stored), 110)
+      const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+      const blocked = mode === 'directory' ? path.join(faulty, 'projects') : live
+      fs.chmodSync(blocked, 0o000)
+      let faulted = false
+      try {
+        if (mode === 'directory') fs.readdirSync(blocked)
+        else fs.closeSync(fs.openSync(blocked, 'r'))
+      } catch { faulted = true }
+      const reread = Aggregator.fromSnapshot(undefined, 'project')
+      try {
+        await scan(reread, { ctx })
+      } finally {
+        fs.chmodSync(blocked, mode === 'directory' ? 0o755 : 0o644)
+      }
+      if (!faulted) {
+        t.skip('running with the right to read any file: the fault cannot be made')
+        return
+      }
+      assert.equal(reread.cursors.has(live), false)
+      reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), rule, (f) => fs.existsSync(f))
+      assert.equal(input(reread), 110, 'the stored usage of the file the re-read could not read was not kept')
+      assert.equal(reread.isGoneFile('claude', live), false)
+      assert.ok(reread.cursors.has(live))
+      await scan(reread, { ctx })
+      assert.equal(input(reread), 110, 'the file was counted again')
+      fs.appendFileSync(live, `${claudeLine({ id: 'm_live_2', ts: T0 + 60_000, usage: { input: 7, output: 1 }, final: true })}\n`)
+      await scan(reread, { ctx })
+      await scan(reread, { ctx, files: [live] })
+      assert.equal(input(reread), 117, 'the new reply in the live transcript was lost')
+    })
+  }
+}

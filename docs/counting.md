@@ -231,9 +231,10 @@ whole. Days older than **45** are dropped — a transcript older than Claude Cod
 and at most **200,000** ids are kept, the oldest days first: about 32 KB at 4,000 ids, 320 KB at 40,000 and 1.6 MB at
 200,000. Reading a reply costs about 2 to 8 microseconds more (measured on 4,000 to 200,000 new replies; 10 before).
 The open messages stay as they are. A copy of a reply older than 45 days — a session kept longer than Claude Code's
-default and forked — is counted again. *Clear Stored Data…* and a re-read after a switch start with an empty table, as
-with every other one; *Re-read Token History* keeps the stored ids of the days before the first reply it reads again,
-so a copy of a reply whose transcript is gone is not counted beside the history it keeps. A 2.1.1 window passes over the table and counts a copy as before.
+default and forked — is counted again. *Clear Stored Data…* starts with an empty table, as with every other one; a
+re-read after a switch keeps the stored ids beside the ones it reads, and *Re-read Token History* the stored ids of the
+days before the first reply it reads again, so a copy of a reply whose transcript is gone — a session resumed, a
+transcript restored from a backup — is not counted beside the history kept for it. A 2.1.1 window passes over the table and counts a copy as before.
 
 ## What a re-read keeps
 
@@ -246,10 +247,11 @@ figure, what the snapshot holds beyond what the transcripts give now is added ba
 larger of the two. Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
 usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
 under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay
-too, and the first day of the coverage stays the first day the snapshot had, and so do the fingerprints and the read
-positions under a directory no longer configured; a read position whose file the reading did not find becomes a
-fingerprint, so the file, should it come back, is not counted beside the history carried for it. Switching off and on
-again changes no total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
+too, and the first day of the coverage stays the first day the snapshot had, and so do the fingerprints. Every read
+position the reading did not meet is kept as it was: a file it could not open (locked, no permission) or whose
+directory it could not walk (a share or a disk away) is read on from where it was, so only what is added to it is
+counted, and a file that is gone is marked by the next sweep and replaced by its fingerprint after 45 days, as above.
+Switching off and on again changes no total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
 it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
 again; it shows the leading window's snapshot. *Clear Stored Data…* is a fresh start from the transcripts and carries
 nothing over.
@@ -260,8 +262,11 @@ stored figure stays as it was — with its project, its tool rows and, with attr
 transcripts that are gone. From that day on the transcripts alone count, so a figure that was wrong there (counted
 twice by an older build, say) is replaced, not kept beside the right one; a transcript deleted although its usage lies
 after that day loses that usage. A month the snapshot has rolled up that the first day falls in keeps the larger of
-the two figures. A provider whose transcripts are all gone keeps all of its history. The read positions and the
-fingerprints follow the rule above: a file the reading did not find becomes a fingerprint, so a copy restored from a
-backup is not counted beside its kept history, and a file on disk is read again from its first byte. The stored
+the two figures. A provider whose transcripts are all gone keeps all of its history. A file on disk is read again from
+its first byte; the read positions the reading did not meet and the fingerprints follow the rule above. A file that is
+there but could not be read — locked, without permission, in a directory that could not be walked — keeps its
+provider's figures from that day on by the larger of the two, as a switch does, so its usage is not dropped while it
+is read on from where it was; the next *Re-read Token History*, with the file readable, takes them from the
+transcripts again. The stored
 snapshot is written by every save until the reading is done, as above, so closing VS Code during it loses nothing. A
 second *Re-read Token History* changes no figure.

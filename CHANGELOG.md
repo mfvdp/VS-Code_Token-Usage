@@ -57,6 +57,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C1, A1-3): a full sweep marks a read position gone (`Cursor.goneSince`, only under a directory walked
   without a fault — `walkTranscripts` in src/discover.ts); the roll-up drops it after `GONE_PRUNE_DAYS` (45) for a
   fingerprint in `Snapshot.goneFiles` (`GONE_KEEP_MONTHS`, 13); the A3-2 re-read carries both over.
+* Audit round 2 (C3, R-1): `carryHistory` hands every stored read position the re-read has none for over as it was
+  (C1 fingerprinted it, so a transcript the re-read could not open or whose directory it could not walk lost every line
+  added to it later); under `max` it keeps the stored `claudeSeen` beside the re-read's, and under `before` a provider
+  with a stored file the re-read did not read although it exists (the host's `fs.existsSync`) keeps the `max` rule.
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 * Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's

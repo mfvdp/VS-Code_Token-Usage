@@ -616,10 +616,11 @@ test('2.1.2 C2 (audit L-2): before — the counted Claude ids of the days before
   // The copy: the same reply in a new file (claude --resume --fork-session) — passed over.
   reread.addClaudeLine(gone, projectCtx('-home-u-gone', 'fork.jsonl'))
   assert.equal(sum(), 23 + 29, 'the copy of a carried reply was counted beside it')
-  // Under max (C1) the re-read's table alone: the same copy is counted (the behaviour C1 left, unchanged here).
+  // 2.1.2 C3 (audit R-1, pinned and changed): under max every stored id is kept beside the re-read's (C1 kept the
+  // re-read's table alone, and counted this copy again) — the carry no longer fingerprints a file it did not meet.
   const maxed = rereadUnder('project')
   maxed.addClaudeLine(disk, projectCtx('-home-u-kept', 'kept.jsonl'))
   maxed.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW)
   maxed.addClaudeLine(gone, projectCtx('-home-u-gone', 'fork.jsonl'))
-  assert.equal(maxed.all().reduce((s, b) => s + b.input, 0), 23 + 3 + 29 + 23)
+  assert.equal(maxed.all().reduce((s, b) => s + b.input, 0), 23 + 3 + 29, 'under max the copy of a carried reply was counted beside it')
 })

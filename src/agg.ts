@@ -4320,8 +4320,9 @@ export class Aggregator {
    *
    * Beside the buckets: the first ingest is the earlier of the two; a tool row keeps the larger of its two counts
    * (a new name within `TOOL_NAME_CAP`, else the day is marked short); with attribution on, the session record of a
-   * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions,
-   * the open messages and the agent tables are the re-read's.
+   * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions
+   * are the re-read's and the stored ones it has none for (2.1.2 C3, below); the open messages and the agent tables are
+   * the re-read's.
    *
    * 2.1.2 C2 (audit L-2), `rule` `before` (*Re-read Token History*): per provider, the first local day the re-read
    * produced (`firstDays`) splits the history. A stored cell that begins on or after that day is dropped — the re-read
@@ -4332,8 +4333,17 @@ export class Aggregator {
    * session by its last reply). The counted Claude message ids of the days before the re-read's first counted day are
    * carried too, so a later copy of a carried reply is not counted beside it. The fingerprints and read positions are
    * handled as under `max`.
+   *
+   * 2.1.2 C3 (audit R-1): every read position of the stored snapshot the re-read has none for is handed over as it was
+   * (with its gone mark) — a file the re-read could not open or whose directory it could not walk is read on from where
+   * it was; only a sweep that walked its directory without a fault marks it gone, and the roll-up makes its fingerprint
+   * after `GONE_PRUNE_DAYS`. Under `max` the counted Claude message ids of the stored snapshot are kept beside the
+   * re-read's, so a copy of a carried reply (a transcript restored from a backup) is not counted beside it. Under `before`,
+   * `exists` (the host's check of a path) names the files the re-read did not read although they are there: a provider
+   * with one keeps its stored cells from the first day on by the `max` rule, so that file's usage is not dropped while its
+   * read position resumes after it.
    */
-  carryHistory(old: Aggregator, now = Date.now(), rule: CarryRule = 'max'): CarryResult {
+  carryHistory(old: Aggregator, now = Date.now(), rule: CarryRule = 'max', exists?: (file: string) => boolean): CarryResult {
     const result: CarryResult = { buckets: 0, tools: 0, sessions: 0 }
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
@@ -4378,6 +4388,15 @@ export class Aggregator {
     // 2.1.2 C2 (audit L-2): under `before`, the first local day of the re-read per provider; a cell from there on is the
     // re-read's alone.
     const firstDays = rule === 'before' ? this.firstDays(tcfg) : new Map<Source, string>()
+    // 2.1.2 C3 (audit R-1): a provider with a stored file the re-read did not read although it is there — a file it could
+    // not open, a directory it could not walk — keeps the `max` rule: the re-read lacks that file's usage after the first day.
+    if (rule === 'before' && exists !== undefined) {
+      for (const file of old.cursors.keys()) {
+        if (this.cursors.has(file)) continue
+        const r = rootOf(file)
+        if (r !== null && firstDays.has(r.source) && exists(file)) firstDays.delete(r.source)
+      }
+    }
     const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? this.dayOfHourMemo(c.hour, tcfg) : c.res === 'm' ? monthBounds(c.day).first : c.day)
     const rereadAlone = (source: Source, day: string): boolean => {
       const first = firstDays.get(source)
@@ -4449,16 +4468,13 @@ export class Aggregator {
         result.sessions++
       }
     }
-    // 2.1.2 C1 (audit A1-3): what the stored snapshot knew of files — its fingerprints; a read position under a directory
-    // no longer configured is kept (its file resumes when the directory comes back, and its figures are the carried
-    // ones); one under a configured directory whose file the re-read did not find becomes a fingerprint, so a file
-    // that comes back is not counted beside the history carried for it.
     // 2.1.2 C2 (audit L-2): the counted Claude message ids of the days before the re-read's own first one — the replies
-    // the carried history holds, so a copy of one in a resumed session is not counted beside it. Under `max` the
-    // re-read's table alone, as C1 left it.
-    if (rule === 'before') {
+    // the carried history holds, so a copy of one in a resumed session is not counted beside it. 2.1.2 C3 (audit R-1):
+    // under `max` (and under `before` when Claude Code keeps the `max` rule) all of them — every stored reply is held by
+    // the result, and a file the re-read did not meet is no longer fingerprinted.
+    {
       let firstSeen: string | null = null
-      for (const day of this.claudeSeen.keys()) if (firstSeen === null || day < firstSeen) firstSeen = day
+      if (rule === 'before' && firstDays.has('claude')) for (const day of this.claudeSeen.keys()) if (firstSeen === null || day < firstSeen) firstSeen = day
       for (const [day, set] of old.claudeSeen) {
         if (firstSeen !== null && day >= firstSeen) continue
         let mine = this.claudeSeen.get(day)
@@ -4476,11 +4492,13 @@ export class Aggregator {
       if (mine) for (const h of set) mine.add(h)
       else this.goneFiles.set(month, new Set(set))
     }
+    // 2.1.2 C1 (audit A1-3): what the stored snapshot knew of files — its fingerprints. 2.1.2 C3 (audit R-1): and every
+    // read position the re-read has none for, as it was — a file the re-read missed for a passing reason (it could not
+    // be opened, its directory could not be walked) is read on from where it was, and one that is gone is marked by the
+    // next sweep that walks its directory without a fault and fingerprinted by the roll-up after GONE_PRUNE_DAYS.
     for (const [file, cur] of old.cursors) {
       if (this.cursors.has(file)) continue
-      const r = rootOf(file)
-      if (r === null) this.cursors.set(file, { ...cur })
-      else this.addGoneFile(r.source, file, now)
+      this.cursors.set(file, { ...cur })
     }
     return result
   }

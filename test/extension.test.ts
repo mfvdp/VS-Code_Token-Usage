@@ -7150,3 +7150,36 @@ test('2.1.2 C2 (audit L-2): Re-read Token History keeps the usage of a deleted t
   assert.equal(claudeInput(stored()), 190)
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
+
+// 2.1.2 C3 (audit R-1): a transcript the re-read could not open although it is there (a lock, a permission) — under the
+// `before` rule its provider's stored cells from the first day on were dropped while its read position resumed after
+// them. The host names the files that are there: that provider keeps the `max` rule.
+test('2.1.2 C3 (audit R-1): Re-read Token History while a transcript cannot be opened keeps its stored usage (its provider by the max rule); readable again, the next Re-read counts it from the transcripts alone with what was added', async (t) => {
+  const fx = makeFixture()
+  const locked = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '1a2b3c4d-0000-4000-8000-00000000c3c3.jsonl')
+  fs.writeFileSync(locked, claudeLine({ id: 'msg_syn_c3_locked', ts: T, usage: { input: 70, output: 3 }, final: true }) + '\n')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const claudeInput = (s: Snapshot): number => s.buckets.filter((b) => b.source === 'claude').reduce((n, b) => n + b.input, 0)
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.equal(claudeInput(stored()), 190 + 70)
+  fs.chmodSync(locked, 0o000)
+  let canOpen = true
+  try { fs.closeSync(fs.openSync(locked, 'r')) } catch { canOpen = false }
+  try {
+    if (canOpen) {
+      t.skip('running with the right to open any file: the fault cannot be made')
+      disposeAll(LIVE.pop()!)
+      return
+    }
+    await state.execute('tokenPace.rescan')
+    assert.match(state.logText(), /Re-read: the stored history kept where the transcripts no longer hold it \(before the first day they hold\)/)
+    assert.equal(claudeInput(stored()), 190 + 70, 'the usage of the transcript that could not be opened was dropped')
+  } finally {
+    fs.chmodSync(locked, 0o644)
+  }
+  fs.appendFileSync(locked, claudeLine({ id: 'msg_syn_c3_next', ts: T + 1000, usage: { input: 5, output: 1 }, final: true }) + '\n')
+  await state.execute('tokenPace.rescan')
+  assert.equal(claudeInput(stored()), 190 + 70 + 5)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})

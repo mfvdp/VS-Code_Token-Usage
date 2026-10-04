@@ -1089,7 +1089,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     if (carry === null) return false
     const old = Aggregator.carryFrom(carry)
     carry = null
-    const r = agg.carryHistory(old, Date.now(), carryRule)
+    // 2.1.2 C3 (audit R-1): under `before` the files the re-read did not read are asked for — one still there keeps its
+    // provider's stored cells by the `max` rule (`carryHistory`).
+    const r = agg.carryHistory(old, Date.now(), carryRule, (file) => fs.existsSync(file))
     log.info(`Re-read: the stored history kept where the transcripts no longer hold it${carryRule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
     dirty = true
     return true

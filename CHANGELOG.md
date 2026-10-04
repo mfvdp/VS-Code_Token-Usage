@@ -13,10 +13,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   switch. The figures the snapshot held beyond what the transcripts still give are now kept, under *no project*; the
   same holds when the switch was made while VS Code was closed, and when VS Code is closed while the transcripts are
   being read again.
-* **A new Codex rollout is no longer read from the middle when it reuses a deleted rollout's file number.** 2.1.1
-  recognised an archived rollout by its file system number (inode) alone; a new rollout that got the number of a
-  deleted one took over its read position and its first turns went uncounted. A moved rollout must now also be the
-  same rollout — the same file name, or the same first record.
+* **A new Codex rollout or Gemini CLI recording is no longer read from the middle when it reuses a deleted one's file
+  number.** 2.1.1 recognised an archived rollout by its file system number (inode) alone; a new rollout or recording
+  that got the number of a deleted one took over its read position and its first turns went uncounted. A moved rollout
+  must now also be the same rollout — the same file name, or the same first record; a Gemini CLI recording, which is
+  never moved, only under its own name.
 * **A Claude Code session resumed into a new file no longer counts its earlier replies a second time.**
   `claude --resume --fork-session` copies the conversation into a new transcript; when more than 4,000 other replies
   had come in between, Token Pace counted every copied reply again, in its original hour. Replies counted in the last
@@ -122,6 +123,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   counted (not in its `claudeSeen`), then `trimPending()`, and the newer `codexLast`. Before, the later lines of a reply
   streaming at the save, in a file the re-read could not read, were passed over as a copy (output, final mark and tool
   calls lost). A reply the re-read counted and let go is not taken: its stored figures are older.
+* Audit round 2 (C4, F-1, found by the generated histories of L-5): `sameRollout` in src/scan.ts takes a cursor without
+  `startTs` over under its own file name only (2.1.1 and C1 took it over under any name): a Gemini CLI read position has
+  no `startTs`, and a new recording on a deleted one's inode lost its first responses.
 
 ## 2.1.1 — <date set at publish>
 

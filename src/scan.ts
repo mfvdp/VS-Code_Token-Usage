@@ -187,12 +187,14 @@ class MovedCursors {
    * and moves it into `archived_sessions/` and back under that name: the same file name is the same rollout. Under
    * another name the file's first record must carry the time the cursor kept of its own first record (`startTs`, kept
    * on every Codex cursor since 1.0, so a cursor written by 2.1.1 has it); one that cannot be read, or a different time,
-   * is a file of its own and is read from its first byte. A cursor without that time has nothing to compare and is
-   * taken over as 2.1.1 did.
+   * is a file of its own and is read from its first byte. 2.1.2 C4 (audit F-1): a cursor without that time has nothing
+   * to compare, and under another name is a file of its own too — a Gemini CLI recording's (Gemini CLI moves none, and its
+   * read positions keep no first record's time) was taken over by a new recording on the inode a deleted one freed, and
+   * the new one's first responses went uncounted.
    */
   private async sameRollout(old: string, file: string, cur: Cursor): Promise<boolean> {
     if (path.basename(old) === path.basename(file)) return true
-    if (cur.startTs === undefined) return true
+    if (cur.startTs === undefined) return false
     return await firstRecordTime(file) === cur.startTs
   }
 }

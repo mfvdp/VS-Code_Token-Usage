@@ -358,7 +358,8 @@ test('2.1.1 audit A1-5: a watcher event naming a symlinked .jsonl is not read th
   assert.equal(listed.all().reduce((n, b) => n + b.input, 0), 0, 'nothing is read through the link')
 })
 
-test('2.1.2 C1 (audit L-1): a new rollout on the inode of a deleted one is read from its first byte — the take-over needs the same rollout: the same file name, or under another name the first record\'s time the cursor kept; a cursor without that time is taken over as 2.1.1 did', async () => {
+// 2.1.2 (pinned and changed), C4 (audit F-1): a cursor without the first record's time is taken over under its own name only.
+test('2.1.2 C1 (audit L-1): a new rollout on the inode of a deleted one is read from its first byte — the take-over needs the same rollout: the same file name, or under another name the first record\'s time the cursor kept; a cursor without that time only under its own name', async () => {
   const dir = tmpDir('scan')
   const codexHome = path.join(dir, 'codex-home')
   const day = path.join(codexHome, 'sessions', '2026', '03', '11')
@@ -401,8 +402,37 @@ test('2.1.2 C1 (audit L-1): a new rollout on the inode of a deleted one is read 
   assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0202.jsonl', 'thread-0202', T0 + 3_600_000), 500)
   // The same rollout under another name (its first record the one the cursor kept): taken over, read on.
   assert.equal(await reuse('rollout-2026-03-11T09-00-00-thread-0101-moved.jsonl', 'thread-0101', T0), 300)
-  // A cursor written without the first record's time has nothing to compare: taken over as 2.1.1 did.
-  assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0303.jsonl', 'thread-0303', T0 + 3_600_000, (c) => { delete c.startTs }), 300)
+  // A cursor written without the first record's time has nothing to compare: under another name it is another file, read
+  // from its first byte (2.1.1, and 2.1.2 before C4, took it over and skipped the first two turns: 300).
+  assert.equal(await reuse('rollout-2026-03-11T10-00-00-thread-0303.jsonl', 'thread-0303', T0 + 3_600_000, (c) => { delete c.startTs }), 500)
+})
+
+test('2.1.2 C4 (audit F-1, found by the generated histories): a Gemini CLI recording deleted and a new one written on the inode it freed is read from its first byte — a Gemini read position has no first record\'s time, and was taken over by the new file, its first responses uncounted', async () => {
+  const dir = tmpDir('scan')
+  const geminiHome = path.join(dir, 'gemini-home')
+  const chats = path.join(geminiHome, 'tmp', 'proj0', 'chats')
+  fs.mkdirSync(chats, { recursive: true })
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [path.join(dir, 'codex-home')], gemini: [geminiHome] })
+  const T0 = Date.UTC(2026, 2, 11, 9, 0)
+  const recording = (session: string, ids: string[]): string => [
+    JSON.stringify({ sessionId: session, projectHash: 'synthetic', startTime: new Date(T0).toISOString(), lastUpdated: new Date(T0).toISOString(), kind: 'main' }),
+    ...ids.map((id, i) => JSON.stringify({ id, timestamp: new Date(T0 + 60_000 * (i + 1)).toISOString(), type: 'gemini', content: [{ text: 'synthetic' }], tokens: { input: 100, output: 10, cached: 0, thoughts: 0, tool: 0, total: 110 }, model: 'gemini-2.5-pro' })),
+  ].map((l) => `${l}\n`).join('')
+  const input = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.input, 0)
+  const a = path.join(chats, 'session-2026-03-11T09-00-0000000a.jsonl')
+  const b = path.join(chats, 'session-2026-03-11T10-00-0000000b.jsonl')
+  fs.writeFileSync(a, recording('00000000-0000-4000-8000-00000000000a', ['g-a1', 'g-a2']))
+  const agg = new Aggregator()
+  await scan(agg)
+  assert.equal(input(agg), 200)
+  // `a` deleted and `b` written on its inode — what a file system that hands the freed inode to the next file does; a
+  // rename and a rewrite make it so here, without waiting for the kernel.
+  const ino = fs.statSync(a).ino
+  fs.renameSync(a, b)
+  fs.writeFileSync(b, recording('00000000-0000-4000-8000-00000000000b', ['g-b1', 'g-b2', 'g-b3', 'g-b4', 'g-b5']))
+  assert.equal(fs.statSync(b).ino, ino)
+  await scan(agg)
+  assert.equal(input(agg), 200 + 500, 'the new recording was read on from the deleted one\'s position')
 })
 
 test('2.1.2 C1 (audit A1-3): read positions are bounded — no position for a file that cannot be opened; a full sweep of a directory walked without a fault marks a gone file, finding it again clears the mark; 45 days gone, the roll-up replaces the position by a 48-bit fingerprint kept 13 months, so the file restored is not counted again; a missing or partly unreadable directory, and one no longer configured, mark nothing; an archived rollout is not gone', async (t) => {

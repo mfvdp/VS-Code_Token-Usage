@@ -12,9 +12,10 @@
  *  • A settings.json that does not parse is never written to. Not repaired, not
  *    reformatted, not touched.
  *  • An existing status-line command is preserved by chaining, byte for byte —
- *    it is passed to the bridge script as one shell-quoted argument, so no
- *    second shell ever re-tokenises it — and recorded verbatim so that
- *    "disconnect" restores exactly it.
+ *    it is passed to the bridge script as one base64 argument (2.1.2 C2, audit
+ *    A2-5: `-- --b64 <base64>`, characters no shell alters), so neither the shell
+ *    that runs the command nor a second one re-tokenises it — and recorded
+ *    verbatim so that "disconnect" restores exactly it.
  *  • A settings.json that is a symlink (dotfiles) is written through, never
  *    replaced; a link we cannot resolve is refused with an explanation.
  *  • The previous value is restored only while the installed command is still
@@ -126,29 +127,35 @@ export function readSettings(file: string): SettingsRead {
 }
 
 /**
- * Quotes one argument so that the shell which runs `statusLine.command` hands it
- * to the bridge script as a single, unaltered string.
+ * Quotes one argument — since 2.1.2 one of the three paths — so that the shell which runs `statusLine.command` hands
+ * it to the bridge script as a single, unaltered string.
  *
- * The previous status-line command must survive a round trip through a shell it
- * never asked for. Appending it raw would let that shell tokenise it, and the
- * script would then only see the pieces: `--style "compact box"` would arrive as
- * two arguments and a `;` that was safely inside quotes would become live syntax
- * in the second shell. So it travels as exactly one quoted argument.
+ * 2.1.2 C2 (audit A2-5): the previous status-line command no longer travels through this quoting (see
+ * `bridgeCommand`), and on Windows no caret is written: inside double quotes cmd.exe, PowerShell and bash keep a caret
+ * as a literal character, so the escape of 2.1.1 and before reached the script as part of the argument.
  */
 export function shellQuote(value: string, platform: string = process.platform): string {
   if (platform === 'win32') {
-    // cmd.exe: a doubled quote is a literal quote inside a quoted string, and
-    // the metacharacters keep their caret escape so no redirection or pipe of
-    // the user's command can leak into the command line we write.
-    const escaped = value.replace(/"/g, '""').replace(/[\^&|<>]/g, (c) => `^${c}`)
-    return `"${escaped}"`
+    // Inside double quotes `& | < > ^` are literal to cmd.exe; a path holds no quote, a doubled one stays for safety.
+    return `"${value.replace(/"/g, '""')}"`
   }
   // POSIX: single quotes protect everything but a single quote itself, which is
   // spliced in as '\'' — close, escaped quote, reopen.
   return `'${value.split("'").join("'\\''")}'`
 }
 
-/** The command string Claude Code will run on every status-line refresh. */
+/** 2.1.2 C2 (audit A2-5): the marker of the chained command's base64 form, `-- --b64 <base64>`. */
+export const PREVIOUS_B64 = '--b64'
+
+/**
+ * The command string Claude Code will run on every status-line refresh.
+ *
+ * 2.1.2 C2 (audit A2-5): the three paths quoted by `shellQuote` (single quotes on macOS and Linux, so a `$` or a
+ * backtick in a storage path is not expanded); the chained previous command as `-- --b64 <base64 of its UTF-8>` —
+ * `[A-Za-z0-9+/=]` only, which cmd.exe, PowerShell and every POSIX shell pass on unchanged, where a quoted form had to
+ * survive whichever shell Claude Code uses (2.1.1 and before: one shell-quoted argument, which on Windows reached the
+ * script with a caret before every `& | < > ^`). The script decodes it and still reads the older form.
+ */
 export function bridgeCommand(
   node: string,
   script: string,
@@ -156,9 +163,9 @@ export function bridgeCommand(
   previous?: string | null,
   platform: string = process.platform,
 ): string {
-  const base = `"${node}" "${script}" "${mirror}"`
+  const base = `${shellQuote(node, platform)} ${shellQuote(script, platform)} ${shellQuote(mirror, platform)}`
   return previous !== undefined && previous !== null && previous.length > 0
-    ? `${base} -- ${shellQuote(previous, platform)}`
+    ? `${base} -- ${PREVIOUS_B64} ${Buffer.from(previous, 'utf8').toString('base64')}`
     : base
 }
 
@@ -181,11 +188,17 @@ export interface BridgeCommandParts {
 /**
  * 1.8 §7a Q16: a command in the shape `bridgeCommand` writes, taken apart — or null for any other
  * command. Only the three quoted paths are looked at; the chained previous command stays one
- * opaque string.
+ * opaque string. 2.1.2 C2 (audit A2-5): the paths in double quotes (every command 2.1.1 and before wrote, and the
+ * Windows form) or in POSIX single quotes (2.1.2's on macOS and Linux) — the three in one style.
  */
 export function parseBridgeCommand(command: string): BridgeCommandParts | null {
-  const m = /^"([^"]+)" "([^"]+)" "([^"]+)"((?: -- [\s\S]*)?)$/.exec(command)
-  return m === null ? null : { node: m[1], script: m[2], mirror: m[3], rest: m[4] }
+  const double = /^"([^"]+)" "([^"]+)" "([^"]+)"((?: -- [\s\S]*)?)$/.exec(command)
+  if (double !== null) return { node: double[1], script: double[2], mirror: double[3], rest: double[4] }
+  const q = "'((?:[^']|'\\\\'')+)'"
+  const single = new RegExp(`^${q} ${q} ${q}((?: -- [\\s\\S]*)?)$`).exec(command)
+  if (single === null) return null
+  const unquote = (s: string): string => s.split("'\\''").join("'")
+  return { node: unquote(single[1]), script: unquote(single[2]), mirror: unquote(single[3]), rest: single[4] }
 }
 
 /** The file name of a path on either platform's separator. */
@@ -201,7 +214,9 @@ function baseName(p: string): string {
 export function migratedCommand(command: string, script: string): string | null {
   const parts = parseBridgeCommand(command)
   if (parts === null || parts.script === script || baseName(parts.script) !== BRIDGE_SCRIPT_NAME) return null
-  return `"${parts.node}" "${script}" "${parts.mirror}"${parts.rest}`
+  // 2.1.2 C2 (audit A2-5): in the quoting the command was written with — double quotes as 1.3–2.1.1 wrote them.
+  if (command.startsWith('"')) return `"${parts.node}" "${script}" "${parts.mirror}"${parts.rest}`
+  return `${shellQuote(parts.node, 'linux')} ${shellQuote(script, 'linux')} ${shellQuote(parts.mirror, 'linux')}${parts.rest}`
 }
 
 /**

@@ -14,8 +14,9 @@ import { test } from 'node:test'
 import {
   backupNameFor, BRIDGE_SCRIPT_NAME, BridgePaths, BRIDGE_KEY, bridgeCommand, detectShadowing, install, installBridgeScript,
   migrateBridge, migratedCommand, MIRROR_TEMP_STALE_MS, narrowMirrorFile, parseBridgeCommand, planInstall, readSettings,
-  refreshBridgeScript, resolveWriteTarget, restore, ScriptFs, shellQuote, state, statusLineCommandOf,
+  PREVIOUS_B64, refreshBridgeScript, resolveWriteTarget, restore, ScriptFs, shellQuote, state, statusLineCommandOf,
 } from '../src/bridge'
+import { previousCommandOf } from '../src/statuslineBridge'
 import { readStatuslineMirror } from '../src/quota'
 import { MementoLike } from '../src/storage'
 import { LEAK_STATUS_SECRETS, scratchDir, writeLeakyMirror } from './fixtures/helpers'
@@ -98,7 +99,8 @@ test('preserve chains the previous command byte for byte', () => {
     { node: NODE, script: SCRIPT, mirror: MIRROR, mode: 'preserve', platform: 'linux' },
   )
   assert.equal(plan.noop, false)
-  assert.equal(plan.command, `"${NODE}" "${SCRIPT}" "${MIRROR}" -- 'ccstatus --color | tee /tmp/x'`)
+  // 2.1.2 (pinned and changed), audit A2-5: the paths in single quotes, the chained command in base64.
+  assert.equal(plan.command, `'${NODE}' '${SCRIPT}' '${MIRROR}' -- --b64 ${Buffer.from('ccstatus --color | tee /tmp/x').toString('base64')}`)
   assert.deepEqual(plan.previous, previous)
   assert.deepEqual(plan.newSettings.statusLine, { type: 'command', command: plan.command })
   assert.equal((plan.newSettings as { model: string }).model, 'opus', 'other settings survive untouched')
@@ -141,12 +143,67 @@ test('a status line that is not a command entry is recorded but not chained', ()
   assert.equal(statusLineCommandOf(previous), null)
 })
 
-test('the previous command travels as exactly one quoted argument', () => {
+test('one argument quoted for the shell — since 2.1.2 the three paths; on Windows no caret inside the quotes', () => {
   assert.equal(shellQuote('ccstatus --color', 'linux'), "'ccstatus --color'")
   assert.equal(shellQuote("echo 'literal $(rm -rf x)'", 'linux'), "'echo '\\''literal $(rm -rf x)'\\'''")
   assert.equal(shellQuote('', 'linux'), "''")
   assert.equal(shellQuote('sl.py --style "compact box"', 'win32'), '"sl.py --style ""compact box"""')
-  assert.equal(shellQuote('a & b | c < d > e ^ f', 'win32'), '"a ^& b ^| c ^< d ^> e ^^ f"')
+  // 2.1.2 (pinned and changed), audit A2-5: inside double quotes cmd.exe keeps a caret as a character — no escape.
+  assert.equal(shellQuote('a & b | c < d > e ^ f', 'win32'), '"a & b | c < d > e ^ f"')
+})
+
+// 2.1.2 C2 (audit A2-5): the chained previous command reached the script on Windows with a caret before every & | < > ^
+// (escaped inside double quotes, where every shell keeps the caret), and `$` or a backtick in a storage path was
+// expanded on POSIX. The command line carries it in base64 now; the script reads both forms.
+const NASTY = [
+  'echo a & echo b',
+  'ccstatus | head -1',
+  'sl.cmd --a "b" & c > out.txt < in.txt',
+  'x ^ y ^^ z',
+  'echo %PATH% !VAR! $HOME `id` $(id)',
+  `python3 ~/.claude/sl.py --style "compact box" --label 'a; b'`,
+  'Grüße — 状态栏 ✓ \\\\server\\share\\sl.cmd',
+]
+
+test('2.1.2 C2 (audit A2-5): the generated command line — the chained command as `-- --b64 <base64>` ([A-Za-z0-9+/=] only) on win32 and POSIX, the paths quoted by shellQuote; the decode gives every command back byte for byte', () => {
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    for (const previous of NASTY) {
+      const command = bridgeCommand(NODE, SCRIPT, MIRROR, previous, platform)
+      const q = (p: string): string => shellQuote(p, platform)
+      const head = `${q(NODE)} ${q(SCRIPT)} ${q(MIRROR)} -- ${PREVIOUS_B64} `
+      assert.ok(command.startsWith(head), command)
+      const tail = command.slice(head.length)
+      assert.match(tail, /^[A-Za-z0-9+/=]+$/, `${platform}: ${previous}`)
+      // What any shell hands the script: the two tokens as written (none of their characters is special to one).
+      assert.equal(previousCommandOf([PREVIOUS_B64, tail], platform), previous, `${platform}: ${previous}`)
+    }
+  }
+  assert.equal(bridgeCommand(NODE, SCRIPT, MIRROR, null, 'linux'), `'${NODE}' '${SCRIPT}' '${MIRROR}'`)
+  assert.equal(bridgeCommand('C:\\n\\node.exe', 'C:\\gs\\statusline-bridge.js', 'C:\\gs\\m.json', undefined, 'win32'),
+    '"C:\\n\\node.exe" "C:\\gs\\statusline-bridge.js" "C:\\gs\\m.json"')
+  // Not base64, empty, or nothing after the marker: no command (the minimal line is printed instead).
+  for (const bad of [['--b64'], ['--b64', ''], ['--b64', 'not base64!'], ['--b64', 'abc'], []]) {
+    assert.equal(previousCommandOf(bad, 'linux'), null, JSON.stringify(bad))
+  }
+})
+
+test('2.1.2 C2 (audit A2-5): a status line connected by 2.1.1 or before keeps working — its quoted form is still parsed, moved and read; on Windows the caret escape it carries is taken off', () => {
+  // The form 2.1.1 wrote on POSIX: double-quoted paths, the previous command single-quoted.
+  const prev = `python3 sl.py --style "compact box" --label 'a; b'`
+  const posixOld = `"${NODE}" "/ext/token-pace-2.1.1/dist/statusline-bridge.js" "${MIRROR}" -- ${shellQuote(prev, 'linux')}`
+  assert.deepEqual(parseBridgeCommand(posixOld),
+    { node: NODE, script: '/ext/token-pace-2.1.1/dist/statusline-bridge.js', mirror: MIRROR, rest: ` -- ${shellQuote(prev, 'linux')}` })
+  assert.equal(migratedCommand(posixOld, '/storage/statusline-bridge.js'), `"${NODE}" "/storage/statusline-bridge.js" "${MIRROR}" -- ${shellQuote(prev, 'linux')}`)
+  assert.equal(previousCommandOf([prev], 'linux'), prev)
+  // The form 2.1.1 wrote on Windows: what the shell handed over still carries the carets (and "" became ").
+  assert.equal(previousCommandOf(['sl.cmd --a "b" ^& c ^| d ^> e ^< f ^^ g'], 'win32'), 'sl.cmd --a "b" & c | d > e < f ^ g')
+  assert.equal(previousCommandOf(['echo a ^& echo b', 'stray'], 'win32'), 'echo a & echo b')
+  // 2.1.2's own POSIX form parses and moves in its own quoting; a path with a single quote survives.
+  const odd = "/home/o'neil/.config/Code/User/globalStorage/frederik.token-pace/statusline-mirror.json"
+  const mine = bridgeCommand(NODE, '/ext/token-pace-2.1.2/dist/statusline-bridge.js', odd, prev, 'linux')
+  const parts = parseBridgeCommand(mine)
+  assert.deepEqual(parts && [parts.node, parts.script, parts.mirror], [NODE, '/ext/token-pace-2.1.2/dist/statusline-bridge.js', odd])
+  assert.equal(migratedCommand(mine, '/storage/statusline-bridge.js'), bridgeCommand(NODE, '/storage/statusline-bridge.js', odd, prev, 'linux'))
 })
 
 test('a shell tokenising our command hands the script the original command back', (t) => {
@@ -154,18 +211,42 @@ test('a shell tokenising our command hands the script the original command back'
     t.skip('the POSIX quoting is asserted on POSIX; the cmd.exe form is unit-tested above')
     return
   }
-  const dir = scratchDir('bridge')
+  // 2.1.2 (pinned and changed), audit A2-5: the script and the mirror under a directory with `$`, a backtick and a space,
+  // which the double quotes of 2.1.1 let the shell expand; the previous command arrives as `--b64 <base64>`.
+  const dir = path.join(scratchDir('bridge'), 'st $HOME `id` dir')
+  fs.mkdirSync(dir, { recursive: true })
   // Stands in for the bridge script: prints the argv it was actually given.
   const script = path.join(dir, 'argv.js')
   fs.writeFileSync(script, 'process.stdout.write(JSON.stringify(process.argv.slice(2)))\n')
   const marker = path.join(dir, 'PWNED')
   const previous = `python3 sl.py --style "compact box" --label 'a; touch ${marker}'`
+  const mirror = path.join(dir, 'm $(id).json')
 
-  const command = bridgeCommand(process.execPath, script, MIRROR, previous, 'linux')
+  const command = bridgeCommand(process.execPath, script, mirror, previous, 'linux')
   const argv = JSON.parse(execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })) as string[]
 
-  assert.deepEqual(argv, [MIRROR, '--', previous], 'quoting, spaces and the ";" all survive')
+  assert.deepEqual(argv.slice(0, 3), [mirror, '--', PREVIOUS_B64], 'the paths survive the shell unexpanded')
+  assert.equal(previousCommandOf(argv.slice(2), 'linux'), previous, 'quoting, spaces and the ";" all survive')
   assert.equal(fs.existsSync(marker), false, 'a quoted metacharacter never becomes live syntax')
+})
+
+test('2.1.2 C2 (audit A2-5): the shipped bridge script run by /bin/sh from the command the installer writes — the chained command\'s pipe, ampersand and caret work, its output passes through, the mirror lands at its literal path', (t) => {
+  const bundle = path.join(__dirname, '..', 'dist', BRIDGE_SCRIPT_NAME)
+  if (process.platform === 'win32' || !fs.existsSync(bundle)) {
+    t.skip(process.platform === 'win32' ? 'runs /bin/sh' : 'dist/statusline-bridge.js is not built')
+    return
+  }
+  const dir = path.join(scratchDir('bridge'), 'gs $HOME `x`')
+  fs.mkdirSync(dir, { recursive: true })
+  const mirror = path.join(dir, 'statusline-mirror.json')
+  const previous = `printf '%s|%s\\n' "a & b" 'c ^ d < e' | cat`
+  const command = bridgeCommand(process.execPath, bundle, mirror, previous, 'linux')
+  // The test runner's NODE_TEST_CONTEXT would keep the script from running as the script (isCliInvocation).
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  const out = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8', env, input: JSON.stringify({ model: { display_name: 'Opus' } }) })
+  assert.equal(out, 'a & b|c ^ d < e\n')
+  assert.ok(fs.existsSync(mirror), 'the mirror is not at its literal path')
 })
 
 test('the backup name survives a Windows file system', () => {
@@ -480,7 +561,8 @@ test('a command the bridge wrote is taken apart into its three paths and the cha
   const command = bridgeCommand(NODE, '/ext/token-pace-1.7.0/dist/statusline-bridge.js', MIRROR, previous, 'linux')
   assert.deepEqual(parseBridgeCommand(command), {
     node: NODE, script: '/ext/token-pace-1.7.0/dist/statusline-bridge.js', mirror: MIRROR,
-    rest: ` -- ${shellQuote(previous, 'linux')}`,
+    // 2.1.2 (pinned and changed), audit A2-5: the chained command in its base64 form.
+    rest: ` -- --b64 ${Buffer.from(previous, 'utf8').toString('base64')}`,
   })
   assert.deepEqual(parseBridgeCommand(OURS)?.rest, '')
   // Moved: only the script's path changes; the chained command stays byte for byte, on both platforms.

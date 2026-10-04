@@ -379,7 +379,14 @@ extension can do, because it edits a file that belongs to another program. The r
   `settings.json.token-pace-backup-<timestamp>`.
 * An existing status-line command is preserved by chaining: it is called by the script with the
   same input and its output is passed through unchanged. Extra keys of the entry (`padding` and
-  the like) are carried over.
+  the like) are carried over. Since 2.1.2 the command Token Pace writes carries it in base64 —
+  `… -- --b64 <base64>`, letters, digits, `+`, `/` and `=` only, which no shell changes —, and the three paths
+  in single quotes on macOS and Linux (double quotes on Windows), so a `$` or a backtick in a path stays as it
+  is. Until 2.1.2 the chained command was one quoted argument, and on Windows it reached the script with a
+  caret before every `&`, `|`, `<`, `>` and `^`, so a pipe or a `&&` chain of it did not work. A status line
+  connected before 2.1.2 keeps its command in `settings.json`: the updated script, which every start puts in
+  place, reads that older form and on Windows takes the carets off again; *Disconnect* and *Connect* write the
+  new form.
 * **Token Pace: Disconnect Claude Status Line** restores the previous entry exactly — but only
   while the installed command is still the one we wrote. If something else has taken the slot
   since, it refuses rather than overwrite a third party's configuration.

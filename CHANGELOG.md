@@ -25,6 +25,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   reads the transcripts keeps the token snapshot, the quota cache and the quota history in memory and wrote them again
   within minutes. A window that only displays now takes over the reading first; while another window reads, those three
   stay and a message says to run the command in that window.
+* **On Windows, a status line chained behind the Claude Code status-line bridge runs as written again.** Token Pace
+  passed the previous command with a caret before every `&`, `|`, `<`, `>` and `^`, which reached it unchanged, so a
+  pipe or a `&&` chain broke. A status line already connected keeps its command; the updated bridge script reads it
+  correctly from the next VS Code start. Connecting again writes the new form, in which no shell can change the
+  chained command, and a `$` or a backtick in a storage path is no longer expanded on macOS and Linux.
 * **Fetch Quota Now says why a provider is not fetched** when its list of quota sources (`tokenPace.claudeQuotaSources`,
   `tokenPace.codexQuotaSources`) leaves out `poll` — since 2.1.1 nothing is fetched for it, and only the log said so.
 
@@ -58,6 +63,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   *Clear Stored Data…* takes the lease (`lease.tryAcquire()`) before it deletes them; `QuotaManager.unlistedPollers()` and
   `quotaSourcesSettingOf()` for *Fetch Quota Now*'s message. Two new strings, the 2.1 ledger's n=5 and n=6 (German
   written, the 27 other languages' lists pending until the join).
+* Audit round 2 (C2, A2-5): `bridgeCommand` writes `-- --b64 <base64>` (`PREVIOUS_B64`) and quotes the paths with
+  `shellQuote` (no caret on win32); `parseBridgeCommand` and `migratedCommand` read both quotings;
+  `previousCommandOf` in src/statuslineBridge.ts decodes the new form and reads the old one (on win32 the caret
+  escape removed).
 * Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
   re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the

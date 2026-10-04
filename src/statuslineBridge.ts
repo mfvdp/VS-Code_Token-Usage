@@ -204,19 +204,35 @@ export function shellFor(command: string, platform: string = process.platform): 
 }
 
 /**
- * argv is `process.argv`: [node, script, mirrorFile, '--', previousCommand].
- *
- * The previous command is exactly one argument — the installer shell-quotes it
- * for the platform (see `shellQuote` in bridge.ts), so whatever the shell that
- * started us stripped off, `argv[4]` holds the original command line again,
- * byte for byte. Anything after it is ignored rather than glued back on.
+ * 2.1.2 C2 (audit A2-5): the previous command from the arguments after `--`. Since 2.1.2 the installer writes it as
+ * `--b64 <base64 of its UTF-8>` (`bridgeCommand` in bridge.ts), which no shell alters; a value that is not base64 is
+ * no command. Before, it was one shell-quoted argument, which a status line connected then still carries: that form
+ * is read as it arrives — on Windows with the caret before `& | < > ^` taken off again, the escape 2.1.1 and before
+ * wrote inside double quotes, where cmd.exe, PowerShell and bash all keep it. Anything after it is ignored rather
+ * than glued back on.
+ */
+export function previousCommandOf(rest: readonly string[], platform: string = process.platform): string | null {
+  const first = rest[0]
+  if (typeof first !== 'string' || first.length === 0) return null
+  if (first === '--b64') {
+    const b64 = rest[1]
+    if (typeof b64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 !== 0) return null
+    const command = Buffer.from(b64, 'base64').toString('utf8')
+    return command.length > 0 ? command : null
+  }
+  return platform === 'win32' ? first.replace(/\^([\^&|<>])/g, '$1') : first
+}
+
+/**
+ * argv is `process.argv`: [node, script, mirrorFile, '--', '--b64', base64] (2.1.2), or
+ * [node, script, mirrorFile, '--', previousCommand] as 2.1.1 and before wrote it (`previousCommandOf`).
  *
  * Returns the exit code. Errors are swallowed on purpose: a broken mirror write
  * or a missing shell must not take Claude Code's status line down with it.
  */
-export async function bridgeMain(argv: string[], stdin: Buffer, io: BridgeIo): Promise<number> {
+export async function bridgeMain(argv: string[], stdin: Buffer, io: BridgeIo, platform: string = process.platform): Promise<number> {
   const mirrorFile = typeof argv[2] === 'string' && argv[2].length > 0 && argv[2] !== '--' ? argv[2] : null
-  const previous = argv[3] === '--' && typeof argv[4] === 'string' && argv[4].length > 0 ? argv[4] : null
+  const previous = argv[3] === '--' ? previousCommandOf(argv.slice(4), platform) : null
 
   let payload: unknown
   try {
@@ -238,7 +254,7 @@ export async function bridgeMain(argv: string[], stdin: Buffer, io: BridgeIo): P
 
   if (previous !== null) {
     try {
-      const { command, args } = shellFor(previous)
+      const { command, args } = shellFor(previous, platform)
       const result = await io.spawn(command, args, stdin)
       if (result.stdout.length > 0) io.write('stdout', result.stdout)
       if (result.stderr.length > 0) io.write('stderr', result.stderr)

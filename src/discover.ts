@@ -178,3 +178,29 @@ export const isClaudeTranscript = (n: string) => adapterFor('claude').matches(n,
 export const isCodexRollout = (n: string) => adapterFor('codex').matches(n, n)
 /** Subagent transcripts live under .../<sessionId>/subagents/... */
 export const isClaudeSubagent = (p: string) => adapterFor('claude').isSub(p)
+
+/**
+ * 2.1.2 C4 (audit F-2): whether a transcript the re-read did not read may still be there — the check *Re-read Token
+ * History* asks of every stored read position it hands over (`Aggregator.carryHistory`, rule `before`). A file whose stat
+ * succeeds is there; one whose stat is refused (a directory without the right to walk it, a file system that answers
+ * EACCES or EPERM) may be — `fs.existsSync` said no for it, and the provider lost its stored usage from the re-read's
+ * first day on while the read position, once the directory was readable again, resumed after it. "No such file" in a
+ * configured directory that is there is gone; under a configured directory that is away itself (a disk, a share) it may
+ * be there. A path under no configured directory is not asked about. Never reads a file.
+ */
+export function transcriptMayBeThere(file: string): boolean {
+  try {
+    fs.statSync(file)
+    return true
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') return true
+  }
+  const r = rootOf(file)
+  if (r === null) return false
+  try {
+    return !fs.statSync(r.root).isDirectory()
+  } catch {
+    return true
+  }
+}

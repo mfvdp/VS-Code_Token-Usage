@@ -4423,7 +4423,8 @@ export class Aggregator {
    * it was; only a sweep that walked its directory without a fault marks it gone, and the roll-up makes its fingerprint
    * after `GONE_PRUNE_DAYS`. Under `max` the counted Claude message ids of the stored snapshot are kept beside the
    * re-read's, so a copy of a carried reply (a transcript restored from a backup) is not counted beside it. Under `before`,
-   * `exists` (the host's check of a path) names the files the re-read did not read although they are there: a provider
+   * `exists` (the host's check of a path, `transcriptMayBeThere` since 2.1.2 C4) names the files the re-read did not read
+   * although they are, or may be, there: a provider
    * with one keeps its stored cells from the first day on by the `max` rule, so that file's usage is not dropped while its
    * read position resumes after it.
    */

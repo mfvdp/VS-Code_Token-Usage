@@ -8,7 +8,8 @@ import * as path from 'path'
 import { Aggregator } from '../src/agg'
 import * as discover from '../src/discover'
 import {
-  allRoots, configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf, rootsFor, transcriptSourceOf,
+  allRoots, configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf, rootsFor, transcriptMayBeThere,
+  transcriptSourceOf,
 } from '../src/discover'
 import { SOURCES } from '../src/adapters'
 import { projectKeyOf } from '../src/project'
@@ -762,3 +763,71 @@ for (const rule of ['max', 'before'] as const) {
     assert.equal(reread.tools().rows.filter((r) => r.name === 'Bash').reduce((n, r) => n + r.calls, 0), 1)
   })
 }
+
+test('2.1.2 C4 (audit F-2, found by the generated histories): Re-read Token History (before) while a directory of transcripts cannot be walked — the host\'s check finds its files possibly there (the stat refused, not "no such file"), so the provider keeps the larger-of-two rule; its stored usage stays, and once the directory is readable the file is read on and a new reply counted once', async (t) => {
+  const dir = tmpDir('scan')
+  const readable = path.join(dir, 'claude-a')
+  const faulty = path.join(dir, 'claude-b')
+  const slugA = path.join(readable, 'projects', '-home-t-a')
+  const slugB = path.join(faulty, 'projects', '-home-t-b')
+  fs.mkdirSync(slugA, { recursive: true })
+  fs.mkdirSync(slugB, { recursive: true })
+  configureRoots({ claude: [readable, faulty], codex: [path.join(dir, 'cx')], gemini: [path.join(dir, 'gm')] })
+  const ctx = { attribution: 'project', projectSalt: 'salt', hashProjects: true } as const
+  const input = (a: Aggregator): number => a.all().reduce((n, b) => n + b.input, 0)
+  const T0 = Date.now() - 3_600_000
+  const other = path.join(slugA, 'other-1.jsonl')
+  const live = path.join(slugB, 'live-1.jsonl')
+  fs.writeFileSync(other, `${claudeLine({ id: 'm_f2_other', ts: T0, usage: { input: 10, output: 1 }, final: true })}\n`)
+  fs.writeFileSync(live, `${claudeLine({ id: 'm_f2_live_1', ts: T0, usage: { input: 100, output: 1 }, final: true })}\n`)
+  const stored = new Aggregator()
+  await scan(stored)
+  const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+  const blocked = path.join(faulty, 'projects')
+  fs.chmodSync(blocked, 0o000)
+  const reread = Aggregator.fromSnapshot(undefined, 'project')
+  let existed: boolean
+  try {
+    try { fs.readdirSync(blocked) } catch { /* the fault */ }
+    if (fs.existsSync(path.join(blocked, '-home-t-b'))) {
+      t.skip('running with the right to read any file: the fault cannot be made')
+      return
+    }
+    await scan(reread, { ctx })
+    // The host's order: the carry right after the re-read, the directory still unreadable.
+    existed = fs.existsSync(live)
+    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere)
+  } finally {
+    fs.chmodSync(blocked, 0o755)
+  }
+  assert.equal(existed, false, 'fs.existsSync says no file where the stat was refused')
+  assert.equal(input(reread), 110, 'the stored usage of the file in the unreadable directory was dropped')
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 110)
+  fs.appendFileSync(live, `${claudeLine({ id: 'm_f2_live_2', ts: T0 + 60_000, usage: { input: 7, output: 1 }, final: true })}\n`)
+  await scan(reread, { ctx })
+  assert.equal(input(reread), 117)
+})
+
+test('2.1.2 C4 (audit F-2): transcriptMayBeThere — a file there, and one whose stat is refused, may be there; one gone from a directory that is there is not; one whose configured directory is away (a disk, a share) may be', (t) => {
+  const dir = tmpDir('scan')
+  const root = path.join(dir, 'claude-a')
+  const away = path.join(dir, 'claude-away')
+  const slug = path.join(root, 'projects', '-home-t-a')
+  fs.mkdirSync(slug, { recursive: true })
+  configureRoots({ claude: [root, away], codex: [path.join(dir, 'cx')], gemini: [path.join(dir, 'gm')] })
+  const there = path.join(slug, 'there.jsonl')
+  fs.writeFileSync(there, '\n')
+  assert.equal(transcriptMayBeThere(there), true)
+  assert.equal(transcriptMayBeThere(path.join(slug, 'gone.jsonl')), false)
+  assert.equal(transcriptMayBeThere(path.join(root, 'projects', '-home-t-gone', 'gone.jsonl')), false)
+  assert.equal(transcriptMayBeThere(path.join(away, 'projects', '-home-t-b', 'x.jsonl')), true)
+  assert.equal(transcriptMayBeThere(path.join(dir, 'not-configured', 'x.jsonl')), false)
+  fs.chmodSync(path.join(root, 'projects'), 0o000)
+  try {
+    if (fs.existsSync(slug)) { t.skip('running with the right to read any file'); return }
+    assert.equal(transcriptMayBeThere(there), true)
+  } finally {
+    fs.chmodSync(path.join(root, 'projects'), 0o755)
+  }
+})

@@ -126,6 +126,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C4, F-1, found by the generated histories of L-5): `sameRollout` in src/scan.ts takes a cursor without
   `startTs` over under its own file name only (2.1.1 and C1 took it over under any name): a Gemini CLI read position has
   no `startTs`, and a new recording on a deleted one's inode lost its first responses.
+* Audit round 2 (C4, F-2, found by the generated histories): the host's check for the `before` rule's fallback is
+  `transcriptMayBeThere` in src/discover.ts (a stat that succeeds or is refused, or a configured directory that is away)
+  instead of `fs.existsSync`, which said no for a file in a directory without the right to walk it: the provider lost
+  its stored usage from the re-read's first day on, and the read position resumed after it once the directory was
+  readable (C3's test lifted the fault before the carry, the host carries at once).
 
 ## 2.1.1 — <date set at publish>
 

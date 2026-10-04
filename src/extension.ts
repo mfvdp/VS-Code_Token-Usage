@@ -65,7 +65,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, allRoots, configureRoots, rootOf, rootsFor, transcriptSourceOf } from './discover'
+import { CLAUDE_ROOTS, allRoots, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -1091,7 +1091,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     carry = null
     // 2.1.2 C3 (audit R-1): under `before` the files the re-read did not read are asked for — one still there keeps its
     // provider's stored cells by the `max` rule (`carryHistory`).
-    const r = agg.carryHistory(old, Date.now(), carryRule, (file) => fs.existsSync(file))
+    // 2.1.2 C4 (audit F-2): a file whose stat is refused, or whose configured directory is away, may be there too.
+    const r = agg.carryHistory(old, Date.now(), carryRule, transcriptMayBeThere)
     log.info(`Re-read: the stored history kept where the transcripts no longer hold it${carryRule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
     dirty = true
     return true

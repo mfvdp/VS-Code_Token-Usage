@@ -17,6 +17,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   recognised an archived rollout by its file system number (inode) alone; a new rollout that got the number of a
   deleted one took over its read position and its first turns went uncounted. A moved rollout must now also be the
   same rollout — the same file name, or the same first record.
+* **A Claude Code session resumed into a new file no longer counts its earlier replies a second time.**
+  `claude --resume --fork-session` copies the conversation into a new transcript; when more than 4,000 other replies
+  had come in between, Token Pace counted every copied reply again, in its original hour. Replies counted in the last
+  45 days are now recognised wherever they appear again.
 
 ### Changed
 
@@ -37,6 +41,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C1, A1-3): a full sweep marks a read position gone (`Cursor.goneSince`, only under a directory walked
   without a fault — `walkTranscripts` in src/discover.ts); the roll-up drops it after `GONE_PRUNE_DAYS` (45) for a
   fingerprint in `Snapshot.goneFiles` (`GONE_KEEP_MONTHS`, 13); the A3-2 re-read carries both over.
+* Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
+  (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 
 ## 2.1.1 — <date set at publish>
 

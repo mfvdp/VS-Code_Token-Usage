@@ -244,7 +244,9 @@ of `npm run check:privacy` is unchanged.
 **What 2.1.2 adds to the token snapshot** ([What the snapshot keeps](counting.md#what-the-snapshot-keeps)): on a read
 position `goneSince`, the time a sweep first did not find its file; and `goneFiles`, per month the fingerprints of the
 files whose read positions were dropped after 45 days gone — the first 48 bits of a SHA-256 of the provider's id and
-the file's path, six bytes each, never the path. Both are written into `state.json` alone — never into an export, the
+the file's path, six bytes each, never the path; and `claudeSeen`, per day the counted Claude Code replies of the last
+45 days, at most 200,000 — the first 48 bits of a SHA-256 of each reply's `message.id`, six bytes each, never an id.
+All three are written into `state.json` alone — never into an export, the
 diagnostics report, the log or the page.
 
 **The status-line mirror** ([Quota sources](quota-sources.md#claude-status-line-bridge-opt-in),

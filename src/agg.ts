@@ -313,6 +313,36 @@ export function goneFingerprint(source: Source, file: string): string {
   return createHash('sha256').update(`tp-gone-1\0${source}\0${file}`).digest('hex').slice(0, GONE_FINGERPRINT_BYTES * 2)
 }
 
+/**
+ * 2.1.2 C1 (audit A1-4): how many days of counted Claude message ids are kept — a transcript older than Claude Code's
+ * 30-day deletion cannot be copied any more — and how many ids at most, the oldest days going first.
+ */
+export const CLAUDE_SEEN_DAYS = 45
+export const CLAUDE_SEEN_CAP = 200_000
+const DAY_KEY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+
+/** 2.1.2 C1 (audit A1-4): a counted Claude message id as 48 bits — a number, exact in a double; never the id. */
+export function claudeIdHash(id: string): number {
+  return parseInt(createHash('sha256').update(`tp-claude-1\0${id}`).digest('hex').slice(0, 12), 16)
+}
+
+/** 6-byte records, base64 — the packed form of `claudeSeen` (and its hex twin `goneFiles`). */
+function packNumbers(values: Iterable<number>): string {
+  const list = [...values].sort((x, y) => x - y)
+  const buf = Buffer.alloc(list.length * 6)
+  list.forEach((v, i) => buf.writeUIntBE(v, i * 6, 6))
+  return buf.toString('base64')
+}
+
+function unpackNumbers(packed: unknown): number[] | null {
+  if (typeof packed !== 'string') return null
+  const buf = Buffer.from(packed, 'base64')
+  if (buf.length === 0 || buf.length % 6 !== 0) return null
+  const out: number[] = []
+  for (let i = 0; i < buf.length; i += 6) out.push(buf.readUIntBE(i, 6))
+  return out
+}
+
 /** The UTC month (`YYYY-MM`) of a time — a fingerprint's group, the same in every zone. */
 function utcMonth(ms: number): string {
   return new Date(ms).toISOString().slice(0, 7)
@@ -1891,6 +1921,18 @@ export class Aggregator {
    * (`Snapshot.goneFiles`); a file among them was counted and is not read again.
    */
   private goneFiles = new Map<string, Set<string>>()
+  /**
+   * 2.1.2 C1 (audit A1-4): the Claude message ids counted (`claudeIdHash`), per UTC day of the reply
+   * (`Snapshot.claudeSeen`); asked when `pending` does not know an id. Never by a replay.
+   */
+  private claudeSeen = new Map<string, Set<number>>()
+  private claudeSeenSize = 0
+  /** The day `noteClaudeCounted` asked last, and its set while it is in the table — not persisted. */
+  private seenHour = NaN
+  private seenDay = ''
+  private seenSet: Set<number> | undefined
+  /** 2.1.2 C1 (audit A1-4): replies passed over as copies of counted ones — a count for the tests, not persisted. */
+  claudeCopiesSkipped = 0
   attribution: Attribution = 'none'
   firstIngest: number | null = null
   /** Zone used to address late lines into rolled-up buckets and to map hours to days. */
@@ -2444,6 +2486,15 @@ export class Aggregator {
     if (!u || typeof u !== 'object') return launched
     const id = m.id
     if (typeof id !== 'string' || !id) return launched
+    // 2.1.2 C1 (audit A1-4): an id counted before that has left the open messages is a copy — a session forked or resumed
+    // into a new file, a transcript read again from its first byte —, and nothing of it is counted again. Not in a
+    // replay, which keeps its own open messages and counts nothing.
+    // The hash once per new reply: asked here, kept below when the reply is counted.
+    const idHash = ctx.agentsOnly !== true && !this.pending.has(id) ? claudeIdHash(id) : null
+    if (idHash !== null && this.claudeCounted(idHash)) {
+      this.claudeCopiesSkipped++
+      return launched
+    }
 
     const ts = at ?? Date.now()
     const hour = hourIndex(ts)
@@ -2532,6 +2583,7 @@ export class Aggregator {
       if (at !== null) this.creditMessage(p, cand, final, tools, at, m.model, notes, ctx)
       pending.set(id, p)
       this.trimPending(pending)
+      if (idHash !== null) this.noteClaudeCounted(idHash, hour)
       return true
     }
 
@@ -2604,6 +2656,68 @@ export class Aggregator {
     prev.webFetch = next.webFetch
     prev.final = prev.final || final
     return true
+  }
+
+  /** 2.1.2 C1 (audit A1-4): whether a Claude message id was counted (`claudeSeen`). */
+  private claudeCounted(h: number): boolean {
+    if (this.claudeSeenSize === 0) return false
+    for (const set of this.claudeSeen.values()) if (set.has(h)) return true
+    return false
+  }
+
+  /**
+   * 2.1.2 C1 (audit A1-4): a Claude message id counted now, under the UTC day of its reply. Past CLAUDE_SEEN_CAP (with a
+   * tenth of slack, so the trim is rare) the oldest days go until the cap holds — within the oldest day its first ids.
+   */
+  private noteClaudeCounted(h: number, hour: number): void {
+    // The UTC day of the hour — the last one asked kept, as a scan meets the replies of one hour in a row.
+    if (hour !== this.seenHour) {
+      this.seenHour = hour
+      this.seenDay = new Date(hour * 3_600_000).toISOString().slice(0, 10)
+      this.seenSet = undefined
+    }
+    let set = this.seenSet ?? this.claudeSeen.get(this.seenDay)
+    if (!set) { set = new Set(); this.claudeSeen.set(this.seenDay, set) }
+    this.seenSet = set
+    if (set.has(h)) return
+    set.add(h)
+    this.claudeSeenSize++
+    if (this.claudeSeenSize > CLAUDE_SEEN_CAP * 1.1) this.capClaudeSeen()
+  }
+
+  private capClaudeSeen(): void {
+    for (const day of [...this.claudeSeen.keys()].sort()) {
+      if (this.claudeSeenSize <= CLAUDE_SEEN_CAP) return
+      const set = this.claudeSeen.get(day)!
+      if (this.claudeSeenSize - set.size >= CLAUDE_SEEN_CAP) {
+        if (set === this.seenSet) this.seenSet = undefined
+        this.claudeSeen.delete(day)
+        this.claudeSeenSize -= set.size
+        continue
+      }
+      for (const h of set) {
+        if (this.claudeSeenSize <= CLAUDE_SEEN_CAP) return
+        set.delete(h)
+        this.claudeSeenSize--
+      }
+    }
+  }
+
+  /** 2.1.2 C1 (audit A1-4), at the roll-up: the days older than CLAUDE_SEEN_DAYS go, then the cap. */
+  pruneClaudeSeen(now: number): void {
+    const oldest = new Date(now - CLAUDE_SEEN_DAYS * MS_DAY).toISOString().slice(0, 10)
+    for (const [day, set] of [...this.claudeSeen]) {
+      if (day >= oldest) continue
+      if (set === this.seenSet) this.seenSet = undefined
+      this.claudeSeen.delete(day)
+      this.claudeSeenSize -= set.size
+    }
+    this.capClaudeSeen()
+  }
+
+  /** 2.1.2 C1 (audit A1-4): how many counted Claude message ids are kept — for the tests and the measurement. */
+  claudeSeenCount(): number {
+    return this.claudeSeenSize
   }
 
   /** Keeps a map of open messages small; Map preserves insertion order, so the oldest goes first. */
@@ -3842,6 +3956,14 @@ export class Aggregator {
       }
       snap.goneFiles = packed
     }
+    // 2.1.2 C1 (audit A1-4): packed — 6 bytes an id, base64 per day —, and only when there is one.
+    if (this.claudeSeenSize > 0) {
+      const packed: Record<string, string> = {}
+      for (const [day, set] of [...this.claudeSeen].sort((x, y) => x[0].localeCompare(y[0]))) {
+        if (set.size > 0) packed[day] = packNumbers(set)
+      }
+      snap.claudeSeen = packed
+    }
     return snap
   }
 
@@ -3934,6 +4056,19 @@ export class Aggregator {
         for (let i = 0; i < buf.length; i += GONE_FINGERPRINT_BYTES) set.add(buf.subarray(i, i + GONE_FINGERPRINT_BYTES).toString('hex'))
         a.goneFiles.set(month, set)
       }
+    }
+    // 2.1.2 C1 (audit A1-4): the counted Claude ids — a day `YYYY-MM-DD` and whole 6-byte records, else nothing of that day;
+    // none when Claude Code is read again (they go with its open messages), and at most CLAUDE_SEEN_CAP.
+    const seen = s.claudeSeen
+    if (!dropsTree && seen && typeof seen === 'object' && !Array.isArray(seen)) {
+      for (const [day, packed] of Object.entries(seen)) {
+        const ids = DAY_KEY_RE.test(day) ? unpackNumbers(packed) : null
+        if (ids === null) continue
+        const set = new Set(ids)
+        a.claudeSeen.set(day, set)
+        a.claudeSeenSize += set.size
+      }
+      a.capClaudeSeen()
     }
     for (const [k, v] of Object.entries(dropsTree ? {} : s.pending ?? {})) {
       // 2.1.1 audit A3-8: the same for an open message that is no object.
@@ -4430,6 +4565,8 @@ export class Aggregator {
     this.pruneSessions(now, hourRetentionDays)
     // 2.1.2 C1 (audit A1-3): the read positions of files gone `GONE_PRUNE_DAYS`, replaced by their fingerprints.
     this.pruneGoneFiles(now)
+    // 2.1.2 C1 (audit A1-4): the counted Claude message ids of the last CLAUDE_SEEN_DAYS, at most CLAUDE_SEEN_CAP.
+    this.pruneClaudeSeen(now)
 
     // The agent tables serve a tree of what ran lately, not the history: they keep
     // AGENT_RETENTION_DAYS, whatever the bucket retention says. No setting — the tree has

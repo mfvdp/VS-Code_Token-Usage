@@ -744,6 +744,14 @@ export interface Snapshot {
    * passes over it and does not write it back.
    */
   goneFiles?: Record<string, string>
+  /**
+   * 2.1.2 C1 (audit A1-4): the Claude message ids already counted, beside the open messages (`pending`, the newest 4000) —
+   * per UTC day of the reply (`YYYY-MM-DD`), one base64 string of 6 bytes each: the first 48 bits of
+   * `sha256('tp-claude-1\0' + message id)`, never an id. A reply whose id is here and no longer open is a copy (a session
+   * forked or resumed into a new file, a transcript read again from its first byte) and is not counted again. Days older
+   * than `CLAUDE_SEEN_DAYS` go, and at most `CLAUDE_SEEN_CAP` ids are kept (agg.ts). Additive: a 2.1.1 build passes over it.
+   */
+  claudeSeen?: Record<string, string>
 }
 
 /**

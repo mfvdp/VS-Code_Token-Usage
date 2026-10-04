@@ -332,7 +332,8 @@ const CLAUDE: ProviderAdapter = {
     ? agg.addWorkflowJournalLine(line, ctx)
     : agg.addClaudeLine(line, ctx),
   // A re-read from the start needs no reset: message ids still in `pending` dedupe
-  // themselves, and there is no cumulative state to unwind.
+  // themselves, the ones that left it are in the counted ids (`claudeSeen`, 2.1.2), and there
+  // is no cumulative state to unwind.
   resetCursor: () => { /* nothing derived */ },
   // Claude reports cache reads beside the input, prices cache writes (5 m and 1 h) and web searches.
   cacheReadsInInput: false,

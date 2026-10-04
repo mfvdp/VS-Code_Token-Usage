@@ -1088,7 +1088,9 @@ test('1.15 §3 A4: the snapshot says which names its label table was built under
   twoProjectLines(hashed, (slug) => pctx(slug, { hashProjects: true }))
   const hs = hashed.toSnapshot()
   assert.equal(hs.projectNames, 'hash')
-  assert.deepEqual(Object.keys(hs).slice(-2), ['projects', 'projectNames'])
+  // Beside each other — 2.1.2 C1 (audit A1-4) writes the counted Claude ids after them, so no longer the last two keys.
+  const keys = Object.keys(hs)
+  assert.equal(keys.indexOf('projectNames'), keys.indexOf('projects') + 1)
   // Built under basename: the mode basename, also before any line (an empty aggregator's re-read).
   const named = Aggregator.fromSnapshot(undefined, 'session', true)
   assert.equal(named.toSnapshot().projectNames, 'basename')
@@ -1298,4 +1300,71 @@ test('2.1 §3 A3 rule 5: rekeyProjects moves buckets, session records, open mess
   const again = JSON.stringify(a.toSnapshot())
   assert.deepEqual(a.rekeyProjects(new Map([[casedKey, lowerKey]])), { merged: 0, into: 0, left: 1 })
   assert.equal(JSON.stringify(a.toSnapshot()), again)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C1 (audit A1-4): a Claude reply copied into another transcript after its id left the open messages.
+// ---------------------------------------------------------------------------
+
+test('2.1.2 C1 (audit A1-4): a transcript that repeats replies counted more than 4000 replies ago — a session forked or resumed into a new file — counts only what is new; live, in the cold scan\'s order, after a restore; a reply\'s streamed lines still max-merge', async () => {
+  const { CLAUDE_SEEN_CAP, CLAUDE_SEEN_DAYS } = await import('../src/agg')
+  const t0 = T0
+  const line = (id: string, i: number, output = 10, final = true): string =>
+    claudeLine({ id, ts: t0 + i * 1000, final, usage: { input: 100, output } })
+  const parent = ctxFor({ file: CLAUDE_MAIN })
+  const other = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'bbbb-other.jsonl') })
+  const copy = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'cccc-fork.jsonl') })
+  const requests = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.requests, 0)
+  const input = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.input, 0)
+  const run = (agg: Aggregator): void => {
+    for (let i = 0; i < 10; i++) agg.addClaudeLine(line(`msg_c1_orig_${i}`, i), parent)
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(line(`msg_c1_other_${i}`, 100 + i), other)
+  }
+  // Live (and the cold scan reads the files in this order too: the parent, 4000 others, then the copy).
+  const agg = new Aggregator()
+  run(agg)
+  assert.equal(requests(agg), 4010)
+  for (let i = 0; i < 10; i++) agg.addClaudeLine(line(`msg_c1_orig_${i}`, i), copy)
+  agg.addClaudeLine(line('msg_c1_new', 9000), copy)
+  assert.equal(requests(agg), 4011, 'the copied replies were counted again')
+  assert.equal(input(agg), 4011 * 100)
+  assert.equal(agg.claudeCopiesSkipped, 10)
+
+  // After a restore (the snapshot carries the table; 2.1.1 would have counted the copy again).
+  const restored = new Aggregator()
+  run(restored)
+  const snap = JSON.parse(JSON.stringify(restored.toSnapshot())) as Snapshot
+  assert.ok(snap.claudeSeen && Object.keys(snap.claudeSeen).length >= 1)
+  assert.equal(JSON.stringify(snap.claudeSeen).includes('msg_c1'), false, 'an id in the table')
+  const back = Aggregator.fromSnapshot(snap)
+  for (let i = 0; i < 10; i++) back.addClaudeLine(line(`msg_c1_orig_${i}`, i), copy)
+  assert.equal(requests(back), 4010)
+  assert.equal(back.claudeSeenCount(), 4010)
+  // A snapshot without the table (2.1.1's) restores and counts as before.
+  delete (snap as { claudeSeen?: unknown }).claudeSeen
+  assert.equal(Aggregator.fromSnapshot(snap).claudeSeenCount(), 0)
+
+  // The streamed lines of an open reply still max-merge: 5 → 40 output, one request.
+  const stream = new Aggregator()
+  stream.addClaudeLine(line('msg_c1_stream', 1, 5, false), parent)
+  stream.addClaudeLine(line('msg_c1_stream', 1, 40, true), parent)
+  assert.deepEqual([requests(stream), stream.all()[0].output, stream.all()[0].outputFinal], [1, 40, 1])
+
+  // Bounded: days older than CLAUDE_SEEN_DAYS go at the roll-up; at most CLAUDE_SEEN_CAP ids, the oldest days first.
+  agg.rollup(t0 + (CLAUDE_SEEN_DAYS - 1) * 86_400_000, 45, 400, utc)
+  assert.equal(agg.claudeSeenCount(), 4011)
+  agg.rollup(t0 + (CLAUDE_SEEN_DAYS + 1) * 86_400_000, 45, 400, utc)
+  assert.equal(agg.claudeSeenCount(), 0)
+  assert.equal(agg.toSnapshot().claudeSeen, undefined)
+  const many = new Aggregator()
+  const day0 = Date.UTC(2026, 5, 1)
+  for (let i = 0; i < CLAUDE_SEEN_CAP + 30_000; i++) {
+    many.addClaudeLine(claudeLine({ id: `msg_c1_cap_${i}`, ts: day0 + Math.floor(i / 50_000) * 86_400_000, final: true, usage: { input: 1 } }), parent)
+  }
+  assert.ok(many.claudeSeenCount() <= CLAUDE_SEEN_CAP * 1.1)
+  many.rollup(day0 + 6 * 86_400_000, 45, 400, utc)
+  assert.equal(many.claudeSeenCount(), CLAUDE_SEEN_CAP)
+  // 230,000 ids, 50,000 a day: the 30,000 beyond the cap go from the oldest day; the newer days stay whole.
+  const kept = Object.entries(many.toSnapshot().claudeSeen ?? {}).map(([day, packed]) => [day, Buffer.from(packed, 'base64').length / 6])
+  assert.deepEqual(kept, [['2026-06-01', 20_000], ['2026-06-02', 50_000], ['2026-06-03', 50_000], ['2026-06-04', 50_000], ['2026-06-05', 30_000]])
 })

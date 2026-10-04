@@ -12,7 +12,10 @@ Three traps that make naive evaluations wrong:
 * **Claude dedup.** One API response is written as *N* lines (one per content block). Dedup
   runs on `message.id` and takes the maximum per field — `output_tokens` is a streaming
   snapshot, so “first line wins” halves the value. Lines of the same id arriving later correct
-  the bucket by the delta instead of being added a second time.
+  the bucket by the delta instead of being added a second time. Since 2.1.2 a reply counted before is not counted
+  again when another transcript repeats it — a session resumed with `--fork-session`, which copies the conversation
+  into a file of its own, or a transcript read again from its first line — however many replies came in between
+  ([What the snapshot keeps](#what-the-snapshot-keeps)).
 * **Codex fork replay.** A forked thread carries the parent thread's complete
   `token_count` history. Without detecting it you count roughly double. It is recognised via
   `session_meta.forked_from_id` (and `thread_source: "subagent"`); the preferred end-of-replay
@@ -197,8 +200,9 @@ that the transcripts still hold, it just takes a moment on the first start.
 
 ## What the snapshot keeps
 
-Since 2.1.2 three tables of the token snapshot that only grew are bounded. Each is additive — `STATE_VERSION` stays 9 —,
-and a window still on 2.1.1 reads the snapshot without them.
+Since 2.1.2 the read positions, which only grew, are bounded, and the counted Claude replies are kept beside the open
+ones. Both additions to the snapshot (`goneFiles`, `claudeSeen`, and the mark `goneSince` on a read position) are
+additive — `STATE_VERSION` stays 9 —, and a window still on 2.1.1 reads the snapshot without them.
 
 **Read positions** (`cursors`). Every transcript gets one when it is first opened — not one that cannot be opened —, keyed
 by its path, with a Gemini CLI recording's counted ids (`geminiSeen`, at most 20 000) on it. When a sweep of every
@@ -216,6 +220,19 @@ day and a Gemini CLI recording a week (one a quarter with 20 000 counted ids), e
 snapshot reached 23,413 read positions and 11.1 MB; 2.1.2's stays at about 4,800 read positions and 2.5 MB, the
 fingerprints adding about 190 KB a year. A 2.1.1 window keeps the marks as they are and passes over the fingerprints,
 and when it saves the snapshot they are gone: a file restored then is read again in full.
+
+**Counted Claude replies** (`claudeSeen`). The open messages (`pending`) hold the newest 4000 replies, so that the
+streamed lines of one reply take their maximum; a reply further back used to count again when a later transcript
+repeated its lines with the same `message.id` — Claude Code copies a conversation into a new file when it is resumed
+with `--fork-session`, and other tools found the same id in several session files (a ccusage release that
+deduplicated per session file counted about twice as much). Since 2.1.2 every counted reply's id is also kept as the first 48 bits of a SHA-256, never
+the id, per UTC day of the reply, six bytes each (base64); a reply whose id is there and no longer open is passed over
+whole. Days older than **45** are dropped — a transcript older than Claude Code's 30 days cannot be copied any more —
+and at most **200,000** ids are kept, the oldest days first: about 32 KB at 4,000 ids, 320 KB at 40,000 and 1.6 MB at
+200,000. Reading a reply costs about 2 to 8 microseconds more (measured on 4,000 to 200,000 new replies; 10 before).
+The open messages stay as they are. A copy of a reply older than 45 days — a session kept longer than Claude Code's
+default and forked — is counted again. *Re-read Token History*, *Clear Stored Data…* and a re-read after a switch
+start with an empty table, as with every other one. A 2.1.1 window passes over the table and counts a copy as before.
 
 ## What a re-read keeps
 

@@ -349,7 +349,7 @@ export const NLS_SPANS_READ_AS_WORDS: ReadonlyArray<readonly [string, string]> =
  * among them. `l10n-rekey.mjs --check` exits 1 for a list left on disk, and `nls-sources.mjs --check --strict` is the
  * gate again.
  */
-export const PENDING_ALLOWED: boolean = true
+export const PENDING_ALLOWED: boolean = false
 
 /**
  * 1.11 A3 rule 11 (b): a language name a language writes as the English does — `[id, English name, reason]`. T10
@@ -4761,4 +4761,54 @@ test('the product names of 2.0 and 2.1: every key whose English names Gemini CLI
   const noDir = { ...deNls }
   delete noDir['config.geminiDir.description']
   assert.deepEqual(productNameProblems('de', deBundle, noDir, s.english), ['de: nls "config.geminiDir.description" has no value'])
+})
+
+/**
+ * 2.1.2, the join: the two sentences the patch added (the ledger's n=5 and n=6, both in the host part) in every language
+ * beyond English. n=5 names the command by the language's own manifest title after "Token Pace: " — the reader is sent
+ * to a command and must find it under that name —, keeps "VS Code" (German: „VS-Code-“ in a compound) and has its one {0} (the list of the items kept);
+ * n=6 has its one {0} (the setting's id) and writes the setting value "poll" twice, as the English does.
+ */
+export const KEYS_2_1_2: readonly [string, string] = [
+  'Not deleted, because another VS Code window reads and writes this data: {0}. Run "Token Pace: Clear Stored Data…" in that window.',
+  'Token Pace makes no fetch of its own while {0} leaves out “poll”. Add “poll” to it to fetch from the provider.',
+]
+
+function problems212(id: string, bundle: Record<string, string>, nls: Record<string, string>): string[] {
+  const out: string[] = []
+  const [n5, n6] = KEYS_2_1_2
+  const v5 = bundle[n5]
+  const v6 = bundle[n6]
+  if (typeof v5 !== 'string' || typeof v6 !== 'string') return [`${id}: a 2.1.2 key has no value`]
+  const title = nls['command.clearStoredData.title']
+  if (typeof title !== 'string' || !v5.includes(`Token Pace: ${title}`)) out.push(`${id}: n=5 does not name the command as the manifest does (${J(title)}): ${J(v5)}`)
+  // German compounds it with hyphens („VS-Code-Fenster“); every other language writes the name with its space.
+  if (!(id === 'de' ? /VS-Code|VS Code/ : /VS Code/).test(v5)) out.push(`${id}: n=5 does not keep VS Code: ${J(v5)}`)
+  for (const [n, v] of [[5, v5], [6, v6]] as const) {
+    if (v.split('{0}').length !== 2) out.push(`${id}: n=${n} does not hold {0} exactly once: ${J(v)}`)
+  }
+  if (v6.split('poll').length !== 3) out.push(`${id}: n=6 does not write poll twice: ${J(v6)}`)
+  return out
+}
+
+test('2.1.2, the join: the two new sentences (the ledger\'s n=5 and n=6) in all 28 languages beyond English — n=5 names Clear Stored Data… by the language\'s own manifest title after "Token Pace: ", keeps VS Code and holds {0} once; n=6 holds {0} once and writes poll twice; a value that breaks one of these is named', () => {
+  const all: string[] = []
+  let read = 0
+  for (const id of LANGUAGE_IDS) {
+    if (id === 'en') continue
+    all.push(...problems212(id, readTable(join(ROOT, 'l10n', `bundle.l10n.${id}.json`)), readTable(join(ROOT, `package.nls.${id}.json`))))
+    read++
+  }
+  assert.equal(read, 28)
+  assert.deepEqual(all, [])
+  // The check itself: a translated command name, a dropped placeholder and a single poll are each named.
+  const de = readTable(join(ROOT, 'l10n', 'bundle.l10n.de.json'))
+  const deNls = readTable(join(ROOT, 'package.nls.de.json'))
+  const [n5, n6] = KEYS_2_1_2
+  assert.equal(problems212('de', { ...de, [n5]: de[n5].replace(deNls['command.clearStoredData.title'], 'Daten entfernen…') }, deNls).length, 1)
+  assert.equal(problems212('de', { ...de, [n5]: de[n5].replace('{0}', '') }, deNls).length, 1)
+  assert.equal(problems212('de', { ...de, [n6]: de[n6].replace('„poll“ hinzu', 'den Wert hinzu') }, deNls).length, 1)
+  const gone = { ...de }
+  delete gone[n6]
+  assert.deepEqual(problems212('de', gone, deNls), ['de: a 2.1.2 key has no value'])
 })

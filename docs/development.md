@@ -414,7 +414,9 @@ figure, as `RELEASED_2_0` holds 2.0.0's.
 window that does not read, and *Fetch Quota Now*'s message for a list of quota sources without `poll` —, the ledger's
 n=5 and n=6. A language without a list has done everything, so `l10n-rekey.mjs` passes it over; each of the
 twenty-seven got a list at cursor 4 (`{ "v": 1, "applied": 4, "bundle": {}, "nls": {} }`) before the script applied the
-two entries, and `PENDING_ALLOWED` is true again until 2.1.2's join.
+two entries, and `PENDING_ALLOWED` was true again until 2.1.2's join. The twenty-seven worked the two entries through in
+one package; at the join `PENDING_ALLOWED` went back to false, 6 entries since `386c50c` and no list left, and a test
+holds both sentences in every language: the command named by the language's own title, `VS Code` kept, `{0}` once.
 
 **The product names of 2.0.** *Gemini CLI* and *Gemini* stand in `SAME_IN_EVERY_LANGUAGE` beside *Claude Code* and
 *Codex*, so T9 takes them out of a text as it takes the other names. That alone would let a translated name pass, so

@@ -1368,3 +1368,41 @@ test('2.1.2 C1 (audit A1-4): a transcript that repeats replies counted more than
   const kept = Object.entries(many.toSnapshot().claudeSeen ?? {}).map(([day, packed]) => [day, Buffer.from(packed, 'base64').length / 6])
   assert.deepEqual(kept, [['2026-06-01', 20_000], ['2026-06-02', 50_000], ['2026-06-03', 50_000], ['2026-06-04', 50_000], ['2026-06-05', 30_000]])
 })
+
+test('2.1.2 C4 (audit F-3, found by the generated histories): a scan that reads a reply still being written (no final line yet, of the last seven days) before 4000 finished replies of other files keeps it open — its next line adds its growth, its tool call and its final mark instead of being passed over as a copy; an older unfinished reply (an answer interrupted for good) goes as before, and when only unfinished ones are left, the oldest read', () => {
+  const now = Date.now()
+  const parent = ctxFor({ file: CLAUDE_MAIN })
+  const other = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'bbbb-other.jsonl') })
+  const output = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.output, 0)
+  const bash = (agg: Aggregator): number => agg.tools().rows.filter((r) => r.name === 'Bash').reduce((n, r) => n + r.calls, 0)
+  const run = (openAt: number): Aggregator => {
+    const agg = new Aggregator()
+    // The cold scan's order: the file of the streaming reply first (its first line so far), then 4000 replies of three
+    // days ago in other files.
+    agg.addClaudeLine(claudeLine({ id: 'msg_f3_X', ts: openAt, usage: { input: 100, output: 5 } }), parent)
+    for (let i = 0; i < 4000; i++) {
+      agg.addClaudeLine(claudeLine({ id: `msg_f3_old_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+    }
+    agg.addClaudeLine(claudeLine({ id: 'msg_f3_X', ts: openAt + 20_000, final: true, usage: { input: 100, output: 400 }, tools: [{ name: 'Bash' }] }), parent)
+    return agg
+  }
+  for (const openAt of [now - 60_000, now - 4 * 86_400_000]) {
+    const agg = run(openAt)
+    assert.equal(output(agg), 4000 + 400, 'the unfinished reply\'s growth was passed over as a copy')
+    assert.equal(agg.claudeCopiesSkipped, 0)
+    assert.equal(bash(agg), 1)
+    assert.equal(agg.all().reduce((n, b) => n + b.outputFinal, 0), 4001)
+  }
+  // Eight days back: interrupted for good — it goes first, as before 2.1.2.
+  const old = run(now - 8 * 86_400_000)
+  assert.equal(output(old), 4000 + 5)
+  assert.equal(old.claudeCopiesSkipped, 1)
+  // Only unfinished replies, 4001 of them: one trim passes over 256 (PENDING_KEPT_OPEN) and lets the 257th read go — the
+  // work stays bounded, and the replies passed over keep growing.
+  const open = new Aggregator()
+  for (let i = 0; i <= 4000; i++) open.addClaudeLine(claudeLine({ id: `msg_f3_open_${i}`, ts: now - 86_400_000 + i * 1000, usage: { input: 1, output: 1 } }), other)
+  for (const i of [0, 255, 256]) open.addClaudeLine(claudeLine({ id: `msg_f3_open_${i}`, ts: now - 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 9 } }), other)
+  assert.equal(open.all().reduce((n, b) => n + b.requests, 0), 4001)
+  assert.equal(output(open), 4001 + 8 + 8, 'a reply passed over was let go, or the 257th kept')
+  assert.equal(open.claudeCopiesSkipped, 1)
+})

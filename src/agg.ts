@@ -313,6 +313,13 @@ export const GONE_PRUNE_DAYS = 45
 /** 2.1.2 C1 (audit A1-3): the months a fingerprint is kept; after them a file restored from a backup is read again. */
 export const GONE_KEEP_MONTHS = 13
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+/**
+ * 2.1.2 C4 (audit F-3): how many unfinished Claude replies one trim of the open messages passes over before it drops the
+ * oldest read whatever it is — a bound on the work, not on what is kept.
+ */
+const PENDING_KEPT_OPEN = 256
+/** 2.1.2 C4 (audit F-3): an unfinished Claude reply of these last days may still get its next lines. */
+const PENDING_OPEN_DAYS = 7
 /** 2.1.2 C3 (audit R-2): the segments of `Snapshot.dayLabels` kept at most — one per change of the time configuration. */
 export const DAY_LABELS_CAP = 64
 /** Bytes of one fingerprint in `Snapshot.goneFiles`: 48 bits. */
@@ -2803,14 +2810,23 @@ export class Aggregator {
     return this.claudeSeenSize
   }
 
-  /** Keeps a map of open messages small; Map preserves insertion order, so the oldest goes first. */
+  /**
+   * Keeps a map of open messages small; Map preserves insertion order, so the oldest goes first. 2.1.2 C4 (audit F-3):
+   * a message of the last `PENDING_OPEN_DAYS` days of the clock whose last line has not come yet (`final` false) goes
+   * after the finished ones — a scan reads the files in the walk's order, not the replies' time, and a reply still being
+   * written (or written while VS Code was closed) whose file came before 4000 replies of other files was let go, its next
+   * lines then passed over as a copy (`claudeSeen`; before 2.1.2 counted as a new reply). An older unfinished one is an
+   * answer interrupted for good. At most `PENDING_KEPT_OPEN` are passed over per trim, then the oldest read goes.
+   */
   private trimPending(map: Map<string, PendingMessage> = this.pending, limit = 4000): void {
     if (map.size <= limit) return
-    const drop = map.size - limit
-    let i = 0
-    for (const k of map.keys()) {
+    const recent = hourIndex(Date.now()) - PENDING_OPEN_DAYS * 24
+    let passed = 0
+    for (const [k, p] of map) {
+      if (map.size <= limit) return
       map.delete(k)
-      if (++i >= drop) break
+      // Passed over: an unfinished message goes to the end of the order, behind the finished ones.
+      if (!p.final && p.hour >= recent && passed++ < PENDING_KEPT_OPEN) map.set(k, p)
     }
   }
 

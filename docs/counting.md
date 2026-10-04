@@ -223,7 +223,9 @@ fingerprints adding about 190 KB a year. A 2.1.1 window keeps the marks as they 
 and when it saves the snapshot they are gone: a file restored then is read again in full.
 
 **Counted Claude replies** (`claudeSeen`). The open messages (`pending`) hold the newest 4000 replies, so that the
-streamed lines of one reply take their maximum; a reply further back used to count again when a later transcript
+streamed lines of one reply take their maximum — since 2.1.2 a reply of the last seven days whose last line has not
+come yet is let go after the finished ones, so a reading that meets a reply still being written before 4000 replies of
+other files keeps it open; a reply further back used to count again when a later transcript
 repeated its lines with the same `message.id` — Claude Code copies a conversation into a new file when it is resumed
 with `--fork-session`, and other tools found the same id in several session files (a ccusage release that
 deduplicated per session file counted about twice as much). Since 2.1.2 every counted reply's id is also kept as the first 48 bits of a SHA-256, never

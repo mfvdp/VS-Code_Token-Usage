@@ -22,6 +22,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   `claude --resume --fork-session` copies the conversation into a new transcript; when more than 4,000 other replies
   had come in between, Token Pace counted every copied reply again, in its original hour. Replies counted in the last
   45 days are now recognised wherever they appear again.
+* **A reply Claude Code is still writing while Token Pace reads many transcripts at once (the first start, a switch, a
+  re-read, a start after days away) is no longer counted twice.** With more than 4,000 replies read after its file,
+  Token Pace let go of the unfinished reply and counted its next lines as a new one; finished replies now go first.
 * **Clear Stored Data in a second VS Code window no longer deletes data that comes straight back.** The window that
   reads the transcripts keeps the token snapshot, the quota cache and the quota history in memory and wrote them again
   within minutes. A window that only displays now takes over the reading first; while another window reads, those three
@@ -131,6 +134,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   instead of `fs.existsSync`, which said no for a file in a directory without the right to walk it: the provider lost
   its stored usage from the re-read's first day on, and the read position resumed after it once the directory was
   readable (C3's test lifted the fault before the carry, the host carries at once).
+* Audit round 2 (C4, F-3, found by the generated histories): `trimPending` moves an open message of the last
+  `PENDING_OPEN_DAYS` (7) without its final line behind the finished ones before it drops the oldest read (a scan reads
+  in the walk's order), at most `PENDING_KEPT_OPEN` (256) per trim; since C1 the later lines of such a reply were passed
+  over as a copy, before C1 counted as a new reply. 100,000 replies read into an empty table, a third never finished
+  (1,000 of them in the last week): 1.24–1.37 s before, 1.22–1.35 s after (three rounds, twice, the same script).
 
 ## 2.1.1 — <date set at publish>
 

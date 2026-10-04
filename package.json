@@ -1894,8 +1894,9 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.106.0",
     "@vscode/test-electron": "3.1.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.2",
+    "markdown-it": "^14.3.2",
     "typescript": "^5.6.0"
   }
 }

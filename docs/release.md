@@ -24,7 +24,7 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
    reader of the diff.
 3. **Version.** `npm version <x.y.z> --no-git-tag-version` — the tag comes from git, not from
    npm, so the working tree stays the single place the number is decided.
-4. **Package and try it.** `npm run package` builds, runs the privacy check and writes
+4. **Package and try it.** On Node 22 or later — `@vscode/vsce` 4 needs it (2.1.2). `npm run package` builds, runs the privacy check and writes
    `token-pace-<x.y.z>.vsix`; install it into the isolated profile *and* the real one
    (`code --install-extension token-pace-<x.y.z>.vsix`, then *Restart Extensions*) and look at
    the result in a real window before any of it leaves the machine.

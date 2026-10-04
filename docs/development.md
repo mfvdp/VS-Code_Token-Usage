@@ -7,7 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 Part of the [Token Pace documentation](../README.md#documentation).
 
-No runtime dependencies; the bundles are built with esbuild.
+No runtime dependencies; the bundles are built with esbuild. Building, testing and packaging need Node 22 or later —
+`@vscode/vsce` 4 (since 2.1.2) requires it, and CI and the release run 22.
 
 ```bash
 npm install

@@ -79,6 +79,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   six languages' reset part, the weekday forms of the languages page) compare under CLDR 48 or later only and are
   skipped with the reason elsewhere (`test/helpers/cldr.ts`); the suite is green under Node 22.22.0 (ICU 77.1) as under
   22.23.3 (ICU 78.3).
+* Audit round 2 (C2, A6-15): `@vscode/vsce` 4.0.0 (Node 22 or later) with the lock update; `npm audit` finds 0
+  vulnerabilities (6 high before, all in vsce's dev tree); `vsce ls` lists the same 101 files; `markdown-it`, which
+  vsce 3 brought along and the bidi test renders with, is a development dependency of its own.
 * Audit round 2 (C2, L-2): `Aggregator.carryHistory(old, now, rule)` with `CarryRule` `before` — per provider the
   re-read's first local day (`firstDays`); stored cells from that day on dropped, earlier ones through C1's rule (a
   straddling month keeps the larger), tool rows and gone sessions' records before it, the counted Claude ids of the

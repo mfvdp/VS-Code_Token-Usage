@@ -244,7 +244,9 @@ transcript restored from a backup — is not counted beside the history kept for
 under which zone (by name, the machine's zone too — `Europe/Berlin`, say —, never just "system") and which boundary
 hour it folded which hours: one entry while nothing changes, one more each time the zone or the boundary hour
 changed (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, or the machine's zone with the default `system` — a laptop
-taken to another time zone), at most 64. A line that arrives late for an hour already folded goes to the day that
+taken to another time zone), at most 512 — about 28 KB; beyond that the oldest go, and the days they formed are
+taken as formed under the oldest change kept, so usage near midnight of those days can be counted twice by a re-read
+(below), as before 2.1.2. A line that arrives late for an hour already folded goes to the day that
 roll-up gave that hour, and a re-read (below) compares an hour with the stored day it was folded into and keeps the
 record of the days it carries over, so the next roll-up folds the hours it read again into those same days. A 2.1.1 window
 drops the record when it saves; the next roll-up of 2.1.2 starts it again and takes every older day as formed under
@@ -296,6 +298,8 @@ provider's figures from that day on by the larger of the two, and so does one un
 away (a disk, a share), and a Codex rollout or Gemini CLI recording no sweep has found gone yet (an archived rollout
 may lie where the reading could not read it), as a switch does, so its usage is not dropped while it
 is read on from where it was; the next *Re-read Token History*, with the file readable, takes them from the
-transcripts again. The stored
+transcripts again — a file that stays unreadable keeps its provider on the larger of the two at every *Re-read Token
+History* until it is readable or gone, and the log line of the reading names that provider and how many of its files
+were not read. The stored
 snapshot is written by every save until the reading is done, as above, so closing VS Code during it loses nothing. A
 second *Re-read Token History* changes no figure.

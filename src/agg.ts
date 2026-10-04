@@ -297,6 +297,18 @@ export interface CarryResult {
   tools: number
   /** Session records of transcripts the re-read did not meet. */
   sessions: number
+  /**
+   * 2.1.2 C4 (audit V-5): under `before`, the providers kept on the larger-of-two rule from the re-read's first day on, with
+   * how many of their stored files the re-read did not read although they are, or may be, there — ids and counts only.
+   */
+  keptByMax: Array<{ source: Source; files: number }>
+}
+
+/** 2.1.2 C4 (audit V-5): the log line of a carry — counts and provider ids, never a key or a path. */
+export function carryLogLine(rule: CarryRule, r: CarryResult): string {
+  const kept = r.keptByMax.length === 0 ? ''
+    : ` Kept by the larger of the two, as the files are there but were not read: ${r.keptByMax.map((k) => `${k.source} (${k.files} file(s))`).join('; ')}.`
+  return `Re-read: the stored history kept where the transcripts no longer hold it${rule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).${kept}`
 }
 
 /** The counters of a bucket — every field `mergeInto` adds. */
@@ -320,8 +332,12 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const PENDING_KEPT_OPEN = 256
 /** 2.1.2 C4 (audit F-3): an unfinished Claude reply of these last days may still get its next lines. */
 const PENDING_OPEN_DAYS = 7
-/** 2.1.2 C3 (audit R-2): the segments of `Snapshot.dayLabels` kept at most — one per change of the time configuration. */
-export const DAY_LABELS_CAP = 64
+/**
+ * 2.1.2 C3 (audit R-2): the segments of `Snapshot.dayLabels` kept at most — one per change of the time configuration.
+ * 2.1.2 C4 (audit V-4): 512 (was 64; a traveller with the default `system` zone adds two per trip) — about 28 KB at the
+ * cap. Beyond it the oldest go, and the hours they labelled are compared under the oldest segment kept.
+ */
+export const DAY_LABELS_CAP = 512
 /** Bytes of one fingerprint in `Snapshot.goneFiles`: 48 bits. */
 const GONE_FINGERPRINT_BYTES = 6
 
@@ -4447,7 +4463,7 @@ export class Aggregator {
    * read position resumes after it.
    */
   carryHistory(old: Aggregator, now = Date.now(), rule: CarryRule = 'max', exists?: (file: string) => boolean): CarryResult {
-    const result: CarryResult = { buckets: 0, tools: 0, sessions: 0 }
+    const result: CarryResult = { buckets: 0, tools: 0, sessions: 0, keptByMax: [] }
     const tcfg = this.timeConfig
     old.timeConfig = tcfg
     const later = <T extends number | string>(a: T | null, b: T | null): T | null => (a === null ? b : b === null ? a : a > b ? a : b)
@@ -4539,13 +4555,21 @@ export class Aggregator {
       return moved !== undefined && moved !== file
     }
     if (rule === 'before' && exists !== undefined) {
+      // 2.1.2 C4 (audit V-5): counted per provider for the log line.
+      const kept = new Map<Source, number>()
       for (const [file, cur] of old.cursors) {
         if (this.cursors.has(file) || readElsewhere(file, cur)) continue
         const r = rootOf(file)
         if (r === null || !firstDays.has(r.source)) continue
         // 2.1.2 C4 (audit F-4): for a provider whose files move, one no sweep found gone may have moved where the re-read
         // could not read it (a Codex rollout archived, its new path unreadable): it keeps the `max` rule too.
-        if (exists(file) || (!sourceHasAgentTree(r.source) && cur.goneSince === undefined)) firstDays.delete(r.source)
+        if (exists(file) || (!sourceHasAgentTree(r.source) && cur.goneSince === undefined)) kept.set(r.source, (kept.get(r.source) ?? 0) + 1)
+      }
+      for (const source of SOURCES) {
+        const files = kept.get(source)
+        if (files === undefined) continue
+        firstDays.delete(source)
+        result.keptByMax.push({ source, files })
       }
     }
     const cellFirstDay = (c: Cell): string => (c.res === 'h' && c.hour !== null ? dayOfH(c.hour) : c.res === 'm' ? monthBounds(c.day).first : c.day)

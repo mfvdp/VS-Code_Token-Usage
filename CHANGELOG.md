@@ -160,6 +160,17 @@ This project follows [Semantic Versioning](https://semver.org/).
   seeds 1–300 and 1001–1150, 5001–5150, 9001–9150, 20001–20150, 30001–30150, 40001–40150, 60001–60150, 70001–70150,
   80001–80150, 100001–100150, 110001–110150, 120001–120150, 200001–200150, 210001–210150 (40 steps) and 50001–50060,
   90001–90060, 130001–130060, 220001–220060 (80 steps) pass. docs/counting.md says the cell limit of the max rule.
+* Audit round 2 (C4, V-4): `DAY_LABELS_CAP` 64 → 512 (about 28 KB at the cap); beyond it the oldest segments go and their
+  days are compared under the oldest one kept, as docs/counting.md says. Before, 80 zone changes (a traveller) were
+  enough for a switch to count usage near midnight twice (+280 of 14,400 in the verifier's run).
+* Audit round 2 (C4, V-5): `CarryResult.keptByMax` (provider ids and file counts) and `carryLogLine` in src/agg.ts — the
+  Re-read log line names the providers a file that is there but was not read kept on the larger of the two.
+* Audit round 2 (C4, V-6): tests for C3 branches that survived their mutation — `processIo.spawn` (now exported) hands
+  `verbatim` to `child_process.spawn`, the `before` rule's first day and session cut under the stored labels, the cap.
+  The `dayOfH` branch for the re-read's own labels stays, with a comment: the host never rolls a re-read up before its
+  carry, a test does.
+* Audit round 2 (C4, V-7): `shellFor` gives the cmd form (`/d /s /c "<command>"`, verbatim) only to a `ComSpec` named
+  `cmd` or `cmd.exe` (Node's own test); another shell gets `-c <command>` without verbatim, as Node's `shell: true`.
 
 ## 2.1.1 — <date set at publish>
 

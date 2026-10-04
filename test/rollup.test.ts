@@ -973,3 +973,73 @@ test('2.1.2 C4 (audit F-5, found by the generated histories): the history a carr
   // The result keeps the labels of the history it holds, and a late line for R's hour lands in the day UTC gave it.
   assert.equal(snapOf(first).dayLabels[0].zone, 'UTC')
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C4 (audit V-4, V-6 (b) (c)): the cap of the day labels, and the before rule's first day and session cut under the
+// labels — three branches of C3 that survived their mutation.
+// ---------------------------------------------------------------------------
+
+test('2.1.2 C4 (audit V-4): DAY_LABELS_CAP is 512 — 80 zone changes over 160 days (a traveller, the verifier\'s case) are all kept and a switch keeps the totals; 600 changes keep the newest 512, a stored list of 513 is read as its newest 512', async () => {
+  const { DAY_LABELS_CAP } = await import('../src/agg')
+  assert.equal(DAY_LABELS_CAP, 512)
+  const T0 = Date.UTC(2026, 0, 1)
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const reread = rereadUnder('project')
+  let n = 0
+  for (let d = 0; d < 160; d++) {
+    for (const h of [2.5, 14.5, 20.5]) {
+      const line = r2Line(`msg_v4_${++n}`, T0 + d * DAY + h * 3_600_000, 10 + (d % 5) * 10)
+      stored.addClaudeLine(line, CTX)
+      reread.addClaudeLine(line, projectCtx('-home-u-a'))
+    }
+  }
+  // A roll-up a day, the zone alternating every second day: 80 changes, more than the 64 C3 kept.
+  for (let d = 0; d < 162; d++) stored.rollup(T0 + d * DAY + 12 * 3_600_000, 1, 400, Math.floor(d / 2) % 2 === 0 ? utc : tokyo)
+  const snap = snapOf(stored)
+  assert.ok(snap.dayLabels.length > 64 && snap.dayLabels.length <= DAY_LABELS_CAP, String(snap.dayLabels.length))
+  const before = inputOf(stored)
+  reread.timeConfig = Math.floor(161 / 2) % 2 === 0 ? utc : tokyo
+  reread.carryHistory(Aggregator.carryFrom(snap), T0 + 161 * DAY + 12 * 3_600_000, 'max')
+  assert.equal(inputOf(reread), before, 'usage near midnight counted twice (C3 with 64 segments: +280)')
+  // At the cap: the newest kept.
+  const many = new Aggregator()
+  for (let d = 0; d < 600; d++) many.rollup(T0 + d * 3_600_000, 0, 400, d % 2 === 0 ? utc : tokyo)
+  const labels = snapOf(many).dayLabels
+  assert.equal(labels.length, DAY_LABELS_CAP)
+  assert.deepEqual(labels[labels.length - 1], { before: hourIndex(T0 + 599 * 3_600_000), zone: 'Asia/Tokyo', dayBoundaryHour: 0 })
+  const extra = [{ before: labels[0].before - 1, zone: 'Asia/Tokyo', dayBoundaryHour: 0 }, ...labels]
+  assert.deepEqual(snapOf(Aggregator.fromSnapshot({ ...snapOf(many), dayLabels: extra })).dayLabels, labels)
+})
+
+test('2.1.2 C4 (audit V-6 (b) (c)): before — the re-read\'s first day and a gone session\'s last reply are taken on the day the stored roll-up gave their hour, not the day under the zone of now: a wrong count on that day is replaced, a session of the day before is kept', () => {
+  const D = Date.UTC(2026, 7, 20)
+  const stored = rereadUnder('project')
+  const reread = rereadUnder('project')
+  // The first hour the transcripts give: 20:00 UTC on D — day D under UTC, D + 1 in Tokyo.
+  const first = r2Line('msg_v6_first', D + 20 * 3_600_000, 10)
+  stored.addClaudeLine(first, projectCtx('-home-u-a', 'kept.jsonl'))
+  reread.addClaudeLine(first, projectCtx('-home-u-a', 'kept.jsonl'))
+  // A wrong count on D in the snapshot (an older build's double count).
+  stored.addClaudeLine(r2Line('msg_v6_wrong', D + 20 * 3_600_000 + 600_000, 1000), projectCtx('-home-u-a', 'kept.jsonl'))
+  stored.rollup(NOW, 2, 400, utc)
+  // A deleted transcript whose last reply was 20:30 UTC on D − 1 — D − 1 under UTC, D in Tokyo —, read after the roll-up
+  // (a late line: into the day UTC gave it), so that its session record is not pruned with the hours.
+  stored.addClaudeLine(r2Line('msg_v6_gone', D - DAY + 20.5 * 3_600_000, 7), projectCtx('-home-u-b', 'gone.jsonl'))
+  reread.timeConfig = tokyo
+  reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'before')
+  // (b) The first day is D (the stored label): the stored D is the re-read's alone, the wrong 1000 replaced; under the
+  // zone of now it was D + 1 and the stored D kept by the larger of the two (1017).
+  assert.equal(inputOf(reread), 10 + 7)
+  // (c) The gone transcript's session ends on D − 1, before the first day: kept; under the zone of now it ended on D and
+  // was dropped.
+  assert.deepEqual(reread.sessions().map((s) => s.sessionId).sort(), ['gone', 'kept'])
+})
+
+test('2.1.2 C4 (audit V-5): the Re-read log line names the providers a file not read kept on the larger of the two — ids and counts, no path', async () => {
+  const { carryLogLine } = await import('../src/agg')
+  const base = { buckets: 3, tools: 1, sessions: 0, keptByMax: [] as Array<{ source: 'claude' | 'codex' | 'gemini'; files: number }> }
+  assert.equal(carryLogLine('max', base), 'Re-read: the stored history kept where the transcripts no longer hold it — 3 bucket(s), 1 tool row(s), 0 session record(s).')
+  assert.equal(carryLogLine('before', { ...base, keptByMax: [{ source: 'claude', files: 2 }, { source: 'gemini', files: 1 }] }),
+    'Re-read: the stored history kept where the transcripts no longer hold it (before the first day they hold) — 3 bucket(s), 1 tool row(s), 0 session record(s). Kept by the larger of the two, as the files are there but were not read: claude (2 file(s)); gemini (1 file(s)).')
+})

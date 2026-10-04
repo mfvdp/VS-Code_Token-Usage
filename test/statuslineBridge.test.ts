@@ -11,9 +11,11 @@ import { strict as assert } from 'node:assert'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
+import { EventEmitter } from 'node:events'
 import { claudeStateFromStatusline, readStatuslineMirror } from '../src/quota'
 import {
-  BRIDGE_SCRIPT_NAME, BridgeIo, bridgeMain, MIRROR_KEEP, minimalLine, narrowPayload, shellFor, SpawnResult, spawnOptionsFor, writeMirror,
+  BRIDGE_SCRIPT_NAME, BridgeIo, bridgeMain, MIRROR_KEEP, minimalLine, narrowPayload, processIo, shellFor, SpawnResult, spawnOptionsFor,
+  writeMirror,
 } from '../src/statuslineBridge'
 import { LEAK_SESSION_ID, LEAK_STATUS_SECRETS, leakyStatusPayload, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 
@@ -317,4 +319,64 @@ test('narrowing keeps a value of the shape the reader takes and nothing else (1.
   // Every top-level key of the table is a key the reader picks.
   assert.deepEqual(Object.keys(MIRROR_KEEP).sort(), ['contextWindow', 'context_window', 'cost', 'model', 'plan', 'promptCache',
     'prompt_cache', 'rateLimits', 'rate_limits', 'sessionId', 'session_id', 'subscription'])
+})
+
+// 2.1.2 C4 (audit V-7): Node gives cmd's switches and verbatim only to a shell named cmd or cmd.exe
+// (`/^(?:.*\\)?cmd(?:\.exe)?$/i` in lib/child_process.js); any other ComSpec gets `-c` without verbatim.
+test('2.1.2 C4 (audit V-7): on Windows the cmd form only for a ComSpec named cmd or cmd.exe, as Node does; any other shell gets -c and the command, not verbatim', () => {
+  const saved = process.env.ComSpec
+  try {
+    for (const cmd of ['C:\\Windows\\System32\\cmd.exe', 'CMD.EXE', 'cmd', 'D:\\tools\\Cmd']) {
+      process.env.ComSpec = cmd
+      assert.deepEqual(shellFor('a | b', 'win32'), { command: cmd, args: ['/d', '/s', '/c', '"a | b"'], verbatim: true }, cmd)
+    }
+    for (const other of ['C:\\msys64\\usr\\bin\\bash.exe', 'C:\\tools\\cmdx.exe', 'C:/Windows/System32/cmd.exe']) {
+      process.env.ComSpec = other
+      assert.deepEqual(shellFor('a | b', 'win32'), { command: other, args: ['-c', 'a | b'], verbatim: false }, other)
+    }
+    delete process.env.ComSpec
+    assert.deepEqual(shellFor('a | b', 'win32'), { command: 'cmd.exe', args: ['/d', '/s', '/c', '"a | b"'], verbatim: true })
+  } finally {
+    if (saved === undefined) delete process.env.ComSpec
+    else process.env.ComSpec = saved
+  }
+})
+
+// 2.1.2 C4 (audit V-6 (a)): the real spawn site — processIo.spawn — was held by no test; a spawn there that ignored
+// `verbatim` passed every test of shellFor and spawnOptionsFor.
+test('2.1.2 C4 (audit V-6 (a)): processIo.spawn hands `verbatim` to child_process.spawn as windowsVerbatimArguments, with three pipes, and writes stdin', async () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const cp = require('child_process') as typeof import('child_process')
+  const real = cp.spawn
+  const calls: Array<{ command: string; args: string[]; opts: Record<string, unknown>; stdin: Buffer }> = []
+  ;(cp as { spawn: unknown }).spawn = (command: string, args: string[], opts: Record<string, unknown>) => {
+    const child = new EventEmitter() as EventEmitter & Record<string, unknown>
+    const call: (typeof calls)[number] = { command, args, opts, stdin: Buffer.alloc(0) }
+    calls.push(call)
+    child.stdout = new EventEmitter()
+    child.stderr = new EventEmitter()
+    const stdin = new EventEmitter() as EventEmitter & { end: (b: Buffer) => void }
+    stdin.end = (b: Buffer) => {
+      call.stdin = b
+      setImmediate(() => {
+        ;(child.stdout as EventEmitter).emit('data', Buffer.from('out'))
+        child.emit('close', 3)
+      })
+    }
+    child.stdin = stdin
+    return child
+  }
+  try {
+    for (const verbatim of [true, false]) {
+      const r = await processIo.spawn('cmd.exe', ['/d', '/s', '/c', '"x"'], Buffer.from('in'), { verbatim })
+      assert.deepEqual(r, { code: 3, stdout: Buffer.from('out'), stderr: Buffer.alloc(0) })
+    }
+  } finally {
+    ;(cp as { spawn: unknown }).spawn = real
+  }
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls.map((c) => c.opts.windowsVerbatimArguments), [true, false])
+  assert.deepEqual(calls[0].opts.stdio, ['pipe', 'pipe', 'pipe'])
+  assert.deepEqual(calls[0].args, ['/d', '/s', '/c', '"x"'])
+  assert.equal(calls[0].stdin.toString(), 'in')
 })

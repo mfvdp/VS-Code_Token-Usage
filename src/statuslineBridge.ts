@@ -203,7 +203,11 @@ export function minimalLine(payload: unknown): string {
  */
 export function shellFor(command: string, platform: string = process.platform): { command: string; args: string[]; verbatim: boolean } {
   if (platform === 'win32') {
-    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${command}"`], verbatim: true }
+    // 2.1.2 C4 (audit V-7): as Node does — cmd's switches only for cmd.exe (its own test of the shell's name); any other
+    // ComSpec gets `-c` and Node's quoting.
+    const shell = process.env.ComSpec || 'cmd.exe'
+    if (/^(?:.*\\)?cmd(?:\.exe)?$/i.test(shell)) return { command: shell, args: ['/d', '/s', '/c', `"${command}"`], verbatim: true }
+    return { command: shell, args: ['-c', command], verbatim: false }
   }
   return { command: '/bin/sh', args: ['-c', command], verbatim: false }
 }
@@ -299,7 +303,8 @@ function readStdin(): Promise<Buffer> {
   })
 }
 
-const processIo: BridgeIo = {
+/** The bridge's real input and output — exported for the test of the spawn site (2.1.2 C4, audit V-6). */
+export const processIo: BridgeIo = {
   write(stream, chunk) {
     if (stream === 'stdout') process.stdout.write(chunk)
     else process.stderr.write(chunk)

@@ -44,7 +44,7 @@ import {
 } from './agentHook'
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import {
-  AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, CarryRule, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges,
+  AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, CarryRule, carryLogLine, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges,
   needsNamesReread, needsProjectReread, rereadsStoredHistory, sourcesToReread,
 } from './agg'
 import { Alerts } from './alerts'
@@ -1093,7 +1093,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // provider's stored cells by the `max` rule (`carryHistory`).
     // 2.1.2 C4 (audit F-2): a file whose stat is refused, or whose configured directory is away, may be there too.
     const r = agg.carryHistory(old, Date.now(), carryRule, transcriptMayBeThere)
-    log.info(`Re-read: the stored history kept where the transcripts no longer hold it${carryRule === 'before' ? ' (before the first day they hold)' : ''} — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
+    // 2.1.2 C4 (audit V-5): and the providers a file not read kept on the larger-of-two rule.
+    log.info(carryLogLine(carryRule, r))
     dirty = true
     return true
   }

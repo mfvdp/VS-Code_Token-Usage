@@ -787,6 +787,7 @@ test('2.1.2 C4 (audit F-2, found by the generated histories): Re-read Token Hist
   fs.chmodSync(blocked, 0o000)
   const reread = Aggregator.fromSnapshot(undefined, 'project')
   let existed: boolean
+  let kept: unknown
   try {
     try { fs.readdirSync(blocked) } catch { /* the fault */ }
     if (fs.existsSync(path.join(blocked, '-home-t-b'))) {
@@ -796,11 +797,13 @@ test('2.1.2 C4 (audit F-2, found by the generated histories): Re-read Token Hist
     await scan(reread, { ctx })
     // The host's order: the carry right after the re-read, the directory still unreadable.
     existed = fs.existsSync(live)
-    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere)
+    kept = reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), 'before', transcriptMayBeThere).keptByMax
   } finally {
     fs.chmodSync(blocked, 0o755)
   }
   assert.equal(existed, false, 'fs.existsSync says no file where the stat was refused')
+  // 2.1.2 C4 (audit V-5): and the carry says which provider it kept on the larger of the two, and for how many files.
+  assert.deepEqual(kept, [{ source: 'claude', files: 1 }])
   assert.equal(input(reread), 110, 'the stored usage of the file in the unreadable directory was dropped')
   await scan(reread, { ctx })
   assert.equal(input(reread), 110)

@@ -7010,6 +7010,153 @@ test('2.1.2 C1 (audit A3-2): a follower under project over its leader\'s none sn
   }
 })
 
+// 2.1.2 C3 (audit R-3): the carry branches no test held — the timed save while a carry waits, a follower's dropped
+// carry, and the worker-failure fallback's carry.
+/** extension.ts's SAVE_MS — the interval of the timed save. */
+const TIMED_SAVE_MS = 5000
+test('2.1.2 C3 (audit R-3 (a)): the timed save while a takeover\'s re-read waits writes the stored history, not the half-read table; once the re-read is done it writes the carried result', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const ROLLUP_MS = 6 * 60 * 60_000
+  const fx = makeFixture()
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const total = (s: Snapshot): number[] => (['input', 'output', 'cacheRead', 'cacheWrite', 'requests'] as const).map((k) => s.buckets.reduce((n, b) => n + b[k], 0))
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = total(stored())
+  fs.rmSync(deleted)
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { settings: { 'tokenPace.attribution': 'project' } })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    // The takeover sets the carry and arms its ingest (a debounce); before that ingest a roll-up marks the table changed
+    // and the timed save comes.
+    intervals.fire(LEASE_RENEW_MS)
+    assert.ok(state.logText().includes('Role: follower → leader'))
+    assert.ok(intervals.fire(ROLLUP_MS) > 0)
+    assert.ok(intervals.fire(TIMED_SAVE_MS) > 0)
+    await sleep(150)
+    assert.equal(/Re-read: the stored history kept/.test(state.logText()), false, 'the ingest ran before the timed save — this test would prove nothing')
+    const during = stored()
+    assert.equal(during.attribution, 'none', 'the timed save wrote the half-read table')
+    assert.deepEqual(total(during), full)
+    await waitFor('the carry line', () => /Re-read: the stored history kept/.test(state.logText()))
+    await waitFor('the ingest', () => intervals.fire(TIMED_SAVE_MS) > 0 && stored().attribution === 'project')
+    assert.deepEqual(total(stored()), full)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    intervals.restore()
+  }
+})
+
+test('2.1.2 C3 (audit R-3 (b)): a window that loses the lease while its switch\'s re-read reads drops the carry — the worker\'s answer applies none and the follower writes nothing; given the lease back, the takeover re-reads and carries the stored history', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const total = (s: Snapshot): number[] => (['input', 'output', 'cacheRead', 'cacheWrite', 'requests'] as const).map((k) => s.buckets.reduce((n, b) => n + b[k], 0))
+  const CARRY = /^Re-read: the stored history kept/
+  const carries = (): number => state.log.filter((l) => CARRY.test(l.message)).length
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = total(stored())
+  fs.rmSync(deleted)
+  // A gate before the real worker: the switch's worker waits for the go-file, then runs dist/scanWorker.js unchanged.
+  const gate = tmpDir('tp-gated-c3')
+  const wrapper = path.join(gate, 'gated-worker.js')
+  const goFile = path.join(gate, 'go')
+  fs.writeFileSync(wrapper, [
+    "const { workerData } = require('worker_threads')",
+    "const fs = require('fs')",
+    'const wait = setInterval(() => {',
+    `  if (!fs.existsSync(${JSON.stringify(goFile)})) return`,
+    '  clearInterval(wait)',
+    '  require(workerData.gateReal)',
+    '}, 5)',
+    '',
+  ].join('\n'))
+  type Threads = typeof import('worker_threads')
+  const threads = require('worker_threads') as Threads
+  const RealWorker = threads.Worker
+  const made: Array<InstanceType<Threads['Worker']>> = []
+  let gated = false
+  class GatedWorker extends RealWorker {
+    constructor(file: string | URL, options?: import('worker_threads').WorkerOptions) {
+      if (gated) super(wrapper, { ...options, workerData: { ...(options?.workerData as object), gateReal: String(file) } })
+      else super(file, options)
+      made.push(this)
+    }
+  }
+  (threads as { Worker: unknown }).Worker = GatedWorker
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO)
+    await waitOwnColdStart(state)
+    const cold = coldStartLines(state)
+    gated = true
+    state.set('tokenPace.attribution', 'project')
+    state.fireConfigChange(['tokenPace.attribution'])
+    await waitFor('the switch\'s worker', () => made.length === 2)
+    // Another window takes the lease while the re-read reads.
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the follower role', () => state.logText().includes('Role: leader → follower'))
+    fs.writeFileSync(goFile, '')
+    await waitColdStartLine(state, cold, 'the worker\'s answer')
+    await sleep(100)
+    assert.equal(carries(), 0, 'a follower applied the carry of a re-read it no longer leads')
+    intervals.fire(TIMED_SAVE_MS)
+    await sleep(100)
+    assert.equal(stored().attribution, 'none', 'the follower wrote the snapshot')
+    assert.deepEqual(total(stored()), full)
+    // Given back: the takeover reads every transcript under project and carries the stored rest.
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    await waitFor('the takeover\'s carry', () => carries() === 1)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    assert.equal(stored().attribution, 'project')
+    assert.deepEqual(total(stored()), full)
+    assert.equal(carries(), 1)
+  } finally {
+    intervals.restore()
+    ;(threads as { Worker: unknown }).Worker = RealWorker
+    for (const w of made) void w.terminate()
+  }
+})
+
+test('2.1.2 C3 (audit R-3 (c)): without the scan worker the main-thread fallback re-reads at a start under project and carries the stored history at once — the carry line, the snapshot under project with the stored totals, the deleted transcript\'s usage under no project', async () => {
+  const fx = makeFixture()
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const total = (s: Snapshot): number[] => (['input', 'output', 'cacheRead', 'cacheWrite', 'requests'] as const).map((k) => s.buckets.reduce((n, b) => n + b[k], 0))
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = total(stored())
+  fs.rmSync(deleted)
+  const bare = tmpDir('tp-noext-c3')
+  // The sweep would carry what the fallback left: it is held, so the fallback alone counts.
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, bare, { settings: { 'tokenPace.attribution': 'project' } })
+    await waitOwnColdStart(state, 'the fallback scan')
+    assert.match(state.logText(), /falling back to the main thread/)
+    assert.match(state.logText(), /Re-read: the stored history kept where the transcripts no longer hold it/)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const after = stored()
+    assert.equal(after.attribution, 'project')
+    assert.deepEqual(total(after), full)
+    assert.equal(after.buckets.filter((b) => b.project === '').reduce((n, b) => n + b.input, 0), 190)
+  } finally {
+    intervals.restore()
+  }
+})
+
 // 2.1.2 C2 (audit A3-4 (b)): a follower's deletion of the token snapshot, the quota state or the quota history did not
 // hold — the reading window keeps them in memory and writes them again. The follower takes the lease first; while another
 // window holds it, those items stay, one message names them and where the command belongs, and the rest is deleted.

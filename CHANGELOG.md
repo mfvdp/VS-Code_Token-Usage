@@ -68,6 +68,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`labelledDayOf`). Before, a zone or day-boundary change followed by a switch counted usage near midnight twice
   (+6.7 % of the moved history in the reviewer's run). Tool rows keep their ingest dates (the machine's zone): an OS
   zone change can still double tool calls near midnight in the 90-day tool table, as docs/counting.md says.
+* Audit round 2 (C3, R-3): tests for the carry branches no test held — the timed save while a takeover's re-read waits
+  writes the stored snapshot, a window that loses the lease mid-re-read drops its carry, the worker-failure fallback
+  carries at once, and the `before` rule's cut of the tool rows.
 * Audit round 2 (C1, A1-4): `Snapshot.claudeSeen`, the counted Claude message ids as 48-bit hashes per UTC day
   (`CLAUDE_SEEN_DAYS` 45, `CLAUDE_SEEN_CAP` 200,000), asked when `pending` misses; the agent replay never asks it.
 * Audit round 2 (C2, A3-4 (b), A2-2): `LEADER_WRITES_BACK` in src/storage.ts (state, quota, history) — a follower's

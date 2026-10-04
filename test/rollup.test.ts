@@ -625,6 +625,31 @@ test('2.1.2 C2 (audit L-2): before — the counted Claude ids of the days before
   assert.equal(maxed.all().reduce((s, b) => s + b.input, 0), 23 + 3 + 29, 'under max the copy of a carried reply was counted beside it')
 })
 
+// 2.1.2 C3 (audit R-3 (d)): the before rule's cut of the tool rows was held by no test — a stored row on or after the
+// re-read's first day with more calls than the re-read's own was max-merged instead of replaced.
+test('2.1.2 C3 (audit R-3 (d)): before — a stored tool row on or after the re-read\'s first day ends at the re-read\'s count (a wrong stored count replaced), a stored row of a day the re-read has none for after that day is dropped, and one before it is kept', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const reread = rereadUnder('none')
+  // Before the first day: the stored row alone (a deleted transcript).
+  both(stored, null, NOW - 40 * DAY, { tool: 'Grep' })
+  // The first day: one call on disk; the snapshot holds three (two counted by an older build, say).
+  both(stored, reread, NOW - 20 * DAY, { tool: 'Read' })
+  both(stored, null, NOW - 20 * DAY + 60_000, { tool: 'Read' })
+  both(stored, null, NOW - 20 * DAY + 120_000, { tool: 'Read' })
+  // After it, a row the transcripts no longer give.
+  both(stored, null, NOW - 10 * DAY, { tool: 'Edit' })
+  const calls = (a: Aggregator, name: string): number => a.tools().rows.filter((t) => t.name === name).reduce((n, t) => n + t.calls, 0)
+  assert.deepEqual([calls(stored, 'Grep'), calls(stored, 'Read'), calls(stored, 'Edit')], [1, 3, 1])
+  reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'before')
+  assert.deepEqual([calls(reread, 'Grep'), calls(reread, 'Read'), calls(reread, 'Edit')], [1, 1, 0])
+  // Under max the same snapshot keeps the larger count of each row.
+  const maxed = rereadUnder('none')
+  both(new Aggregator(), maxed, NOW - 20 * DAY, { tool: 'Read' })
+  maxed.carryHistory(Aggregator.carryFrom(snapOf(stored)), NOW, 'max')
+  assert.deepEqual([calls(maxed, 'Grep'), calls(maxed, 'Read'), calls(maxed, 'Edit')], [1, 3, 1])
+})
+
 // ---------------------------------------------------------------------------
 // 2.1.2 C3 (audit R-2): the day buckets of a snapshot keep the labels their roll-up gave them, under the zone and the
 // day boundary of that time. A re-read hour compared with a stored day was brought to a day under today's — after a

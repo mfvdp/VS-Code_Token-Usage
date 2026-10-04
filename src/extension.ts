@@ -45,7 +45,7 @@ import {
 import { AgentTreeVm, hookKey, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
 import {
   AGENT_TABLES_REVISION, Aggregator, buildRekeyMap, cleanAgentId, GEMINI_SEEN_CAP, GeminiQuality, IngestChanges, needsNamesReread,
-  needsProjectReread, sourcesToReread,
+  needsProjectReread, rereadsStoredHistory, sourcesToReread,
 } from './agg'
 import { Alerts } from './alerts'
 import { isolate, itemAriaLabel } from './bidi'
@@ -432,6 +432,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     `Stored state written by a build without ${sources.map((s) => SOURCE_TITLE[s]).join(' · ')}: its files are read again.`
   if (cfg.attribution !== 'none') projectSalt()
   let agg = restoreAgg(stored)
+  /**
+   * 2.1.2 C1 (audit A3-2): the stored history a re-read of every transcript has to keep — the snapshot before an
+   * attribution switch (none → project or session), a names switch (hash → basename) or the same change found at a
+   * start or at a takeover of the lease. Held until the re-read has read every transcript, then carried over it
+   * (`applyCarry`, `Aggregator.carryHistory`); until then every save writes it, not the half-read table, so a window
+   * closed or a process ended during the re-read leaves the old history for the next start, which re-reads again. A
+   * follower holds none (it reads the leader's snapshot); *Re-read Token History* and *Clear Stored Data…* drop it.
+   */
+  let carry: Snapshot | null = rereadsStoredHistory(stored, cfg.attribution, cfg.showProjectNames === 'basename') ? stored ?? null : null
   let snapshotBytes = fileSize(paths.state)
 
   const history = new QuotaHistory(paths.history, cfg.quotaHistoryDays)
@@ -1069,6 +1078,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    */
   let scanProgress: ((done: number, total: number) => void) | null = null
 
+  /**
+   * 2.1.2 C1 (audit A3-2): once a re-read has read every transcript, the stored history it is to keep goes over it
+   * (`Aggregator.carryHistory`) — counts in the log, never a key or a path. True when there was one to carry.
+   */
+  function applyCarry(): boolean {
+    if (carry === null) return false
+    const old = Aggregator.carryFrom(carry)
+    carry = null
+    const r = agg.carryHistory(old)
+    log.info(`Re-read: the stored history kept where the transcripts no longer hold it — ${r.buckets} bucket(s), ${r.tools} tool row(s), ${r.sessions} session record(s).`)
+    dirty = true
+    return true
+  }
+
   /** `onProgress`: the caller's writer; without one the scan reports to `scanProgress` while there is one, else to none. */
   async function coldScan(onProgress?: (done: number, total: number) => void): Promise<void> {
     const run = coldScanRun(onProgress ?? null)
@@ -1122,6 +1145,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       if (gemini) agg.addGeminiQuality(gemini)
       if (fromNothing) agg.agentsRevision = AGENT_TABLES_REVISION
       log.info(`Cold start done: ${snapshot.buckets.length} bucket(s), ${Object.keys(snapshot.cursors).length} file(s)`)
+      applyCarry()
       // 2.0 §0a.6: a Gemini file at the cap of its counted ids is said.
       const atCap = agg.geminiQuality().filesAtCap
       if (atCap > 0) log.info(`Gemini CLI recordings: ${atCap} file(s) at ${GEMINI_SEEN_CAP} counted ids — older ids are forgotten, a rewrite of such a file may count them again.`)
@@ -1140,6 +1164,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       })
       // Only a scan that read everything leaves whole tables; one that failed half-way is replayed.
       if (fromNothing && done && target === agg) target.agentsRevision = AGENT_TABLES_REVISION
+      // A scan that failed half-way leaves the carry to the next read of every file (the sweep's ingest).
+      if (done && target === agg) applyCarry()
     } finally {
       // 2.0 §3 C5: a superseded scan leaves the flag to the scan still reading.
       if (newest()) {
@@ -1178,9 +1204,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           log.debug(`Ingest: ${files ? `${files.length} changed file(s)` : 'every known file'}`
             + ` → ${n} counted line(s)${skipped > 0 ? `, ${skipped} journal line(s) skipped` : ''}`)
           logGeminiQuality(geminiBefore, target.geminiQuality())
+          // 2.1.2 C1 (audit A3-2): a takeover's re-read is this ingest of every file — the stored history goes over it.
+          const carried = files === undefined && target === agg && readsTranscripts() && applyCarry()
           // A counted Codex line can carry a fresh rate-limit block — same memo rule as the cold scan.
           // What the lines changed decides how much of the page is rebuilt (1.6 L5).
-          if (n > 0) { dirty = true; quotaMgr.invalidate(); renderIngest(target.takeChanges()) }
+          if (n > 0 || carried) { dirty = true; quotaMgr.invalidate(); renderIngest(target.takeChanges()) }
         })
         .catch((err) => log.error(`Ingest failed: ${err}`))
         .finally(() => {
@@ -1318,7 +1346,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // leader's save was under way, two windows wrote the same `state.json.tmp`.
     const tmp = `${paths.state}.tmp-${process.pid}`
     try {
-      await fs.promises.writeFile(tmp, JSON.stringify(agg.toSnapshot()))
+      // 2.1.2 C1 (audit A3-2): while a re-read waits to carry the stored history, the stored history is what is written.
+      await fs.promises.writeFile(tmp, JSON.stringify(carry ?? agg.toSnapshot()))
       // `dispose` came while the file was written: the exit save has put a newer state in
       // place, and this older one must not replace it.
       if (disposed) {
@@ -1340,7 +1369,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // on one file can leave the start of one snapshot in front of the end of the other.
     const tmp = `${paths.state}.exit.tmp-${process.pid}`
     try {
-      fs.writeFileSync(tmp, JSON.stringify(agg.toSnapshot()))
+      fs.writeFileSync(tmp, JSON.stringify(carry ?? agg.toSnapshot()))
       fs.renameSync(tmp, paths.state)
     } catch {
       // On the way out there is nothing left to report to.
@@ -1598,6 +1627,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       if (needsProjectReread(snapshot, cfg.attribution)) log.info(PROJECT_REREAD_LINE)
       const unread = sourcesToReread(snapshot)
       if (unread.length > 0) log.info(unreadLine(unread))
+      // 2.1.2 C1 (audit A3-2): the ingest below reads every transcript into an empty table — the stored history goes over it.
+      if (rereadsStoredHistory(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')) carry = snapshot ?? null
       agg = restoreAgg(snapshot)
     }
     foldProjectKeysOnce()
@@ -1608,6 +1639,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   function becomeFollower(): void {
+    // 2.1.2 C1 (audit A3-2): the leader's snapshot is read from now on; a re-read this window began is the new leader's.
+    carry = null
     stopTranscriptWatchers()
     // The role is already set: this stops the poll, and the view model built below keeps it off.
     updateAgentPoll()
@@ -1977,6 +2010,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         // A replay still at work belongs to the aggregator about to be dropped: it ends first,
         // so that the replay below is this re-read's own.
         if (replayRun) await replayRun
+        // 2.1.2 C1 (audit A3-2): a deliberate fresh start — what the transcripts hold, nothing carried.
+        carry = null
         agg = restoreAgg(undefined)
         await coldScan()
         rollup(Date.now())
@@ -2420,6 +2455,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         log.info(attributionOn
           ? `Attribution switched to "${cfg.attribution}" — re-reading the transcripts.`
           : `Project names switched to "${cfg.showProjectNames}" — re-reading the transcripts.`)
+        // 2.1.2 C1 (audit A3-2): the history before the switch, carried over the re-read — a copy, as an ingest still under
+        // way goes on writing into the table it began with. A re-read already waiting keeps the history it holds.
+        carry ??= structuredClone(agg.toSnapshot())
         agg = restoreAgg(undefined)
         void coldScan().then(() => { rollup(Date.now()); render(true); void replayAgentTables('re-read') })
       } else if (before.attribution !== 'none' && cfg.attribution === 'none') {

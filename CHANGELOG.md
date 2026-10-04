@@ -3,6 +3,23 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.2 — <date set at publish>
+
+### Fixed
+
+* **Switching `tokenPace.attribution` on, or `tokenPace.showProjectNames` to `basename`, no longer loses the usage of
+  transcripts that are already deleted.** Both switches read every transcript again, and Claude Code and Gemini CLI
+  delete theirs after about 30 days, so everything older (the heat map, the months, the records) was gone after the
+  switch. The figures the snapshot held beyond what the transcripts still give are now kept, under *no project*; the
+  same holds when the switch was made while VS Code was closed, and when VS Code is closed while the transcripts are
+  being read again.
+
+### Internal
+
+* Audit round 2 (C1, A3-2): the re-read after an attribution or names switch carries the stored history over
+  (`Aggregator.carryHistory`, per hour, day or month cell the larger of the stored and the re-read figure); until the
+  re-read has read every file, every save writes the stored snapshot.
+
 ## 2.1.1 — <date set at publish>
 
 ### Fixed

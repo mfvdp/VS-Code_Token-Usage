@@ -5928,6 +5928,10 @@ test('1.15 fix pass after Review 2 (F4): a follower under basename restores its 
       assert.ok(Date.now() < deadline, `the takeover brought no name: ${lastMarkdown()}`)
       await sleep(100)
     }
+    // 2.1.2 C1 (audit A3-2): the ingest writes into the table as it reads, so a name is on the page before the ingest has
+    // read every file; until it has, every save — the exit save too — writes the stored history it is to carry. Its end
+    // is the carry line.
+    await waitFor('the takeover\'s re-read to end', () => /Re-read: the stored history kept/.test(state.logText()))
     assert.equal(state.textOf(TOKENS_ITEM), leaderTokens)
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
     assert.equal(stored().projectNames, 'basename')
@@ -6900,4 +6904,106 @@ test('2.1.1 audit A1b-1: a session whose lines are dated ahead of the clock is n
   const a = new agg.Aggregator()
   await scan.scan(a)
   assert.deepEqual(scan.activeAgentSessions(a, now), [near])
+})
+
+// 2.1.2 C1 (audit A3-2): an attribution switch, a names switch and the same change found at a start re-read every
+// transcript — the stored history the transcripts no longer hold is carried over that re-read, and an exit during it
+// leaves the stored history on disk.
+test('2.1.2 C1 (audit A3-2): attribution switched on — at a start and live — keeps the usage of a transcript Claude Code deleted: the totals of the snapshot stay, the deleted part under no project, the rest under its project; a window closed during the re-read leaves the stored history for the next start; switching off and on again changes nothing', async () => {
+  const fx = makeFixture()
+  addSyntheticProject(fx)
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite', 'requests'] as const
+  const total = (s: Snapshot): number[] => FIELDS.map((k) => s.buckets.reduce((n, b) => n + b[k], 0))
+  const CARRY = /^Re-read: the stored history kept where the transcripts no longer hold it/
+  const kept = new Map<string, unknown>()
+  const start = async (attribution: string): Promise<void> => {
+    await activateHost(fx, REPO, { globalState: kept, settings: { 'tokenPace.attribution': attribution } })
+    await waitOwnColdStart(state)
+  }
+  // Under none: everything counted and saved.
+  await start('none')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = total(stored())
+  assert.ok(full[0] > 0)
+  // Claude Code's 30-day cleanup deletes one transcript (190 input, 60 cache write, 500 cache read, 35 output, 3 replies).
+  fs.rmSync(deleted)
+
+  // (a) At a start under project: the re-read of what is on disk, the stored rest carried — the totals as stored.
+  await start('project')
+  // The carry follows the scan's answer in the same turn — before the frame the wait above saw.
+  const carried = state.log.some((l) => CARRY.test(l.message))
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const a = stored()
+  assert.equal(a.attribution, 'project')
+  assert.deepEqual(total(a), full)
+  assert.ok(carried, 'no carry line')
+  const unattributed = a.buckets.filter((b) => b.project === '')
+  assert.deepEqual([unattributed.reduce((n, b) => n + b.input, 0), unattributed.reduce((n, b) => n + b.cacheRead, 0)], [190, 500])
+  assert.ok(a.buckets.some((b) => typeof b.project === 'string' && b.project !== ''), 'no bucket kept its project')
+  // The next start reads on from its cursors: no re-read, no carry, the same totals.
+  await start('project')
+  await sleep(300)
+  assert.equal(state.log.some((l) => CARRY.test(l.message)), false)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.deepEqual(total(stored()), full)
+
+  // Off (folded, no re-read) and live on again: the same totals once more — nothing accumulates, nothing shrinks.
+  await start('project')
+  state.set('tokenPace.attribution', 'none')
+  state.fireConfigChange(['tokenPace.attribution'])
+  await sleep(200)
+  const cold = coldStartLines(state)
+  state.set('tokenPace.attribution', 'project')
+  state.fireConfigChange(['tokenPace.attribution'])
+  await waitColdStartLine(state, cold, 'the re-read for the attribution')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.deepEqual(total(stored()), full)
+  assert.equal(stored().attribution, 'project')
+
+  // (b) Under none again, then switched on live and the window closed before the re-read has answered: the exit save
+  // writes the stored history, not the half-read table — and the next start under project re-reads and keeps it.
+  await start('none')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.deepEqual(total(stored()), full)
+  await start('none')
+  state.set('tokenPace.attribution', 'project')
+  state.fireConfigChange(['tokenPace.attribution'])
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.equal(stored().attribution, 'none')
+  assert.deepEqual(total(stored()), full)
+  await start('project')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.deepEqual(total(stored()), full)
+})
+
+test('2.1.2 C1 (audit A3-2): a follower under project over its leader\'s none snapshot takes the lease over — the takeover\'s ingest re-reads what is on disk and carries the stored rest: the totals as stored, the deleted transcript\'s usage under no project', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const stored = (): Snapshot => JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+  const total = (s: Snapshot): number[] => (['input', 'output', 'cacheRead', 'cacheWrite', 'requests'] as const).map((k) => s.buckets.reduce((n, b) => n + b[k], 0))
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const full = total(stored())
+  fs.rmSync(deleted)
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO, { settings: { 'tokenPace.attribution': 'project' } })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    await waitFor('the carry line', () => /Re-read: the stored history kept/.test(state.logText()))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const after = stored()
+    assert.equal(after.attribution, 'project')
+    assert.deepEqual(total(after), full)
+    assert.equal(after.buckets.filter((b) => b.project === '').reduce((n, b) => n + b.input, 0), 190)
+  } finally {
+    intervals.restore()
+  }
 })

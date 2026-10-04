@@ -357,3 +357,179 @@ test('1.14 §3 A3 rule 3: session records older than hourRetentionDays go at the
   assert.equal(ids.has(`r${SESSION_CAP + 99}`), true)
   assert.equal(SESSION_CAP, 2000)
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.2 C1 (audit A3-2): the stored history carried over a re-read of every transcript.
+// ---------------------------------------------------------------------------
+
+/**
+ * One line into each of the given aggregators — the same message id, so a line that is in the stored snapshot and in the
+ * re-read is the same reply. `keep` false stands for a transcript Claude Code deleted before the re-read: the line is in
+ * the stored snapshot only.
+ */
+function both(stored: Aggregator, reread: Aggregator | null, ts: number, o: { input?: number; slug?: string; file?: string; tool?: string; storedProjects?: boolean } = {}): void {
+  const id = `msg_c1_${++seq}`
+  const slug = o.slug ?? '-home-u-a'
+  const line = claudeLine({
+    id, ts, cwd: null, sessionId: null, final: true,
+    usage: { input: o.input ?? 10, cacheWrite: 4, cacheWrite1h: 2, cacheRead: 30, output: 3, thinking: 1 },
+    ...(o.tool ? { tools: [{ name: o.tool }] } : {}),
+  })
+  stored.addClaudeLine(line, o.storedProjects ? projectCtx(slug, o.file) : CTX)
+  if (reread) reread.addClaudeLine(line, projectCtx(slug, o.file))
+}
+
+const snapOf = (agg: Aggregator) => JSON.parse(JSON.stringify(agg.toSnapshot()))
+const rereadUnder = (attribution: 'project' | 'session' | 'none' = 'project'): Aggregator => {
+  const a = Aggregator.fromSnapshot(undefined, attribution)
+  a.timeConfig = utc
+  return a
+}
+
+test('2.1.2 C1 (audit A3-2): none → project — the stored months, days and hours the transcripts no longer hold are carried under no project, the re-read keeps its projects, nothing is counted twice, and the roll-up keeps the sums', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  // Older than Claude Code's 30 days: in the snapshot only.
+  both(stored, null, NOW - 500 * DAY, { input: 7, tool: 'Read' })
+  both(stored, null, NOW - 60 * DAY, { input: 11, tool: 'Read' })
+  both(stored, null, NOW - 40 * DAY, { input: 13 })
+  // Still on disk: in both.
+  const reread = rereadUnder('project')
+  both(stored, reread, NOW - 20 * DAY, { input: 17, tool: 'Read' })
+  both(stored, reread, NOW - 2 * 3_600_000, { input: 19 })
+  stored.rollup(NOW, 45, 400, utc)
+  const before = totals(stored.all())
+  const snapshot = snapOf(stored)
+  // New after the snapshot was written: in the re-read only.
+  both(new Aggregator(), reread, NOW - 3_600_000, { input: 23, slug: '-home-u-b' })
+  const newOnly = totals(reread.all().filter((b) => b.project === projectKeyOf(P_SALT, '-home-u-b')))
+  const r = reread.carryHistory(Aggregator.carryFrom(snapshot))
+  assert.ok(r.buckets >= 3, JSON.stringify(r))
+  const after = totals(reread.all())
+  // What the snapshot held, and the new reply once.
+  for (const k of COUNTERS) assert.equal(after[k], before[k] + newOnly[k], k)
+  // The carried part sits under the unattributed key, the re-read's under its projects.
+  const none = reread.all().filter((b) => b.project === '')
+  assert.equal(none.reduce((s, b) => s + b.input, 0), 7 + 11 + 13)
+  // 40 days back is still an hour of the snapshot (hourRetentionDays 45), 60 days a day, 500 days a month.
+  assert.deepEqual(none.map((b) => b.res).sort(), ['d', 'h', 'm'])
+  assert.equal(reread.all().filter((b) => b.project === projectKeyOf(P_SALT, '-home-u-a')).reduce((s, b) => s + b.input, 0), 17 + 19)
+  assert.ok('' in reread.projects(), 'the label of the unattributed key')
+  // The tool rows of the deleted transcripts come back (the one 500 days back went at the stored roll-up: the tool table
+  // keeps 90 days); the first ingest is the stored one.
+  assert.equal(reread.tools().rows.filter((t) => t.name === 'Read').reduce((s, t) => s + t.calls, 0), 2)
+  assert.equal(reread.firstIngest, stored.firstIngest)
+  // The roll-up keeps the sums.
+  reread.rollup(NOW, 45, 400, utc)
+  assert.deepEqual(totals(reread.all()), after)
+})
+
+test('2.1.2 C1 (audit A3-2): repeated — none → project → none → project with usage in between and a transcript deleted each time: nothing accumulates, nothing shrinks', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  both(stored, null, NOW - 90 * DAY, { input: 5 })
+  const disk: Array<{ ts: number; input: number }> = [{ ts: NOW - 10 * DAY, input: 6 }, { ts: NOW - 5 * DAY, input: 8 }]
+  for (const l of disk) both(stored, null, l.ts, { input: l.input })
+  stored.rollup(NOW, 45, 400, utc)
+  let snapshot = snapOf(stored)
+  let expected = totals(stored.all())
+  const lines: Array<{ ts: number; input: number; id: string }> = []
+  // The transcripts on disk as lines with their ids, so a re-read reads the same replies.
+  const rereadOf = (): Aggregator => {
+    const a = rereadUnder('project')
+    for (const l of lines) a.addClaudeLine(claudeLine({ id: l.id, ts: l.ts, cwd: null, sessionId: null, final: true, usage: { input: l.input, cacheWrite: 4, cacheWrite1h: 2, cacheRead: 30, output: 3, thinking: 1 } }), projectCtx('-home-u-a'))
+    return a
+  }
+  // The lines of `disk` were written with ids msg_c1_<n>: read them again under the same ids.
+  lines.push({ ts: disk[0].ts, input: 6, id: `msg_c1_${seq - 1}` }, { ts: disk[1].ts, input: 8, id: `msg_c1_${seq}` })
+  for (let round = 0; round < 3; round++) {
+    const reread = rereadOf()
+    reread.carryHistory(Aggregator.carryFrom(snapshot))
+    reread.rollup(NOW, 45, 400, utc)
+    assert.deepEqual(totals(reread.all()), expected, `round ${round}: on`)
+    // Switched off: the projects fold back, sums exact.
+    reread.clearSessions()
+    assert.deepEqual(totals(reread.all()), expected, `round ${round}: off`)
+    // Usage arrives (written to disk and counted), and the oldest transcript still on disk is deleted.
+    const id = `msg_c1_new_${round}`
+    const ts = NOW - 3_600_000 * (round + 1)
+    reread.addClaudeLine(claudeLine({ id, ts, cwd: null, sessionId: null, final: true, usage: { input: 2, cacheWrite: 4, cacheWrite1h: 2, cacheRead: 30, output: 3, thinking: 1 } }), CTX)
+    lines.push({ ts, input: 2, id })
+    lines.shift()
+    snapshot = snapOf(reread)
+    expected = totals(reread.all())
+  }
+})
+
+test('2.1.2 C1 (audit A3-2): a names switch (stored under project) keeps a deleted transcript\'s project key on its remainder, with its label and its session record; a transcript still on disk is the re-read\'s alone', () => {
+  const stored = rereadUnder('project')
+  both(stored, null, NOW - 40 * DAY, { slug: '-home-u-gone', file: 'gone.jsonl', input: 31, storedProjects: true })
+  const reread = rereadUnder('project')
+  both(stored, reread, NOW - 2 * DAY, { slug: '-home-u-kept', file: 'kept.jsonl', input: 37, storedProjects: true })
+  const gone = projectKeyOf(P_SALT, '-home-u-gone')
+  const kept = projectKeyOf(P_SALT, '-home-u-kept')
+  const snapshot = snapOf(stored)
+  assert.equal(snapshot.attribution, 'project')
+  const r = reread.carryHistory(Aggregator.carryFrom(snapshot))
+  assert.equal(r.sessions, 1)
+  assert.equal(reread.all().filter((b) => b.project === gone).reduce((s, b) => s + b.input, 0), 31)
+  assert.equal(reread.all().filter((b) => b.project === kept).reduce((s, b) => s + b.input, 0), 37)
+  assert.equal(reread.all().some((b) => b.project === ''), false)
+  assert.deepEqual(totals(reread.all()), totals(stored.all()))
+  assert.equal(reread.projects()[gone].lastTs, stored.projects()[gone].lastTs)
+  assert.deepEqual(reread.sessions().map((s) => s.sessionId).sort(), ['gone', 'kept'])
+})
+
+test('2.1.2 C1 (audit A3-2): one form for both sides — a re-read rolled up later than the stored snapshot, and one never rolled up, against a snapshot whose hours lie on both sides of its horizon: no remainder where the transcripts are all there; a cell of new and deleted usage gives max(stored, re-read), its subsets never above their whole', () => {
+  for (const rereadRollsUp of [false, true]) {
+    const stored = new Aggregator()
+    stored.timeConfig = utc
+    const reread = rereadUnder('project')
+    for (const back of [500, 120, 46, 44, 30, 1]) both(stored, reread, NOW - back * DAY, { input: back })
+    // The stored snapshot was rolled up ten days ago, the re-read now.
+    stored.rollup(NOW - 10 * DAY, 45, 400, utc)
+    if (rereadRollsUp) reread.rollup(NOW, 45, 400, utc)
+    const r = reread.carryHistory(Aggregator.carryFrom(snapOf(stored)))
+    assert.equal(r.buckets, 0, `rolled up: ${rereadRollsUp}`)
+    assert.deepEqual(totals(reread.all()), totals(stored.all()))
+  }
+  // One hour: the stored snapshot holds a reply of a transcript since deleted; the re-read holds a new reply of the same
+  // hour, with other proportions. Every counter is the larger of the two; the cache write of one hour stays within it.
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const H = NOW - 3 * 3_600_000
+  stored.addClaudeLine(claudeLine({ id: 'msg_c1_gone', ts: H, final: true, usage: { input: 50, cacheWrite: 10, cacheWrite1h: 10, output: 5 } }), CTX)
+  const reread = rereadUnder('project')
+  reread.addClaudeLine(claudeLine({ id: 'msg_c1_new', ts: H + 60_000, cwd: null, sessionId: null, final: true, usage: { input: 20, cacheWrite: 30, cacheWrite1h: 0, output: 9 } }), projectCtx('-home-u-a'))
+  reread.carryHistory(Aggregator.carryFrom(snapOf(stored)))
+  const t = totals(reread.all())
+  assert.equal(t.input, 50)
+  assert.equal(t.cacheWrite, 30)
+  assert.equal(t.output, 9)
+  assert.equal(t.requests, 1)
+  for (const b of reread.all()) {
+    assert.ok(b.cacheWrite1h <= b.cacheWrite && b.outputFinal <= b.requests && b.reasoning <= b.output, JSON.stringify(b))
+  }
+})
+
+test('2.1.2 C1 (audit A3-2): rereadsStoredHistory names exactly the snapshots fromSnapshot hands back empty for a re-read', async () => {
+  const { rereadsStoredHistory } = await import('../src/agg')
+  const agg = new Aggregator()
+  add(agg, NOW - DAY)
+  const none = snapOf(agg)
+  const project = { ...none, attribution: 'project', projectNames: 'hash' }
+  assert.equal(rereadsStoredHistory(undefined, 'project', false), false)
+  assert.equal(rereadsStoredHistory(none, 'none', false), false)
+  assert.equal(rereadsStoredHistory(none, 'project', false), true)
+  assert.equal(rereadsStoredHistory(none, 'session', true), true)
+  assert.equal(rereadsStoredHistory({ ...none, version: 8 }, 'session', false), true)
+  assert.equal(rereadsStoredHistory({ ...none, version: 8 }, 'none', false), false)
+  assert.equal(rereadsStoredHistory(project, 'project', false), false)
+  assert.equal(rereadsStoredHistory(project, 'project', true), true)
+  assert.equal(rereadsStoredHistory({ ...project, projectNames: 'basename' }, 'project', true), false)
+  assert.equal(rereadsStoredHistory({ ...none, version: 4 }, 'project', false), false)
+  for (const [s, attribution, names] of [[none, 'project', false], [{ ...none, version: 8 }, 'session', false], [project, 'project', true]] as const) {
+    assert.equal(Aggregator.fromSnapshot(s as never, attribution, names).all().length, 0)
+  }
+  assert.ok(Aggregator.fromSnapshot(project as never, 'project', false).all().length > 0)
+})

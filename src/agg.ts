@@ -268,6 +268,34 @@ export function needsNamesReread(s: Snapshot | undefined, attribution: Attributi
   return s !== undefined && s !== null && attribution !== 'none' && names && storedNamesMode(s.projectNames) === 'hash'
 }
 
+/**
+ * 2.1.2 C1 (audit A3-2): whether a readable stored snapshot is one `fromSnapshot` hands back empty under these settings,
+ * so that the host reads every transcript again — attribution on over a snapshot written under none, a version 5–8
+ * snapshot under project or session (`needsProjectReread`), a names switch made while VS Code was closed
+ * (`needsNamesReread`). The history such a snapshot holds is carried over the re-read (`Aggregator.carryHistory`): the
+ * transcripts Claude Code and Gemini CLI deleted after 30 days cannot give it back.
+ */
+export function rereadsStoredHistory(s: Snapshot | undefined, attribution: Attribution, names: boolean): boolean {
+  if (s === undefined || s === null || !READABLE_STATE_VERSIONS.includes(s.version)) return false
+  if (attribution !== 'none' && (s.attribution ?? 'none') === 'none') return true
+  return needsProjectReread(s, attribution) || needsNamesReread(s, attribution, names)
+}
+
+/** 2.1.2 C1 (audit A3-2): what `Aggregator.carryHistory` kept of a stored snapshot — counts for the log line. */
+export interface CarryResult {
+  /** Buckets that received a remainder (a new bucket or one of the re-read's). */
+  buckets: number
+  /** Tool rows added or raised. */
+  tools: number
+  /** Session records of transcripts the re-read did not meet. */
+  sessions: number
+}
+
+/** The counters of a bucket — every field `mergeInto` adds. */
+const BUCKET_COUNTERS = [
+  'input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'requests', 'outputFinal', 'webSearch', 'webFetch',
+] as const
+
 /** 1.15 §0a.1's allow-list: exactly `'basename'` or `'hash'`; anything else — the key absent too — is read as absent. */
 function storedNamesMode(v: unknown): 'basename' | 'hash' | null {
   return v === 'basename' || v === 'hash' ? v : null
@@ -3797,13 +3825,11 @@ export class Aggregator {
     // 1.15 §0a.1: the table below is built under the names of now — an empty aggregator's re-read too.
     a.projectNamesValue = names ? 'basename' : 'hash'
     if (!s || !READABLE_STATE_VERSIONS.includes(s.version)) return a
-    const stored: Attribution = s.attribution ?? 'none'
-    if (attribution !== 'none' && stored === 'none') return a
-    // 1.14 §3 A2 rule 4: a version 5–8 snapshot has no project on a bucket — under project or session only a
-    // re-read can split its hours by folder (a 1.13 session record has lifetime counters only).
-    if (needsProjectReread(s, attribution)) return a
-    // 1.15 §3 A4: a table built under hash, read under basename — no name in it was ever read; only a re-read reads them.
-    if (needsNamesReread(s, attribution, names)) return a
+    // Attribution on over a none snapshot; 1.14 §3 A2 rule 4: a version 5–8 snapshot has no project on a bucket — under
+    // project or session only a re-read can split its hours by folder (a 1.13 session record has lifetime counters
+    // only); 1.15 §3 A4: a table built under hash, read under basename — no name in it was ever read; only a re-read
+    // reads them. 2.1.2 C1 (audit A3-2): the host carries the stored history over that re-read (`carryHistory`).
+    if (rereadsStoredHistory(s, attribution, names)) return a
     const on = attribution !== 'none'
     // 2.1 §0a.1's allow-list: exactly 'folded' — anything else, the key absent too, is "not folded". Under none no key is
     // restored, so there is nothing to fold.
@@ -4004,6 +4030,146 @@ export class Aggregator {
     }
     this.buckets = folded
     this.changes.buckets = true
+  }
+
+  /**
+   * 2.1.2 C1 (audit A3-2): a stored snapshot read as the build that wrote it kept it — under none when it was written
+   * under none or predates the project key (version 5–8), else under its own attribution, without names — for
+   * `carryHistory`. Every allow-list of `fromSnapshot` applies; a provider its build did not read has no figures in it.
+   */
+  static carryFrom(s: Snapshot): Aggregator {
+    const stored: Attribution = s.attribution === 'project' || s.attribution === 'session' ? s.attribution : 'none'
+    const readAs: Attribution = stored === 'none' || needsProjectReread(s, stored) ? 'none' : stored
+    return Aggregator.fromSnapshot(s, readAs, false)
+  }
+
+  /**
+   * 2.1.2 C1 (audit A3-2): the stored history carried over a re-read of every transcript — an attribution switch
+   * (none → project or session), a names switch (hash → basename), or the same change found at a start. The re-read
+   * (this aggregator) holds what the transcripts still on disk hold; `old` is the snapshot before it (`carryFrom`).
+   *
+   * Both are brought to one form first: per provider, model, kind (main or subagent) and tier, a cell is an hour while
+   * either side keeps that hour as an hour, else the local day, else the month — the later horizon of the two roll-ups
+   * decides, so a day or a month of one side is never compared with a part of it. Per cell and per counter the
+   * remainder is what the stored side holds beyond the re-read's sum over all projects: max(0, stored − re-read). It is
+   * added as a bucket of that cell, under the project the stored bucket had (a names switch keeps the stored keys —
+   * the same salt makes the same key) or, from a snapshot without projects, under the unattributed key; it is shared
+   * out over the stored projects in key order, each at most its own excess over the re-read's figure of that project.
+   * So every cell's total is max(stored, re-read): nothing the snapshot held is lost (a transcript deleted after Claude
+   * Code's or Gemini CLI's 30 days), nothing is counted twice (a transcript still on disk is the re-read's), and a
+   * second switch over the result changes nothing. Under none the remainders carry no project.
+   *
+   * Beside the buckets: the first ingest is the earlier of the two; a tool row keeps the larger of its two counts
+   * (a new name within `TOOL_NAME_CAP`, else the day is marked short); with attribution on, the session record of a
+   * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions,
+   * the open messages and the agent tables are the re-read's.
+   */
+  carryHistory(old: Aggregator): CarryResult {
+    const result: CarryResult = { buckets: 0, tools: 0, sessions: 0 }
+    const tcfg = this.timeConfig
+    old.timeConfig = tcfg
+    const later = <T extends number | string>(a: T | null, b: T | null): T | null => (a === null ? b : b === null ? a : a > b ? a : b)
+    const hh = later(this.hourHorizon(), old.hourHorizon())
+    const dh = later(this.dayHorizon(), old.dayHorizon())
+    const on = this.attribution !== 'none'
+    type Cell = { source: Source; res: Resolution; hour: number | null; day: string; model: string; isSub: boolean; tier: Tier }
+    const cellOf = (b: Bucket): Cell => {
+      const base = { source: b.source, model: b.model, isSub: b.isSub, tier: b.tier }
+      let day = b.day
+      if (b.res === 'h' && b.hour !== null) {
+        if (hh === null || b.hour >= hh) return { ...base, res: 'h', hour: b.hour, day: b.day }
+        day = this.dayOfHourMemo(b.hour, tcfg)
+      } else if (b.res === 'm') {
+        return { ...base, res: 'm', hour: null, day: b.day }
+      }
+      return dh === null || day >= dh ? { ...base, res: 'd', hour: null, day } : { ...base, res: 'm', hour: null, day: monthOf(day) }
+    }
+    type Side = { cell: Cell; total: Record<string, number>; byProject: Map<string, Record<string, number>> }
+    const zero = (): Record<string, number> => Object.fromEntries(BUCKET_COUNTERS.map((f) => [f, 0]))
+    const collect = (buckets: Iterable<Bucket>): Map<string, Side> => {
+      const out = new Map<string, Side>()
+      for (const b of buckets) {
+        const cell = cellOf(b)
+        const k = bucketKey(cell)
+        let side = out.get(k)
+        if (!side) { side = { cell, total: zero(), byProject: new Map() }; out.set(k, side) }
+        const p = on ? b.project ?? UNATTRIBUTED : ''
+        let mine = side.byProject.get(p)
+        if (!mine) { mine = zero(); side.byProject.set(p, mine) }
+        for (const f of BUCKET_COUNTERS) {
+          const v = Number.isFinite(b[f]) ? b[f] : 0
+          side.total[f] += v
+          mine[f] += v
+        }
+      }
+      return out
+    }
+    const reread = collect(this.buckets.values())
+    const stored = collect(old.buckets.values())
+    const touched = new Set<Bucket>()
+    for (const [k, s] of stored) {
+      const r = reread.get(k)
+      const projects = [...s.byProject.keys()].sort()
+      for (const f of BUCKET_COUNTERS) {
+        let left = s.total[f] - (r?.total[f] ?? 0)
+        for (const p of projects) {
+          if (!(left > 0)) break
+          const excess = s.byProject.get(p)![f] - (r?.byProject.get(p)?.[f] ?? 0)
+          if (!(excess > 0)) continue
+          const give = Math.min(excess, left)
+          left -= give
+          const c = s.cell
+          const b = this.get(c.source, c.res, c.hour, c.day, c.model, c.isSub, c.tier, on ? p : undefined)
+          b[f] += give
+          touched.add(b)
+          if (on) {
+            const label = old.projectMap.get(p)
+            this.noteProject(p, label ? label.lastTs : null, null)
+          }
+        }
+      }
+    }
+    for (const b of touched) {
+      // A remainder never makes a subset larger than its whole within one bucket (a cell where new usage of the re-read
+      // and deleted usage of the snapshot meet): the cache write of one hour within the cache write, the final replies
+      // within the replies, the thinking within the output.
+      if (b.cacheWrite1h > b.cacheWrite) b.cacheWrite1h = b.cacheWrite
+      if (b.outputFinal > b.requests) b.outputFinal = b.requests
+      if (b.reasoning > b.output) b.reasoning = b.output
+    }
+    result.buckets = touched.size
+    if (touched.size > 0) this.changes.buckets = true
+    if (old.firstIngest !== null && (this.firstIngest === null || old.firstIngest < this.firstIngest)) this.firstIngest = old.firstIngest
+    for (const row of old.toolStats.values()) {
+      const k = toolKey(row)
+      const have = this.toolStats.get(k)
+      if (have) {
+        if (row.calls > have.calls) { have.calls = row.calls; result.tools++ }
+        continue
+      }
+      const dayKey = toolDayKey(row.source, row.day)
+      let names = this.toolNames.get(dayKey)
+      if (!names) { names = new Set<string>(); this.toolNames.set(dayKey, names) }
+      if (!names.has(row.name) && names.size >= TOOL_NAME_CAP) {
+        this.toolsTruncated.add(dayKey)
+        continue
+      }
+      names.add(row.name)
+      this.toolStats.set(k, { ...row })
+      result.tools++
+    }
+    for (const k of old.toolsTruncated) this.toolsTruncated.add(k)
+    if (result.tools > 0) this.changes.buckets = true
+    if (on) {
+      for (const [file, rec] of old.sessionMap) {
+        if (this.sessionMap.has(file)) continue
+        this.sessionMap.set(file, { ...rec, models: [...rec.models], turnGapsMs: [...rec.turnGapsMs] })
+        const label = old.projectMap.get(rec.project)
+        this.noteProject(rec.project, label ? label.lastTs : rec.lastTs, null)
+        result.sessions++
+      }
+    }
+    return result
   }
 
   /** Session identifiers and project keys also live on cursors and open messages; off means gone everywhere. */

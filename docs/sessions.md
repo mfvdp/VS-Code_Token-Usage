@@ -116,6 +116,10 @@ apart by their key, so a folder that is really named `other projects` keeps *Pro
 | `basename` → `hash` | every name is dropped at once; the log says *Project names switched to "hash" — the names are dropped; nothing is re-read.* | no |
 | `hash` → `basename` | the transcripts are read again (a name is read only while names are on) — also when the switch was made while VS Code was closed | yes |
 
+A switch that reads the transcripts again keeps what the snapshot held beyond them (since 2.1.2): the usage of a
+transcript Claude Code or Gemini CLI has deleted stays, under *(no project)* after `none` → `project`, under its own
+project after `hash` → `basename`, and the totals are the snapshot's ([What a re-read keeps](counting.md#what-a-re-read-keeps)).
+
 A snapshot of 1.13 or earlier is read on as it is under `none`; under `project` or `session` the
 transcripts are read once more, because an old snapshot has no project on its hour figures, and the log says
 *The per-project figures of 1.14 need one re-read of the transcripts.* Going back to 1.13 after that, 1.13

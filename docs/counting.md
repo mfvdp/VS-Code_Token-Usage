@@ -34,7 +34,10 @@ contains the whole month, because its days can no longer be told apart — and f
 *Active days* and *Avg per active day* (and the calendar card's Avg/day) count only the days of day and hour buckets,
 while the range's usage, requests and cost include the month (2.1.1). Note that Claude Code
 deletes its own transcripts after about 30 days, and Gemini CLI its chat recordings after 30 days by default, so
-anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. The Records section's *Hours with the most cache written*
+anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. *Token Pace: Re-read Token
+History* and *Clear Stored Data…* start from the transcripts alone and lose it; a switch that reads every transcript
+again — `tokenPace.attribution` switched on, `tokenPace.showProjectNames` switched to `basename` — keeps it since
+2.1.2 ([What a re-read keeps](#what-a-re-read-keeps)). The Records section's *Hours with the most cache written*
 (1.11) ranks these UTC hour buckets — shown in the configured zone — by the tokens written to the prompt
 cache, hours rather than requests: the buckets keep no single request, an hour can hold several writes,
 and a large cache write is usually a cold start, a new conversation or a compaction.
@@ -146,7 +149,9 @@ the agent's last: only 22 of 925 agent transcripts end on an unfinished reply.
 **Upgrading.** The persisted snapshot is schema version 9 since 1.14.0, and 2.0 keeps it; version 5, 6, 7 and 8 are
 still read. 2.0 adds two fields a 1.15 build passes over — `geminiSeen` on a Gemini recording's read position and
 `sources`, the providers of the build that wrote the snapshot — rather than a new version, because a new version
-would read every transcript again under attribution and lose the history the transcripts no longer hold. A snapshot
+would read every transcript again under attribution — before 2.1.2 losing the history the transcripts no longer hold;
+since 2.1.2 [a re-read keeps it](#what-a-re-read-keeps), but a new version would still make every window read every
+transcript once, and a build before it could not read the result. A snapshot
 without `sources` (every one of 1.15 and earlier) counts as written by Claude Code and Codex; for a provider the stored
 list does not name, its read positions, figures, tool rows and session records are dropped together and its files are
 read again as if new — never the read positions alone, which would count every file a second time. So **a downgrade
@@ -189,3 +194,20 @@ counted, so no token is counted twice and no total moves. A version 7 agent reco
 completion came from the workflow journal gives it back: the rebuilt run holds the journal's view. Any
 older version is discarded and the transcripts are read again from scratch — nothing is lost
 that the transcripts still hold, it just takes a moment on the first start.
+
+## What a re-read keeps
+
+Since 2.1.2. Three changes make Token Pace read every transcript again: `tokenPace.attribution` switched from `none` to
+`project` or `session`, `tokenPace.showProjectNames` switched from `hash` to `basename` with attribution on, and either
+of them found at a start (made while VS Code was closed, or a snapshot of 1.13 or earlier under `project` or
+`session`). The stored snapshot is kept until that reading has read every file, and then carried over it: per provider,
+model, main or subagent, tier and hour — or day, or month, wherever either side has rolled the hours up already — and per
+figure, what the snapshot holds beyond what the transcripts give now is added back, so each of those figures is the
+larger of the two. Usage of a transcript that is still on disk is counted once, from the transcript, under its project;
+usage of one that is gone (Claude Code's and Gemini CLI's 30 days) stays, under *no project* — or, after a names switch,
+under the project it had. The tool rows and, with attribution on, the session records of the gone transcripts stay
+too, and the first day of the coverage stays the first day the snapshot had. Switching off and on again changes no
+total. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
+it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
+again; it shows the leading window's snapshot. *Token Pace: Re-read Token History* and *Clear Stored Data…* are a fresh
+start from the transcripts and carry nothing over.

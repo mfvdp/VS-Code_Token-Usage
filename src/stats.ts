@@ -991,7 +991,10 @@ export function totalsWindowSpans(
     const reported = windows.find((w) =>
       w.windowMinutes !== null && Number.isFinite(w.windowMinutes)
       && Math.abs(w.windowMinutes - span.minutes) <= WINDOW_MINUTES_SLACK
-      && w.resetsAt !== null && Number.isFinite(w.resetsAt))
+      && w.resetsAt !== null && Number.isFinite(w.resetsAt)
+      // 2.1.1 audit A4-6: a window whose reset has passed ended; until a newer reading names the next one the row is the
+      // trailing span, as the card says "reset due".
+      && w.resetsAt > now)
     if (reported && reported.resetsAt !== null && reported.windowMinutes !== null) {
       // The reported length, not the nominal one: the slack above lets a 299-minute window
       // match the 5 h row, and a bound a minute off the card's is a different hour bucket
@@ -1075,36 +1078,39 @@ function lastDaysEndingAt(day: string, n: number): string[] {
   return out
 }
 
-function activeDaysIn(values: number[]): number {
-  let n = 0
-  for (const v of values) if (v > 0) n++
-  return n
-}
-
 interface RangeFacts {
   usage: number
   cost: number
   requests: number
   hit: { num: number; den: number }
+  /**
+   * 2.1.1 audit A4-2: the days with usage among the day and hour buckets — a rolled-up month bucket names no day (its days
+   * cannot be told apart any more), so it adds none, as it adds no peak day to the records.
+   */
   activeDays: number
-  days: string[]
-  daily: number[]
+  /** 2.1.1 audit A4-2: the usage of those days alone — the average per active day's numerator; `usage` keeps the month buckets. */
+  dayUsage: number
 }
 
 function factsFor(ctx: StatsCtx, from: string, to: string, source?: Source): RangeFacts {
-  const days = daysBetween(from, to)
-  const daily = seriesOf(ctx, days, 'usage', source)
   let usage = 0
+  let dayUsage = 0
   let cost = 0
   let requests = 0
+  const active = new Set<string>()
   const list = bucketsIn(ctx, from, to, source)
   for (const b of list) {
-    usage += billable(b)
+    const n = billable(b)
+    usage += n
+    if (b.res !== 'm') {
+      dayUsage += n
+      if (n > 0) active.add(dayOfBucket(b, ctx.tcfg))
+    }
     requests += b.requests
     const c = costOfBucketOn(b, ctx)
     if (c && !c.unpriced) cost += c.usd
   }
-  return { usage, cost, requests, hit: sumParts(list), activeDays: activeDaysIn(daily), days, daily }
+  return { usage, cost, requests, hit: sumParts(list), activeDays: active.size, dayUsage }
 }
 
 /**
@@ -1222,8 +1228,8 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
   const delta = (c: number, p: number | null): ReturnType<typeof deltaBadge> => deltaBadge(c, p)
   const hitRate = cur.hit.den > 0 ? cur.hit.num / cur.hit.den : null
   const prevHit = prev && prev.hit.den > 0 ? prev.hit.num / prev.hit.den : null
-  const avg = cur.activeDays > 0 ? cur.usage / cur.activeDays : null
-  const prevAvg = prev && prev.activeDays > 0 ? prev.usage / prev.activeDays : null
+  const avg = cur.activeDays > 0 ? cur.dayUsage / cur.activeDays : null
+  const prevAvg = prev && prev.activeDays > 0 ? prev.dayUsage / prev.activeDays : null
 
   const per = splitFactsFor(ctx, range.from, range.to)
   const period = periodOf(range)
@@ -1334,7 +1340,7 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
         t('Usage per day, counting only active days'),
         t('usage ÷ active days'),
         'derived',
-        (f) => (f.activeDays > 0 ? compact(f.usage / f.activeDays) : '–'),
+        (f) => (f.activeDays > 0 ? compact(f.dayUsage / f.activeDays) : '–'),
       ),
     },
   ]
@@ -1507,7 +1513,7 @@ function periodRow(ctx: StatsCtx, label: string, from: string, to: string): Peri
     cost: ctx.showCost ? costText(f.cost) : '–',
     requests: tokens(f.requests),
     activeDays: f.activeDays,
-    avgPerDay: f.activeDays > 0 ? compact(f.usage / f.activeDays) : '–',
+    avgPerDay: f.activeDays > 0 ? compact(f.dayUsage / f.activeDays) : '–',
   }
 }
 
@@ -1716,14 +1722,18 @@ function priceTextFor(model: string, day: string, ctx: StatsCtx, tier?: Tier): {
   const p = priceOf(model, day, ctx.pricing)
   if (!p) return { priced: 'none', text: t('no price on file') }
   // 2.0 §3 B3: a long-context group was priced at the long-context rates — the column names those, not the base ones.
-  const shown = tier === 'long' && p.price.long ? p.price.long : p.price
+  // 2.1.1 audit A4-1: and a fast-mode group at the fast rates (the US factor is no list rate and stays out of the text).
+  const shown = (tier === 'fast' || tier === 'fast-us') && p.price.fast ? p.price.fast
+    : tier === 'long' && p.price.long ? p.price.long : p.price
   const rates = t('{0} / {1} per 1M', usd(shown.input), usd(shown.output))
   if (p.confidence === 'custom') return { priced: 'custom', text: t('{0}, your configured rates', rates) }
   if (p.confidence === 'family') {
     return { priced: 'family', text: t('{0}, borrowed from {1}', rates, p.family ?? t('a related model')) }
   }
-  // 1.8 P5: a row read after the table's check (Claude Opus 5.5, OPUS_5_5_CHECKED) names its own day.
-  const asOf = p.rule && p.rule.from > PRICES_AS_OF ? p.rule.from : PRICES_AS_OF
+  // 1.8 P5: a row read after the table's check (Claude Opus 5.5, OPUS_5_5_CHECKED) names its own day. 2.1.1 audit A4-15:
+  // the day its price was read (`checked`), never a day a rule was announced for — the footnote's rule (prices.ts).
+  const read = p.rule ? p.rule.checked ?? p.rule.from : null
+  const asOf = read !== null && read > PRICES_AS_OF ? read : PRICES_AS_OF
   return { priced: 'exact', text: t('{0}, list as of {1}', rates, asOf) }
 }
 

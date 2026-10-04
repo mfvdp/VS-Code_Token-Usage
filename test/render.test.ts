@@ -263,3 +263,20 @@ test('decimalText: English prints the digits toFixed printed, byte for byte (1.1
   assert.deepEqual(deltaBadge(105, 100), { glyph: '▲', text: '+5.0%' })
   assert.deepEqual(deltaBadge(100.2, 100), { glyph: '•', text: '+0.2%' })
 })
+
+// 2.1.1 audit A4-10: the unit was picked from the raw value and the figure rounded after — 999,950 printed "1,000K".
+test('2.1.1 audit A4-10: compact() picks its unit after rounding — "999.9K" below the border, "1M" from 999,950; "1G" from 999,950,000; "1K" from 999.5; signs kept', () => {
+  setLocale('en')
+  assert.equal(compact(999_949), '999.9K')
+  assert.equal(compact(999_950), '1M')
+  assert.equal(compact(999_999), '1M')
+  assert.equal(compact(999_949_999), '999.9M')
+  assert.equal(compact(999_950_000), '1G')
+  assert.equal(compact(999.4), '999')
+  assert.equal(compact(999.6), '1K')
+  assert.equal(compact(-999_950), '-1M')
+  setLocale('de')
+  assert.equal(compact(999_950), '1M')
+  assert.equal(compact(999_949), '999,9K')
+  setLocale(undefined)
+})

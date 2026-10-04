@@ -93,7 +93,8 @@ function duration(ms: number): string {
   const hours = ms / HOUR_MS
   // 1.10 B4: under ten hours to a tenth, in the reader's decimal mark ("1,5 h" in German); "2 h", not "2.0 h".
   // Review 2 F3: rounded half up first, as before 1.10 (99 min is "1.7 h"; toFixed alone would write "1.6 h").
-  if (hours < 48) return `${hours < 10 ? decimalText(Math.round(hours * 10) / 10, 1, 0) : Math.round(hours)} h`
+  // 2.1.1 audit A4-11: the border after rounding — 47.6 h is "2 d", never "48 h".
+  if (Math.round(hours) < 48) return `${hours < 10 ? decimalText(Math.round(hours * 10) / 10, 1, 0) : Math.round(hours)} h`
   return `${Math.round(hours / 24)} d`
 }
 

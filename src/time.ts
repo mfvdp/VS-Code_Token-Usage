@@ -582,9 +582,10 @@ export function ageText(fetchedAtSec: number | null, now: number): string | null
   if (fetchedAtSec === null || !Number.isFinite(fetchedAtSec) || fetchedAtSec <= 0) return null
   const min = (now - fetchedAtSec * 1000) / 60000
   if (min < 1) return t('just now')
-  if (min < 60) return t('{0} min ago', Math.round(min))
+  // 2.1.1 audit A4-11: rounded first, then the unit — 59.6 min is "1 h ago", never "60 min ago".
+  if (Math.round(min) < 60) return t('{0} min ago', Math.round(min))
   const h = min / 60
-  if (h < 48) return t('{0} h ago', Math.round(h))
+  if (Math.round(h) < 48) return t('{0} h ago', Math.round(h))
   return t('{0} d ago', Math.round(h / 24))
 }
 

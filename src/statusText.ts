@@ -224,9 +224,10 @@ export function ageShort(fetchedAtSec: number | null, now: number): string | nul
   // A reading from the future is a clock problem, not an age; saying nothing beats lying.
   if (!Number.isFinite(min) || min < 0) return null
   if (min < 1) return '<1m'
-  if (min < 60) return `${Math.round(min)}m`
+  // 2.1.1 audit A4-11: rounded first, then the unit — 59.6 min is "1h", never "60m"; 47.6 h is "2d", never "48h".
+  if (Math.round(min) < 60) return `${Math.round(min)}m`
   const h = min / 60
-  if (h < 48) return `${Math.round(h)}h`
+  if (Math.round(h) < 48) return `${Math.round(h)}h`
   return `${Math.round(h / 24)}d`
 }
 
@@ -236,8 +237,8 @@ function spanText(ms: number): string {
   if (min < 90) return `${min} min`
   const h = ms / 3_600_000
   // 1.10 B4: the tooltip's span as forecast.ts words it — a tenth in the reader's decimal mark, rounded half up
-  // first as before 1.10 (Review 2 F3: 99 min is "1.7 h").
-  if (h < 48) return `${h < 10 ? decimalText(Math.round(h * 10) / 10, 1, 0) : Math.round(h)} h`
+  // first as before 1.10 (Review 2 F3: 99 min is "1.7 h"). 2.1.1 audit A4-11: the border after rounding — 47.6 h is "2 d".
+  if (Math.round(h) < 48) return `${h < 10 ? decimalText(Math.round(h * 10) / 10, 1, 0) : Math.round(h)} h`
   return `${Math.round(h / 24)} d`
 }
 
@@ -1577,7 +1578,8 @@ export function itemModel(spec: ItemSpec, ctx: RenderContext): ItemModel {
         ? { colorId: null, alarm: false }
         : colorFor(worst, stale, cfg)
       const body = views.map((v) => {
-        const reset = formatReset(v.w.resetsAt, now, cfg.resetFormat, ctx.tcfg)
+        // 2.1.1 audit A4-4: a window whose reset has passed reads "reset due" once — as the full item's resetSuffix has it.
+        const reset = v.display === 'resetDue' ? '' : formatReset(v.w.resetsAt, now, cfg.resetFormat, ctx.tcfg)
         return `${windowValue(v, cfg)}${reset === '' ? '' : `·${reset}`}`
       }).join(' | ')
       const prefix = worst === null ? '' : statePrefix(worst.display)

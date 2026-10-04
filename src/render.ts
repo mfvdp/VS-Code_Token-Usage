@@ -296,9 +296,10 @@ export function decimalText(n: number, maxDigits: number, minDigits: number = ma
 export function compact(n: number): string {
   const { one, whole } = formats()
   const a = Math.abs(n)
-  if (a < 1000) return whole.format(n)
-  if (a < 1e6) return one.format(n / 1e3) + 'K'
-  if (a < 1e9) return one.format(n / 1e6) + 'M'
+  // 2.1.1 audit A4-10: the unit after rounding — 999,950 is "1M", never "1,000K" (999.6 is "1K", 999,950,000 "1G").
+  if (Math.round(a) < 1000) return whole.format(n)
+  if (Math.round(a / 100) < 10_000) return one.format(n / 1e3) + 'K'
+  if (Math.round(a / 1e5) < 10_000) return one.format(n / 1e6) + 'M'
   return one.format(n / 1e9) + 'G'
 }
 

@@ -340,3 +340,11 @@ test('a span at a tie of tenths rounds half up, as before 1.10: 99 min is 1.7 h,
     setLocale(undefined)
   }
 })
+
+// 2.1.1 audit A4-11: the unit was chosen before rounding — a span of 47.6 h printed "48 h", where 48 h and up is days.
+test('2.1.1 audit A4-11: a span rounds before it picks its unit — 47.4 h is "47 h", 47.6 h is "2 d"', () => {
+  const week = (span: number): string =>
+    forecast(series(5, span / 4, 40, 0), win(40, NOW + 100 * H, { id: 'weekly:10080', windowMinutes: 10080 }), NOW, CFG, 50).text
+  assert.equal(week(47.4 * H), 'idle · no change over 47 h')
+  assert.equal(week(47.6 * H), 'idle · no change over 2 d')
+})

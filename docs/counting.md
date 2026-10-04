@@ -30,7 +30,9 @@ into local days after `tokenPace.hourRetentionDays` (default **45**), and days i
 `tokenPace.retentionDays` (default **400**). Sums are preserved exactly and running the fold
 twice changes nothing, but it is **irreversible**: the hour profile, the burn rate and the usage
 inside a running quota window need hour resolution. A month bucket is only counted when a range
-contains the whole month, because its days can no longer be told apart. Note that Claude Code
+contains the whole month, because its days can no longer be told apart — and for the same reason it is no active day:
+*Active days* and *Avg per active day* (and the calendar card's Avg/day) count only the days of day and hour buckets,
+while the range's usage, requests and cost include the month (2.1.1). Note that Claude Code
 deletes its own transcripts after about 30 days, and Gemini CLI its chat recordings after 30 days by default, so
 anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. The Records section's *Hours with the most cache written*
 (1.11) ranks these UTC hour buckets — shown in the configured zone — by the tokens written to the prompt

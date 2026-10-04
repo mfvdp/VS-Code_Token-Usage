@@ -17,7 +17,7 @@ import { RUNNING_WINDOW_MS, RunningItem } from '../src/agentTree'
 import {
   AGENTS_TOOLTIP_ITEMS, AgentsReading, autoExplain, buildItems, footerLine, ItemModel, itemModel, makeContext, previewItems, problemText,
   problemTooltip, problemView, quotaTooltip, selectWindows, StatusTextInput, summaryTooltip, tokenTooltip, UsageSource,
-  budgetTooltip,
+  ageShort, budgetTooltip,
 } from '../src/statusText'
 import { CACHE_WATCH_MAX, CacheWatchEntry, cachePhase, watchCaches } from '../src/cacheWatch'
 import { addCacheSession, addGeminiResponse, buildAgg } from './fixtures/viewFixtures'
@@ -2172,4 +2172,26 @@ test('2.0 P7 (§3 B6 rules 4, 5; B7 rule 2): Gemini CLI has no item of its own a
   // A stored value this build does not know falls back to `both`.
   assert.equal(cfg({ 'tokenPace.summary.scope': 'copilot' }).summary.scope, 'both')
   assert.equal(cfg({ 'tokenPace.summary.scope': 'gemini' }).summary.scope, 'gemini')
+})
+
+// 2.1.1 audit A4-4: the compact item appended the reset to every window, and a window whose reset has passed already reads
+// "reset due" — "CC reset due·reset due", or the passed clock time beside it.
+test('2.1.1 audit A4-4: in the compact density a window whose reset has passed reads "reset due" once, under every reset format', () => {
+  const q = state({ fetchedAt: Math.floor((NOW - 2 * HOUR) / 1000), windows: [win({ percent: 62, resetsAt: NOW - 60 * 60_000 })] })
+  for (const format of ['relative', 'absolute', 'both']) {
+    const m = buildItems(input({ quotas: [q], cfg: cfg({ 'tokenPace.density': 'compact', 'tokenPace.resetFormat': format }) }))[0]
+    assert.equal(m.text, 'CC reset due $(history) 2h', format)
+  }
+  // A window still running keeps its reset.
+  const running = buildItems(input({ cfg: cfg({ 'tokenPace.density': 'compact' }) }))[0]
+  assert.match(running.text, /^CC 25%·3h30m/)
+})
+
+// 2.1.1 audit A4-11: the unit was chosen before rounding — 59.6 min printed "60m", 47.6 h "48h".
+test('2.1.1 audit A4-11: an age rounds before it picks its unit — "59m", "1h" at 59.6 min; "47h", "2d" at 47.6 h', () => {
+  const at = (min: number): string | null => ageShort(Math.floor(NOW / 1000) - min * 60, NOW)
+  assert.equal(at(59.4), '59m')
+  assert.equal(at(59.6), '1h')
+  assert.equal(at(47.4 * 60), '47h')
+  assert.equal(at(47.6 * 60), '2d')
 })

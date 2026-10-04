@@ -395,6 +395,11 @@ test('ageText names absence instead of showing a zero age', () => {
   assert.equal(ageText(now / 1000 - 12 * 60, now), '12 min ago')
   assert.equal(ageText(now / 1000 - 3 * 3600, now), '3 h ago')
   assert.equal(ageText(now / 1000 - 3 * 86400, now), '3 d ago')
+  // 2.1.1 audit A4-11: rounded before the unit is picked — 59.6 min is "1 h ago", never "60 min ago"; 47.6 h "2 d ago".
+  assert.equal(ageText(now / 1000 - 59.4 * 60, now), '59 min ago')
+  assert.equal(ageText(now / 1000 - 59.6 * 60, now), '1 h ago')
+  assert.equal(ageText(now / 1000 - 47.4 * 3600, now), '47 h ago')
+  assert.equal(ageText(now / 1000 - 47.6 * 3600, now), '2 d ago')
 })
 
 test('relativeTime keeps its long form (tooltips, tables)', () => {

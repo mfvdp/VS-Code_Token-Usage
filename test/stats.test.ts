@@ -13,7 +13,7 @@ import { usd } from '../src/render'
 import {
   CHART_MODEL_SERIES_PER_PROVIDER, HourSums, cacheHitHow, KpiExplain, MIN_P90_SAMPLES, StatsCtx, bucketsIn, cacheEconomy, cacheHitParts,
   cacheStateOf, calendar, chart, costOfBucketOn, costText, dayOfBucket, drill, filterFor, heatmap, hours, kpis, localBlock, modelTable,
-  niceCeil, planFactors, projectPeriod, projectRows, projectUsage, sessionRows, totalRow, totalsFor,
+  niceCeil, planFactors, projectPeriod, projectRows, projectUsage, sessionRows, tokens, totalRow, totalsFor, totalsWindowSpans,
   durationText,
 } from '../src/stats'
 import { SESSION_CAP } from '../src/agg'
@@ -21,6 +21,7 @@ import { DayRange, TimeConfig, addDays, clockStamp, dayOf, dayOfHour, daysBetwee
 import { Bucket, SessionRec, Snapshot, Source, emptyBucket } from '../src/types'
 import { NOW, TODAY, buildAgg, makeConfig, timeConfig } from './fixtures/viewFixtures'
 import { ROOT } from './helpers/nls'
+import { GEMINI_CHECKED } from '../src/prices'
 
 const cfg = makeConfig()
 const tcfg = timeConfig(cfg)
@@ -1644,4 +1645,67 @@ test('1.14 §3 A4 rule 1: the hour sums tell two project filters apart — each 
   const five = (projects: string[]): string =>
     totalsFor(ctxOf(agg, { projects, hours: new HourSums(agg) }), 'claude', null, null, TODAY, false, windows)[0].usage
   assert.deepEqual([five([KA]), five([KB]), five([])], ['100', '400', '500'])
+})
+
+// 2.1.1 audit A4-2: a rolled-up month bucket names no day — its days cannot be told apart any more — so it is no active day
+// and its usage is no part of the average per active day; it stays in the range's usage, as it stays out of the records.
+test('2.1.1 audit A4-2: a rolled-up month is no active day — "Active days" counts the day buckets\' days, "Avg per active day" divides their usage; the month stays in the range\'s usage, and the calendar\'s average follows', () => {
+  const month = { ...emptyBucket('codex', 'gpt-5.2', false, 'standard', 'm', null, '2025-06'), input: 33_000_000, requests: 30 }
+  const days = [1, 2, 3].map((i) => ({ ...emptyBucket('codex', 'gpt-5.2', false, 'standard', 'd', null, addDays(TODAY, -i)), input: 1_100_000, requests: 1 }))
+  const ctx = ctxOf(fromBuckets([month, ...days]))
+  const r: DayRange = { from: '2025-06-01', to: TODAY, label: 'Custom', preset: 'custom' } as DayRange
+  const k = kpis(ctx, r, null)
+  const value = (key: string): string => String(k.find((x) => x.key === key)?.value)
+  const len = daysBetween(r.from, r.to).length
+  assert.equal(value('activeDays'), `3 of ${len}`)
+  assert.equal(value('avgPerActiveDay'), '1.1M')
+  assert.equal(value('usage'), '36.3M')
+  // The card's explanation computes the same quotient.
+  const avg = k.find((x) => x.key === 'avgPerActiveDay')
+  assert.ok(JSON.stringify(avg?.explain).includes('1.1M'), JSON.stringify(avg?.explain))
+  // Without the month the figures are the same three days.
+  const plain = kpis(ctxOf(fromBuckets(days)), r, null)
+  assert.equal(String(plain.find((x) => x.key === 'avgPerActiveDay')?.value), '1.1M')
+  // The calendar's year row: a month of this year rolled up, and the same three days.
+  const january = { ...month, day: '2026-01' }
+  const year = calendar(ctxOf(fromBuckets([january, ...days]))).year
+  assert.equal(year.activeDays, 3)
+  assert.equal(year.avgPerDay, '1.1M')
+  assert.equal(year.usage, tokens(36_300_000))
+})
+
+// 2.1.1 audit A4-1: a fast-mode group is priced at the fast rates, and its Price column named the standard ones.
+test('2.1.1 audit A4-1: a fast-mode row\'s Price names the fast rates it was costed at — claude-opus-5 $10 / $50, fast-us too; the standard row keeps $5 / $25', () => {
+  const b = (tier: 'standard' | 'fast' | 'fast-us') => ({ ...emptyBucket('claude', 'claude-opus-5', false, tier, 'd', null, TODAY), input: 1_000_000, output: 1_000_000, requests: 1, outputFinal: 1 })
+  const rows = modelTable(ctxOf(fromBuckets([b('standard'), b('fast'), b('fast-us')])), range('today'), { key: 'usage', dir: 'desc' }, 0).rows
+  const price = (tier: string): string => String(rows.find((r) => r.tier === tier)?.price)
+  assert.match(price('fast'), /^\$10\.00 \/ \$50\.00 per 1M, list as of /)
+  assert.match(price('fast-us'), /^\$10\.00 \/ \$50\.00 per 1M, list as of /)
+  assert.match(price('standard'), /^\$5\.00 \/ \$25\.00 per 1M, list as of /)
+})
+
+// 2.1.1 audit A4-6: a reported window whose reset has passed ended — its row is the trailing span until a reading names the
+// next one, as the card says "reset due".
+test('2.1.1 audit A4-6: a reported window whose reset has passed is no "current" window — the row falls back to the trailing span; one still running keeps its bounds', () => {
+  const now = Date.UTC(2026, 9, 3, 15, 0)
+  const passed = totalsWindowSpans(now, [{ windowMinutes: 300, resetsAt: Date.UTC(2026, 9, 3, 10, 0) }] as never)
+  assert.deepEqual(passed[0], { label: passed[0].label, reported: false, fromMs: now - 300 * 60_000, toMs: now })
+  const running = totalsWindowSpans(now, [{ windowMinutes: 300, resetsAt: Date.UTC(2026, 9, 3, 17, 0) }] as never)
+  assert.deepEqual(running[0], { label: running[0].label, reported: true, fromMs: Date.UTC(2026, 9, 3, 12, 0), toMs: now })
+})
+
+// 2.1.1 audit A4-15: the Flash rows' full-rate rule starts on the announced day and was read on GEMINI_CHECKED; a range in
+// 2027 named the announced day as the day the list price was read.
+test('2.1.1 audit A4-15: a row priced by a rule announced ahead names the day the price was read, never the announced one', () => {
+  const day = '2027-01-05'
+  // A snapshot that names Gemini CLI among its writers (`sources`, 2.0), or its buckets are a 1.15 build's and read again.
+  const agg = Aggregator.fromSnapshot({
+    version: 9, buckets: [{ ...emptyBucket('gemini', 'gemini-3.8-flash', false, 'standard', 'd', null, day), input: 1_000_000, output: 1_000, requests: 1, outputFinal: 1 }],
+    cursors: {}, pending: {}, sessions: {}, attribution: 'none', sources: ['claude', 'codex', 'gemini'],
+    rollup: { lastRun: 0, hourRetentionDays: 0, retentionDays: 0 }, firstIngest: NOW - 86_400_000,
+  } as Snapshot, 'none')
+  const r: DayRange = { from: day, to: day, label: 'Custom', preset: 'custom' } as DayRange
+  const row = modelTable(ctxOf(agg, { sources: ['gemini'] }), r, { key: 'usage', dir: 'desc' }, 0).rows[0]
+  assert.match(String(row.price), new RegExp(`list as of ${GEMINI_CHECKED}$`))
+  assert.doesNotMatch(String(row.price), /2027-01-01/)
 })

@@ -85,6 +85,19 @@ This project follows [Semantic Versioning](https://semver.org/).
   text selection carried over the editor); only a press inside the section holds its redraw back.
 * **The details of an agent opened right after its launch stay open.** Once its transcript was read, the panel
   closed and said the node was no longer in the tree, of an agent running in it.
+* **A fast-mode row of the Models table names the rates it was costed at.** A Claude Opus 5 (or 4.8, 5.5, GPT-6 Astra)
+  row in fast mode showed the standard rates in its Price column while its cost was at the fast ones.
+* **"Avg per active day" and "Active days" leave rolled-up months out.** A month folded into one bucket (rollouts older
+  than `tokenPace.retentionDays`) counted as one active day carrying a month of usage, so a long range read an average
+  several times too high; the month still counts in the range's usage, requests and cost.
+* **A compact quota item says "reset due" once** — it read `CC reset due·reset due` (or the passed clock time) for a
+  window whose reset had passed.
+* **The Tokens table's "Current 5 h window" no longer sums a window that has ended.** Once its reset has passed
+  without a newer reading, the row is the trailing span, as the card above says *reset due*.
+* **Figures at a unit's border read as the next unit:** `1M` instead of `1,000K` (and `1G` for `1,000M`), `1h` / `1 h
+  ago` instead of `60m` / `60 min ago`, `2d` instead of `48h`.
+* **A price read ahead of its start names the day it was read.** From 2027 a Gemini Flash row's Price column would have
+  said `list as of 2027-01-01`, the day Google announced the full rate for, not the day it was read.
 
 ### Internal
 

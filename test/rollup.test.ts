@@ -905,3 +905,40 @@ test('2.1.2 C4 (audit V-1): the verifier\'s case — 60 daily replies, rolled up
   assert.equal(r.buckets, 0)
   assert.equal(inputOf(reread), 6000)
 })
+
+test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read neither holds nor counted — under project a carried one grows the unattributed key; one the re-read counted and has let go (more than 4000 replies read after it) is not taken, so its growth is never counted twice; the newest Codex turn is the newer of the two', () => {
+  const stored = new Aggregator()
+  stored.timeConfig = utc
+  const T = NOW - 2 * 3_600_000
+  const open = (id: string, output: number, final = false): string =>
+    claudeLine({ id, ts: T, cwd: null, sessionId: null, final, usage: { input: 100, output } })
+  // Two replies open at the save: X (its transcript missed by the re-read) and Y (read by the re-read, then let go).
+  stored.addClaudeLine(open('msg_v3_X', 5), CTX)
+  stored.addClaudeLine(open('msg_v3_Y', 5), CTX)
+  const snap = snapOf(stored)
+  const reread = rereadUnder('project')
+  // Y grew to 50 by the time the re-read read it, and 4000 other replies came after it.
+  reread.addClaudeLine(open('msg_v3_Y', 50), projectCtx('-home-u-a'))
+  for (let i = 0; i < 4000; i++) reread.addClaudeLine(r2Line(`msg_v3_fill_${i}`, T - DAY, 1), projectCtx('-home-u-a'))
+  reread.carryHistory(Aggregator.carryFrom(snap), NOW, 'max')
+  const output = (): number => reread.all().reduce((n, b) => n + b.output, 0) - 4000
+  // After the carry: X's 5 is a remainder (max per cell: the stored hour holds 10, the re-read 50 there) — the cell's
+  // larger figure stands.
+  assert.equal(output(), 50)
+  reread.addClaudeLine(open('msg_v3_X', 400, true), projectCtx('-home-u-a'))
+  reread.addClaudeLine(open('msg_v3_Y', 400, true), projectCtx('-home-u-a'))
+  // X's growth (395) is counted, into the unattributed key its first line had; Y's is not counted again from the stored 5.
+  assert.equal(output(), 50 + 395)
+  const x = reread.all().filter((b) => b.hour === hourIndex(T) && b.project === '')
+  assert.equal(x.reduce((n, b) => n + b.output, 0), 395)
+  assert.ok(output() <= 400 + 400, 'counted twice')
+  // The newest Codex turn (the Codex card's last-turn line): the stored one where the re-read has none or an older one,
+  // the re-read's where it is newer.
+  const withTurn = { ...snap, codexLast: { at: NOW - 60_000, model: 'gpt-5.4' } }
+  const none = rereadUnder('project')
+  none.carryHistory(Aggregator.carryFrom(withTurn), NOW, 'max')
+  assert.deepEqual(none.codexLastTurn(), { at: NOW - 60_000, model: 'gpt-5.4' })
+  const newer = Aggregator.fromSnapshot({ ...snapOf(rereadUnder('none')), codexLast: { at: NOW - 30_000, model: 'gpt-5.5' } })
+  newer.carryHistory(Aggregator.carryFrom(withTurn), NOW, 'before')
+  assert.deepEqual(newer.codexLastTurn(), { at: NOW - 30_000, model: 'gpt-5.5' })
+})

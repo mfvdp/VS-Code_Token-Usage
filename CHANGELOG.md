@@ -118,6 +118,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Audit round 2 (C4, V-2): `carryHistory` hands no stored read position over whose inode a re-read position of the same
   provider (one without the agent tables, as `MovedCursors`) holds under another path. Before (since C3), a Codex
   rollout archived between the stored save and the re-read, and unarchived later, was read again from the stored offset.
+* Audit round 2 (C4, V-3): `carryHistory` takes the stored open messages (`pending`) the re-read neither holds nor
+  counted (not in its `claudeSeen`), then `trimPending()`, and the newer `codexLast`. Before, the later lines of a reply
+  streaming at the save, in a file the re-read could not read, were passed over as a copy (output, final mark and tool
+  calls lost). A reply the re-read counted and let go is not taken: its stored figures are older.
 
 ## 2.1.1 — <date set at publish>
 

@@ -4404,8 +4404,9 @@ export class Aggregator {
    * Beside the buckets: the first ingest is the earlier of the two; a tool row keeps the larger of its two counts
    * (a new name within `TOOL_NAME_CAP`, else the day is marked short); with attribution on, the session record of a
    * transcript the re-read did not meet is kept, and the label of every project a remainder names. The read positions
-   * are the re-read's and the stored ones it has none for (2.1.2 C3, below); the open messages and the agent tables are
-   * the re-read's.
+   * are the re-read's and the stored ones it has none for (2.1.2 C3, below); the open messages are the re-read's and the
+   * stored ones it neither holds nor counted (2.1.2 C4, audit V-3), the newest Codex turn the newer of the two, and the
+   * agent tables the re-read's.
    *
    * 2.1.2 C2 (audit L-2), `rule` `before` (*Re-read Token History*): per provider, the first local day the re-read
    * produced (`firstDays`) splits the history. A stored cell that begins on or after that day is dropped — the re-read
@@ -4581,6 +4582,29 @@ export class Aggregator {
         this.noteProject(rec.project, label ? label.lastTs : rec.lastTs, null)
         result.sessions++
       }
+    }
+    // 2.1.2 C4 (audit V-3): the stored open messages the re-read neither holds nor counted — a reply still streaming at
+    // the save whose transcript the re-read missed (it could not be opened, its directory could not be walked) — so its
+    // later lines add their growth, their tool calls and the final mark as without a re-read, not passed over as a copy
+    // (its id is among the stored counted ones carried below). One the re-read counted and has let go (more than 4000
+    // replies read after it) is not taken: its stored figures are older than the ones the re-read counted, and its growth
+    // would be counted twice. Under project or session one from a snapshot without projects grows the unattributed key.
+    // Asked before the stored counted ids join the re-read's.
+    {
+      let carried = 0
+      for (const [id, p] of old.pending) {
+        if (this.pending.has(id) || this.claudeCounted(claudeIdHash(id))) continue
+        const q = structuredClone(p)
+        if (on && q.project === undefined) q.project = UNATTRIBUTED
+        this.pending.set(id, q)
+        carried++
+      }
+      if (carried > 0) this.trimPending()
+    }
+    // The newest Codex turn (the Codex card's last-turn line) is the newer of the two: a rollout the re-read missed keeps
+    // it. A Codex rollout's and a Gemini CLI recording's own counting state rides on its read position (above).
+    if (old.codexLastValue !== null && (this.codexLastValue === null || old.codexLastValue.at > this.codexLastValue.at)) {
+      this.codexLastValue = { ...old.codexLastValue }
     }
     // 2.1.2 C2 (audit L-2): the counted Claude message ids of the days before the re-read's own first one — the replies
     // the carried history holds, so a copy of one in a resumed session is not counted beside it. 2.1.2 C3 (audit R-1):

@@ -687,3 +687,48 @@ for (const rule of ['max', 'before'] as const) {
     assert.deepEqual(tot(reread), { input: 5000, requests: 5 })
   })
 }
+
+for (const rule of ['max', 'before'] as const) {
+  test(`2.1.2 C4 (audit V-3): a reply still streaming at the stored save, its transcript unreadable during the re-read (rule ${rule}) — the stored open message is carried, so its later lines add their growth, its tool call and its final mark as without a re-read`, async (t) => {
+    const dir = tmpDir('scan')
+    const home = path.join(dir, 'claude-home')
+    const slug = path.join(home, 'projects', '-home-t-p')
+    fs.mkdirSync(slug, { recursive: true })
+    configureRoots({ claude: [home], codex: [path.join(dir, 'cx')], gemini: [path.join(dir, 'gm')] })
+    const ctx = { attribution: 'project', projectSalt: 'salt', hashProjects: true } as const
+    const T0 = Date.now() - 600_000
+    const live = path.join(slug, 'live-1.jsonl')
+    const other = path.join(slug, 'other-1.jsonl')
+    fs.writeFileSync(other, `${claudeLine({ id: 'm_v3_other', ts: T0 - 3 * 86_400_000, usage: { input: 1, output: 1 }, final: true })}\n`)
+    // The first content block of reply X: output so far 5, not final.
+    fs.writeFileSync(live, `${claudeLine({ id: 'm_v3_X', ts: T0, usage: { input: 100, output: 5 } })}\n`)
+    const stored = new Aggregator()
+    await scan(stored)
+    const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+    fs.chmodSync(live, 0o000)
+    let faulted = false
+    try { fs.closeSync(fs.openSync(live, 'r')) } catch { faulted = true }
+    const reread = Aggregator.fromSnapshot(undefined, 'project')
+    try {
+      await scan(reread, { ctx })
+    } finally {
+      fs.chmodSync(live, 0o644)
+    }
+    if (!faulted) {
+      t.skip('running with the right to read any file: the fault cannot be made')
+      return
+    }
+    reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), rule, (f) => fs.existsSync(f))
+    // The rest of reply X: a tool_use block and the final usage.
+    fs.appendFileSync(live, `${claudeLine({ id: 'm_v3_X', ts: T0 + 20_000, usage: { input: 100, output: 400 }, final: true, tools: [{ name: 'Bash' }] })}\n`)
+    await scan(reread, { ctx, files: [live] })
+    // The same files with no re-read at all.
+    const plain = new Aggregator()
+    await scan(plain)
+    const tot = (a: Aggregator) => a.all().reduce((n, b) => ({ input: n.input + b.input, output: n.output + b.output, requests: n.requests + b.requests, final: n.final + b.outputFinal }), { input: 0, output: 0, requests: 0, final: 0 })
+    assert.deepEqual(tot(reread), tot(plain))
+    assert.deepEqual(tot(reread), { input: 101, output: 401, requests: 2, final: 2 })
+    assert.equal(reread.claudeCopiesSkipped, 0, 'the later line was passed over as a copy')
+    assert.equal(reread.tools().rows.filter((r) => r.name === 'Bash').reduce((n, r) => n + r.calls, 0), 1)
+  })
+}

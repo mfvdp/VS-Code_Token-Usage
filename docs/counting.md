@@ -264,6 +264,8 @@ position the reading did not meet is kept as it was — not the one of a Codex r
 between, which the reading met under its new path —: a file it could not open (locked, no permission) or whose
 directory it could not walk (a share or a disk away) is read on from where it was, so only what is added to it is
 counted, and a file that is gone is marked by the next sweep and replaced by its fingerprint after 45 days, as above.
+A Claude Code reply still being written when the snapshot was saved, in a file the reading could not read, goes on
+from where it was: its later lines add what they add, as they would have without the reading.
 Switching off and on again changes no total. The hours are compared with the stored days they were folded into, so a
 time zone or day boundary changed since (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, a laptop in another zone)
 counts nothing twice — for days formed by 2.1.2 or later; days formed before, or while a 2.1.1 window saved the

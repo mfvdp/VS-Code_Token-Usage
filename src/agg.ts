@@ -316,6 +316,9 @@ const BUCKET_COUNTERS = [
   'input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'requests', 'outputFinal', 'webSearch', 'webFetch',
 ] as const
 
+/** 2.1.2 C5 (audit B-2): the figures of an open message (`PendingMessage`) — the bucket's, less the counts of replies. */
+const PENDING_COUNTERS = ['input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'webSearch', 'webFetch'] as const
+
 /**
  * 2.1.2 C1 (audit A1-3): how long a read position is kept after a full sweep last found its file gone — beyond Claude
  * Code's and Gemini CLI's 30-day deletion, with two weeks of slack for a directory that was away (a disk, a share) —
@@ -4597,6 +4600,8 @@ export class Aggregator {
       return first !== undefined && day >= first
     }
     const touched = new Set<Bucket>()
+    // 2.1.2 C5 (audit B-2): per cell, what the stored side added beyond the re-read — the open messages below take from it.
+    const added = new Map<string, Record<string, number>>()
     for (const [k, s] of stored) {
       if (rereadAlone(s.cell.source, cellFirstDay(s.cell))) continue
       const r = reread.get(k)
@@ -4609,6 +4614,9 @@ export class Aggregator {
           if (!(excess > 0)) continue
           const give = Math.min(excess, left)
           left -= give
+          let mine = added.get(k)
+          if (!mine) { mine = zero(); added.set(k, mine) }
+          mine[f] += give
           const c = s.cell
           const b = this.get(c.source, c.res, c.hour, c.day, c.model, c.isSub, c.tier, on ? p : undefined)
           b[f] += give
@@ -4674,6 +4682,36 @@ export class Aggregator {
     // replies read after it) is not taken: its stored figures are older than the ones the re-read counted, and its growth
     // would be counted twice. Under project or session one from a snapshot without projects grows the unattributed key.
     // Asked before the stored counted ids join the re-read's.
+    // 2.1.2 C5 (audit B-2): one both sides hold open — the re-read read a fork's copy of its first lines while the original,
+    // with later ones, could not be read — takes, counter by counter, the stored figure where it is larger, as far as the
+    // carry added the stored excess of its cell to the buckets (under `before` a cell from the first day on adds none, and
+    // where the re-read's figure of the cell was the larger one neither); final when the re-read's is, or the stored one
+    // is and the carry added a final reply to its cell. Its tool calls take the larger count per name, as the tool rows.
+    // Before, the re-read's older figures stood beside the stored larger ones in the buckets, and the original's next line
+    // added its growth from the older figure: counted twice.
+    for (const [id, q] of [...this.pending]) {
+      const p = old.pending.get(id)
+      if (p === undefined) continue
+      const left = added.get(bucketKey(cellOf(emptyBucket('claude', q.model, q.isSub, q.tier, 'h', q.hour, q.day))))
+      if (left !== undefined) {
+        for (const f of PENDING_COUNTERS) {
+          const excess = (p[f] ?? 0) - (q[f] ?? 0)
+          if (!(excess > 0) || !(left[f] > 0)) continue
+          const take = Math.min(excess, left[f])
+          left[f] -= take
+          q[f] = (q[f] ?? 0) + take
+        }
+        if (p.final && !q.final && left.outputFinal > 0) { q.final = true; left.outputFinal-- }
+      }
+      if (p.tools !== undefined) {
+        const tools = q.tools ?? (q.tools = {})
+        for (const [name, n] of Object.entries(p.tools)) if (n > (tools[name] ?? 0)) tools[name] = n
+      }
+      if (p.toolIds !== undefined) {
+        const ids = q.toolIds ?? (q.toolIds = [])
+        for (const t of p.toolIds) if (!ids.includes(t) && ids.length < TOOL_IDS_PER_MESSAGE) ids.push(t)
+      }
+    }
     {
       let carried = 0
       for (const [id, p] of old.pending) {

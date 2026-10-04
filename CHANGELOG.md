@@ -176,6 +176,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`formedDaysEnd`, over all providers) when that is later than its horizon. Before, with `tokenPace.hourRetentionDays`
   raised it started at the new horizon, before the days 2.1.1 had folded; after a later zone change a switch compared
   their hours under the new zone and counted usage near midnight twice (8,800 → 12,800 in the verifier's case).
+* Audit round 2 (C5, B-2, found by the generated histories at 120 steps): where both sides of a carry hold a Claude
+  reply open, the re-read's open message takes, counter by counter, the stored figure where it is larger — as far as the
+  carry added the stored excess of that cell to the buckets (none under `before` from the first day on, none where the
+  re-read's figure of the cell was larger) —, final when the carry added the stored final reply; tool calls the larger
+  per name. Before, the re-read had read a fork's copy of the reply's first lines, the buckets kept the stored larger
+  figures, and the original's next line added its growth from the copy's: output 442 → 692 for a truth of 478.
 
 ## 2.1.1 — <date set at publish>
 

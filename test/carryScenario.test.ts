@@ -630,6 +630,7 @@ test(`2.1.2 C4 (audit L-5): ${COUNT} generated histories (seeds ${FIRST}–${FIR
  */
 const PINNED_LONG: Array<[number, number, string]> = [
   [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone'],
+  [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures'],
 ]
 
 for (const [seed, steps, what] of PINNED_LONG) {

@@ -764,6 +764,55 @@ for (const rule of ['max', 'before'] as const) {
   })
 }
 
+// 2.1.2 C5 (audit B-2, found by the generated histories at 120 steps, seed 600098): a reply still being written whose first
+// lines a fork copied, the original's directory unreadable during the re-read — the re-read holds the reply open at the
+// copy's older figures while the carry keeps the stored, larger ones in the buckets.
+for (const [rule, newInCell] of [['max', false], ['before', false], ['max', true]] as const) {
+  test(`2.1.2 C5 (audit B-2): a reply both sides hold open, the re-read at a fork's older figures (rule ${rule}${newInCell ? ', a new reply of the re-read in the same hour' : ''}) — the open message takes the stored figures where the carry kept them in the buckets, so the original's next line adds only its growth`, async (t) => {
+    const dir = tmpDir('scan')
+    const home = path.join(dir, 'claude-home')
+    const p0 = path.join(home, 'projects', '-home-t-p0')
+    const p1 = path.join(home, 'projects', '-home-t-p1')
+    fs.mkdirSync(p0, { recursive: true })
+    fs.mkdirSync(p1, { recursive: true })
+    configureRoots({ claude: [home], codex: [path.join(dir, 'cx')], gemini: [path.join(dir, 'gm')] })
+    const attribution = rule === 'max' ? 'project' : 'none'
+    const ctx = { attribution, projectSalt: 'salt', hashProjects: true } as const
+    // Ten minutes into an hour two hours back: X and Y share one hour.
+    const T0 = Math.floor(Date.now() / 3_600_000) * 3_600_000 - 2 * 3_600_000 + 600_000
+    const x = (output: number, final = false): string => `${claudeLine({ id: 'm_b2_X', ts: T0, final, cwd: null, sessionId: null, usage: { input: 100, output } })}\n`
+    const original = path.join(p0, 'sess-a.jsonl')
+    const fork = path.join(p1, 'sess-b.jsonl')
+    fs.writeFileSync(original, x(14) + x(228))
+    const stored = new Aggregator()
+    await scan(stored)
+    // claude --resume --fork-session: the conversation so far copied into a new transcript; the original goes on.
+    fs.copyFileSync(original, fork)
+    fs.appendFileSync(original, x(442))
+    await scan(stored)
+    const snap = JSON.parse(JSON.stringify(stored.toSnapshot()))
+    // Written in the fork after the save, in the same hour: the re-read's figure of that cell is the larger one.
+    if (newInCell) fs.appendFileSync(fork, `${claudeLine({ id: 'm_b2_Y', ts: T0 + 1000, final: true, cwd: null, sessionId: null, usage: { input: 10, output: 1000 } })}\n`)
+    fs.chmodSync(p0, 0o000)
+    const reread = Aggregator.fromSnapshot(undefined, attribution)
+    try {
+      if (fs.existsSync(original)) { t.skip('running with the right to read any file: the fault cannot be made'); return }
+      await scan(reread, { ctx })
+      // The host's order: the carry right after the re-read, the directory still unreadable.
+      reread.carryHistory(Aggregator.carryFrom(snap), Date.now(), rule, transcriptMayBeThere)
+    } finally {
+      fs.chmodSync(p0, 0o755)
+    }
+    const output = (a: Aggregator): number => a.all().reduce((n, b) => n + b.output, 0)
+    assert.equal(output(reread), newInCell ? 228 + 1000 : 442, 'the carry: per cell the larger of the two')
+    fs.appendFileSync(original, x(478, true))
+    await scan(reread, { ctx })
+    // The truth: X at its final 478 (and Y's 1000).
+    assert.equal(output(reread), newInCell ? 478 + 1000 : 478, newInCell ? 'X\'s growth lost: the open message took figures the buckets do not hold' : 'X\'s growth counted from the fork\'s older figure')
+    assert.equal(reread.all().reduce((n, b) => n + b.outputFinal, 0), newInCell ? 2 : 1)
+  })
+}
+
 test('2.1.2 C4 (audit F-2, found by the generated histories): Re-read Token History (before) while a directory of transcripts cannot be walked — the host\'s check finds its files possibly there (the stat refused, not "no such file"), so the provider keeps the larger-of-two rule; its stored usage stays, and once the directory is readable the file is read on and a new reply counted once', async (t) => {
   const dir = tmpDir('scan')
   const readable = path.join(dir, 'claude-a')

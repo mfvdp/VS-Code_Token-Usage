@@ -29,6 +29,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   70,000 instead of 130,000 and, on GPT-5.6 Terra, an API cost of $0.278 instead of $0.248. The stored history shows the
   corrected usage at once; a day before 4 December 2026 keeps its writes at the input rate. The cache economy's Codex
   row subtracts what the writes cost, as Claude Code's does, and says so.
+* Usage of a pricing tier this version does not know — recorded by a later version before a downgrade, or in an edited
+  state file — was priced at the standard rates without a mark (a long-context US request at the short-context price,
+  without the US surcharge). Its tokens are counted as before and reported as unpriced, so the cost is marked a lower
+  bound.
 
 ### Changed
 
@@ -114,6 +118,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   Summary, the Models table, the export and the status bar.
 * Review round 3 (F1, R5-8): `googleRule` takes the day the page was read (`GEMINI_CHECKED`, or `PRICES_RECHECKED` for
   the Gemini 4 rows); `GEMINI_4_ARGON_ROUTED` is the day Argon's rule ends and Carbon's rates begin for it.
+* Review round 3 (F1, R6-6): `TIERS` in src/prices.ts, a record over the `Tier` union (a tier added to the type fails
+  the build until it has a place there); `tierUnknown` answers `no price` for a tier outside it, and the aggregator's
+  cost reports such a bucket among the unpriced models. The snapshot restore keeps the bucket.
 
 ## 2.1.2 — <date set at publish>
 

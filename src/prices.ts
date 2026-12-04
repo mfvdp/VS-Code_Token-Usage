@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { cacheRuleOf, freshInput } from './adapters/read'
-import { Bucket, Source } from './types'
+import { Bucket, Source, Tier } from './types'
 
 /**
  * Provider list prices, in USD per 1M tokens, as dated rules.
@@ -768,6 +768,20 @@ function fastRates(p: ModelPrice, baseInput: number): ModelPrice {
   }
 }
 
+/**
+ * 2.1.3 F1 (review R6-6): every tier this build prices. A bucket of another tier — one a later version files (a
+ * downgrade) or a hand-edited snapshot holds — is not priced at the standard rates: `tierUnknown` answers 'no price',
+ * so its tokens are unpriced and every view marks the total a lower bound. The record names each member of `Tier` once,
+ * so a tier added to the type without a place here fails the build.
+ */
+const TIER_SET: Readonly<Record<Tier, true>> = Object.freeze({ standard: true, fast: true, us: true, 'fast-us': true, long: true })
+export const TIERS: readonly Tier[] = Object.freeze(Object.keys(TIER_SET) as Tier[])
+
+/** 2.1.3 F1 (review R6-6): a tier this build prices (`TIERS`) — an own key of the record, never one of Object's. */
+export function isKnownTier(tier: unknown): tier is Tier {
+  return typeof tier === 'string' && Object.prototype.hasOwnProperty.call(TIER_SET, tier)
+}
+
 function isFast(b: Bucket): boolean {
   return b.tier === 'fast' || b.tier === 'fast-us'
 }
@@ -793,7 +807,9 @@ function longRates(p: ModelPrice): ModelPrice {
  * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3); null
  * when the tier is priced.
  */
-function tierUnknown(b: Bucket, price: ModelPrice): 'fast rate unknown' | 'long-context rate unknown' | null {
+function tierUnknown(b: Bucket, price: ModelPrice): 'no price' | 'fast rate unknown' | 'long-context rate unknown' | null {
+  // 2.1.3 F1 (review R6-6): a tier this build does not know has no rate on file at all.
+  if (!isKnownTier(b.tier)) return 'no price'
   if (isFast(b) && !price.fast) return 'fast rate unknown'
   if (b.tier === 'long' && !price.long) return 'long-context rate unknown'
   return null

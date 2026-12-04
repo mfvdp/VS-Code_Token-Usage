@@ -5300,7 +5300,12 @@ export class Aggregator {
       }
       if (c.unpriced) {
         if (c.reason === 'long-context rate unknown') out.longUnpricedTokens += billable(b)
-        else out.fastUnpricedTokens += billable(b)
+        else if (c.reason === 'fast rate unknown') out.fastUnpricedTokens += billable(b)
+        else {
+          // 2.1.3 F1 (review R6-6): a bucket of a tier this build does not know — no price, as an unknown model.
+          unpriced.add(b.model)
+          out.unpricedTokens += billable(b)
+        }
         continue
       }
       out.usd += c.usd

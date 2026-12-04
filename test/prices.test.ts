@@ -25,6 +25,7 @@ import {
   WEB_SEARCH_USD_PER_1K,
   PriceRule,
   PricingOptions,
+  TIERS,
   cacheRatesOf,
   costOfBucket,
   isCustomPricing,
@@ -36,7 +37,8 @@ import {
   resetPriceMemos,
   ruleForDay,
 } from '../src/prices'
-import { addDays } from '../src/time'
+import { Aggregator, billable } from '../src/agg'
+import { TimeConfig, addDays } from '../src/time'
 import { Bucket, Source, Tier, emptyBucket } from '../src/types'
 
 const M = 1_000_000
@@ -1136,4 +1138,38 @@ test('2.0 §3 B3 rule 1 (§7a Q11): a Gemini model the page does not list is unp
   assert.equal(costOfBucket(geminiBucket('gemini-2.5-pro-002', GEMINI_CHECKED, { input: M })), null)
   const family = costOfBucket(geminiBucket('gemini-2.5-pro-002', GEMINI_CHECKED, { input: M }), { unknownModel: 'family' })
   assert.deepEqual([family?.usd, family?.confidence, family?.family], [1.25, 'family', 'gemini-2.5-pro'])
+})
+
+test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unpriced with no price — never priced at the standard rates — and the snapshot keeps its tokens', () => {
+  // Every member of Tier is priced: TIERS is a record over the union (prices.ts), so a tier added to the type without a
+  // place there fails the build.
+  assert.deepEqual([...TIERS], ['standard', 'fast', 'us', 'fast-us', 'long'])
+  assert.ok(Object.isFrozen(TIERS))
+  for (const tier of TIERS) {
+    const c = costOfBucket(bucket({ model: 'claude-opus-5', tier, input: M, output: M }))
+    assert.notEqual(c?.reason, 'no price', tier)
+  }
+  // The review's case (gemini-2.5-pro, 1M in + 1M out): 'long-us' was priced at the standard $11.25, without the US
+  // factor; a later tier, a hand edit, a key of Object's prototype — all unpriced now.
+  for (const tier of ['long-us', 'fast-long', 'priority', 'flex', '', 'toString', '__proto__', 'constructor']) {
+    for (const b of [geminiBucket('gemini-2.5-pro', GEMINI_CHECKED, { input: M, output: M, tier: tier as Tier }),
+      bucket({ model: 'claude-opus-5', tier: tier as Tier, input: M, output: M }),
+      bucket({ source: 'codex', model: 'gpt-5.5', tier: tier as Tier, input: M, output: M })]) {
+      const c = costOfBucket(b)
+      assert.deepEqual([c?.unpriced, c?.reason, c?.usd, c?.listUsd], [true, 'no price', 0, 0], `${b.model} ${tier}`)
+      const custom = costOfBucket(b, { overrides: { [b.model]: { input: 1, output: 1 } }, multiplier: 0.5 })
+      assert.deepEqual([custom?.unpriced, custom?.reason], [true, 'no price'], `${b.model} ${tier} with an override`)
+    }
+  }
+  // The aggregator: the bucket is restored (its tokens are real), its tokens and model are reported unpriced — a lower
+  // bound, as an unknown model's — and the priced buckets beside it are summed as before.
+  const utc: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
+  const snap = new Aggregator().toSnapshot()
+  const known = bucket({ model: 'claude-opus-5', input: M, output: M, day: '2026-09-10' })
+  const odd = { ...bucket({ model: 'claude-sonnet-5', input: 2 * M, output: M, day: '2026-09-10' }), tier: 'priority' as Tier }
+  const back = Aggregator.fromSnapshot(JSON.parse(JSON.stringify({ ...snap, buckets: [known, odd] })))
+  assert.equal(back.toSnapshot().buckets.length, 2, 'the bucket of an unknown tier is kept')
+  const c = back.cost('2026-09-10', '2026-09-10', utc, {})
+  close(c.usd, costOf(known).usd)
+  assert.deepEqual([c.unpricedModels, c.unpricedTokens, c.fastUnpricedTokens, c.longUnpricedTokens], [['claude-sonnet-5'], billable(odd), 0, 0])
 })

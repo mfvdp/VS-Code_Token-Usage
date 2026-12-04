@@ -3940,6 +3940,8 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   assert.ok(cost.includes(`prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **${longDay(PRICES_RECHECKED)}** (2.1.3)`), 'docs/cost.md does not date the second read of the pages')
   assert.ok(cost.includes(`**Gemini 4 Argon** is deprecated: $4 / $0.20 / $20 until ${longDay(GEMINI_4_ARGON_ROUTED)}`), 'docs/cost.md does not name the Gemini 4 rows')
   assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
+  // 2.1.3 F1 (review R6-6): a tier this build does not know is unpriced, never priced at the standard rates.
+  assert.ok(cost.includes('is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no price on file*)'), 'docs/cost.md does not say what happens to a tier this version does not know')
   assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')
   // The footnote example, built from the constants as the page's footnote is (viewModel.ts laterChecksText).
   // 2.0 P11 (pinned and changed: the example is laterChecksText's own text under All — since 2.0 P7 more than

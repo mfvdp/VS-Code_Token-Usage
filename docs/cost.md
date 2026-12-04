@@ -113,6 +113,9 @@ Opus 5.5's rates, the newest priced Opus.
   Billing it at the standard rate would understate fast turns by a factor of two or more.
 * **US-only inference** (`usage.inference_geo === "us"`) carries a **1.1×** surcharge, applied to
   the token cost of those buckets.
+* **A tier this version does not know** — one a later version recorded before a downgrade, or an edited state file —
+  is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no
+  price on file*), so the total says it is a lower bound.
 * **Web search** is billed per call, not per token: **$10 per 1,000 searches** (Anthropic). Web
   fetch is free. Codex reports no such counter and contributes nothing there.
 

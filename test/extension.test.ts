@@ -24,6 +24,7 @@
 import { strict as assert } from 'node:assert'
 import { spawn } from 'node:child_process'
 import { test } from 'node:test'
+import { budget } from './helpers/budget'
 import * as fs from 'fs'
 import * as path from 'path'
 import {
@@ -61,7 +62,7 @@ test('activation reads the synthetic transcripts, fills the status bar and relea
   const { ctx } = host
 
   // --- activation does not wait for the scan -------------------------------
-  assert.ok(host.elapsedMs < 2000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `activate() took ${host.elapsedMs} ms`)
+  assert.ok(host.elapsedMs < budget(2000), `activate() took ${host.elapsedMs} ms`)
   // Only microtasks have run since `void bootstrap()`, so the cold scan cannot be done.
   // (1.12 D6, pinned and changed: "reading history …" — no space before the English ellipsis.)
   assert.equal(state.textOf(TOKENS_ITEM), '$(sync~spin) reading history…')

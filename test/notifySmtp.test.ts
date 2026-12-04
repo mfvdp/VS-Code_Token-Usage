@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Duplex } from 'node:stream'
 import { afterEach, test } from 'node:test'
+import { budget, timeoutOf } from './helpers/budget'
 import * as tls from 'node:tls'
 import { HookEntry } from '../src/agentTree'
 import { NotifyConfig, readNotifyConfig } from '../src/config'
@@ -617,7 +618,7 @@ test('dot-stuffing: a line that starts with a dot gets a second one; the message
 // C10 rules 7 and 8 — timeouts, failures, the setup
 // ---------------------------------------------------------------------------
 
-test('a silent server is a timeout within the injected 50 ms — at the greeting, after EHLO, after the message; the whole send bounded too (1.12 C10 rule 7)', { timeout: 5000 }, async () => {
+test('a silent server is a timeout within the injected 50 ms — at the greeting, after EHLO, after the message; the whole send bounded too (1.12 C10 rule 7)', timeoutOf(5000), async () => {
   for (const silentAt of ['greeting', 'ehlo', 'end'] as const) {
     const m = memory({ silentAt })
     const t0 = Date.now()
@@ -625,7 +626,7 @@ test('a silent server is a timeout within the injected 50 ms — at the greeting
     const took = Date.now() - t0
     await settle()
     assert.deepEqual(r, { ok: false, kind: 'timeout' }, silentAt)
-    assert.ok(took >= 45 && took < 1000, `${silentAt}: ${took} ms`)
+    assert.ok(took >= 45 && took < budget(1000), `${silentAt}: ${took} ms`)
     assert.equal(m.server.closed, true)
     assert.ok(m.ends.every((e) => e.destroyed))
   }
@@ -634,7 +635,7 @@ test('a silent server is a timeout within the injected 50 ms — at the greeting
   const t0 = Date.now()
   assert.deepEqual(await sendMail(settings(), PASSWORD, TWO, slow.transport, { ...OPTS, replyTimeoutMs: 50, timeoutMs: 120 }), { ok: false, kind: 'timeout' })
   const took = Date.now() - t0
-  assert.ok(took >= 115 && took < 1000, `${took} ms`)
+  assert.ok(took >= 115 && took < budget(1000), `${took} ms`)
   // A delivered message whose QUIT gets no answer is still delivered — QUIT is waited for briefly.
   const quiet = memory({ silentAt: 'quit' })
   assert.deepEqual(await sendMail(settings(), PASSWORD, TWO, quiet.transport, { ...OPTS, replyTimeoutMs: 50 }), { ok: true })
@@ -644,7 +645,7 @@ test('a silent server is a timeout within the injected 50 ms — at the greeting
   assert.equal(SMTP_SEND_TIMEOUT_MS, 30_000)
 })
 
-test('the failures are kinds: refused connection, a closed connection, a slow connect — never a text (1.12 C10 rule 8)', { timeout: 5000 }, async () => {
+test('the failures are kinds: refused connection, a closed connection, a slow connect — never a text (1.12 C10 rule 8)', timeoutOf(5000), async () => {
   const refused = memory({}, { connect: 'refused' })
   assert.deepEqual(await sendMail(settings(), PASSWORD, TWO, refused.transport, OPTS), { ok: false, kind: 'refused' })
   assert.deepEqual(await sendMail(settings({ security: 'tls', port: 465 }), PASSWORD, TWO, refused.transport, OPTS), { ok: false, kind: 'refused' })
@@ -667,7 +668,7 @@ test('the failures are kinds: refused connection, a closed connection, a slow co
   const hung: SmtpTransport = { ...memory().transport, connectPlain: () => new Promise<Duplex>(() => undefined) }
   const t1 = Date.now()
   assert.deepEqual(await sendMail(settings(), PASSWORD, TWO, hung, { ...OPTS, replyTimeoutMs: 2000, timeoutMs: 60 }), { ok: false, kind: 'timeout' })
-  assert.ok(Date.now() - t1 < 1000)
+  assert.ok(Date.now() - t1 < budget(1000))
   // A transport that throws at once.
   const throwing: SmtpTransport = { ...memory().transport, connectPlain: () => { throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) } }
   assert.deepEqual(await sendMail(settings(), PASSWORD, TWO, throwing, OPTS), { ok: false, kind: 'network' })

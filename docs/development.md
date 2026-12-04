@@ -57,6 +57,11 @@ and its own activations, none waiting on another's — and the generated histori
 runs a fresh batch in the first file, and the second then skips its tests. A test that needs what an earlier one left
 behind is a test that fails alone; each makes its own.
 
+A test that measures how long something took takes its bound through `budget()` of `test/helpers/budget.ts`, and its
+own timeout through `timeoutOf()`: as written here, ten times as long on a hosted CI runner (`GITHUB_ACTIONS`), so the
+timeout never ends a test before its widened bound applies (since 2.1.3; `test/wallClock.test.ts` finds a bare number
+or a test of its own reading `GITHUB_ACTIONS`).
+
 The version probe behind the quota fetch's user agent (`test/poller.test.ts`) has every edge
 injected — the platform, the `PATH`, the file check and the start of the process —, so its Windows
 cases run the same on every runner, and no test starts a process or reads the real `PATH`. A

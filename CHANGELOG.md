@@ -22,6 +22,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   in `test/helpers/extHost.ts`, every test's body unchanged), the generated histories into `test/carryScenario.test.ts`
   (seeds 1–65) and `carryScenario.part2.test.ts` (seeds 66–100, the longer batch, the pinned seeds; the generator in
   `test/helpers/carry.ts`). On a 12-core machine the suite took 112 to 114 s and takes 50 to 57 s.
+* Review round 3 (F0, R9-6): every wall-clock bound in the tests goes through `test/helpers/budget.ts` (×10 on a hosted
+  CI runner), the tests' own timeouts with it — two SMTP bounds had stayed at one second, and three widened bounds sat
+  in tests whose 5 s or 10 s timeout was not widened. `test/wallClock.test.ts` holds the rule.
 
 ## 2.1.2 — <date set at publish>
 

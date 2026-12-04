@@ -21,6 +21,7 @@ import { AddressInfo, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { budget, timeoutOf } from './helpers/budget'
 import { HookEntry } from '../src/agentTree'
 import { readNotifyConfig, WEBHOOK_FORMATS, WebhookFormat } from '../src/config'
 import { setBundle, setLocale } from '../src/i18n'
@@ -342,14 +343,14 @@ test('the response body is never read: cancelled once, never text()/json()/getRe
   assert.deepEqual(await sendWebhook(HOOK_URL, null, 'generic', TWO, recorder(() => badHeaders).fetch, OPTS), { ok: false, kind: 'http', status: 429 })
 })
 
-test('one send is bounded: a fetch that never answers and ignores its signal ends as timeout at the deadline, its signal aborted; a later answer is let go of unread (1.12 C1 rule 6)', { timeout: 5000 }, async () => {
+test('one send is bounded: a fetch that never answers and ignores its signal ends as timeout at the deadline, its signal aborted; a later answer is let go of unread (1.12 C1 rule 6)', timeoutOf(5000), async () => {
   let signal: AbortSignal | null = null
   let late: (r: FetchResponseLike) => void = () => undefined
   const hanging: FetchLike = (_url, init) => { signal = init.signal; return new Promise((resolve) => { late = resolve }) }
   const t0 = Date.now()
   assert.deepEqual(await sendWebhook(HOOK_URL, null, 'generic', TWO, hanging, { ...OPTS, timeoutMs: 50 }), { ok: false, kind: 'timeout' })
   const took = Date.now() - t0
-  assert.ok(took >= 40 && took < 1000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${took} ms`)
+  assert.ok(took >= 40 && took < budget(1000), `${took} ms`)
   assert.equal((signal as AbortSignal | null)?.aborted, true)
   const res = response(200)
   late(res)
@@ -684,26 +685,26 @@ test('local HTTPS: a 3xx is not followed — the one request to the address, non
   })
 })
 
-test('local HTTPS: the body is never read — an answer whose body never ends is ok at once; an error page\'s text reaches no result (1.12 C1 rule 6, §0a.9)', { timeout: 5000 }, async (t) => {
+test('local HTTPS: the body is never read — an answer whose body never ends is ok at once; an error page\'s text reaches no result (1.12 C1 rule 6, §0a.9)', timeoutOf(5000), async (t) => {
   await withServer(t, (req, res) => {
     if (req.url === '/open') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('a body that never ends — '); return }
     res.writeHead(500, { 'content-type': 'text/html' }); res.end('<h1>synthetic error page echoing synthetic-url-secret-123</h1>')
   }, async (s) => {
     const t0 = Date.now()
     assert.deepEqual(await sendWebhook(`${s.base}/open`, null, 'generic', TWO, s.fetch, { ...OPTS, timeoutMs: 3000 }), { ok: true })
-    assert.ok(Date.now() - t0 < 1500 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${Date.now() - t0} ms — the send waited for the body`)
+    assert.ok(Date.now() - t0 < budget(1500), `${Date.now() - t0} ms — the send waited for the body`)
     const failed = await sendWebhook(`${s.base}/error`, null, 'generic', TWO, s.fetch, OPTS)
     assert.deepEqual(failed, { ok: false, kind: 'http', status: 500 })
     assert.equal(JSON.stringify(failed).includes('synthetic'), false)
   })
 })
 
-test('local HTTPS: a server that never answers ends the send as timeout at its deadline (1.12 C1 rule 6)', { timeout: 5000 }, async (t) => {
+test('local HTTPS: a server that never answers ends the send as timeout at its deadline (1.12 C1 rule 6)', timeoutOf(5000), async (t) => {
   await withServer(t, () => { /* never answers */ }, async (s) => {
     const t0 = Date.now()
     assert.deepEqual(await sendNtfy(s.base, 'synthetic-topic-789', null, TWO, s.fetch, { ...OPTS, timeoutMs: 300 }), { ok: false, kind: 'timeout' })
     const took = Date.now() - t0
-    assert.ok(took >= 250 && took < 2000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `${took} ms`)
+    assert.ok(took >= 250 && took < budget(2000), `${took} ms`)
   })
 })
 

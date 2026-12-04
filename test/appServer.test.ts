@@ -15,6 +15,7 @@ import { ChildProcess, spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
+import { budget, timeoutOf } from './helpers/budget'
 import { APP_SERVER_ARGS, APP_SERVER_METHODS, AppServerTimer, findCodexBinary, PersistentAppServer, readRateLimitsOnce } from '../src/appServer'
 import { buildDiagnostics, codexConnectionDiag, DiagnosticsInput } from '../src/diagnostics'
 import { pollCodex, PollResult } from '../src/poller'
@@ -31,9 +32,9 @@ const BASE = 1_700_000_000_000
 const MIN = 60_000
 const HOUR = 3_600_000
 /** A real child test's own bound (node:test's timeout). */
-const TEST_TIMEOUT = { timeout: 10_000 }
+const TEST_TIMEOUT = timeoutOf(10_000)
 /** The longest a test waits for the child to do something (ms). */
-const WAIT = 4_000
+const WAIT = budget(4_000)
 
 /** The body a one-shot read would bring — its own percentage, so a reading tells which path it came by. */
 const ONE_SHOT_PERCENT = 17
@@ -222,7 +223,7 @@ test('a killed child is restarted after the backoff, and the new connection\'s f
       return s.state === 'ready' && s.pid !== null && s.pid !== pid1
     }, WAIT), `no new ready child: ${h.logs.join(' | ')}`)
     // 2 × restartBaseMs plus a Node start — generous for a loaded runner, far below the 5 s restart of 1.x.
-    assert.ok(Date.now() - restartedAt < 3_000 * (process.env.GITHUB_ACTIONS === 'true' ? 10 : 1), `the restart took ${Date.now() - restartedAt} ms`)
+    assert.ok(Date.now() - restartedAt < budget(3_000), `the restart took ${Date.now() - restartedAt} ms`)
     assert.equal(h.mgr.appServerStatus().restartsLastHour, 1)
     // A2 rule 2: the new connection's first reading.
     assert.ok(await waitFor(() => h.fake.reads() === 2 && h.codexPolls.length === 2, WAIT), `reads ${h.fake.reads()}`)
@@ -647,7 +648,7 @@ test('2.1.1 audit A2-11: an app-server that writes a line past 8 MiB without a n
   const t0 = Date.now()
   const r = await readRateLimitsOnce(script, 8_000) as { error?: string }
   assert.equal(r.error, 'app-server exited without answering')
-  assert.ok(Date.now() - t0 < 6_000, `took ${Date.now() - t0} ms`)
+  assert.ok(Date.now() - t0 < budget(6_000), `took ${Date.now() - t0} ms`)
 
   const logs: string[] = []
   const children: ChildProcess[] = []

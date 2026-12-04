@@ -41,7 +41,8 @@ test('explicit directories: multiple roots, deduped by spelling and trailing sep
   const b = path.join(dir, 'b')
   const r = configureRoots({ claude: [a, `${a}${path.sep}`, ` ${a} `, b, ''], codex: [b] })
   assert.deepEqual(r.claude, [path.join(a, 'projects'), path.join(b, 'projects')])
-  assert.deepEqual(r.codex, [path.join(b, 'sessions')])
+  // 2.1.3 F5 (review R1-2, pinned and changed: archived_sessions/ only when it exists).
+  assert.deepEqual(r.codex, [path.join(b, 'sessions'), path.join(b, 'archived_sessions')])
   assert.deepEqual(discover.CLAUDE_ROOTS, r.claude)
   assert.deepEqual(discover.CODEX_ROOTS, r.codex)
   assert.equal(discover.CLAUDE_ROOT, r.claude[0])
@@ -61,14 +62,56 @@ test('a symlinked duplicate of a root counts once (realpath identity)', (t) => {
   assert.equal(r.claude.length, 1)
 })
 
-test('archived Codex sessions join the roots when the directory exists', () => {
+// 2.1.3 F5 (review R1-2, pinned and changed: "archived Codex sessions join the roots when the directory exists"): the
+// directory is a root whether it exists or not — Codex creates it with the first archive, and a rollout archived later
+// lay under no root until the window was reloaded.
+test('archived Codex sessions are a root whether the directory exists or not', () => {
   const home = tmpDir('disc')
   fs.mkdirSync(path.join(home, 'sessions'))
   let r = configureRoots({ claude: [], codex: [home] })
-  assert.deepEqual(r.codex, [path.join(home, 'sessions')])
+  assert.deepEqual(r.codex, [path.join(home, 'sessions'), path.join(home, 'archived_sessions')])
   fs.mkdirSync(path.join(home, 'archived_sessions'))
   r = configureRoots({ claude: [], codex: [home] })
   assert.deepEqual(r.codex, [path.join(home, 'sessions'), path.join(home, 'archived_sessions')])
+})
+
+test('2.1.3 F5 (review R1-2): a thread archived for the first time after the start — archived_sessions/ created then — is taken over by the next sweep, not read again from its first byte after the gone mark\'s 45 days and a reload', async () => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '03', '10')
+  fs.mkdirSync(day, { recursive: true })
+  const T0 = Date.UTC(2026, 2, 10, 9, 0)
+  const name = 'rollout-2026-03-10T09-00-00-thread-0021.jsonl'
+  const live = path.join(day, name)
+  fs.writeFileSync(live, [
+    codexMeta({ ts: T0, id: 'thread-0021', cwd: '/home/tester/proj' }),
+    codexTurnContext(T0, 'gpt-5.4'),
+    codexTokenCount({ ts: T0 + 5000, total: { input: 1800, output: 400, total: 2200 }, last: { input: 1800, output: 400, total: 2200 } }),
+  ].map((l) => `${l}\n`).join(''))
+  const dirs = { claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] }
+  // The window starts before Codex ever archived a thread.
+  const roots = configureRoots(dirs)
+  const archive = path.join(codexHome, 'archived_sessions')
+  assert.ok(roots.codex.includes(archive))
+  const agg = new Aggregator()
+  const tokens = (): number => agg.all().reduce((n, b) => n + b.input + b.output, 0)
+  // A sweep over a root that is not there yet walks nothing and marks nothing.
+  await scan(agg)
+  assert.equal(tokens(), 2200)
+  assert.equal(agg.cursors.get(live)?.goneSince, undefined)
+  // The first archive: Codex creates the directory and renames the rollout into it.
+  fs.mkdirSync(archive)
+  const archived = path.join(archive, name)
+  fs.renameSync(live, archived)
+  assert.deepEqual(rootOf(archived), { source: 'codex', root: archive })
+  await scan(agg)
+  assert.deepEqual([...agg.cursors.keys()], [archived], 'the cursor follows the rollout')
+  assert.equal(agg.cursors.get(archived)?.goneSince, undefined)
+  // 46 days later and a reload: nothing to prune, and the archived rollout is not read again.
+  agg.rollup(Date.now() + 46 * 86_400_000, 45, 400, { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' })
+  configureRoots(dirs)
+  await scan(agg)
+  assert.equal(tokens(), 2200, 'the archived rollout counted a second time')
 })
 
 test('environment overrides and tilde expansion drive the default roots', () => {
@@ -233,10 +276,11 @@ test('the roots and the transcript predicate are the registry\'s: every provider
   // the watchers', the dashboard's and the diagnostics' list.
   assert.deepEqual(Object.keys(r).sort(), [...SOURCES].sort())
   assert.deepEqual(allRoots(), SOURCES.flatMap(rootsFor))
-  assert.deepEqual(allRoots(), [path.join(c, 'projects'), path.join(x, 'sessions'), path.join(g, 'tmp')])
+  // 2.1.3 F5 (review R1-2, pinned and changed: archived_sessions/ only when it exists).
+  assert.deepEqual(allRoots(), [path.join(c, 'projects'), path.join(x, 'sessions'), path.join(x, 'archived_sessions'), path.join(g, 'tmp')])
   // A provider the record leaves out gets its default (the environment, else the home) — never another's.
   const partial = configureRoots({ codex: [x] })
-  assert.deepEqual(partial.codex, [path.join(x, 'sessions')])
+  assert.deepEqual(partial.codex, [path.join(x, 'sessions'), path.join(x, 'archived_sessions')])
   assert.notDeepEqual(partial.claude, partial.codex)
   assert.notDeepEqual(partial.gemini, partial.codex)
   configureRoots({ claude: [c], codex: [x], gemini: [g] })

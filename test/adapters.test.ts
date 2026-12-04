@@ -127,7 +127,8 @@ test('roots come from the adapter and honour an explicit directory', () => {
   // of a root-relative path on Windows (`D:\\virtual\\home`); `join` alone does not, which is
   // why this expectation is resolved the same way rather than joined.
   assert.deepEqual(adapterFor('claude').roots(dirs), [resolve(join('/virtual', 'home', 'projects'))])
-  assert.deepEqual(adapterFor('codex').roots(dirs), [resolve(join('/virtual', 'home', 'sessions'))])
+  // 2.1.3 F5 (review R1-2, pinned and changed: archived_sessions/ only when it exists).
+  assert.deepEqual(adapterFor('codex').roots(dirs), [resolve(join('/virtual', 'home', 'sessions')), resolve(join('/virtual', 'home', 'archived_sessions'))])
   assert.deepEqual(adapterFor('gemini').roots(dirs), [join(resolve(join('/virtual', 'home')), 'tmp')])
 })
 

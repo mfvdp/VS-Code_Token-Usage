@@ -209,11 +209,15 @@ stays 9 —, and a window still on 2.1.1 reads the snapshot without them.
 by its path, with a Gemini CLI recording's counted ids (`geminiSeen`, at most 20 000) on it. When a sweep of every
 directory walked a configured directory without a fault (the directory there, every directory below it readable) and
 did not find a file, its read position is marked with the time (`goneSince`); found again, the mark goes. A Codex rollout
-moved into `archived_sessions/` or back is not gone: its read position moves with it. After **45 days** gone — beyond
-Claude Code's and Gemini CLI's 30 days, with two weeks for a disk or share that was away — the roll-up replaces the read
-position, and everything on it, by the file's **fingerprint**: the first 48 bits of a SHA-256 of the provider and the
-path, packed six bytes to a file per month of the drop (`goneFiles`, base64), never the path. A file whose fingerprint
-is kept was counted and is not read again — a transcript restored from a backup, not even what is added to it later.
+moved into `archived_sessions/` or back is not gone: its read position moves with it. Since 2.1.3 that holds for the first
+archive too: `archived_sessions/` is a configured directory whether it exists yet or not (the diagnostics list it as
+*not present* until Codex creates it). Before, it joined only at the next start of VS Code, and a rollout archived first
+in a window that stayed open for 45 days was read again from its first line after the next start. After **45 days**
+gone — beyond Claude Code's and Gemini CLI's 30 days, with two weeks for a disk or share that was away — the roll-up
+replaces the read position, and everything on it, by the file's **fingerprint**: the first 48 bits of a SHA-256 of the
+provider and the path, packed six bytes to a file per month of the drop (`goneFiles`, base64), never the path. A file
+whose fingerprint is kept was counted and is not read again — a transcript restored from a backup, not even what is
+added to it later.
 Fingerprints are kept **13 months**; a file restored after that is read again from its first line and counted a second
 time. A read position under a directory that is missing, partly unreadable or no longer configured is never marked,
 and kept, so its file resumes where it was when the directory is back. Measured on a synthetic year of 64 transcripts a

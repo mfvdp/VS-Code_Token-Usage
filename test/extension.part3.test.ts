@@ -1239,3 +1239,20 @@ test('1.14 (after P7, the lead): Copy Usage Summary says what the clipboard carr
   assert.ok(state.clipboard.length >= 3, 'the summary was not copied each time')
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
+
+test('2.1.3 F5 (review R1-2): Codex\'s archived_sessions/ is a root before Codex created it — the diagnostics list it as not present, and the window watches no missing root and warns about none; once the directory is there the diagnostics list it plainly', async () => {
+  const fx = makeFixture()
+  const archive = path.join(fx.codexDir, 'archived_sessions')
+  assert.equal(fs.existsSync(archive), false)
+  const rootsLine = (): string => state.clipboard[state.clipboard.length - 1].split('\n').find((l) => l.startsWith('Roots')) ?? ''
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  await state.execute('tokenPace.copyDiagnostics')
+  assert.match(rootsLine(), /[\\/]codex[\\/]archived_sessions \(not present\)/, rootsLine())
+  assert.doesNotMatch(rootsLine(), /[\\/]codex[\\/]sessions \(not present\)/, rootsLine())
+  assert.doesNotMatch(state.logText(), /No watcher on .*archived_sessions/)
+  fs.mkdirSync(archive)
+  await state.execute('tokenPace.copyDiagnostics')
+  assert.match(rootsLine(), /[\\/]codex[\\/]archived_sessions(,|$)/, rootsLine())
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})

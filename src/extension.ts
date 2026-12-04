@@ -1423,6 +1423,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // 2.0 §3 A3 rule 7: every provider's roots, and an event counts only for a file its provider's
     // adapter takes (`matches(name, file)`) — the walk's own predicate, not a suffix of its own.
     for (const root of allRoots()) {
+      // 2.1.3 F5 (review R1-2): a root that is not there (Codex's archived_sessions/ before the first archive, a provider
+      // never installed) gets no watcher and no warning — the sweep walks it once it exists.
+      if (!isDirectory(root)) continue
       try {
         const w = fs.watch(root, { recursive: true }, (_event, name) => {
           if (!name) return
@@ -2088,7 +2091,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       remoteName: vscode.env.remoteName ?? null,
       extensionKind: extensionKindName(),
       // Never a transcript path, and never an unshortened home directory.
-      roots: allRoots().map((r) => tildify(r, home)),
+      // 2.1.3 F5 (review R1-2): a root that is not there says so — Codex's archived_sessions/ is listed before it exists.
+      roots: allRoots().map((r) => `${tildify(r, home)}${isDirectory(r) ? '' : ' (not present)'}`),
       fileCount: stats.files,
       // 2.0 §3 B10 rule 3: the files per provider (the cursors' roots) and what the Gemini reader set aside — counts.
       filesBySource: filesBySourceOf(agg),
@@ -3062,6 +3066,11 @@ function configuredQuotaFiles(): string[] {
 /** The log's line of the quota cache files — `a | b`, as since 1.0. */
 function quotaFilesLine(): string {
   return configuredQuotaFiles().join(' | ')
+}
+
+/** 2.1.3 F5 (review R1-2): whether a configured root is a directory that is there — never throws. */
+function isDirectory(p: string): boolean {
+  try { return fs.statSync(p).isDirectory() } catch { return false }
 }
 
 function fileSize(file: string): number {

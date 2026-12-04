@@ -11,6 +11,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   (60 and 45, say), usage near midnight of the following weeks was put on the day of the old time zone once you changed
   the zone or the day boundary. It is put on the day of the zone in use when the hour is folded into its day, as
   docs/counting.md says.
+* A Codex thread archived for the first time while VS Code stayed open — Codex creates `~/.codex/archived_sessions/`
+  with its first archive — was counted a second time after 45 days and the next start of VS Code. That directory is now
+  read whether it exists yet or not, so the archived rollout is followed at once.
+
+### Changed
+
+* The diagnostics and the dashboard's data quality list `~/.codex/archived_sessions/` also before Codex created it; the
+  diagnostics mark a directory that is not there with *(not present)*. A directory that is not there gets no file
+  watcher and no warning in the log any more; the sweep every minute finds it once it exists.
 
 ### Internal
 
@@ -58,6 +67,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   opened an hour bucket beside the day, which the roll-up folded into the same day later — nothing was lost or doubled.
 * Review round 3 (F5, R1-1): the first record of day labels over a snapshot without one ends after the newest day bucket
   (a month's last day only when there is no day bucket) and never past the oldest hour still held as an hour.
+* Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
+  skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
+  marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.
 
 ## 2.1.2 — <date set at publish>
 

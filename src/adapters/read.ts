@@ -258,8 +258,11 @@ export const CODEX_READ: ReadAdapter = {
     for (const home of homesOf('CODEX_HOME', '.codex', dirs)) {
       out.push(path.join(home, 'sessions'))
       // Archived threads keep their rollouts; leaving them out would make usage vanish on archive.
-      const archived = path.join(home, 'archived_sessions')
-      if (isDir(archived)) out.push(archived)
+      // 2.1.3 F5 (review R1-2): whether the directory exists or not — Codex creates it with the first archive, and a
+      // rollout archived after the start lay under no root: no sweep took its read position over, and after the gone
+      // mark's 45 days and a reload it was read again from its first byte. A walk of a missing directory lists nothing
+      // and marks nothing (it is not complete); the transcript watcher skips it, and the sweep finds it once it is there.
+      out.push(path.join(home, 'archived_sessions'))
     }
     return out
   },

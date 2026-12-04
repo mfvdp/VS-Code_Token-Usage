@@ -12,7 +12,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
 import {
-  backupNameFor, BRIDGE_SCRIPT_NAME, BridgePaths, BRIDGE_KEY, bridgeCommand, detectShadowing, install, installBridgeScript,
+  backupNameFor, BRIDGE_SCRIPT_NAME, BridgePaths, BRIDGE_KEY, bridgeCommand, commandWithNode, detectShadowing, install, installBridgeScript,
   migrateBridge, migratedCommand, MIRROR_TEMP_STALE_MS, narrowMirrorFile, parseBridgeCommand, planInstall, readSettings,
   PREVIOUS_B64, refreshBridgeScript, resolveWriteTarget, restore, ScriptFs, shellQuote, state, statusLineCommandOf,
 } from '../src/bridge'
@@ -22,7 +22,9 @@ import { MementoLike } from '../src/storage'
 import { LEAK_STATUS_SECRETS, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 
 const NOW = 1_700_000_000_000
-const NODE = '/usr/bin/node'
+// 2.1.3 (pinned and changed, R4-8): a node that exists on every runner — the state reads not installed while the command's
+// node names no file, and '/usr/bin/node' is not there on macOS or Windows.
+const NODE = process.execPath
 const SCRIPT = '/ext/dist/statusline-bridge.js'
 const MIRROR = '/storage/statusline-mirror.json'
 
@@ -967,4 +969,52 @@ test('2.1.3 R4-5: an edit made while the consent dialog is open survives the ins
   assert.equal(refused.ok ? '' : refused.reason, 'unparsable')
   assert.equal(fs.readFileSync(brokenPaths.settingsFile, 'utf8'), half)
   assert.deepEqual(backupsIn(broken), [])
+})
+
+test('2.1.3 R4-8: a command whose pinned node is gone reads not installed; activation points it at the node on the PATH — the same consented write, a backup, the record — and nothing in Restricted Mode or without a node', async () => {
+  const dir = scratchDir('bridge-node')
+  const gone = path.join(dir, 'nvm', 'versions', 'node', 'v20.0.0', 'bin', 'node')
+  const write = (paths: BridgePaths): { memento: FakeMemento; command: string; raw: string } => {
+    const command = bridgeCommand(gone, paths.script, MIRROR, 'ccstatus --style "compact box"', 'linux')
+    const raw = `${JSON.stringify({ model: 'opus', statusLine: { type: 'command', command, padding: 2 } }, null, 4)}\n`
+    fs.writeFileSync(paths.settingsFile, raw)
+    installBridgeScript(paths.bundle, paths.script)
+    const memento = new FakeMemento()
+    memento.store.set(BRIDGE_KEY, { previous: { type: 'command', command: 'ccstatus --style "compact box"' }, installedCommand: command, at: NOW - 86_400_000 })
+    return { memento, command, raw }
+  }
+  // The state: the script is there, the node is not — not installed.
+  const paths = pathsIn(dir)
+  const { memento, command, raw } = write(paths)
+  assert.equal(state(paths, memento, NOW).installed, false, 'a command whose node is gone reads as installed')
+  // Restricted Mode: nothing is written; no node on the PATH: nothing is written either.
+  assert.deepEqual(await migrateBridge(paths, memento, { restricted: true, now: NOW, resolveNode: () => Promise.resolve(NODE) }), { kind: 'restricted', node: true })
+  assert.deepEqual(await migrateBridge(paths, memento, { restricted: false, now: NOW, resolveNode: () => Promise.resolve(null) }), { kind: 'nodeMissing' })
+  assert.equal(fs.readFileSync(paths.settingsFile, 'utf8'), raw)
+  assert.deepEqual(backupsIn(dir), [])
+  // A trusted activation with a node on the PATH: only the node in the command changes.
+  const logs: string[] = []
+  const moved = await migrateBridge(paths, memento, { restricted: false, now: NOW, log: (m) => logs.push(m), resolveNode: () => Promise.resolve(NODE) })
+  assert.equal(moved.kind, 'migrated')
+  const next = bridgeCommand(NODE, paths.script, MIRROR, 'ccstatus --style "compact box"', 'linux')
+  assert.equal(commandWithNode(command, NODE), next)
+  assert.equal(fs.readFileSync(paths.settingsFile, 'utf8'), raw.replace(JSON.stringify(command), JSON.stringify(next)))
+  assert.equal(fs.readFileSync(moved.kind === 'migrated' ? moved.backup as string : '', 'utf8'), raw)
+  assert.equal((memento.store.get(BRIDGE_KEY) as { installedCommand: string }).installedCommand, next)
+  assert.equal(state(paths, memento, NOW).installed, true)
+  assert.equal(logs.length, 1)
+  assert.ok(logs[0].startsWith('Status line bridge: the node the installed command ran is gone;'), logs[0])
+  // Once: the next activation finds the node there and writes nothing.
+  assert.deepEqual(await migrateBridge(paths, memento, { restricted: false, now: NOW + 60_000, resolveNode: () => Promise.resolve(NODE) }), { kind: 'current', copied: false })
+  // A command written in double quotes (2.1.1 and before, and Windows) keeps its quoting.
+  assert.equal(commandWithNode(`"${gone}" "${paths.script}" "${MIRROR}"`, NODE), `"${NODE}" "${paths.script}" "${MIRROR}"`)
+  // A bare `node`, looked up by the shell, is never called gone.
+  const bare = scratchDir('bridge-node-bare')
+  const barePaths = pathsIn(bare)
+  const bareCommand = `node ${barePaths.script}`
+  fs.writeFileSync(barePaths.settingsFile, JSON.stringify({ statusLine: { type: 'command', command: bareCommand } }))
+  installBridgeScript(barePaths.bundle, barePaths.script)
+  const bareMemento = new FakeMemento()
+  bareMemento.store.set(BRIDGE_KEY, { previous: undefined, installedCommand: bareCommand, at: NOW })
+  assert.equal(state(barePaths, bareMemento, NOW).installed, true)
 })

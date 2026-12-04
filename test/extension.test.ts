@@ -1021,9 +1021,11 @@ test('an install of 1.3–1.7 is moved to the script\'s copy in the storage on a
   const { bridgeCommand } = require('../src/bridge') as typeof import('../src/bridge')
   const settingsFile = path.join(fx.claudeDir, 'settings.json')
   const mirror = path.join(fx.storage, 'statusline-mirror.json')
-  // The command a 1.7.0 install wrote: the script inside its versioned folder, which the update removed.
+  // The command a 1.7.0 install wrote: the script inside its versioned folder, which the update removed. 2.1.3 (pinned and
+  // changed, R4-8): its node is this test's own, which exists on every runner — a node that is gone is repaired at
+  // activation (test/bridge.test.ts).
   const oldScript = path.join(fx.data, 'extensions', 'frederik.token-pace-1.7.0', 'dist', 'statusline-bridge.js')
-  const old = bridgeCommand('/usr/bin/node', oldScript, mirror, 'ccstatus --style "compact box"', 'linux')
+  const old = bridgeCommand(process.execPath, oldScript, mirror, 'ccstatus --style "compact box"', 'linux')
   const raw = `${JSON.stringify({ model: 'opus', env: { A: '1' }, statusLine: { type: 'command', command: old, padding: 1 } }, null, 4)}\n`
   fs.writeFileSync(settingsFile, raw)
   const previous = { type: 'command', command: 'ccstatus --style "compact box"' }
@@ -1032,7 +1034,7 @@ test('an install of 1.3–1.7 is moved to the script\'s copy in the storage on a
   await activateHost(fx, REPO, { globalState: shared })
   const copy = path.join(fx.storage, 'statusline-bridge.js')
   const bundle = fs.readFileSync(path.join(REPO, 'dist', 'statusline-bridge.js'), 'utf8')
-  const moved = bridgeCommand('/usr/bin/node', copy, mirror, 'ccstatus --style "compact box"', 'linux')
+  const moved = bridgeCommand(process.execPath, copy, mirror, 'ccstatus --style "compact box"', 'linux')
   // Only the command string changed; the chained command, the entry's padding and every other key stay.
   assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')),
     { model: 'opus', env: { A: '1' }, statusLine: { type: 'command', command: moved, padding: 1 } })

@@ -385,7 +385,13 @@ only the `statusLine.command` string changes — the same node, the same mirror,
 command, and the rest of `settings.json` as it was —, a backup of the original bytes is written first, and only while the slot still holds the
 command Token Pace recorded; the Token Pace log says so. Every activation replaces the copy with the
 shipped script when the two differ, so an update reaches a status line connected before it. The
-state reads *installed* only while the script the command names exists, and connecting again over
+state reads *installed* only while the script the command names exists — and, since 2.1.3, the `node` it names:
+the command pins the path `which node` (`where node` on Windows) gave at *Connect*, and after an nvm, fnm or volta
+switch removed that node Claude Code could start neither the bridge nor the status line it chains, while the
+dashboard and *Copy Diagnostics* still said *installed*. On activation in a trusted window such a command gets the
+`node` on the `PATH` now — the same consented write as the move above, with its backup, only the node's path in
+`statusLine.command` changed; the Token Pace log says so. Without a `node` on the `PATH` nothing is written and the
+state reads not installed. Connecting again over
 such an old command moves it instead of chaining it as the previous status line. What 1.8 does not
 move is a Token Pace command it has no record of — one another VS Code profile installed, with its
 own storage: *Connect* in this profile treats it as any other status-line command — kept and chained,

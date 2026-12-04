@@ -1035,9 +1035,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       restricted: !vscode.workspace.isTrusted,
       log: say,
     })
-    if (moved.kind === 'restricted') {
+    if (moved.kind === 'restricted' && moved.node === true) {
+      log.info('Status line bridge: the node the installed command runs is gone; it is pointed at the node on the PATH in a trusted window.')
+    } else if (moved.kind === 'restricted') {
       log.info('Status line bridge: the installed command names the extension folder of an older version; it is moved to the extension storage in a trusted window.')
     }
+    // 2.1.3 R4-8: the state below reads not installed, which the dashboard and the diagnostics show.
+    if (moved.kind === 'nodeMissing') log.warn('Status line bridge: the node the installed command runs is gone, and no node is on the PATH.')
     if (moved.kind === 'failed') log.warn(`Status line bridge: the installed command could not be moved to the extension storage (${moved.cause}).`)
   } catch (err) {
     log.warn(`Status line bridge: the installed command could not be checked (${errorKind(err)}).`)

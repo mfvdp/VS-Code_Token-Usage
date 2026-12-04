@@ -66,6 +66,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Uninstalling Token Pace removed its storage only in VS Code's default profile: installed in another profile, it left
   the token snapshot with every transcript's path, the prompts and the scripts behind. The uninstall removes the
   storage of every profile of that editor now.
+* The status line Token Pace connects names the `node` that `which node` found at *Connect*. After an nvm, fnm or
+  volta switch removed that node, Claude Code could start neither the bridge nor the status line it chains, and the
+  dashboard and *Copy Diagnostics* still said *installed*. They say not installed now, and the next start of VS Code in
+  a trusted window points the command at the `node` on the `PATH`, with a backup of `settings.json` first, as the move
+  of 1.8 does.
 
 ### Security
 
@@ -215,6 +220,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R4-7): `findCodexBinary` takes a `PATH` entry through `absolutePathDir` (src/appServer.ts; on
   win32 `windowsPathDir`, moved there from src/poller.ts, which imports it); test/appServer.test.ts holds the rule on
   both platforms and a lookup from a working directory with an executable `codex` under `PATH='.:bin:<absolute>'`.
+* Review round 3 (F4, R4-8): `state()` of src/bridge.ts asks that an absolute pinned node exists (`nodeGone`);
+  `migrateBridge` re-resolves `node` for a current command whose node is gone and rewrites the slot through
+  `writeMigration` (`commandWithNode`, the command's own quoting); two new outcomes, `restricted` with `node` and
+  `nodeMissing`, give a log line each. test/bridge.test.ts's `NODE` is `process.execPath` (pinned and changed), as is
+  the 1.8 move's node in test/extension.test.ts.
 
 ## 2.1.2 — <date set at publish>
 

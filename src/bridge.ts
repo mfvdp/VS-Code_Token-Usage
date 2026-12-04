@@ -614,8 +614,10 @@ export function state(paths: BridgePaths, memento: MementoLike, now: number = Da
   // nothing; the command string alone is not the state. A command of another shape is judged by
   // the string, as before.
   const parts = current === null ? null : parseBridgeCommand(current)
+  // 2.1.3 R4-8: nor does a command whose pinned node is gone — an nvm, fnm or volta switch removed it, and Claude Code
+  // can start neither the bridge nor the status line it chains.
   const installed = record !== undefined && typeof record.installedCommand === 'string'
-    && current === record.installedCommand && (parts === null || isFile(parts.script))
+    && current === record.installedCommand && (parts === null || (isFile(parts.script) && !nodeGone(parts.node)))
 
   let mirrorAgeMs: number | null = null
   try {
@@ -633,6 +635,22 @@ function isFile(file: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * 2.1.3 R4-8: whether the node a bridge command pins is an absolute path (as `which node` / `where node` gave it at
+ * install) that names no file any more. A bare `node` is looked up by the shell and is never called gone.
+ */
+function nodeGone(node: string): boolean {
+  return (path.posix.isAbsolute(node) || path.win32.isAbsolute(node)) && !isFile(node)
+}
+
+/** 2.1.3 R4-8: a bridge command with another node — the same script, mirror and chained command, in its own quoting. */
+export function commandWithNode(command: string, node: string): string | null {
+  const parts = parseBridgeCommand(command)
+  if (parts === null) return null
+  if (command.startsWith('"')) return `"${node}" "${parts.script}" "${parts.mirror}"${parts.rest}`
+  return `${shellQuote(node, 'linux')} ${shellQuote(parts.script, 'linux')} ${shellQuote(parts.mirror, 'linux')}${parts.rest}`
 }
 
 // ---------------------------------------------------------------------------
@@ -696,8 +714,10 @@ export type MigrateResult =
   | { kind: 'recorded' }
   /** Moved: settings.json's `statusLine.command` names the copy now, the record says so too. */
   | { kind: 'migrated'; from: string; backup: string | null }
-  /** Restricted Mode: the write waits for a trusted window. */
-  | { kind: 'restricted' }
+  /** Restricted Mode: the write waits for a trusted window (2.1.3 R4-8: `node` when it is the pinned node's repair). */
+  | { kind: 'restricted'; node?: true }
+  /** 2.1.3 R4-8: the pinned node is gone and `node` is not on the PATH either; the state reads not installed. */
+  | { kind: 'nodeMissing' }
   | { kind: 'failed'; message: string; cause: string }
 
 function causeOf(e: unknown): string {
@@ -754,6 +774,7 @@ async function writeMigration(
   now: number,
   log: (msg: string) => void,
   io: ScriptFs = fs,
+  what?: (backup: string) => string,
 ): Promise<MigrateResult> {
   const from = parseBridgeCommand(record.installedCommand)?.script ?? ''
   const target = resolveWriteTarget(paths.settingsFile)
@@ -784,7 +805,7 @@ async function writeMigration(
       cause: causeOf(e),
     }
   }
-  log(`Status line bridge: the installed command now runs ${paths.script} instead of ${from}; backup: ${backup}.`)
+  log(what?.(backup) ?? `Status line bridge: the installed command now runs ${paths.script} instead of ${from}; backup: ${backup}.`)
   return { kind: 'migrated', from, backup }
 }
 
@@ -799,7 +820,11 @@ async function writeMigration(
 export async function migrateBridge(
   paths: BridgePaths,
   memento: MementoLike,
-  opts: { restricted: boolean; now?: number; log?: (msg: string) => void; io?: ScriptFs },
+  opts: {
+    restricted: boolean; now?: number; log?: (msg: string) => void; io?: ScriptFs
+    /** 2.1.3 R4-8: injectable for tests; production resolves `node` on PATH. */
+    resolveNode?: () => Promise<string | null>
+  },
 ): Promise<MigrateResult> {
   const log = opts.log ?? (() => {})
   const io = opts.io ?? fs
@@ -828,14 +853,26 @@ export async function migrateBridge(
   if (parts.script === paths.script) {
     // Ours and current. A copy that went missing is put back: the command names it, and the copy is
     // the extension's own file.
-    if (isFile(paths.script)) return { kind: 'current', copied: false }
-    try {
-      installBridgeScript(paths.bundle, paths.script, io)
-    } catch (e) {
-      return { kind: 'failed', message: t('Could not write {0}: {1}', paths.script, (e as Error).message), cause: causeOf(e) }
+    let copied = false
+    if (!isFile(paths.script)) {
+      try {
+        installBridgeScript(paths.bundle, paths.script, io)
+      } catch (e) {
+        return { kind: 'failed', message: t('Could not write {0}: {1}', paths.script, (e as Error).message), cause: causeOf(e) }
+      }
+      log('Status line bridge: the script in the extension storage was missing and was copied again.')
+      copied = true
     }
-    log('Status line bridge: the script in the extension storage was missing and was copied again.')
-    return { kind: 'current', copied: true }
+    // 2.1.3 R4-8: the node the command pins is gone (a version manager moved it): the slot gets the node on the PATH
+    // now — the same consented write as the 1.8 move, with its backup, only `statusLine.command` changed.
+    if (!nodeGone(parts.node)) return { kind: 'current', copied }
+    if (opts.restricted) return { kind: 'restricted', node: true }
+    const node = await (opts.resolveNode ?? (() => resolveNode()))()
+    if (node === null || node.length === 0 || node === parts.node || nodeGone(node)) return { kind: 'nodeMissing' }
+    const repinned = commandWithNode(current, node)
+    if (repinned === null) return { kind: 'nodeMissing' }
+    return writeMigration(paths, memento, read, record, repinned, opts.now ?? Date.now(), log, io,
+      (backup) => `Status line bridge: the node the installed command ran is gone; it runs ${node} now; backup: ${backup}.`)
   }
   const next = migratedCommand(current, paths.script)
   if (next === null) return { kind: 'none' }

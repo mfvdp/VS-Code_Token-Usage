@@ -394,6 +394,9 @@ extension can do, because it edits a file that belongs to another program. The r
 
 * A `settings.json` that does not parse is **never** written to — not repaired, not reformatted,
   not touched.
+* *Connect* reads the file again after you answered its consent dialog, and the change and the backup are made from
+  that reading (since 2.1.3): an edit made while the dialog was open — Claude Code's `/model` or `/config`, another
+  editor — is kept. Until 2.1.3 the reading of before the dialog was written back, and such an edit was lost.
 * A backup of the original bytes is written first, next to it, as
   `settings.json.token-pace-backup-<timestamp>`. Since 2.1.3 it is readable by you alone (mode 0600 on macOS and
   Linux) — it is a whole copy of the file, the keys of an `env` block included —, and only the newest one is kept: a

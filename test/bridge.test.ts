@@ -936,3 +936,35 @@ test('2.1.3 R4-3: only the newest backup of settings.json stays — a connect af
   assert.deepEqual(backupsIn(dir), [path.basename(folder), newest].sort())
   assert.equal(fs.readFileSync(path.join(dir, newest), 'utf8'), '{\n  "model": "opus"\n}\n')
 })
+
+test('2.1.3 R4-5: an edit made while the consent dialog is open survives the install and is in the backup; a file broken meanwhile is refused untouched', async () => {
+  const dir = scratchDir('bridge-race')
+  const paths = pathsIn(dir)
+  fs.writeFileSync(paths.settingsFile, '{\n  "model": "sonnet"\n}\n')
+  const memento = new FakeMemento()
+  const during = '{\n  "model": "opus",\n  "permissions": { "allow": ["Bash(npm test)"] }\n}\n'
+  // The dialog is open: Claude Code's /model and a permission rule saved to the user settings write the file.
+  const result = await install(paths, opts(memento), () => {
+    fs.writeFileSync(paths.settingsFile, during)
+    return Promise.resolve(true)
+  })
+  assert.equal(result.ok, true)
+  const written = JSON.parse(fs.readFileSync(paths.settingsFile, 'utf8')) as Record<string, unknown>
+  assert.equal(written.model, 'opus')
+  assert.deepEqual(written.permissions, { allow: ['Bash(npm test)'] })
+  assert.equal((written.statusLine as { command: string }).command, bridgeCommand(NODE, paths.script, MIRROR))
+  assert.equal(fs.readFileSync(result.ok ? result.backup as string : '', 'utf8'), during)
+
+  const broken = scratchDir('bridge-race-broken')
+  const brokenPaths = pathsIn(broken)
+  fs.writeFileSync(brokenPaths.settingsFile, '{}\n')
+  const half = '{ "model": "op'
+  const refused = await install(brokenPaths, opts(new FakeMemento()), () => {
+    fs.writeFileSync(brokenPaths.settingsFile, half)
+    return Promise.resolve(true)
+  })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.ok ? '' : refused.reason, 'unparsable')
+  assert.equal(fs.readFileSync(brokenPaths.settingsFile, 'utf8'), half)
+  assert.deepEqual(backupsIn(broken), [])
+})

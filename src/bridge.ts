@@ -426,6 +426,14 @@ export interface InstallOptions {
   log?: (msg: string) => void
 }
 
+function unparsableAnswer(file: string, error: string): InstallResult {
+  return {
+    ok: false,
+    reason: 'unparsable',
+    message: t('{0} is not valid JSON ({1}). It was left untouched — fix it and try again.', file, error),
+  }
+}
+
 /**
  * Installs the bridge. The order is deliberate: refuse first, ask second, write
  * last, and never ask a question whose answer we would then have to decline.
@@ -446,15 +454,8 @@ export async function install(
     }
   }
 
-  const read = readSettings(paths.settingsFile)
-  if (read.kind === 'unparsable') {
-    return {
-      ok: false,
-      reason: 'unparsable',
-      message: t('{0} is not valid JSON ({1}). It was left untouched — fix it and try again.', paths.settingsFile, read.error),
-    }
-  }
-  const settings = read.kind === 'ok' ? read.settings : {}
+  const first = readSettings(paths.settingsFile)
+  if (first.kind === 'unparsable') return unparsableAnswer(paths.settingsFile, first.error)
 
   const target = resolveWriteTarget(paths.settingsFile)
   if (!target.ok) return { ok: false, reason: 'writeFailed', message: target.message }
@@ -471,6 +472,12 @@ export async function install(
       message: t('No "node" executable was found on PATH. Claude Code would have to run the bridge script itself, so install Node.js (or add it to PATH) and try again.'),
     }
   }
+
+  // 2.1.3 R4-5: read again after the dialog and the lookup — Claude Code (/model, /config) or another editor may have
+  // written the file while the dialog was open; the plan and the backup are made from what is there now.
+  const read = readSettings(paths.settingsFile)
+  if (read.kind === 'unparsable') return unparsableAnswer(paths.settingsFile, read.error)
+  const settings = read.kind === 'ok' ? read.settings : {}
 
   // 1.8 §7a Q16: the slot still holds the command an older version of Token Pace wrote. It is
   // moved to the script's copy — never chained as somebody else's "previous" command, which would

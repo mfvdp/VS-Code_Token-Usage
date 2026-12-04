@@ -2242,6 +2242,44 @@ test('while a session writes the state is saved at most every 30 s, the agent po
   }
 })
 
+test('2.1.3 R7-9: a transcript change whose debounce ends while an ingest reads is read when that ingest ends — not at the next event or the sweep', async () => {
+  const fx = makeFixture()
+  const project = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic')
+  const first = path.join(project, '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  const second = path.join(project, '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d.jsonl')
+  // The sweep is held: only the watcher's events and what the host arms itself can read a change.
+  const intervals = holdIntervals()
+  const promises = fs.promises as unknown as { open: (...args: unknown[]) => Promise<unknown> }
+  const realOpen = promises.open
+  let held: (() => void) | null = null
+  let holding = false
+  try {
+    await activateHost(fx, REPO)
+    await waitFor('the cold scan', () => state.textOf(TOKENS_ITEM) === `Σ ${EXPECTED_BILLABLE} · 7d`)
+    // The ingest of the first transcript's new line is held at its read.
+    promises.open = (...args: unknown[]): Promise<unknown> => {
+      if (!holding && args[0] === first) {
+        holding = true
+        return new Promise<void>((r) => { held = r }).then(() => realOpen.apply(fs.promises, args))
+      }
+      return realOpen.apply(fs.promises, args)
+    }
+    appendLine(first, claudeLine({ id: 'msg_r79_a', ts: Date.now(), usage: { input: 100 }, final: true }))
+    await waitFor('the ingest to read the first transcript', () => held !== null)
+    // While it reads, a second transcript is written; its debounce ends inside the ingest and parks it.
+    writeLines(second, [claudeLine({ id: 'msg_r79_b', ts: Date.now(), usage: { input: 200 }, final: true })])
+    // Three debounces: the watcher's event and its timer, which finds the ingest still reading.
+    await sleep(1200)
+    held!()
+    // The ingest's end reads what was parked: both lines counted, the sweep never run.
+    await waitFor('both lines counted', () => state.textOf(TOKENS_ITEM) === `Σ ${EXPECTED_BILLABLE + 300} · 7d`, 10_000)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    promises.open = realOpen
+    intervals.restore()
+  }
+})
+
 test('while an agent runs, the poll hands the new and changed files of active sessions to the ingest, never an idle one, and stops when nothing runs and no session is active', async () => {
   const { ext, agg } = lazy()
   const fx = makeFixture()
@@ -2288,19 +2326,32 @@ test('while an agent runs, the poll hands the new and changed files of active se
     writeLines(idleNew, [claudeLine({ id: 'msg_b2_1', ts: T - 2 * HOUR, agentId: 'b2b2b2', usage: { input: 3000 } })])
 
     // No watcher sees any of it, and the sweep is held: only a pass of the poll can.
+    const mark = state.logText().length
     assert.ok(intervals.fire(ext.AGENT_POLL_MS) > 0, 'no interval of the poll\'s period is armed')
-    // 2.1.3 (review round 3, F0): a pass that meets a scan, an ingest or a replay still running hands its files to an
-    // ingest that waits for the next event — in a window the sweep's minute brings it; here the sweep is held, so the
-    // poll's next ticks are fired until the files are counted (one suite run of the split, under load, met it).
+    // 2.1.3 (pinned and changed, R7-9): the next tick is fired every second until the files are counted. A pass that
+    // meets the cold scan's end or a replay lists nothing, and one already under way when the files were written can
+    // log a run record alone or a part of the files; the ingest a pass hands them to that finds a scan, an ingest or a
+    // replay in its way is read when that work ends (R7-9) — F0's version timed out twice under suite load because
+    // such parked files waited for the held sweep.
     let fired = Date.now()
     await waitFor('the polled files to be counted', () => {
       if (state.textOf(TOKENS_ITEM) === `Σ ${base + 105 + 207} · 7d`) return true
       if (Date.now() - fired > 1000) { intervals.fire(ext.AGENT_POLL_MS); fired = Date.now() }
       return false
+    }).catch((err: Error) => {
+      throw new Error(`${err.message}: ${state.textOf(TOKENS_ITEM)} | ${state.logText().slice(mark).slice(-1500)}`)
     })
     // One active session — this one, through its running agent; the fixture's own is quiet — with
-    // five files.
-    assert.match(state.logText(), /Agent poll: 4 of 5 agent file\(s\) changed in 1 active session\(s\)/)
+    // five files, four of them changed: every pass after the writes listed those five and no idle one,
+    // and the idle session's 4000 never reached the total above.
+    const passes = [...state.logText().slice(mark).matchAll(/Agent poll: (\d+) of (\d+) agent file\(s\) changed in (\d+) active session\(s\)/g)]
+    assert.ok(passes.length > 0, 'no pass of the poll handed a file on')
+    for (const [line, changed, listed, sessions] of passes) {
+      assert.equal(listed, '5', line)
+      assert.equal(sessions, '1', line)
+      assert.ok(Number(changed) <= 4, line)
+    }
+    assert.ok(passes.some(([, changed]) => Number(changed) > 0), 'no pass handed an agent file on')
     // Both runs have their results, the sync agent had one before: nothing runs any more, no
     // session is active, and the poll stopped with the first model that said so.
     await waitFor('the poll to stop', () => state.logText().includes('Agent poll: off'))

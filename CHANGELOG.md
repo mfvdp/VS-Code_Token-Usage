@@ -88,6 +88,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   it could not read (`quotaHistory.json.corrupt-<time>`), with the readings in them. They go with the history now.
 * A save of the token snapshot that failed — a full disk, or on Windows a rename another window's read refused — left
   its temporary file of several megabytes in the extension's storage until *Clear Stored Data…*. It is removed now.
+* A transcript line written while Token Pace was reading — during the first reading of a window, or while it read
+  other changed files — could wait up to a minute (the next sweep) before the status bar and the dashboard counted
+  it, when no later line followed: the last reply of a burst showed late. It is read as soon as that reading ends.
 
 ### Security
 
@@ -262,6 +265,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R7-8): `saveState` and `saveStateSync` remove their temp file when the write or the rename
   fails; test/extension.test.ts makes `state.json` a folder and finds no `state.json.*` left after the timed save and
   the exit save.
+* Review round 3 (F4, R7-9): the files the ingest's debounce parks while a scan, an ingest or a replay runs are read
+  when the ingest or the cold scan ends (`rearmParked`, as the replay's end did already). test/extension.test.ts holds
+  an ingest at its read while a second transcript is written and finds both counted with the sweep held. The agent
+  poll's wiring test (pinned and changed) still fires the poll every second until the files are counted — the parked
+  files no longer wait for the held sweep —, and checks every pass's line for five listed files of one active session
+  instead of one exact "4 of 5" line, as a pass already under way when the files are written can log a part of them.
+  Under load (parts 2 and 3 beside it) the old test passed 6 of 6 runs, so F0's two timeouts were not reproduced here.
 
 ## 2.1.2 — <date set at publish>
 

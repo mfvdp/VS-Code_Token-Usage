@@ -1226,11 +1226,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         // The scan may have read newer Codex rate limits out of the transcripts; a memoised
         // reading taken before it would show "unavailable" for up to five seconds.
         quotaMgr.invalidate()
+        // 2.1.3 R7-9: a line written while the cold scan read (the first seconds to minutes of a window) waited for the
+        // sweep — up to a minute — when no later event came.
+        rearmParked()
       }
     }
   }
 
   let ingestTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** 2.1.3 R7-9: the files parked while a scan, an ingest or a replay ran, read once that work has ended. */
+  function rearmParked(): void {
+    if (!disposed && pendingFiles.size > 0 && replayRun === null) scheduleIngest()
+  }
 
   function scheduleIngest(file?: string): void {
     // A follower leaves the transcripts to the leader, and after `dispose` no timer is armed.
@@ -1267,6 +1275,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           ingesting = false
           // A replay that found this ingest in its way runs now.
           void replayAgentTables('deferred')
+          // 2.1.3 R7-9: what the watcher or the agent poll reported while this ingest read was parked by the debounce
+          // (it returns while an ingest runs); it is read now, not at the next event or the sweep's minute. A replay that
+          // started above hands them back when it ends.
+          rearmParked()
         })
     }, INGEST_DEBOUNCE_MS)
   }

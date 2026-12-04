@@ -657,6 +657,17 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   its view (`budgets`) and never reads the other list, so the whole-page push leaves it out
   (`pagePayload`, `HOST_ONLY_FIELDS`). Under All the two are the same rows: with three budgets
   configured, a whole-page push is 1.6 KB smaller.
+* **No figure the clock moves and the page does not draw (2.1.3).** A quota window's verdict carries the gap and the
+  ratio between the used and the elapsed share (`points`, `ratio`), its forecast the rate per hour, the rate that would
+  last until the reset, the time it runs out, the confidence and the basis — all of them recomputed from the clock at
+  every build, none of them read by the page, which draws the verdict's words, the forecast's state, words and end, and
+  the elapsed marker. With them the quota section's fragment differed at every build and went whole every five seconds,
+  its sparklines with it: after a week of quarter-hour readings 358 KB. The page form of a window
+  (`pageQuotas`, `HOST_ONLY_VERDICT_FIELDS`, `HOST_ONLY_FORECAST_FIELDS`) leaves them out and carries the elapsed share
+  and the forecast's end to one decimal — a tenth of a percent is 18 seconds of a five-hour window —; the host's view
+  model keeps them for the explanation, the text views, the status bar and the alerts. On a synthetic world (400 days
+  of usage, 90 days of quota history), an idle hour with the dashboard open pushed 70 KB/s before and 45 KB/s after —
+  the countdown and the age still move once a minute, a five-hour window's marker every 18 seconds.
 * **The filter bar from its chips' names.** Since 2.1.1 the bar is built from `modelChips` — the Models table's
   names, each once, at most twelve — and not from the table, whose figures move with every reply of a running
   session: each such reply pushed the bar again (about 3–8 KB) and rewrote the custom date fields under a reader

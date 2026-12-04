@@ -28,7 +28,7 @@ import { hasStatusLineSource } from '../src/adapters'
 import { agentTreeFor, buildViewModel, modelChipsOf, parseWebviewMessage } from '../src/viewModel'
 import { AGENT_WORLD, agentNode as agentNodeOf, agentWorld, everyParent, treeNodes } from './fixtures/agentWorld'
 import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
-import { NOW, addCacheSession, addGeminiResponse, buildAgg, makeConfig, makeInput } from './fixtures/viewFixtures'
+import { NOW, addCacheSession, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput } from './fixtures/viewFixtures'
 import { codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
 import type { PromptCacheReading } from '../src/quotaSources'
 
@@ -7887,10 +7887,21 @@ test('the whole page goes without the host\'s own fields: under every view no pu
     const payload = r.posted[0].payload
     assert.equal('allBudgets' in payload, false, `${providers.join()}: the whole page carries the host's budgets`)
     // Every other field goes as it is, the view model's own value — 1.8 P10 (pinned and changed): but the
-    // quota cards, a copy whose prompt-cache blocks lose the host's parts (none in this world).
+    // quota cards, a copy whose prompt-cache blocks lose the host's parts (none in this world). 2.1.3 F3 (R2-1, pinned
+    // and changed): and whose windows go in their page form — the elapsed share and the forecast's end to one decimal,
+    // no verdict.points or verdict.ratio, of the forecast its state, end and text.
     assert.deepEqual(Object.keys(payload).sort(), Object.keys(vm).filter((k) => k !== 'allBudgets').sort())
     for (const k of Object.keys(payload)) if (k !== 'quotas') assert.equal(payload[k], vm[k], k)
-    assert.deepEqual(payload.quotas, vm.quotas)
+    const tenth = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)
+    assert.deepEqual(payload.quotas, vm.quotas.map((q: any) => ({
+      ...q,
+      windows: q.windows.map((w: any) => {
+        const { points, ratio, ...verdict } = w.verdict
+        void points; void ratio
+        const forecast = w.forecast === null ? null : { state: w.forecast.state, endPercent: tenth(w.forecast.endPercent), text: w.forecast.text }
+        return { ...w, elapsed: tenth(w.elapsed), verdict, forecast }
+      }),
+    })))
     assert.deepEqual(payload.budgets, vm.budgets)
     // The view model the host holds keeps the field: the payload is a copy without it.
     assert.equal('allBudgets' in vm, true)
@@ -7905,10 +7916,13 @@ test('the whole page goes without the host\'s own fields: under every view no pu
     assert.ok(r.sections().length > 0)
     assert.equal(JSON.stringify(r.posted).includes('"allBudgets"'), false, providers.join())
   }
-  // What the page lost is exactly the second copy: under All it was the `budgets` rows again.
+  // What the page lost is exactly the second copy: under All it was the `budgets` rows again — 2.1.3 F3 (R2-1, pinned
+  // and changed): besides the quota windows' host figures, measured on the cards' own page form.
   const all = built(['claude', 'codex'])
+  const { pageQuotas } = loadDashboard()
+  const cardsSaved = JSON.stringify(all.quotas).length - JSON.stringify(pageQuotas(all.quotas)).length
   assert.equal(JSON.stringify(all).length - JSON.stringify(pagePayload(all)).length,
-    JSON.stringify({ allBudgets: all.allBudgets }).length - 1)
+    JSON.stringify({ allBudgets: all.allBudgets }).length - 1 + cardsSaved)
 })
 
 test('the page never reads the host\'s budgets: the webview source and the shipped script do not name allBudgets (1.8 L-3)', () => {
@@ -9310,6 +9324,56 @@ test('no push carries a prompt-cache block\'s `all` or `allMoreText` — the who
   r.advance(AG_NOW + 20_000)
   r.p.update(warmOnly as never)
   assert.deepEqual(r.posted, [])
+})
+
+test('2.1.3 F3 (R2-1): a quota window\'s page form carries its elapsed share and its forecast\'s end to one decimal, no verdict.points or verdict.ratio and of the forecast only what the page draws — the host keeps all —, so a quota fragment goes when something the page draws changed, not every five seconds', () => {
+  const { HOST_ONLY_FORECAST_FIELDS, HOST_ONLY_VERDICT_FIELDS, pagePayload, pageQuotas } = loadDashboard()
+  assert.deepEqual([...HOST_ONLY_VERDICT_FIELDS], ['points', 'ratio'])
+  assert.deepEqual([...HOST_ONLY_FORECAST_FIELDS], ['ratePerHour', 'etaMs', 'sustainablePerHour', 'confidence', 'basis'])
+  const history = makeHistory()
+  fillHistory(history)
+  const at = (ms: number): any => buildViewModel({ ...makeInput({ history }), now: NOW + ms })
+  const vm = at(10_000)
+  const w = vm.quotas[0].windows[0]
+  // The host's own model: the exact share and the verdict's figures, which the explanation and the text views read.
+  assert.ok(typeof w.verdict.points === 'number' && typeof w.verdict.ratio === 'number', JSON.stringify(w.verdict))
+  assert.notEqual(w.elapsed, Math.round(w.elapsed * 10) / 10, 'the fixture\'s share needs a second decimal')
+  const page = pagePayload(vm) as any
+  const pw = page.quotas[0].windows[0]
+  assert.equal(pw.elapsed, Math.round(w.elapsed * 10) / 10)
+  assert.equal('points' in pw.verdict, false)
+  assert.equal('ratio' in pw.verdict, false)
+  // Everything else of the window and the card goes as it is; the host's model is not touched.
+  const { points, ratio, ...verdict } = w.verdict
+  void points; void ratio
+  assert.deepEqual(pw.verdict, verdict)
+  // The forecast: its state, its text and its end (to one decimal) — the three the page reads.
+  assert.ok(w.forecast && typeof w.forecast.endPercent === 'number', JSON.stringify(w.forecast))
+  assert.notEqual(w.forecast.endPercent, Math.round(w.forecast.endPercent * 10) / 10, 'the fixture\'s end needs a second decimal')
+  assert.deepEqual(pw.forecast, { state: w.forecast.state, endPercent: Math.round(w.forecast.endPercent * 10) / 10, text: w.forecast.text })
+  assert.deepEqual({ ...pw, elapsed: w.elapsed, verdict: w.verdict, forecast: w.forecast }, w)
+  assert.deepEqual({ ...page.quotas[0], windows: vm.quotas[0].windows }, vm.quotas[0])
+  assert.equal(typeof vm.quotas[0].windows[0].verdict.points, 'number')
+  // A window without a clock keeps its null; a card that is no list passes as it is.
+  const noClock = { ...vm.quotas[0], windows: [{ ...w, elapsed: null }] }
+  assert.equal((pageQuotas([noClock]) as any)[0].windows[0].elapsed, null)
+  assert.deepEqual(pageQuotas([]), [])
+  // Through the provider: two builds five seconds apart, readings, texts and points unmoved, push no quota fragment.
+  const r = throttleRig()
+  r.p.update(vm)
+  r.p.resolveWebviewView(r.view)
+  r.advance(AG_NOW + 5_000)
+  const later = at(15_000)
+  assert.notEqual(later.quotas[0].windows[0].verdict.points, w.verdict.points, 'the clock moved the host\'s figures')
+  r.p.update(later)
+  const quota = r.posted.filter((m) => m.type === 'section' && m.key === 'quota')
+  assert.equal(quota.length, 0, JSON.stringify(quota.map((m) => m.key)))
+  // A change the page draws — a new reading — still goes.
+  const moved = JSON.parse(JSON.stringify(later))
+  moved.quotas[0].windows[0].percentText = '41%'
+  r.advance(AG_NOW + 10_000)
+  r.p.update(moved)
+  assert.equal(r.posted.filter((m) => m.type === 'section' && m.key === 'quota').length, 1)
 })
 
 test('the page never reads a prompt-cache block\'s `all` or `allMoreText` (1.8 P10, static)', () => {

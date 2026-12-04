@@ -402,6 +402,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   test/dashboard.test.ts pins the resolved launch's `aria-selected` and the single `tabindex="0"`.
 
 
+* Review round 3 (F3, R2-1): a quota window goes to the page without the figures the clock moves at every build and the
+  page never reads — the verdict's gap and ratio, the forecast's rates, end time, confidence and basis — and with its
+  elapsed share and the forecast's end to one decimal (`pageQuotas`, docs/development.md); the host's view model keeps
+  them. The quota section, its sparklines with it, was pushed whole every five seconds while the dashboard was open:
+  on a synthetic world with 90 days of quota history 70 KB/s, now 45 KB/s.
+
 ## 2.1.2 — <date set at publish>
 
 ### Fixed

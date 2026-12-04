@@ -30,7 +30,8 @@ import { FLAG_SVG } from './flags'
 import { dir, lang, locale, t } from './i18n'
 import type { TextDirection } from './languages'
 import { WebviewMessage, parseWebviewMessage } from './viewModel'
-import type { CacheWatchCard, QuotaCard, ViewModel } from './viewModel'
+import type { CacheWatchCard, QuotaCard, ViewModel, WindowVm } from './viewModel'
+import type { Forecast, PaceVerdict } from './types'
 
 /**
  * What a section is rebuilt from. A field of the UI state may be named as `ui.<field>`: the
@@ -127,22 +128,87 @@ export const HOST_ONLY_FIELDS = ['allBudgets'] as const satisfies readonly (keyo
  */
 export const HOST_ONLY_CACHE_FIELDS = ['all', 'allMoreText'] as const satisfies readonly (keyof CacheWatchCard)[]
 
+/**
+ * 2.1.3 F3 (review R2-1): the parts of a quota window's verdict no push carries. `points` and `ratio` are the unrounded
+ * gap and ratio between the used and the elapsed share, recomputed from the clock at every build: the page never reads
+ * them (it draws the verdict's `text`, its `level` and `measuring`), and with them in it the quota section's fragment
+ * differed at every build — five sparklines and all their points pushed again every five seconds while nothing the page
+ * draws had changed. The explanation and the text views keep reading them in the host. Exported for the tests.
+ */
+export const HOST_ONLY_VERDICT_FIELDS = ['points', 'ratio'] as const satisfies readonly (keyof PaceVerdict)[]
+
+/**
+ * 2.1.3 F3 (review R2-1): the parts of a quota window's forecast no push carries, for the same reason — the rate that
+ * would last until the reset moves with the clock at every build, and the page draws only the forecast's `state`, its
+ * `text` and the marker at `endPercent` (which goes, as the elapsed share, to one decimal). The status bar, the text views
+ * and the alerts read the host's forecast. Exported for the tests.
+ */
+export const HOST_ONLY_FORECAST_FIELDS = [
+  'ratePerHour', 'etaMs', 'sustainablePerHour', 'confidence', 'basis',
+] as const satisfies readonly (keyof Forecast)[]
+
 /** A quota card's prompt-cache block as the page gets it. */
 export type PageCacheWatch = Omit<CacheWatchCard, typeof HOST_ONLY_CACHE_FIELDS[number]>
-/** A quota card as the page gets it — its block without the host's parts. */
-export type PageQuotaCard = Omit<QuotaCard, 'cacheWatch'> & { cacheWatch: PageCacheWatch | null }
+/** A quota window's verdict as the page gets it (2.1.3 F3, R2-1). */
+export type PageVerdict = Omit<PaceVerdict, typeof HOST_ONLY_VERDICT_FIELDS[number]>
+/** A quota window's forecast as the page gets it (2.1.3 F3, R2-1). */
+export type PageForecast = Omit<Forecast, typeof HOST_ONLY_FORECAST_FIELDS[number]>
+/**
+ * A quota window as the page gets it: its elapsed share and its forecast's end to one decimal, its verdict and its
+ * forecast without the host's figures.
+ */
+export type PageWindow = Omit<WindowVm, 'verdict' | 'forecast'> & { verdict: PageVerdict; forecast: PageForecast | null }
+/** A quota card as the page gets it — its block without the host's parts, its windows in their page form. */
+export type PageQuotaCard = Omit<QuotaCard, 'cacheWatch' | 'windows'> & { cacheWatch: PageCacheWatch | null; windows: PageWindow[] }
 /** The view model as the page gets it. */
 export type PageViewModel = Omit<ViewModel, typeof HOST_ONLY_FIELDS[number] | 'quotas'> & { quotas: PageQuotaCard[] }
 
-/** 1.8 P10: the quota cards as the page gets them — each block without HOST_ONLY_CACHE_FIELDS. */
+/** A share the page places a marker by, to one decimal; anything else as it is. */
+function tenth(v: unknown): unknown {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : v
+}
+
+/** A copy of an object without the named fields; anything that is no object as it is. */
+function without(o: unknown, fields: readonly string[]): unknown {
+  if (!o || typeof o !== 'object') return o
+  const out: Record<string, unknown> = { ...(o as Record<string, unknown>) }
+  for (const f of fields) delete out[f]
+  return out
+}
+
+/**
+ * 2.1.3 F3 (review R2-1): a quota window as the page gets it. The elapsed share and the forecast's end go to one decimal —
+ * the page places a marker by each and prints no figure of either; a tenth of a percent is 18 s of a five-hour window and
+ * 10 min of a week —, the verdict without HOST_ONLY_VERDICT_FIELDS and the forecast without HOST_ONLY_FORECAST_FIELDS.
+ */
+function pageWindow(w: WindowVm): PageWindow {
+  if (!w || typeof w !== 'object') return w as unknown as PageWindow
+  const out: Record<string, unknown> = { ...w }
+  out.elapsed = tenth(w.elapsed)
+  out.verdict = without(w.verdict, HOST_ONLY_VERDICT_FIELDS)
+  const f = without(w.forecast, HOST_ONLY_FORECAST_FIELDS) as Record<string, unknown> | null
+  if (f && typeof f === 'object') f.endPercent = tenth(f.endPercent)
+  out.forecast = f
+  return out as unknown as PageWindow
+}
+
+/**
+ * 1.8 P10: the quota cards as the page gets them — each block without HOST_ONLY_CACHE_FIELDS; 2.1.3 F3 (R2-1): each
+ * window in its page form (`pageWindow`).
+ */
 export function pageQuotas(quotas: readonly QuotaCard[]): PageQuotaCard[] {
   if (!Array.isArray(quotas)) return quotas as unknown as PageQuotaCard[]
   return quotas.map((q) => {
-    const cw = q && q.cacheWatch
-    if (!cw || typeof cw !== 'object') return q as PageQuotaCard
-    const block: Record<string, unknown> = { ...cw }
-    for (const f of HOST_ONLY_CACHE_FIELDS) delete block[f]
-    return { ...q, cacheWatch: block as unknown as PageCacheWatch }
+    if (!q || typeof q !== 'object') return q as unknown as PageQuotaCard
+    const out: Record<string, unknown> = { ...q }
+    if (Array.isArray(q.windows)) out.windows = q.windows.map(pageWindow)
+    const cw = q.cacheWatch
+    if (cw && typeof cw === 'object') {
+      const block: Record<string, unknown> = { ...cw }
+      for (const f of HOST_ONLY_CACHE_FIELDS) delete block[f]
+      out.cacheWatch = block
+    }
+    return out as unknown as PageQuotaCard
   })
 }
 

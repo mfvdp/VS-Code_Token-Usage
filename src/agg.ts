@@ -5400,7 +5400,9 @@ export class Aggregator {
       if (!this.matches(b, filter)) continue
       mergeInto(out, b)
     }
-    const hh = this.hourHorizon()
+    // 2.1.3 FP (review R-2): complete from the furthest fold on — after a raised `tokenPace.hourRetentionDays` the
+    // setting's horizon lies before hours already folded into days, which this sum does not read (R1-6's boundary).
+    const hh = this.foldedHourBoundary()
     return { bucket: out, complete: hh === null || fromHour >= hh }
   }
 
@@ -5412,7 +5414,7 @@ export class Aggregator {
    * days), and each pass of its own walked every bucket again.
    */
   sumHoursMany(queries: readonly HourQuery[]): Array<{ bucket: Bucket; complete: boolean }> {
-    const hh = this.hourHorizon()
+    const hh = this.foldedHourBoundary()
     const asked = queries.map((q) => {
       const out = emptyBucket(q.filter?.source ?? 'claude', '*', false, 'standard', 'h', null, localDay(q.fromMs))
       const valid = Number.isFinite(q.fromMs) && Number.isFinite(q.toMs) && q.toMs > q.fromMs

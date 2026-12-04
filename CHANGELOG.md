@@ -94,6 +94,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * On macOS, with `CLAUDE_CONFIG_DIR` set only in the Claude Code extension's `claudeCode.environmentVariables` (not in
   VS Code's own environment), Token Pace read the Keychain item of the default configuration, not the one Claude
   Code keeps its token in for that directory. The item's name now carries that directory's hash, as Claude Code's does.
+* After `tokenPace.hourRetentionDays` was raised (from 1 to 45 days, say), the dashboard's *Current 7 d window* and
+  *Last 7 d* rows, the quota cards' subagent share and the data quality's *Subagent tokens in the hour buckets, last 7
+  days* counted only the hours still kept as hours — the ones already folded into days stay days — and showed the
+  figure without the `≈` that marks a lower bound, for up to seven days after the change. They carry `≈` now, as they
+  do once the oldest hours of the span are folded.
 * The Summary's first sentence — *Today's usage is … % above the 7-day average* — described the last day of the
   selected range, not today: under *Yesterday*, *Last month* or a custom range ending before today it printed another
   day's usage as today's beside the *Today* tile with the real figure, also in the markdown document and *Copy Usage
@@ -253,6 +258,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   usage* again (R6-3 called them *outside coverage* and joined active days across them into one streak: 9 instead of
   1 on the reviewer's history of usage every third day) — and a day outside coverage resets the streak. Two tests of
   test/stats.test.ts.
+* Review round 3 (FP, R-2): `sumHours` and `sumHoursMany` call a span complete from `foldedHourBoundary()` on (R1-6's
+  boundary), not from the setting's horizon; test/rollup.test.ts holds a span that starts among hours folded before
+  a raise.
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.

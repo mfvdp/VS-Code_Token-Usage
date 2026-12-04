@@ -256,6 +256,28 @@ test('sumHours: hour-rounded interval, only hour buckets, incomplete below the h
   assert.equal(old.sumHours(NOW - 40 * DAY, NOW).complete, true)
 })
 
+// 2.1.3 FP (review R-2): after tokenPace.hourRetentionDays is raised, the hours between the last fold and the new horizon
+// are days, which sumHours does not read — a span starting among them is a lower bound (the ≈ mark), not complete.
+test('2.1.3 FP (review R-2): sumHours and sumHoursMany call a span incomplete when it starts among hours already folded, after a raised hourRetentionDays', () => {
+  const now = Date.UTC(2026, 11, 4, 12)
+  const a = new Aggregator()
+  a.timeConfig = utc
+  for (let d = 10; d >= 0; d--) {
+    a.addClaudeLine(claudeLine({ id: `msg_rfp2_${d}`, ts: now - d * DAY, cwd: null, sessionId: null, final: true, usage: { input: 100, output: 1 } }), CTX)
+  }
+  // hourRetentionDays 1: every hour older than a day folds into its day; then raised to 45.
+  a.rollup(now, 1, 400, utc)
+  a.rollup(now + 1000, 45, 400, utc)
+  const r = a.sumHours(now - 7 * DAY, now + 1)
+  assert.equal(r.bucket.input, 200, 'the hours of the span still held as hours')
+  assert.equal(r.complete, false, 'six of the eight replies of the span lie in day buckets')
+  assert.deepEqual(a.sumHoursMany([{ fromMs: now - 7 * DAY, toMs: now + 1 }]), [r])
+  // A span from the last fold on is complete.
+  const fold = a.sumHours(now - 24 * 3_600_000, now + 1)
+  assert.equal(fold.complete, true)
+  assert.equal(a.sumHoursMany([{ fromMs: now - 24 * 3_600_000, toMs: now + 1 }])[0].complete, true)
+})
+
 test('cost uses the bucket day in the configured zone and the first day of a month', () => {
   const agg = new Aggregator()
   add(agg, Date.UTC(2026, 0, 1, 23, 30))

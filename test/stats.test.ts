@@ -1420,14 +1420,14 @@ test('the bucket walks read the context\'s one copy when it carries one, and a c
   assert.equal(calls, 1)
   assert.deepEqual(new HourSums(agg).modelsOf('codex'), ['gpt-5.3-codex'])
   assert.equal(calls, 2)
-  // The local block's cost and first hour walk the buckets too (its token sum is the aggregator's own).
+  // The local block's first hour walks the buckets too (its token sum is the aggregator's own). 2.1.3 R6-8 (pinned and
+  // changed): its cost, which no view printed, walked them a second time and is gone.
   const none = localBlock(ctxOf(agg, { buckets: [] }), 'claude')
   assert.equal(calls, 2)
   const whole = localBlock(ctxOf(agg), 'claude')
-  assert.equal(calls, 4, 'the cost and the first used hour copy the buckets once each without a shared copy')
-  assert.deepEqual([none?.usage, none?.firstAt, none?.cost], [whole?.usage, null, '–'])
+  assert.equal(calls, 3, 'the first used hour copies the buckets once without a shared copy')
+  assert.deepEqual([none?.usage, none?.firstAt], [whole?.usage, null])
   assert.equal(whole?.firstAt, '09:00')
-  assert.match(whole?.cost ?? '', /^~\$\d/)
 })
 
 test('the plan factor, its bound and the heat map\'s variability are written in the reader\'s decimal mark (1.10 B4)', () => {

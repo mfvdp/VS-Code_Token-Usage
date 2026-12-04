@@ -1265,7 +1265,6 @@ export interface ViewModel {
   dataQuality: DataQuality
   unpricedModels: string[]
   familyPriced: string[]
-  lowerBound: boolean
   drill: DrillData | null
   /** Nothing ingested and no quota — the empty state carries its own explanation. */
   firstRun: { scanning: boolean; text: string } | null
@@ -2550,8 +2549,6 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
     dataQuality: dq,
     unpricedModels: costSummary.unpricedModels,
     familyPriced: costSummary.familyPriced,
-    lowerBound: costSummary.unpricedTokens > 0 || costSummary.fastUnpricedTokens > 0 || costSummary.longUnpricedTokens > 0
-      || totals.some((t) => t.rows.some((r) => r.incomplete)),
     drill: ui.drillDay ? drillStats(ctx, ui.drillDay, sortOf(ui.sort), cfg.dashboard.modelRows) : null,
     firstRun: empty && noQuota
       ? {

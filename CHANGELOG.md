@@ -345,6 +345,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F2, R6-11): `DigestInput.overflowDisplay` (optional; the view model passes `cfg.overflowDisplay`), and
   `criticalWindow` clamps before it rounds, as `percentText` does; test/digest.test.ts holds both modes and the view
   model's card beside the sentence.
+* Review round 3 (F2, R6-8): `ViewModel.lowerBound` and `LocalBlockRow.cost`, `requests` and `complete` are gone, with
+  the walk over every bucket the local estimate's cost took on each card without a quota (`costOfHourSpan`): no view,
+  export or harness probe read them — the page, the markdown document, the Quick Pick and *Copy Usage Summary* print
+  `localBlock.text`, the export's `lowerBound` is its own (exporter.ts), and the harness reads `lowerBound` on agent
+  rows only. test/records.test.ts, test/stats.test.ts and test/invariants.test.ts (pinned and changed) hold the shapes
+  and the one walk left.
 
 
 ## 2.1.2 — <date set at publish>

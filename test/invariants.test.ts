@@ -105,7 +105,9 @@ test('every hypothetical amount carries the estimate marker', () => {
 
 test('a cost that cannot be complete is labelled a lower bound wherever it is shown', () => {
   const vm = buildViewModel(makeInput())
-  assert.equal(vm.lowerBound, true)
+  // 2.1.3 R6-8 (pinned and changed): the view model's own `lowerBound` flag is gone — no view read it; the marks below are
+  // what the views print.
+  assert.equal(Object.prototype.hasOwnProperty.call(vm, 'lowerBound'), false)
   assert.ok(vm.unpricedModels.length > 0)
   assert.ok(vm.footnotes.some((f) => f.includes('lower bound')))
   assert.ok(toMarkdownSummary(vm).includes('lower bound'))
@@ -1251,7 +1253,7 @@ test('1.14 §3 A2 rule 6, A4 rule 1: with a project chip on, every bucket-built 
   const cfg = makeConfig({ 'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename', 'tokenPace.showCost': true })
   // 2.1.1 audit A5-1 (pinned and changed): and `modelChips`, the Models table's names — the filter bar's chips.
   const FILTERED = ['digest', 'kpis', 'composition', 'totals', 'cacheEconomy', 'calendar', 'planFactor', 'chart', 'models', 'modelChips', 'heatmap',
-    'hours', 'records', 'projects', 'sessions', 'unpricedModels', 'familyPriced', 'lowerBound', 'footnotes', 'drill']
+    'hours', 'records', 'projects', 'sessions', 'unpricedModels', 'familyPriced', 'footnotes', 'drill']
   const IGNORED = ['quotas', 'agents', 'context', 'tools', 'budgets', 'allBudgets', 'retro', 'dataQuality', 'prompts']
   const FIXED = ['generatedAt', 'now', 'sections', 'showCost', 'pricing', 'range', 'provider', 'claudeOnly', 'firstRun', 'preview', 'language']
   const VIEW = ['ui', 'projectFilter', 'projectFilterIgnoredBy', 'projectFilterText']

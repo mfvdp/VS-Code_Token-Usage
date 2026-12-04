@@ -252,7 +252,6 @@ function modelBase(over: Record<string, unknown>): Record<string, unknown> {
     dataQuality: null,
     unpricedModels: [],
     familyPriced: [],
-    lowerBound: false,
     drill: null,
     firstRun: null,
     footnotes: ['Prices as of 2026-09-02.'],

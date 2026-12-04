@@ -502,13 +502,13 @@ export interface LocalBlockRow {
   source: Source
   /** Length of the span in hours, so the sentence and the number cannot drift apart. */
   hours: number
+  /**
+   * The span's tokens — with '≈' when the span reaches past the kept hour buckets. 2.1.3 R6-8: the row's cost, requests and
+   * completeness flag are gone — no view printed them, and the cost walked every bucket of the build on each card.
+   */
   usage: string
-  cost: string
-  requests: string
   /** Clock time of the first hour bucket with usage in the span, or null when there is none. */
   firstAt: string | null
-  /** False when the span reaches past the kept hour buckets — every figure then carries '≈'. */
-  complete: boolean
   /** The one sentence all three views print, so they cannot phrase it three ways. */
   text: string
 }
@@ -2912,10 +2912,6 @@ function hourSpanCost(
   return { usd, listUsd, partial }
 }
 
-function costOfHourSpan(ctx: StatsCtx, source: Source, fromHour: number, toHour: number): number {
-  return hourSpanCost(ctx, source, fromHour, toHour).usd
-}
-
 /** The earliest hour bucket with billable tokens in a half-open hour range, or null. */
 function firstUsedHour(ctx: StatsCtx, source: Source, fromHour: number, toHour: number): number | null {
   let first: number | null = null
@@ -2952,20 +2948,15 @@ export function localBlock(ctx: StatsCtx, source: Source, now: number = ctx.now)
   if (use <= 0 && b.requests <= 0) return null
   const fromHour = Math.floor(fromMs / MS_HOUR)
   const toHour = Math.ceil(now / MS_HOUR)
-  const cost = costOfHourSpan(ctx, source, fromHour, toHour)
   const first = firstUsedHour(ctx, source, fromHour, toHour)
-  const mark = (t: string): string => (complete || t === '–' ? t : `≈${t}`)
-  const usage = mark(tokens(use))
+  const usage = complete ? tokens(use) : `≈${tokens(use)}`
   // 1.15 A2 (R-R1-114-cache-expiry): five hours reach back past midnight — yesterday evening's hour names its day.
   const firstAt = first === null ? null : clockStamp(first * MS_HOUR, now, ctx.tcfg)
   return {
     source,
     hours: LOCAL_BLOCK_HOURS,
     usage,
-    cost: ctx.showCost ? mark(costText(cost)) : '–',
-    requests: mark(tokens(b.requests)),
     firstAt,
-    complete,
     text: firstAt !== null
       ? t('Local estimate — {0} tokens in the last {1} h, first counted at {2}. Not the provider’s window; no limit is known.',
         usage, LOCAL_BLOCK_HOURS, firstAt)

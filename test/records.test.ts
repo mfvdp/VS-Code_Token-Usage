@@ -258,9 +258,7 @@ test('the local block sums the last five hours and names the first hour that cou
   assert.equal(row?.hours, LOCAL_BLOCK_HOURS)
   // The fixture's Claude work today: 09:00, 10:30 and 11:15 UTC.
   assert.equal(row?.usage, '13.6K')
-  assert.equal(row?.requests, '3')
   assert.equal(row?.firstAt, '09:00')
-  assert.equal(row?.complete, true)
   assert.equal(
     row?.text,
     'Local estimate — 13.6K tokens in the last 5 h, first counted at 09:00. '
@@ -296,7 +294,8 @@ test('the local block carries no percent, no limit and no pace', () => {
   // The shape is deliberately too poor to be mistaken for a quota window.
   assert.deepEqual(
     Object.keys(row as unknown as object).sort(),
-    ['complete', 'cost', 'firstAt', 'hours', 'requests', 'source', 'text', 'usage'],
+    // 2.1.3 R6-8 (pinned and changed): no cost, requests or completeness flag — no view printed them.
+    ['firstAt', 'hours', 'source', 'text', 'usage'],
   )
   for (const [key, value] of Object.entries(row as unknown as Record<string, unknown>)) {
     if (typeof value !== 'string' || key === 'text') continue
@@ -314,10 +313,9 @@ test('a span that reaches past the kept hour buckets marks every figure', () => 
   // sums is a floor, not a total.
   const agg = fromBuckets([hour(1, 4000)], { lastRun: NOW, hourRetentionDays: 0, retentionDays: 30 })
   const row = localBlock(ctxOf(agg, { sources: ['claude'] }), 'claude', NOW)
-  assert.equal(row?.complete, false)
+  // 2.1.3 R6-8 (pinned and changed): the usage is the row's one figure, and the sentence carries it.
   assert.equal(row?.usage, '≈4K')
-  assert.match(String(row?.cost), /^≈~\$/)
-  assert.equal(row?.requests, '≈1')
+  assert.ok(String(row?.text).includes('≈4K tokens'), row?.text)
 })
 
 test('the local block follows the model filter and the cost switch', () => {
@@ -328,8 +326,9 @@ test('the local block follows the model filter and the cost switch', () => {
   assert.equal(one?.usage, '4K')
   // The other model is two hours back, so the first counted hour moves with the filter.
   assert.notEqual(one?.firstAt, both?.firstAt)
+  // 2.1.3 R6-8 (pinned and changed): no cost on the row, so the cost switch changes nothing in it.
   const noCost = localBlock(ctxOf(agg, { sources: ['claude'], showCost: false }), 'claude', NOW)
-  assert.equal(noCost?.cost, '–')
+  assert.deepEqual(noCost, both)
 })
 
 test('each provider gets its own block, and a source without hours gets none', () => {

@@ -407,6 +407,42 @@ test('1.13 B7 (c): a follower takes the lease over at its next check once the le
   t.diagnostic(`1.13 B7 (c): activation, the takeover, the child and its end in ${Date.now() - started} ms`)
 })
 
+test('2.1.3 FP2 (verify V-6): the activation arms no ingest debounce — the cold scan reads every file right after —, and a takeover of the lease still arms one for what arrived while another window led', async (t) => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const { INGEST_DEBOUNCE_MS } = lazy().ext
+  assert.equal(INGEST_DEBOUNCE_MS, 400)
+  const probe = probeTimers()
+  t.after(() => probe.restore())
+  const ingestTimers = (): ProbedTimer[] => probe.timers().filter((x) => x.kind === 'timeout' && x.ms === INGEST_DEBOUNCE_MS)
+  // A window alone: the leader from its activation on.
+  await activateHost(makeFixture(), REPO)
+  assert.deepEqual(ingestTimers(), [], 'the activation armed the ingest\'s debounce')
+  await waitOwnColdStart(state, 'the cold scan')
+  await sleep(INGEST_DEBOUNCE_MS + 200)
+  assert.deepEqual(ingestTimers(), [], 'an ingest\'s debounce armed by the activation or the cold scan')
+  assert.doesNotMatch(state.logText(), /Ingest: every known file/)
+  assert.match(state.logText(), /Role: single → leader/)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  // A follower that takes the lease over: its ingest reads, from the stored cursors, what arrived meanwhile.
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO)
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    const before = ingestTimers().length
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    intervals.fire(LEASE_RENEW_MS)
+    await waitFor('the leader role', () => state.logText().includes('Role: follower → leader'))
+    assert.equal(ingestTimers().length, before + 1, 'the takeover armed no ingest')
+    await waitFor('the takeover\'s ingest', () => state.logText().includes('Ingest: every known file'))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    intervals.restore()
+  }
+})
+
 test('on a remote host with no transcripts the hint writes remote.extensionKind and offers a reload', async () => {
   const fx = makeEmptyFixture()
   const shared = new Map<string, unknown>()

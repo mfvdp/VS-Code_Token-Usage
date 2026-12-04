@@ -129,7 +129,8 @@ export const VM_MIN_INTERVAL_MS = 5000
  * the counts up to about 31 s late.
  */
 export const AGENT_SAVE_MS = 30_000
-const INGEST_DEBOUNCE_MS = 400
+/** A burst of watcher events is one ingest. Exported for the wiring test (2.1.3 FP2, verify V-6). */
+export const INGEST_DEBOUNCE_MS = 400
 const SWEEP_MS = 60_000
 const QUOTA_TICK_MS = 30_000
 const ALERT_MS = 60_000
@@ -1744,8 +1745,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     foldProjectKeysOnce()
     watchTranscripts()
     ensureCredentialsWatcher()
-    // Whatever arrived while another window led is read now, from the stored cursors.
-    scheduleIngest()
+    // Whatever arrived while another window led is read now, from the stored cursors. 2.1.3 FP2 (verify V-6): not during
+    // the activation — `bootstrap`'s cold scan reads every file right after; an ingest the debounce armed here read them
+    // a second time beside it when that scan ended within the debounce, and beside an agent poll's pass.
+    if (!activating) scheduleIngest()
   }
 
   function becomeFollower(): void {

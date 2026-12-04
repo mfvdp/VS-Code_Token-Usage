@@ -540,6 +540,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   9458 at 80 steps was pinned without them, a history that never failed: with B-2's helper reverted the pin passed. It
   runs with them now and fails with that helper; seed 7000053 at 120 steps (V-1) is pinned the same way and fails with
   V-1's change reverted.
+* Review round 3 (FP2, verify V-6): a window arms no ingest while it activates — the cold scan reads every file right
+  after. The ingest its debounce started went over every known file again when the cold scan ended within 400 ms (a
+  small history) — nothing was counted twice, but it read beside an agent poll's pass, and the wiring test that waits
+  for the poll's exact total failed now and then under load. A takeover of the lease still reads what arrived while
+  another window led.
 
 ## 2.1.2 — <date set at publish>
 

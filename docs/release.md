@@ -35,13 +35,16 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
    packages, creates the GitHub release, then publishes to the Marketplace and to Open VSX. It runs the Node patch line
    `release.yml` pins (22.23.x since 2.1.3); a new line goes into `ci.yml` and `release.yml` together, after the suite
    ran green on it — the date tests depend on the runtime's CLDR.
-   Each publish step runs only `if: env.HAS_<TOKEN> == 'true'` — a flag the job sets from whether the secret is
+   The Marketplace step authenticates with **Trusted Publishing** (since 2.1.3): the job may request an
+   OpenID Connect token from GitHub (`id-token: write`), and `vsce publish --oidc` exchanges it for a
+   Marketplace credential that lives fifteen minutes — no secret is involved, nothing expires. The Open
+   VSX step runs only `if: env.HAS_OVSX_PAT == 'true'` — a flag the job sets from whether the secret is
    configured; the token itself reaches that one step only —, so a missing secret **skips** the step
    instead of failing the job — a green run is not by itself proof that anything was
    published. Read the step list. The two store steps run independently of each other (`!cancelled()`
-   in front of the flag, since 2.1.3): a failed Marketplace publish does not skip Open VSX, and the job
-   still ends red. Each step first asks its store whether it already has the version and publishes only
-   when it does not, so a re-run of a failed job publishes exactly what is still missing.
+   in front of the condition, since 2.1.3): a failed Marketplace publish does not skip Open VSX, and the
+   job still ends red. Each step first asks its store whether it already has the version and publishes
+   only when it does not, so a re-run of a failed job publishes exactly what is still missing.
 8. **Confirm on both stores.** Open VSX usually shows the new version after a few minutes,
    the Marketplace after roughly ten. Without a login:
    `https://open-vsx.org/api/frederik/token-pace` returns the published version as JSON, and
@@ -60,25 +63,20 @@ Relative links in the README are rewritten by `vsce` against the repository URL,
 branch**. A picture or a docs page added in a release commit that has not reached `main` is a
 404 on the store page.
 
-## The two secrets
+## Store credentials
 
-Both live in the repository's *Settings → Secrets and variables → Actions*.
-
-| Secret | For | Where it comes from |
+| Store | How the workflow authenticates | Where it is set up |
 |---|---|---|
-| `VSCE_PAT` | Visual Studio Marketplace (`vsce publish`) | An Azure DevOps **personal access token** for the organisation that owns the publisher, scope *Marketplace → Manage*, "All accessible organizations" |
-| `OVSX_PAT` | Open VSX (`ovsx publish`) | An access token created in the Open VSX user settings of the account that owns the namespace |
+| Visual Studio Marketplace | **Trusted Publishing** — no secret. The job's OpenID Connect token (`permissions: id-token: write`) is exchanged by `vsce publish --oidc` for a short-lived Marketplace credential | A *Trusted Publishing* policy on the publisher's [manage page](https://marketplace.visualstudio.com/manage): *Trusted Publishing → Create* with the repository owner `mfvdp`, the repository `VS-Code_Token-Usage`, the workflow file `release.yml` and no environment. The policy names the workflow **file**: a renamed workflow, a moved repository or a new publisher needs a new policy |
+| Open VSX | The secret `OVSX_PAT` in the repository's *Settings → Secrets and variables → Actions* | An access token created in the Open VSX user settings of the account that owns the namespace |
 
-Azure DevOps personal access tokens always expire — a year at most, and the page offers much
-shorter defaults (the 2.1.3 release met one that had run out after the 90-day default). When it
-has expired the Marketplace step does not stop the release: the token is still present, so the
-step runs, `vsce` fails with *Access Denied: The Personal Access Token used has expired*, and what
-you get is one red step in an otherwise finished release, with the GitHub release and Open VSX
-done. Renew the token, update the secret, and re-run the failed job: the Open VSX step sees its
-version already there and skips, the Marketplace step publishes. The expiry date is deliberately **not** written here — this is a
-public repository and nothing about the tokens belongs in it. Look it up before a release in
-Azure DevOps under *User settings → Personal access tokens*, and renew the token *before* a
-release rather than during one.
+Until 2.1.3 the Marketplace step used an Azure DevOps personal access token in a secret named `VSCE_PAT`.
+Such tokens expire — a year at most, and the page offers much shorter defaults; the 2.1.3 release met one
+that had run out after the 90-day default, `vsce` failed with *Access Denied: The Personal Access Token
+used has expired*, and Microsoft retires that kind of token altogether on 27 January 2027. That secret
+is retired: delete it from the repository settings, and the token in Azure DevOps with it. Anything about
+the remaining token — its account, its dates — is deliberately **not** written here: this is a public
+repository and nothing about a token belongs in it.
 
 `ovsx` and `@vscode/vsce` are devDependencies, locked in `package-lock.json` (since 2.1.3): the workflow's
 `npx` calls run the copies `npm ci` installed and resolve no package tree of their own while a token is
@@ -111,12 +109,14 @@ changes, and no re-publish is needed for the badge to appear.
 
 ## When something goes wrong
 
-* **A publish step was skipped.** Its secret is missing or empty. Add it and re-run the
+* **The Open VSX step was skipped.** `OVSX_PAT` is missing or empty. Add it and re-run the
   failed job from the GitHub UI (or `gh run rerun <run id> --failed`) — the same tag, the same `.vsix`;
   a store that already has the version is left alone, the other one gets it.
-* **The Marketplace step failed on authentication.** `VSCE_PAT` has expired or lost its
-  Marketplace scope. Renew it — note its new expiry where you keep such notes, never in this repository — update
-  the secret, and re-run the failed job.
+* **The Marketplace step failed on authentication.** The Trusted Publishing policy does not match this
+  run — the repository owner, the repository name or the workflow file name changed, the policy was
+  deleted, or the job lost `id-token: write`. Fix the policy on the publisher's manage page (a fresh one
+  takes effect at once for a public repository) and re-run the failed job. `vsce` does not fall back to
+  a token when the exchange fails.
 * **Open VSX rejects the namespace.** The namespace does not exist yet, or `OVSX_PAT` belongs
   to an account without access to it. Create it, then re-run.
 * **The store page still shows the old text.** Nothing published, or the version was not

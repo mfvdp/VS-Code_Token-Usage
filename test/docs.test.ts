@@ -1785,9 +1785,10 @@ test('the release page names the two secrets, keeps the token expiry out of the 
   }
   // The workflow is what the page describes, so the secret names have to be the ones it reads.
   const workflow = readDoc('.github/workflows/release.yml')
-  for (const secret of ['VSCE_PAT', 'OVSX_PAT']) {
-    assert.ok(workflow.includes(`secrets.${secret}`), `release.yml does not read secrets.${secret}`)
-  }
+  assert.ok(workflow.includes('secrets.OVSX_PAT'), 'release.yml does not read secrets.OVSX_PAT')
+  // 2.1.3: the Marketplace step uses Trusted Publishing — the retired token secret must not come back.
+  assert.equal(workflow.includes('VSCE_PAT'), false, 'release.yml still reads the retired Marketplace token')
+  assert.ok(workflow.includes('id-token: write') && workflow.includes('npx --yes @vscode/vsce publish --oidc --packagePath'), 'release.yml does not publish to the Marketplace with Trusted Publishing')
 })
 
 test('2.1.3 F4 (R4-11): the release workflow runs the locked publishing tools — ovsx is a devDependency of an exact version, the npx call names that version, and the lock holds it', () => {
@@ -6846,17 +6847,18 @@ test('2.1.3 review round 3 (F6, R8-4, R8b-2, R8b-9, R8b-8): the status-bar pictu
   // R8b-2 and R8b-9: release.md — no expiry into the repository; the gate as release.yml writes it.
   const release = flatText(doc.release)
   const yml = readDoc('.github/workflows/release.yml')
-  assert.ok(yml.includes("HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}") && yml.includes("env.HAS_VSCE_PAT == 'true' }}") && yml.includes("env.HAS_OVSX_PAT == 'true' }}"), 'release.yml gates its publish steps another way now')
-  // 2.1.3 release: the two store steps run independently of each other and skip a version the store already has.
-  for (const token of ['VSCE_PAT', 'OVSX_PAT']) {
-    assert.ok(yml.includes(`if: \${{ !cancelled() && steps.package.outcome == 'success' && env.HAS_${token} == 'true' }}`), `release.yml's ${token} step is not independent of the other store's step`)
-  }
+  assert.ok(yml.includes("HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}") && yml.includes("env.HAS_OVSX_PAT == 'true' }}"), 'release.yml gates its Open VSX step another way now')
+  // 2.1.3 release: the two store steps run independently of each other and skip a version the store already has;
+  // the Marketplace step authenticates with Trusted Publishing and needs no secret.
+  assert.ok(yml.includes("if: ${{ !cancelled() && steps.package.outcome == 'success' }}"), 'release.yml\'s Marketplace step is not independent of the other store\'s step')
+  assert.ok(yml.includes("if: ${{ !cancelled() && steps.package.outcome == 'success' && env.HAS_OVSX_PAT == 'true' }}"), 'release.yml\'s Open VSX step is not independent of the other store\'s step')
   assert.ok(yml.includes('id: package'), 'release.yml\'s Package step carries no id the publish steps can test')
   assert.ok(yml.includes('https://open-vsx.org/api/frederik/token-pace/$version') && yml.includes('"filterType":7,"value":"frederik.token-pace"'), 'release.yml does not ask the stores whether they already have the version')
   assert.ok(release.includes('The two store steps run independently of each other') && release.includes('re-run the failed job'), 'docs/release.md does not describe the independent store steps and the re-run')
-  assert.ok(release.includes('Each publish step runs only `if: env.HAS_<TOKEN> == \'true\'` — a flag the job sets from whether the secret is configured; the token itself reaches that one step only —'))
+  assert.ok(release.includes("The Open VSX step runs only `if: env.HAS_OVSX_PAT == 'true'` — a flag the job sets from whether the secret is configured; the token itself reaches that one step only —"))
+  assert.ok(release.includes('**Trusted Publishing**') && release.includes('`vsce publish --oidc`') && release.includes('id-token: write'), 'docs/release.md does not describe Trusted Publishing')
   assert.equal(release.includes('`if: env.<TOKEN> != \'\'`'), false, 'docs/release.md still names the old gate expression')
-  assert.ok(release.includes('note its new expiry where you keep such notes, never in this repository'))
+  assert.ok(release.includes('nothing about a token belongs in it'))
   assert.equal(release.includes('fill in the expiry line'), false, 'docs/release.md still asks for the token\'s expiry in the repository')
   // R8b-8: languages.md records 2.1.1, 2.1.2 (n=5, n=6, 54 values) and 2.1.3.
   const languages = flatText(doc.languages)

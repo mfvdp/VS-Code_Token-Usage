@@ -1067,6 +1067,54 @@ test('2.1.3 F5 (review R1-1): a table of months only keeps the month fallback �
   assert.equal(snapOf(b).dayLabels![0].before, hourIndex(Date.UTC(2026, 9, 25, 7)))
 })
 
+// 2.1.3 FP (review R-1): the clamp of R1-1 sees only the hours a fold can have left beside the newest formed day — a
+// 2.1.1 snapshot can hold a stray hour bucket deep below its formed days (2.1.1's bucketFor gave a late line an hour
+// after a raised tokenPace.hourRetentionDays, R1-6), and a record that ended at that stray left the formed days above
+// it outside: after a change of zone a switch's carry compared them under the zone of now and kept both sides.
+test('2.1.3 FP (review R-1): a snapshot without day labels that holds a stray hour bucket inside a formed day — the first record still covers every formed day, and a carry after a change of zone counts each reply once', () => {
+  const HOUR = 3_600_000
+  const now0 = Date.UTC(2026, 11, 4, 12)
+  for (const stray of [false, true]) {
+    const first = new Aggregator()
+    first.timeConfig = utc
+    // One reply at 23:30 UTC every day for 120 days, distinct figures — the next day in Tokyo.
+    const lines: string[] = []
+    for (let d = 120; d >= 1; d--) lines.push(r2Line(`msg_rfp1_${stray}_${d}`, now0 - d * DAY + 11.5 * HOUR, 1000 + 10 * d))
+    for (const l of lines) first.addClaudeLine(l, CTX)
+    first.rollup(now0, 45, 400, utc)
+    const old = snapOf(first)
+    delete old.dayLabels
+    delete old.goneFiles
+    delete old.claudeSeen
+    let expected = inputOf(first)
+    const strayHour = hourIndex(now0 - 60 * DAY + 11.5 * HOUR)
+    if (stray) {
+      // What 2.1.1's bucketFor made of a late line after a raised hourRetentionDays: an hour bucket beside its own day.
+      const strayDay = new Date(strayHour * HOUR).toISOString().slice(0, 10)
+      assert.ok(first.all().some((b) => b.res === 'd' && b.day === strayDay), 'the stray hour\'s day is held as a day')
+      const template = first.all().find((b) => b.res === 'h')!
+      old.buckets.push({ ...template, res: 'h', hour: strayHour, day: strayDay, input: 7, output: 1, requests: 1, outputFinal: 1 })
+      expected += 7
+    }
+    const stored = Aggregator.fromSnapshot(old)
+    stored.timeConfig = utc
+    // tokenPace.hourRetentionDays raised to 90: the stray stays an hour.
+    stored.rollup(now0 + 1000, 90, 400, utc)
+    const snap = snapOf(stored)
+    const newestDay = stored.all().filter((b) => b.res === 'd').map((b) => b.day).sort().pop()!
+    assert.equal(snap.dayLabels[0].before, hourIndex(Date.parse(`${newestDay}T00:00:00Z`)) + 24, `stray ${stray}: the record ends after the newest formed day`)
+    assert.equal(stored.all().some((b) => b.res === 'h' && b.hour === strayHour), stray)
+    // The zone since Tokyo; a re-read (the attribution switch) reads the same lines and carries the stored history.
+    const reread = new Aggregator()
+    reread.timeConfig = tokyo
+    for (const l of lines) reread.addClaudeLine(l, CTX)
+    reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), now0 + 2000, 'max')
+    assert.equal(inputOf(reread), expected, `stray ${stray}: the carry under Tokyo`)
+    reread.rollup(now0 + 2000, 90, 400, tokyo)
+    assert.equal(inputOf(reread), expected, `stray ${stray}: the roll-up after the carry`)
+  }
+})
+
 test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read neither holds nor counted — under project a carried one grows the unattributed key; one the re-read counted and has let go (more than 4000 replies read after it) is not taken, so its growth is never counted twice; the newest Codex turn is the newer of the two', () => {
   const stored = new Aggregator()
   stored.timeConfig = utc

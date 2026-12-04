@@ -242,8 +242,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F5, R1-6): a late line for an hour already folded into a day finds that day also after
   `tokenPace.hourRetentionDays` was raised (`bucketFor` asks `foldedHourBoundary`, as the carry has since 2.1.2); it
   opened an hour bucket beside the day, which the roll-up folded into the same day later — nothing was lost or doubled.
-* Review round 3 (F5, R1-1): the first record of day labels over a snapshot without one ends after the newest day bucket
-  (a month's last day only when there is no day bucket) and never past the oldest hour still held as an hour.
+* Review round 3 (F5, R1-1; FP, R-1): the first record of day labels over a snapshot without one ends after the newest
+  day bucket (a month's last day only when there is no day bucket) and never past the oldest hour still held as an hour
+  from 36 hours before that day's (or month's) first day on — an hour bucket deeper below, inside a formed day (2.1.1's
+  `bucketFor` drift after a raised `tokenPace.hourRetentionDays`), stays inside the record as in 2.1.2; ending the
+  record at it left the formed days above it outside, and a carry after a change of zone counted them twice.
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.

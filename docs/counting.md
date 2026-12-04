@@ -273,9 +273,11 @@ record of the days it carries over, so the next roll-up folds the hours it read 
 drops the record when it saves; the next roll-up of 2.1.2 starts it again and takes every older day as formed under
 the zone and boundary of that moment — as every build before 2.1.2 did —, up to the newest day the snapshot holds, also
 when `tokenPace.hourRetentionDays` was raised since. Since 2.1.3 that is the newest day bucket — the end of the newest
-month only when the snapshot holds no day —, and never past an hour the snapshot still holds as an hour: with
-`tokenPace.retentionDays` close to `tokenPace.hourRetentionDays` the newest month ended up to a month after the hours
-it was folded from, and after a change of zone those hours were folded under the old zone.
+month only when the snapshot holds no day —, and never past an hour the snapshot still holds as an hour beside that
+day (from 36 hours before its start on): with `tokenPace.retentionDays` close to `tokenPace.hourRetentionDays` the
+newest month ended up to a month after the hours it was folded from, and after a change of zone those hours were folded
+under the old zone. An hour held deeper below, inside a day already formed — 2.1.1 kept a late line for such an hour as
+an hour after `tokenPace.hourRetentionDays` was raised — is taken as formed with the days around it.
 
 ## What a re-read keeps
 

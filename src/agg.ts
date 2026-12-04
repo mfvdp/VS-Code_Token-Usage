@@ -2285,23 +2285,32 @@ export class Aggregator {
    * after the hours its days were folded from (with `tokenPace.retentionDays` near `tokenPace.hourRetentionDays`) —, and
    * the answer never lies after an hour this roll-up keeps as an hour (`keptFrom` on): the record claimed those hours as
    * formed, and after a change of zone they folded under the old one.
+   * 2.1.3 FP (review A, R-1): only an hour a fold can have left beside the witness clamps — one from 36 hours before the
+   * witness's first day on (the newest day, or the newest month's first day), where the fold that formed it stopped
+   * under any zone and boundary hour. A 2.1.1 snapshot can hold a stray hour deeper below, inside a day already formed
+   * (2.1.1's `bucketFor` opened one for a late line after a raised `tokenPace.hourRetentionDays`, R1-6); a record ending
+   * at it left the formed days above it outside, and after a change of zone a carry counted them twice. Such a stray
+   * stays inside the claim, as in 2.1.2.
    */
   private formedDaysEnd(cfg: TimeConfig, keptFrom: number): number | null {
     let newestDay: string | null = null
     let newestMonth: string | null = null
-    let oldestKept: number | null = null
     for (const b of this.buckets.values()) {
-      if (b.res === 'h') {
-        if (b.hour !== null && b.hour >= keptFrom && (oldestKept === null || b.hour < oldestKept)) oldestKept = b.hour
-      } else if (b.res === 'd') {
+      if (b.res === 'd') {
         if (newestDay === null || b.day > newestDay) newestDay = b.day
-      } else if (newestMonth === null || b.day > newestMonth) newestMonth = b.day
+      } else if (b.res === 'm' && (newestMonth === null || b.day > newestMonth)) newestMonth = b.day
     }
     const newest = newestDay ?? (newestMonth === null ? null : monthBounds(newestMonth).last)
     if (newest === null) return null
     // Local midnight with any zone and boundary hour lies after this hour; the local day never goes back as hours pass.
     let h = hourIndex(Date.parse(`${newest}T00:00:00Z`)) - 36
     while (dayOfHour(h, cfg) <= newest) h++
+    const witnessFirst = newestDay ?? monthBounds(newestMonth!).first
+    const from = Math.max(keptFrom, hourIndex(Date.parse(`${witnessFirst}T00:00:00Z`)) - 36)
+    let oldestKept: number | null = null
+    for (const b of this.buckets.values()) {
+      if (b.res === 'h' && b.hour !== null && b.hour >= from && (oldestKept === null || b.hour < oldestKept)) oldestKept = b.hour
+    }
     return oldestKept === null ? h : Math.min(h, oldestKept)
   }
 

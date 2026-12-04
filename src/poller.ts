@@ -44,7 +44,8 @@ const BACKOFF_RATE_MAX_S = 7200
 const BACKOFF_NET_BASE_S = 60
 const BACKOFF_NET_MAX_S = 1800
 /**
- * 2.1.1 audit A2-8: the longest a `Retry-After` header holds the next attempt back. One large value from a proxy or a
+ * 2.1.1 audit A2-8: the longest a `Retry-After` header holds the next attempt back (2.1.3 R4-1: a shorter one than the
+ * backoff does not shorten it). One large value from a proxy or a
  * CDN's error page (a year) stopped every scheduled fetch for as long as it said, across restarts.
  */
 export const RETRY_AFTER_MAX_S = 6 * 3600
@@ -349,9 +350,12 @@ export async function pollClaude(failCount: number, opts: PollOptions): Promise<
   }
   if (res.status === 429 || res.status >= 500) {
     const header = Number(res.headers.get('retry-after'))
-    const wait = Number.isFinite(header) && header > 0
-      ? Math.min(header, RETRY_AFTER_MAX_S)
-      : backoff(failCount + 1, BACKOFF_RATE_BASE_S, BACKOFF_RATE_MAX_S)
+    // 2.1.3 R4-1: the header is a lower bound on top of the backoff, never below it — a `Retry-After: 1` answered to
+    // every request made the 30-s quota tick fetch again each time, 120 requests an hour against a limiting endpoint.
+    const wait = Math.max(
+      backoff(failCount + 1, BACKOFF_RATE_BASE_S, BACKOFF_RATE_MAX_S),
+      Number.isFinite(header) && header > 0 ? Math.min(header, RETRY_AFTER_MAX_S) : 0,
+    )
     return {
       credentialsFrom: from,
       state: null,

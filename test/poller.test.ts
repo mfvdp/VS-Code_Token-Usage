@@ -278,12 +278,23 @@ async function pollClaudeWith(answer: (init: RequestInit | undefined) => Promise
   }
 }
 
-test('2.1.1 audit A2-8: a Retry-After of a year holds the next attempt back six hours at most; a short one is taken as it is', async () => {
+// 2.1.3 (pinned and changed, R4-1): a short Retry-After no longer shortens the backoff; one longer than it is taken.
+test('2.1.1 audit A2-8: a Retry-After of a year holds the next attempt back six hours at most; a longer one than the backoff is taken as it is', async () => {
   const year = await pollClaudeWith(async () => new Response('', { status: 429, headers: { 'retry-after': '31536000' } }))
   assert.equal(year.problemKind, 'retry')
   assert.equal(year.retryAfterSeconds, 6 * 3600)
-  const short = await pollClaudeWith(async () => new Response('', { status: 503, headers: { 'retry-after': '120' } }))
-  assert.equal(short.retryAfterSeconds, 120)
+  const long = await pollClaudeWith(async () => new Response('', { status: 503, headers: { 'retry-after': '5400' } }))
+  assert.equal(long.retryAfterSeconds, 5400)
+})
+
+test('2.1.3 R4-1: a Retry-After shorter than the backoff is a lower bound, not the wait — on a 429 and on a 5xx', async () => {
+  for (const [status, header] of [[429, '1'], [429, '0.001'], [503, '120'], [500, '30']] as const) {
+    const r = await pollClaudeWith(async () => new Response('', { status, headers: { 'retry-after': header } }))
+    assert.equal(r.problemKind, 'retry', `${status}`)
+    // The first failure's backoff: ten minutes with ±15 % jitter.
+    assert.ok((r.retryAfterSeconds ?? 0) >= 600 * 0.85, `${status} Retry-After ${header} → ${r.retryAfterSeconds} s`)
+    assert.ok((r.retryAfterSeconds ?? 0) <= 600 * 1.15, `${status} Retry-After ${header} → ${r.retryAfterSeconds} s`)
+  }
 })
 
 test('2.1.1 audit A2-10: the quota fetch follows no redirect — a 3xx is a failure of an existing kind, not another host\'s answer read as a reading', async () => {

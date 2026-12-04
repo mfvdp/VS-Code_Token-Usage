@@ -223,7 +223,8 @@ ends.
 authentication (HTTP 407)`, `401` (sign in again), `403` (may mean a Team or Enterprise account
 without a usage endpoint; token counts keep working), `429`/`5xx` (back off) — and each state
 names its own repair step in the status bar and the tooltip. Backoff grows with jitter: from
-10 min up to 2 h on rate limits and server errors (a `Retry-After` header wins, up to 6 h since 2.1.1), from 1 min up
+10 min up to 2 h on rate limits and server errors (a longer `Retry-After` header wins, up to 6 h since 2.1.1; since 2.1.3
+a shorter one does not shorten the backoff), from 1 min up
 to 30 min on network errors. A permanent cause — missing credentials, no `codex` executable — is
 not retried every minute. **Token Pace: Fetch Quota Now** forces an immediate attempt.
 

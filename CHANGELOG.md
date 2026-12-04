@@ -49,6 +49,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   state file — was priced at the standard rates without a mark (a long-context US request at the short-context price,
   without the US surcharge). Its tokens are counted as before and reported as unpriced, so the cost is marked a lower
   bound.
+* With `quotaSource: poll`, an endpoint (or a proxy's error page) that answered every fetch with `429` or a server
+  error and a `Retry-After` of a second or two was asked again at every 30-second quota tick — 120 requests an hour
+  instead of the backoff's one after 10 minutes, and past the *at most every 30 minutes* the network consent names. A
+  `Retry-After` shorter than the backoff no longer shortens it; a longer one is still taken, up to 6 hours.
 
 ### Changed
 
@@ -155,6 +159,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F1, R5-1): three Anthropic rows dated `PRICES_RECHECKED`, sourced from platform.claude.com; the
   family fallback's newest Sonnet is Sonnet 5.5 (pinned and changed in test/prices.test.ts). Claude Haiku 5.5's
   prompt-length tier is not built: it needs a tier the open messages' restore does not take yet.
+* Review round 3 (F4, R4-1): `pollClaude` takes a `429`'s or a `5xx`'s `Retry-After` as a lower bound on the backoff
+  (`max(backoff, min(header, RETRY_AFTER_MAX_S))`); test/poller.test.ts holds a 1-s, a 0.001-s, a 30-s and a 120-s
+  header to the first backoff (the A2-8 test's short case pinned and changed to 5400 s), and test/quotaManager.test.ts
+  an hour of 30-s ticks against a stand-in 429 to at most six requests.
 
 ## 2.1.2 — <date set at publish>
 

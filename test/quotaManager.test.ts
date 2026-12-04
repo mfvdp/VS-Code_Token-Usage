@@ -2175,3 +2175,42 @@ test('2.1.1 audit A2-12: consent withdrawn while the version probe runs — no r
   const onDisk = fs.existsSync(g.files.stateFile) ? JSON.parse(fs.readFileSync(g.files.stateFile, 'utf8')) : {}
   assert.equal(onDisk.polled?.claude, undefined)
 })
+
+test('2.1.3 R4-1: an endpoint answering every request with 429 and Retry-After: 1 is asked at most six times in an hour of 30-s ticks', async () => {
+  const { pollClaude } = await import('../src/poller')
+  const saved = { token: process.env.CLAUDE_CODE_OAUTH_TOKEN, config: process.env.CLAUDE_CONFIG_DIR }
+  const g = globalThis as { fetch: typeof fetch }
+  const real = g.fetch
+  let requests = 0
+  try {
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = 'synthetic-token-2-1-3'
+    delete process.env.CLAUDE_CONFIG_DIR
+    // No network: the stand-in answers as a rate-limiting endpoint (or a proxy's error page) with a one-second hint.
+    g.fetch = (async () => {
+      requests += 1
+      return new Response('{"error":"rate_limited"}', { status: 429, headers: { 'retry-after': '1' } })
+    }) as typeof fetch
+    const claudeDir = scratchDir('qmgr-r41')
+    const h = harness({ order: { claude: ['poll'], codex: ['poll'] }, claudeDir, pollOnlyWhenFocused: false }, {
+      poll: (source, failCount, opts) => (source === 'claude'
+        ? pollClaude(failCount, { ...opts, platform: 'linux' })
+        : Promise.resolve({ state: null, retryAfterSeconds: null, problem: 'no binary', problemKind: 'noBinary' })),
+    })
+    // One hour of the extension's 30-second quota tick.
+    for (let i = 0; i < 120; i++) {
+      h.mgr.tick(() => { /* nothing */ })
+      await flush()
+      await flush()
+      h.setNow(h.now() + 30_000)
+    }
+    h.mgr.dispose()
+    assert.ok(requests >= 1, 'the first tick fetches')
+    assert.ok(requests <= 6, `requests in one hour: ${requests}`)
+  } finally {
+    g.fetch = real
+    if (saved.token === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = saved.token
+    if (saved.config === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = saved.config
+  }
+})

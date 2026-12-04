@@ -303,6 +303,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F1, R5-6): `claudeConfigDirOfEnvSetting` and `claudeDirsOf` in src/discover.ts read the Claude Code
   extension's setting (a list of `{ name, value }`, or an object) field by field; the extension passes the directory
   to the roots, the scan worker and the credentials as `tokenPace.claudeDir` would be.
+* Review round 3 (FP, L-5): the read contract (scripts/check-privacy.mjs) has two rows for the read of the Claude Code
+  extension's `claudeCode.environmentVariables` — of its entries `name` and `value`, of an object only
+  `CLAUDE_CONFIG_DIR` —, held to the privacy and settings pages (`SETTING_PAGES`); test/privacy.test.ts pins them and
+  its CLI tree carries src/discover.ts (pinned and changed). docs/settings.md names the two fields.
 * Review round 3 (F1, R5-7): `codexPushBody` wraps a push of one limit's snapshot in the fetch's shape and
   `mergeCodexPush` merges its state into the last one (src/quota.ts); the fake app-server of test/helpers and the
   push tests of test/quotaManager.test.ts send Codex's own shape (pinned and changed).

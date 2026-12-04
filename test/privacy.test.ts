@@ -466,13 +466,22 @@ test('the read contract holds for the shipped sources: every reader names exactl
   const attributionRow = (what: string): boolean => what.startsWith('attribution: ')
   // 2.0 P5 (§0a.1–§0a.3): the readers of Gemini CLI's chat recordings, the aggregator's, held to the privacy and counting pages.
   const geminiRow = (what: string): boolean => what.startsWith('gemini: ')
+  // 2.1.3 FP (review round 3, L-5): the Claude Code extension's environment setting, read in src/discover.ts, held to the
+  // privacy and settings pages.
+  const settingRow = (what: string): boolean => what.startsWith('the Claude Code extension\'s environment setting')
   const watchRow = (what: string): boolean => (keepWarmRow(what) && !hostRow(what)) || (promptsRow(what) && !listRow(what) && !typedRow(what))
   const fileOf = (what: string): string => what.startsWith('the run record') ? 'src/runRecord.ts'
     : what === 'the agent hook\'s input' ? 'src/agentHookScript.ts' : what === 'the agent hook\'s mirror' ? 'src/agentHook.ts'
       : what === NARROWED ? 'src/bridge.ts' : mirrorRow(what) ? 'src/quota.ts' : listRow(what) ? 'src/prompts.ts' : typedRow(what) ? 'src/promptsHost.ts'
         : watchRow(what) ? 'src/terminalWatch.ts' : keepWarmRow(what) ? 'src/keepWarmHost.ts'
-          : credentialsRow(what) ? 'src/credentials.ts' : payloadRow(what) ? 'src/notify.ts' : 'src/agg.ts'
+          : credentialsRow(what) ? 'src/credentials.ts' : payloadRow(what) ? 'src/notify.ts' : settingRow(what) ? 'src/discover.ts' : 'src/agg.ts'
   for (const row of contract.READ_CONTRACT) assert.equal(row.file, fileOf(row.what), row.what)
+  // 2.1.3 FP (review round 3, L-5): the read of another extension's setting — of its entries the `name` and that entry's
+  // `value`, of an object only its `CLAUDE_CONFIG_DIR`.
+  assert.deepEqual(contract.READ_CONTRACT.filter((row) => settingRow(row.what)).map((row) => [row.what, row.source, row.kind, row.variable, row.fields]), [
+    ['the Claude Code extension\'s environment setting', 'claudeCode.environmentVariables', 'fields', 'e', ['name', 'value']],
+    ['the Claude Code extension\'s environment setting (an object)', 'claudeCode.environmentVariables', 'fields', 'o', ['CLAUDE_CONFIG_DIR']],
+  ])
   // 1.8 §0a.1 (P4): the mirror's reader, level by level — the envelope, the payload's top-level
   // fields with 1.8's `session_id`, and of each block what is taken, the prompt cache's
   // `recache_tokens_if_cold` among it. Held to the privacy page and the prompt-cache page; every
@@ -510,7 +519,8 @@ test('the read contract holds for the shipped sources: every reader names exactl
     // 1.14 P4 (§0a.1–§0a.4, pinned and changed): the attribution readers' rows are held to the privacy page and the sessions page.
     assert.deepEqual(row.pages, promptCacheRow(row.what) ? ['privacy', 'promptCache'] : promptsRow(row.what) ? ['privacy', 'prompts']
       : credentialsRow(row.what) ? ['privacy', 'quotaSources'] : payloadRow(row.what) ? ['privacy', 'notifications']
-        : attributionRow(row.what) ? ['privacy', 'sessions'] : geminiRow(row.what) ? ['privacy', 'counting'] : undefined, row.what)
+        : attributionRow(row.what) ? ['privacy', 'sessions'] : geminiRow(row.what) ? ['privacy', 'counting']
+          : settingRow(row.what) ? ['privacy', 'settings'] : undefined, row.what)
     if (mirrorRow(row.what)) assert.equal(row.source, 'statusline-mirror.json', row.what)
   }
   // 1.8 P10 (§0a.6–§0a.8): the keep-warm host, reader by reader — the two shell-execution events, an
@@ -859,6 +869,9 @@ test('the CLI fails on a broken read contract and passes on a kept one', () => {
     // 1.12 P8 (C11, pinned and changed): and the file of the third row — the SMTP sender's sockets.
     const smtpSrc = fromRepo('src/notifySmtp.ts')
     writeFileSync(join(dir, 'src', 'notifySmtp.ts'), smtpSrc)
+    // 2.1.3 FP (review round 3, L-5, pinned and changed): and the reader of the Claude Code extension's setting.
+    const discoverSrc = fromRepo('src/discover.ts')
+    writeFileSync(join(dir, 'src', 'discover.ts'), discoverSrc)
     const agg = fromRepo('src/agg.ts')
     const run = (): { status: number | null; out: string } => {
       const r = spawnSync(process.execPath, [join(REPO, 'scripts', 'check-privacy.mjs')], { cwd: dir, encoding: 'utf8' })

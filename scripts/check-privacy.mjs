@@ -202,6 +202,12 @@ const PAYLOAD_SOURCE = 'the notification payload'
  * put under a row in 1.14 — are held to the privacy page and the sessions page.
  */
 const ATTRIBUTION_PAGES = ['privacy', 'sessions']
+/**
+ * 2.1.3 FP (review round 3, L-5): the Claude Code extension's VS Code setting `claudeCode.environmentVariables` — of
+ * another extension's configuration, read once at activation for the `CLAUDE_CONFIG_DIR` it starts Claude Code with
+ * (F1, R5-6) — is held to the privacy page and the settings page.
+ */
+const SETTING_PAGES = ['privacy', 'settings']
 /** 2.0 §0a.1–§0a.3: the rows of Gemini CLI's chat recordings are held to the privacy page and the counting page. */
 const GEMINI_PAGES = ['privacy', 'counting']
 /** 2.0 §0a.1–§0a.3: where Gemini CLI's chat recordings lie (code fact 10; `tokenPace.geminiDir`, `GEMINI_CLI_HOME`). */
@@ -440,6 +446,14 @@ export const READ_CONTRACT = [
   // into the project key (and a name under basename) at once; read only with attribution on, once per project directory.
   { what: 'attribution: the Gemini project marker', source: '~/.gemini/tmp/<id>/.project_root', file: 'src/agg.ts', kind: 'whole',
     body: 'export function readGeminiMarker(', bound: 'GEMINI_MARKER_MAX_BYTES', fields: ['.project_root'], pages: ATTRIBUTION_PAGES },
+  // 2.1.3 FP (review round 3, L-5): the Claude Code extension's environment setting — of its list's entries the `name`
+  // (compared with `CLAUDE_CONFIG_DIR`) and that entry's `value`; of an object form only the `CLAUDE_CONFIG_DIR` key. The
+  // value names Claude Code's directory (an absolute path only); nothing else of the setting is read, and nothing of it
+  // is kept beyond the directory.
+  { what: 'the Claude Code extension\'s environment setting', source: 'claudeCode.environmentVariables', file: 'src/discover.ts', kind: 'fields',
+    body: 'export function claudeConfigDirValueOfEnvSetting(', variable: 'e', fields: ['name', 'value'], pages: SETTING_PAGES },
+  { what: 'the Claude Code extension\'s environment setting (an object)', source: 'claudeCode.environmentVariables', file: 'src/discover.ts', kind: 'fields',
+    body: 'export function claudeConfigDirValueOfEnvSetting(', variable: 'o', fields: ['CLAUDE_CONFIG_DIR'], pages: SETTING_PAGES },
 ]
 
 /**

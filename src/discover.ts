@@ -64,6 +64,16 @@ export function claudeJsonPathOf(claudeDir: string, home: string): string {
  * ignores a relative value." Null for anything else; never throws.
  */
 export function claudeConfigDirOfEnvSetting(setting: unknown): string | null {
+  const dir = claudeConfigDirValueOfEnvSetting(setting)
+  return dir === null ? null : path.resolve(dir)
+}
+
+/**
+ * 2.1.3 FP (review R-3): that entry as Claude Code is started with it — trimmed, not resolved (a trailing separator or a
+ * `..` segment kept) — for the Keychain item's name, which Claude Code derives from the variable's own string, as
+ * `keychainService` hashes VS Code's own `CLAUDE_CONFIG_DIR`. Null exactly where `claudeConfigDirOfEnvSetting` is.
+ */
+export function claudeConfigDirValueOfEnvSetting(setting: unknown): string | null {
   let value: unknown
   try {
     if (Array.isArray(setting)) {
@@ -73,7 +83,8 @@ export function claudeConfigDirOfEnvSetting(setting: unknown): string | null {
         if (e.name === 'CLAUDE_CONFIG_DIR') value = e.value
       }
     } else if (setting !== null && typeof setting === 'object' && Object.prototype.hasOwnProperty.call(setting, 'CLAUDE_CONFIG_DIR')) {
-      value = (setting as Record<string, unknown>).CLAUDE_CONFIG_DIR
+      const o = setting as Record<string, unknown>
+      value = o.CLAUDE_CONFIG_DIR
     }
   } catch {
     return null
@@ -81,7 +92,7 @@ export function claudeConfigDirOfEnvSetting(setting: unknown): string | null {
   if (typeof value !== 'string') return null
   const dir = value.trim()
   if (dir === '' || dir.includes('\0') || !path.isAbsolute(dir)) return null
-  return path.resolve(dir)
+  return dir
 }
 
 /**

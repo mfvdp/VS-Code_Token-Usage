@@ -65,7 +65,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, allRoots, claudeDirsOf, claudeJsonPathOf, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
+import { CLAUDE_ROOTS, allRoots, claudeConfigDirValueOfEnvSetting, claudeDirsOf, claudeJsonPathOf, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -301,7 +301,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     return r.from === 'claudeCode.environmentVariables' ? r.dirs[0] : null
   })()
   // 2.1.3 F4 (R5-6's leftover): the Keychain item's name hashes that directory as well, as Claude Code started with it does.
-  configureKeychainConfigDir(claudeCodeConfigDir)
+  // 2.1.3 FP (review R-3): the entry's own string, trimmed — as the variable is hashed —, not the resolved directory.
+  configureKeychainConfigDir(claudeCodeConfigDir === null ? null : claudeConfigDirValueOfEnvSetting(claudeCodeEnvSetting))
   /** The transcript directories of `c` — Claude's from the Claude Code extension's setting where `c` names none. */
   const transcriptDirs = (c: Config): ReturnType<typeof transcriptDirsOf> => {
     const dirs = transcriptDirsOf(c)

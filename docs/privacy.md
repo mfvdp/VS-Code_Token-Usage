@@ -35,7 +35,8 @@ directories of `PATH`) is only checked for being an executable file — none of 
 one, in an order that depends on the platform (1.12): on **macOS** the variable
 `CLAUDE_CODE_OAUTH_TOKEN`, then the Keychain item `Claude Code-credentials` (with `-` and eight hex
 digits of a hash of `CLAUDE_CONFIG_DIR` appended when that variable is set — VS Code's own, else, since
-2.1.3, the one the Claude Code extension's `claudeCode.environmentVariables` starts Claude Code with), then
+2.1.3, the one the Claude Code extension's `claudeCode.environmentVariables` starts Claude Code with, as it is written
+there), then
 `~/.claude/.credentials.json`; on **Linux** the variable, the file, then the Secret Service through
 `secret-tool`; on **Windows** the variable and the file. The Keychain and the Secret Service are
 asked only with `tokenPace.credentials.keychain` on (the default), and nothing at all is read before

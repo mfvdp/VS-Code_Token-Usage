@@ -93,7 +93,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   it, when no later line followed: the last reply of a burst showed late. It is read as soon as that reading ends.
 * On macOS, with `CLAUDE_CONFIG_DIR` set only in the Claude Code extension's `claudeCode.environmentVariables` (not in
   VS Code's own environment), Token Pace read the Keychain item of the default configuration, not the one Claude
-  Code keeps its token in for that directory. The item's name now carries that directory's hash, as Claude Code's does.
+  Code keeps its token in for that directory. The item's name now carries the hash of that entry as it is written, as
+  Claude Code's does.
 * After `tokenPace.hourRetentionDays` was raised (from 1 to 45 days, say), the dashboard's *Current 7 d window* and
   *Last 7 d* rows, the quota cards' subagent share and the data quality's *Subagent tokens in the hour buckets, last 7
   days* counted only the hours still kept as hours — the ones already folded into days stay days — and showed the
@@ -261,6 +262,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (FP, R-2): `sumHours` and `sumHoursMany` call a span complete from `foldedHourBoundary()` on (R1-6's
   boundary), not from the setting's horizon; test/rollup.test.ts holds a span that starts among hours folded before
   a raise.
+* Review round 3 (FP, R-3): `claudeConfigDirValueOfEnvSetting` (src/discover.ts) returns the `CLAUDE_CONFIG_DIR` entry
+  of `claudeCode.environmentVariables` trimmed and not resolved; the activation hands it to `configureKeychainConfigDir`,
+  so the Keychain item's name hashes the string Claude Code is started with, as the variable's path does — a value
+  with a trailing separator or a `..` segment named another item. `claudeConfigDirOfEnvSetting` resolves it for the
+  roots as before. test/quota.test.ts, test/discover.test.ts and the activation test of test/extension.part4.test.ts
+  (its value now ends in a separator).
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.

@@ -1186,9 +1186,11 @@ test('2.1.3 F4 (R5-6\'s leftover): with no CLAUDE_CONFIG_DIR of VS Code\'s own, 
   const fx = makeFixture()
   const dir = path.join(tmpDir('tp-f4-claude-code-env'), '.claude-work')
   try {
-    await activateHost(fx, REPO, { settings: { 'claudeCode.environmentVariables': [{ name: 'CLAUDE_CONFIG_DIR', value: dir }] } })
+    // 2.1.3 FP (review R-3, pinned and changed): the entry's own string with its trailing separator — Claude Code hashes
+    // the variable as it is started with it, not the resolved directory.
+    await activateHost(fx, REPO, { settings: { 'claudeCode.environmentVariables': [{ name: 'CLAUDE_CONFIG_DIR', value: dir + path.sep }] } })
     await waitOwnColdStart(state, 'the cold scan')
-    const suffix = crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)
+    const suffix = crypto.createHash('sha256').update(dir + path.sep).digest('hex').slice(0, 8)
     assert.equal(credentials.keychainService(), `Claude Code-credentials-${suffix}`)
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
     // A window without that entry names the plain item again.

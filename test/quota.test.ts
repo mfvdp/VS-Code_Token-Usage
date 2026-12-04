@@ -12,7 +12,7 @@ import {
   STATUSLINE_SESSION_RE, writeQuotaCacheFile,
 } from '../src/quota'
 import { configureKeychainConfigDir, credentialsPath, isCredentialsError, keychainService, loadCredentials } from '../src/credentials'
-import { claudeDirsOf } from '../src/discover'
+import { claudeConfigDirValueOfEnvSetting, claudeDirsOf } from '../src/discover'
 import { CodexRateLimitsSnapshot } from '../src/types'
 import { LEAK_SESSION_ID, LEAK_STATUS_SECRETS, leakyStatusPayload, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 
@@ -591,6 +591,28 @@ test('the keychain item name carries the config-dir hash only when that is set',
     const suffix = crypto.createHash('sha256').update('/home/example/.claude-work').digest('hex').slice(0, 8)
     assert.equal(keychainService(), `Claude Code-credentials-${suffix}`)
   })
+})
+
+// 2.1.3 FP (review R-3): Claude Code hashes the variable's own string; the Claude Code extension starts it with the
+// setting's value — so the setting's entry is hashed as the variable is, trimmed and not resolved.
+test('2.1.3 FP (review R-3): a claudeCode.environmentVariables entry with a trailing separator or a .. segment names the same Keychain item as CLAUDE_CONFIG_DIR set to that string', () => {
+  try {
+    for (const raw of ['/home/example/.claude-work/', '/home/example/x/../.claude-work', '/home/example//.claude-work']) {
+      const entry = [{ name: 'CLAUDE_CONFIG_DIR', value: `  ${raw} ` }]
+      let fromEnv = ''
+      withEnv({ CLAUDE_CONFIG_DIR: raw }, () => { configureKeychainConfigDir(null); fromEnv = keychainService() })
+      assert.notEqual(fromEnv, 'Claude Code-credentials')
+      withEnv({ CLAUDE_CONFIG_DIR: undefined }, () => {
+        // What the activation does: claudeDirsOf takes the directory from the setting, the item name its entry's string.
+        assert.equal(claudeDirsOf([], undefined, entry).from, 'claudeCode.environmentVariables')
+        configureKeychainConfigDir(claudeConfigDirValueOfEnvSetting(entry))
+        assert.equal(keychainService(), fromEnv, raw)
+      })
+    }
+    assert.equal(claudeConfigDirValueOfEnvSetting([{ name: 'CLAUDE_CONFIG_DIR', value: 'relative/dir' }]), null)
+  } finally {
+    configureKeychainConfigDir(null)
+  }
 })
 
 test('2.1.3 F4 (R5-6\'s leftover): the keychain item name hashes the CLAUDE_CONFIG_DIR claudeDirsOf resolved — VS Code\'s own variable, else the claudeCode.environmentVariables entry; the variable wins', () => {

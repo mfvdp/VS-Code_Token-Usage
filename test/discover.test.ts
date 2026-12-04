@@ -167,6 +167,9 @@ test('2.1.3 F1 (review R5-6): the CLAUDE_CONFIG_DIR of the Claude Code extension
   assert.equal(discover.claudeConfigDirOfEnvSetting([entry('FOO', 'x'), entry('CLAUDE_CONFIG_DIR', abs)]), abs)
   assert.equal(discover.claudeConfigDirOfEnvSetting({ CLAUDE_CONFIG_DIR: abs, FOO: 'x' }), abs)
   assert.equal(discover.claudeConfigDirOfEnvSetting([entry('CLAUDE_CONFIG_DIR', `  ${abs}${path.sep}  `)]), abs, 'trimmed and resolved')
+  // 2.1.3 FP (review R-3): the entry's own string, trimmed and not resolved, for the Keychain item's name.
+  assert.equal(discover.claudeConfigDirValueOfEnvSetting([entry('CLAUDE_CONFIG_DIR', `  ${abs}${path.sep}  `)]), `${abs}${path.sep}`)
+  assert.equal(discover.claudeConfigDirValueOfEnvSetting({ CLAUDE_CONFIG_DIR: abs }), abs)
   // Of several, the last.
   const other = path.join(path.sep, 'srv', 'cc-home')
   assert.equal(discover.claudeConfigDirOfEnvSetting([entry('CLAUDE_CONFIG_DIR', abs), entry('CLAUDE_CONFIG_DIR', other)]), other)
@@ -179,6 +182,7 @@ test('2.1.3 F1 (review R5-6): the CLAUDE_CONFIG_DIR of the Claude Code extension
     Object.create({ CLAUDE_CONFIG_DIR: abs }),
     [entry('CLAUDE_CONFIG_DIR', abs), entry('CLAUDE_CONFIG_DIR', 'relative')]]) {
     assert.equal(discover.claudeConfigDirOfEnvSetting(bad), null, JSON.stringify(bad))
+    assert.equal(discover.claudeConfigDirValueOfEnvSetting(bad), null, JSON.stringify(bad))
   }
   // A getter that throws is no entry, not an exception.
   const hostile = [Object.defineProperty({}, 'name', { get() { throw new Error('boom') } })]

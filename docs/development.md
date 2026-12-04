@@ -728,6 +728,13 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   side by side, the reset history's cycles are the same at every step after the first prune and before it differ only
   in a cycle's reset time, within the reset time's jitter (≤ 0.15 s). On a 90-day store of 13,325 samples (1.4 MB): a
   median 10–14 ms to add and 65–75 ms to save before, 2.2–3.2 ms and 9–26 ms after.
+* **The bridge's state from stamps (2.1.3).** Every view-model build asks `state` (`src/bridge.ts`) whether the
+  status-line bridge is installed and shadowed, and it read and parsed `settings.json`, `settings.local.json` and the
+  managed settings each time. It now keeps its answer with the stamp (inode, size, modification time) of every file it
+  rests on — the three settings files, the script and the node the command names — and with the record and the paths
+  it was asked with, and reads again when one of them moved; the bridge's own connect and disconnect forget it
+  (`forgetState`). The mirror's age is still the clock's. In the fake host while a session writes, a minute: 36 reads
+  of the settings files before, none after (36 stats).
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

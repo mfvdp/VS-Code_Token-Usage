@@ -437,7 +437,9 @@ extension can do, because it edits a file that belongs to another program. The r
   over the user settings, so an install can be technically successful and have no effect at all;
   that is reported as `configuration-shadowed` — in the connect message and in *Copy Diagnostics* —
   rather than silently ignored. The files checked are the `settings.local.json` beside the user
-  settings and the managed settings; a project's own `.claude/settings.json` is not.
+  settings and the managed settings; a project's own `.claude/settings.json` is not. Since 2.1.3
+  the files are read again only when one of them, the script or the node the command names changed (inode, size,
+  modification time), not at every refresh of the dashboard.
 * The script never sends anything anywhere, never logs the piped JSON, and every failure path
   still passes stdin through and exits 0 — it must never break somebody's status line.
 * It is **not** removed when the extension is uninstalled. Disconnect first if you plan to

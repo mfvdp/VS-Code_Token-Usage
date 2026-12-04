@@ -605,19 +605,68 @@ export interface BridgeState {
   mirrorAgeMs: number | null
 }
 
-/** What the dashboard and the diagnostics report show about the bridge. */
+/**
+ * 2.1.3 F3 (review R2-6): `state`'s last answer about the settings, with what it rests on — the paths and the record it
+ * was asked with, and the stamp of every file it read or tested: settings.json, settings.local.json, the managed
+ * settings, the script and the node the command names.
+ */
+let stateMemo: { key: string; files: string[]; stamps: string[]; installed: boolean; shadowed: boolean } | null = null
+
+/** Forgets `state`'s memo — after the bridge's own install or restore. */
+export function forgetState(): void {
+  stateMemo = null
+}
+
+/** A file's inode, size and modification time; '' when it cannot be stat'ed. */
+function stampOf(file: string): string {
+  try {
+    const st = fs.statSync(file)
+    return `${st.ino}:${st.size}:${st.mtimeMs}`
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * What the dashboard and the diagnostics report show about the bridge.
+ *
+ * 2.1.3 F3 (review R2-6): every view-model build asks — every five seconds while anything changes, in every window —, and
+ * the settings files are read and parsed again only when one of the files the last answer rests on changed (its
+ * stamp), or the record or the paths did. The stamps are taken before the reads: a write in between leaves an older
+ * stamp, and the next call reads again. The mirror's age is the clock's, at every call.
+ */
 export function state(paths: BridgePaths, memento: MementoLike, now: number = Date.now()): BridgeState {
   const record = memento.get<BridgeRecord | undefined>(BRIDGE_KEY, undefined)
-  const read = readSettings(paths.settingsFile)
-  const current = read.kind === 'ok' ? statusLineCommandOf(read.settings.statusLine) : null
-  // 1.8 §7a Q16: a command whose script is gone — the extension folder an update removed — runs
-  // nothing; the command string alone is not the state. A command of another shape is judged by
-  // the string, as before.
-  const parts = current === null ? null : parseBridgeCommand(current)
-  // 2.1.3 R4-8: nor does a command whose pinned node is gone — an nvm, fnm or volta switch removed it, and Claude Code
-  // can start neither the bridge nor the status line it chains.
-  const installed = record !== undefined && typeof record.installedCommand === 'string'
-    && current === record.installedCommand && (parts === null || (isFile(parts.script) && !nodeGone(parts.node)))
+  const managed = managedSettingsPaths()
+  const key = JSON.stringify([paths.settingsFile, paths.claudeDir, managed, record === undefined ? 0 : record.installedCommand ?? null])
+  let installed: boolean
+  let shadowed: boolean
+  const memo = stateMemo
+  if (memo !== null && memo.key === key && memo.files.every((file, i) => stampOf(file) === memo.stamps[i])) {
+    installed = memo.installed
+    shadowed = memo.shadowed
+  } else {
+    const files = [paths.settingsFile, path.join(paths.claudeDir, 'settings.local.json'), ...managed]
+    const stamps = files.map(stampOf)
+    const read = readSettings(paths.settingsFile)
+    const current = read.kind === 'ok' ? statusLineCommandOf(read.settings.statusLine) : null
+    // 1.8 §7a Q16: a command whose script is gone — the extension folder an update removed — runs
+    // nothing; the command string alone is not the state. A command of another shape is judged by
+    // the string, as before.
+    const parts = current === null ? null : parseBridgeCommand(current)
+    if (parts !== null) {
+      for (const file of [parts.script, parts.node]) {
+        files.push(file)
+        stamps.push(stampOf(file))
+      }
+    }
+    // 2.1.3 R4-8: nor does a command whose pinned node is gone — an nvm, fnm or volta switch removed it, and Claude Code
+    // can start neither the bridge nor the status line it chains.
+    installed = record !== undefined && typeof record.installedCommand === 'string'
+      && current === record.installedCommand && (parts === null || (isFile(parts.script) && !nodeGone(parts.node)))
+    shadowed = detectShadowing(paths.claudeDir, managed) === 'configuration-shadowed'
+    stateMemo = { key, files, stamps, installed, shadowed }
+  }
 
   let mirrorAgeMs: number | null = null
   try {
@@ -626,7 +675,7 @@ export function state(paths: BridgePaths, memento: MementoLike, now: number = Da
     mirrorAgeMs = null
   }
 
-  return { installed, shadowed: detectShadowing(paths.claudeDir) === 'configuration-shadowed', mirrorAgeMs }
+  return { installed, shadowed, mirrorAgeMs }
 }
 
 function isFile(file: string): boolean {
@@ -1033,6 +1082,7 @@ export function registerBridgeCommands(context: ExtensionContextLike, deps: Brid
       if (result.reason !== 'consent') void showMessage('warning', t('Token Pace: {0}', result.message), {})
       return
     }
+    forgetState()
     deps.onChange?.()
     const shadow = result.shadowed === 'configuration-shadowed'
       ? ` ${t('Another settings file also defines a status line and takes precedence (configuration-shadowed).')}`
@@ -1051,6 +1101,7 @@ export function registerBridgeCommands(context: ExtensionContextLike, deps: Brid
       void showMessage('warning', t('Token Pace: {0}', result.message), {})
       return
     }
+    forgetState()
     deps.onChange?.()
     void showMessage('info',
       result.restored === 'previous'

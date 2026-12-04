@@ -1018,3 +1018,55 @@ test('2.1.3 R4-8: a command whose pinned node is gone reads not installed; activ
   bareMemento.store.set(BRIDGE_KEY, { previous: undefined, installedCommand: bareCommand, at: NOW })
   assert.equal(state(barePaths, bareMemento, NOW).installed, true)
 })
+
+// 2.1.3 F3 (R2-6): every view-model build — every five seconds while anything changes, in every window — asked `state`,
+// and `state` read and parsed settings.json, settings.local.json and the managed settings each time.
+test('2.1.3 F3 (R2-6): state reads the settings files again only when one of them, the script or the record changed — a second build reads none; an edit, a new settings.local.json, a removed script are seen at once', async () => {
+  const dir = scratchDir('bridge')
+  const paths = { ...pathsIn(dir), mirror: path.join(dir, 'statusline-mirror.json') }
+  const local = path.join(paths.claudeDir, 'settings.local.json')
+  fs.writeFileSync(paths.settingsFile, '{}')
+  const memento = new FakeMemento()
+  await install(paths, opts(memento, { mode: 'standalone' }), () => Promise.resolve(true))
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const real = nodeFs.readFileSync
+  let reads = 0
+  nodeFs.readFileSync = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof args[0] === 'string' && (args[0] === paths.settingsFile || args[0] === local)) reads++
+    return (real as (...a: unknown[]) => unknown).apply(this, args)
+  } as typeof fs.readFileSync
+  try {
+    assert.deepEqual(state(paths, memento, NOW), { installed: true, shadowed: false, mirrorAgeMs: null })
+    const first = reads
+    for (let i = 1; i <= 5; i++) assert.deepEqual(state(paths, memento, NOW + i), { installed: true, shadowed: false, mirrorAgeMs: null })
+    assert.equal(reads, first, 'state read the settings files again with nothing changed')
+    // The mirror's age follows the clock and the mirror, read or not.
+    fs.writeFileSync(paths.mirror, '{}')
+    const written = fs.statSync(paths.mirror).mtimeMs
+    assert.equal(state(paths, memento, written + 5_000).mirrorAgeMs, 5_000)
+    assert.equal(state(paths, memento, written + 9_000).mirrorAgeMs, 9_000)
+    assert.equal(reads, first)
+    // A settings.local.json with a status line of its own wins over ours.
+    fs.writeFileSync(local, JSON.stringify({ statusLine: { type: 'command', command: 'other' } }))
+    assert.equal(state(paths, memento, NOW).shadowed, true)
+    fs.rmSync(local)
+    assert.equal(state(paths, memento, NOW).shadowed, false)
+    // The script the command names went missing.
+    const script = fs.readFileSync(paths.script)
+    fs.rmSync(paths.script)
+    assert.equal(state(paths, memento, NOW).installed, false)
+    fs.writeFileSync(paths.script, script)
+    assert.equal(state(paths, memento, NOW).installed, true)
+    // settings.json edited by another hand, in place: the command is gone.
+    fs.writeFileSync(paths.settingsFile, '{"model":"opus"}')
+    assert.equal(state(paths, memento, NOW).installed, false)
+    // The record changed (another window's restore): the same settings, another answer.
+    fs.writeFileSync(paths.settingsFile, '{}')
+    await install(paths, opts(memento, { mode: 'standalone' }), () => Promise.resolve(true))
+    assert.equal(state(paths, memento, NOW).installed, true)
+    memento.store.delete(BRIDGE_KEY)
+    assert.equal(state(paths, memento, NOW).installed, false)
+  } finally {
+    nodeFs.readFileSync = real
+  }
+})

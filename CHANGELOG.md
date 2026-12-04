@@ -426,6 +426,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   on a 90-day history of 13,325 samples, where it cost 10–14 and 65–75 ms: the add finds the previous reading of its
   stream at once and thins only its own streams, and the save reads the file back only when another window changed
   it.
+* Review round 3 (F3, R2-6): the bridge's installed and shadowed state is read from Claude Code's settings files only
+  when one of them, the script or the node changed — every view-model build read and parsed all three (36 reads a
+  minute while a session writes).
 
 ## 2.1.2 — <date set at publish>
 

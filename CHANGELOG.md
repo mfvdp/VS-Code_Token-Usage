@@ -371,7 +371,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   of an hour can lie on when that hour lies between where the record of day labels started again after a 2.1.1 window's
   save and the furthest fold before it — a day formed there and read back as hours by a carry with a raised
   `tokenPace.hourRetentionDays` is folded under the zone of the fold that reaches it, and nothing tells it was a day.
-  docs/counting.md says so; test/carryScenario.part2.test.ts pins seed 9458 at 80 steps. A batch of 80 fresh seeds
+  docs/counting.md says so; test/carryScenario.part2.test.ts pins seed 9458 at 80 steps (with the steps of 2.1.3 since
+  FP2). A batch of 80 fresh seeds
   (9401–9480, 80 steps) passes whole.
 * Review round 3 (FP, L-1): test/rollup.test.ts changes the zone before the first roll-up over a snapshot without day
   labels and pins the figures: the roll-up moves none, and a carry under either rule counts twice only the formed day's
@@ -534,6 +535,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   cache writes out as well; docs/dashboard.md's cache economy no longer says Codex bills no cache write before it says
   that Codex bills them; docs/privacy.md names the `.claude.json` inside Claude Code's directory and the read of
   `claudeCode.environmentVariables`; the README's privacy part names the debug log file.
+* Review round 3 (FP2, verify V-7): the pinned seeds of test/carryScenario.part2.test.ts say which generator made the
+  history they were pinned with — those found by a 2.1.3 batch run with the steps 2.1.3 added, as the batch did. Seed
+  9458 at 80 steps was pinned without them, a history that never failed: with B-2's helper reverted the pin passed. It
+  runs with them now and fails with that helper; seed 7000053 at 120 steps (V-1) is pinned the same way and fails with
+  V-1's change reverted.
 
 ## 2.1.2 — <date set at publish>
 

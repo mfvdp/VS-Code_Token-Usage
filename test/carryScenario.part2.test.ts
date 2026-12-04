@@ -29,13 +29,18 @@ test(`2.1.2 C4 (audit L-5): ${SECOND[1]} generated histories (seeds ${SECOND[0]}
 /**
  * 2.1.2 C5: longer histories — the seeds that failed at 120 steps, pinned (each named with the finding it found). Skipped
  * while TP_CARRY_SEEDS runs another batch.
+ * 2.1.3 FP2 (verify V-7): a pinned seed keeps the history it was pinned with — `more` says which generator made it: false
+ * for the seeds found by 2.1.2's batches (without the steps 2.1.3 added), true for those found by a 2.1.3 batch, which
+ * runs every seed with them (`runSeeds`). A seed of a 2.1.3 batch run without them is another history, one that did not
+ * fail.
  */
-const PINNED_LONG: Array<[number, number, string]> = [
-  [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone'],
-  [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures'],
-  [1001895, 40, 'F-6: an unfinished reply aged out of the seven days, its last line behind a burst'],
-  [2000644, 40, 'L-6: a fork of a reply still being written and the burst — excluded, the documented limit'],
-  [9458, 80, 'review B-2: a day formed before a 2.1.1 window\'s save, read back as hours, folded under a later zone — excluded, the documented limit'],
+const PINNED_LONG: Array<[number, number, string, boolean]> = [
+  [600019, 120, 'audit B-1: days folded before the record of day labels, a raised hourRetentionDays, then a change of zone', false],
+  [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures', false],
+  [1001895, 40, 'F-6: an unfinished reply aged out of the seven days, its last line behind a burst', false],
+  [2000644, 40, 'L-6: a fork of a reply still being written and the burst — excluded, the documented limit', false],
+  [9458, 80, 'review B-2: a day formed before a 2.1.1 window\'s save, read back as hours, folded under a later zone — excluded, the documented limit', true],
+  [7000053, 120, 'verify V-1: a carry under another zone kept an unreadable transcript\'s hour as the day it falls on, a later carry counted it twice', true],
 ]
 
 /** 2.1.2 C5 (audit T-1): a short batch of longer histories in the suite — fresh seeds, 120 steps each (about 9 s). */
@@ -46,8 +51,8 @@ test(`2.1.2 C5 (audit T-1): ${LONG_BATCH[1]} longer generated histories (seeds $
   assert.deepEqual(failures, [], failures.join('\n\n'))
 })
 
-for (const [seed, steps, what] of PINNED_LONG) {
-  test(`2.1.2 C5: the generated history of seed ${seed} at ${steps} steps (${what}) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {
-    await runScenario(seed, { faults: faultsPossible() }, steps)
+for (const [seed, steps, what, more] of PINNED_LONG) {
+  test(`2.1.2 C5: the generated history of seed ${seed} at ${steps} steps${more ? ' with the steps of 2.1.3' : ''} (${what}) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {
+    await runScenario(seed, { faults: faultsPossible(), more }, steps)
   })
 }

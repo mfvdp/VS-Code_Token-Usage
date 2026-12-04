@@ -75,8 +75,9 @@ export class CarryFailure extends Error {}
 
 export /**
  * `faults`: files and directories made unreadable. `more` (2.1.3, review round 3 R1-8): the steps added in 2.1.3 — a Codex
- * rollout forked from another and a Claude Code subagent's transcript; left out for the pinned seeds, which keep the
- * histories they were pinned with.
+ * rollout forked from another and a Claude Code subagent's transcript; every batch runs with them (`runSeeds`). Left out
+ * for the seeds pinned from 2.1.2's batches, which keep the histories they were pinned with; a seed pinned from a 2.1.3
+ * batch runs with them (carryScenario.part2.test.ts, 2.1.3 FP2 verify V-7).
  */
 interface ScenarioOpts { faults: boolean; more?: boolean }
 

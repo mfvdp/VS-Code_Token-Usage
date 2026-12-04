@@ -1220,7 +1220,9 @@ function quotaCard(q: Payload): string {
   // (an older build) draws nothing.
   if (typeof q.noQuota === 'string' && q.noQuota) h += '<div class="meta noquota">' + esc(q.noQuota) + '</div>';
   if (q.problem) {
-    h += '<div class="box" role="status">' + esc(q.problem)
+    // 2.1.3 R3-5: no status region — the quota section is drawn anew at every quota push (every few seconds while the
+    // page is visible), and a live region inserted with its words may be announced again each time. A card's static text.
+    h += '<div class="box">' + esc(q.problem)
       + (q.problemKind ? ' <span class="meta">(' + esc(q.problemKind) + ')</span>' : '')
       + (q.problemAction ? '<br><button data-act="cmd" data-id="' + esc(q.problemAction.command)
          + '">' + esc(q.problemAction.label) + '</button>' : '')
@@ -1311,7 +1313,8 @@ function quotaCard(q: Payload): string {
   }
   // Only ever present when the provider reported no window at all. It is a count, not a
   // window: no bar, no percentage, no pace — the sentence itself says what it is not.
-  if (q.localBlock) h += '<div class="box info" role="status">' + esc(q.localBlock.text) + '</div>';
+  // 2.1.3 R3-5: a card's static text, no status region (see the problem box above).
+  if (q.localBlock) h += '<div class="box info">' + esc(q.localBlock.text) + '</div>';
   // 2.0 §3 B4 rule 5: the provider's own deletion of its transcripts, the view model's sentence, dim.
   if (typeof q.retention === 'string' && q.retention) h += '<div class="meta retention">' + glue(esc(q.retention)) + '</div>';
   // 1.8 A5: the Claude card's prompt-cache block — per session whose one-hour cache cools or went
@@ -1416,8 +1419,9 @@ function quotaInvitation(): string {
     return q.problem ? esc(q.title) + ': ' + esc(q.problem) : '';
   }).filter(Boolean).join(' · ');
   const statusLine = vm.quotas.some(function (q: Payload) { return !q.noQuota && q.statusLine === true; });
-  // One key per form, not lines added together: a translator needs the whole sentence.
-  return '<div class="box info" role="status">'
+  // One key per form, not lines added together: a translator needs the whole sentence. 2.1.3 R3-5: no status region —
+  // the quota section, and this box with it, is drawn anew at every quota push.
+  return '<div class="box info">'
     + (statusLine
       ? tr('No quota reading yet. There are two ways to get one: fetch it from the provider, which asks for network access first, or connect the Claude Code status line, which mirrors the figures Claude Code already has on this machine.')
       : tr('No quota reading yet. You can fetch it from the provider, which asks for network access first.'))

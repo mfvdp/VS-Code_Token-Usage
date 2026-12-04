@@ -122,6 +122,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * A screen reader moving through the chart's columns heard some of them by their value label alone (*629.5K*, without
   the day the column opens) and the ones whose label the chart had thinned away by day and total. Every column is
   named by its day and total now.
+* The quota section's notes — a source's problem, the local estimate, the invitation to get a first reading — were
+  live regions drawn anew at every quota update (every few seconds while the dashboard is visible), so a screen reader
+  could announce them again and again. They are plain text of their card now.
 
 ### Security
 
@@ -376,6 +379,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   says so. The harness's pictures of the page are pixel-identical before and after the accessibility items.
 * Review round 3 (F2, R3-4): a chart column carries `aria-label` with its title's words, and its value label
   `aria-hidden="true"`; test/dashboard.test.ts holds both (one pin changed); docs/dashboard.md says so.
+* Review round 3 (F2, R3-5): the quota card's problem box, its local-estimate box and the quota invitation carry no
+  `role="status"`; test/dashboard.test.ts holds the section without a live region (five pins changed, two of them
+  absence checks that now look for `class="box">` and `role="status"` apart); docs/dashboard.md says so. The webview
+  harness's checks that expect `role === 'status'` on the local estimate and the invitation (check.mjs 8597, 8933,
+  8947) need the same change.
 
 
 ## 2.1.2 — <date set at publish>

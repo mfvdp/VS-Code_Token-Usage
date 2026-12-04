@@ -3162,8 +3162,10 @@ test('2.1 P5 (§3 B2 rules 2, 4, 5): the quota invitation per provider view — 
   assert.deepEqual(cmdButtons(codex.h), ['tokenPace.refreshQuota'])
   assert.equal(codex.h.includes('tokenPace.connectStatusLine'), false, codex.h)
   assert.equal(/status line/i.test(codex.h), false, codex.h)
-  // Rule 5: the box a status region, its one button right after the sentence — a Tab stop in reading order — and the why line.
-  assert.ok(codex.h.startsWith('<div class="box info" role="status">' + INVITE_ONE_WAY
+  // Rule 5: the box, its one button right after the sentence — a Tab stop in reading order — and the why line. 2.1.3 R3-5
+  // (pinned and changed): no status region — every quota push draws the box anew, and a live region inserted with its
+  // words may be announced again at each.
+  assert.ok(codex.h.startsWith('<div class="box info">' + INVITE_ONE_WAY
     + '<br><button data-act="cmd" data-id="tokenPace.refreshQuota">Fetch quota now</button><div class="meta">Codex: network access not granted yet</div></div>'), codex.h)
   // The Claude Code view: both ways, both buttons.
   const claude = quotaOf(['claude'], both)
@@ -13293,9 +13295,10 @@ test('2.0 P7 (§3 B6, B4 rule 5): the page draws Gemini CLI\'s card as the view 
   // The last card runs to the section's end: cut at the legend the section draws after its cards.
   const g = cards[2].html.split('<div class="legend">')[0]
   assert.ok(g.includes(`<div class="meta noquota">${NO_QUOTA}</div>`), g)
-  assert.ok(g.includes('<div class="box info" role="status">Local estimate — '), g)
+  // 2.1.3 R3-5 (pinned and changed): no status region, as the card is drawn anew at every quota push.
+  assert.ok(g.includes('<div class="box info">Local estimate — '), g)
   assert.ok(/<div class="meta retention">Gemini CLI deletes chat recordings after 30(?:&nbsp;| | |<[^>]+>)/.test(g), g)
-  for (const absent of ['class="win', 'class="bar', '<svg', 'class="box" role="status"', 'data-act="cmd"']) assert.equal(g.includes(absent), false, `${absent} in ${g}`)
+  for (const absent of ['class="win', 'class="bar', '<svg', 'class="box">', 'role="status"', 'data-act="cmd"']) assert.equal(g.includes(absent), false, `${absent} in ${g}`)
   // The order of the card: header, sentence, estimate, retention.
   assert.ok(g.indexOf('noquota') < g.indexOf('box info') && g.indexOf('box info') < g.indexOf('retention'), g)
   // No reading for Claude Code or Codex: the invitation, then the Gemini card — never the invitation in its place.
@@ -13862,9 +13865,10 @@ test('2.0 P8 (§3 B12 rules 4, 7): a card without a quota draws its words escape
   const h = render('quotaCard(fixture.quotas[0])', { quotas: [card] })
   assert.ok(h.startsWith('<div class="card"><div class="row"><span class="name">Gemini &lt;b&gt;CLI&lt;/b&gt;</span>'), h)
   assert.ok(h.includes('<div class="meta noquota">Keeps &lt;i&gt;no&lt;/i&gt; quota &amp; &quot;no&quot; pace.</div>'), h)
-  assert.ok(h.includes('<div class="box info" role="status">Local estimate — &lt;tokens&gt;.</div>'), h)
+  // 2.1.3 R3-5 (pinned and changed): no status region.
+  assert.ok(h.includes('<div class="box info">Local estimate — &lt;tokens&gt;.</div>'), h)
   assert.ok(/<div class="meta retention">Deletes after &lt;30&gt;(?: |&nbsp;| )days\.<\/div>/.test(h), h)
-  for (const absent of ['<b>', '<i>', 'class="win', 'class="bar', 'class="track', 'role="progressbar"', 'class="fill', 'class="tick', 'class="verdict', '<svg', 'class="box" role="status"', 'data-act="cmd"', 'legend']) {
+  for (const absent of ['<b>', '<i>', 'class="win', 'class="bar', 'class="track', 'role="progressbar"', 'class="fill', 'class="tick', 'class="verdict', '<svg', 'class="box">', 'role="status"', 'data-act="cmd"', 'legend']) {
     assert.equal(h.includes(absent), false, `${absent} in ${h}`)
   }
   // A view of no-quota cards alone draws no legend (the legend explains the bars).
@@ -13908,4 +13912,19 @@ test('2.1.3 R3-3: a section\'s fold is named by its heading alone — the twisty
   // An id is one per page: each section once.
   const ids = [...page.matchAll(/ id="(sh-[^"]+)"/g)].map((m) => m[1])
   assert.equal(new Set(ids).size, ids.length, ids.join(' '))
+})
+
+test('2.1.3 R3-5: the quota section draws no live region — its boxes are drawn anew at every quota push, words unchanged', () => {
+  // A card with a reading and a problem beside it (a stale source, say), and the local estimate.
+  const problem = card({ problem: 'No quota file at ~/x.json', problemKind: 'noFile',
+    problemAction: { label: 'Open settings', command: 'tokenPace.openSettings' }, localBlock: { text: 'Local estimate — 1K tokens.' } })
+  const h = render('sQuota()', { quotas: [problem] })
+  assert.ok(h.includes('<div class="box">No quota file at ~/x.json'), h)
+  assert.ok(h.includes('<div class="box info">Local estimate — 1K tokens.</div>'), h)
+  assert.equal(h.includes('role="status"'), false, h)
+  assert.equal(h.includes('aria-live'), false, h)
+  // The invitation, drawn in the same section while no card has a reading, neither.
+  const invite = render('sQuota()', { quotas: [{ ...problem, windows: [], localBlock: null }] })
+  assert.ok(invite.startsWith('<div class="box info">No quota reading yet.'), invite)
+  assert.equal(invite.includes('role="status"'), false, invite)
 })

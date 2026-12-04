@@ -495,6 +495,49 @@ test('2.1.1 audit A3-6: the uninstall hook removes the storage of the editor who
   assert.deepEqual(run(null).left, ['Code', 'Code - Insiders', 'VSCodium', 'Cursor', 'Windsurf'])
 })
 
+test('2.1.3 R4-6: the uninstall hook removes this extension\'s storage in every VS Code profile — User/profiles/<profile>/globalStorage — and nothing beside it, nothing behind a link', (t) => {
+  const { spawnSync } = require('node:child_process') as typeof import('node:child_process')
+  const { ROOT } = require('./helpers/nls') as typeof import('./helpers/nls')
+  const hook = fs.readFileSync(path.join(ROOT, 'scripts', 'uninstall.js'), 'utf8')
+  const home = scratchDir('uninstall-profiles')
+  const config = process.platform === 'win32' ? path.join(home, 'AppData', 'Roaming')
+    : process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support') : path.join(home, '.config')
+  const user = path.join(config, 'Code', 'User')
+  const ours = (...under: string[]): string => path.join(user, ...under, 'globalStorage', 'frederik.token-pace')
+  const made = [ours(), ours('profiles', '-6a1f2b3c'), ours('profiles', '4d5e6f70')]
+  for (const dir of made) {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'state.json'), '{}')
+  }
+  // Beside it: another extension's storage in a profile, and the profile's own files.
+  const other = path.join(user, 'profiles', '4d5e6f70', 'globalStorage', 'someone.else')
+  fs.mkdirSync(other, { recursive: true })
+  fs.writeFileSync(path.join(user, 'profiles', '4d5e6f70', 'settings.json'), '{}')
+  // A profile folder that is a link to somewhere else holding a folder of our name: left alone.
+  const elsewhere = scratchDir('uninstall-elsewhere')
+  const decoy = path.join(elsewhere, 'globalStorage', 'frederik.token-pace')
+  fs.mkdirSync(decoy, { recursive: true })
+  let linked = true
+  try {
+    fs.symlinkSync(elsewhere, path.join(user, 'profiles', 'linked'), 'dir')
+  } catch {
+    linked = false
+    t.diagnostic('no symlink here; the link case is not run')
+  }
+  const extDir = path.join(home, '.vscode', 'extensions', 'frederik.token-pace-2.1.3')
+  fs.mkdirSync(path.join(extDir, 'scripts'), { recursive: true })
+  const script = path.join(extDir, 'scripts', 'uninstall.js')
+  fs.writeFileSync(script, hook)
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming') }
+  if (process.platform !== 'win32' && process.platform !== 'darwin') env.XDG_CONFIG_HOME = config
+  const r = spawnSync(process.execPath, [script], { env, encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  for (const dir of made) assert.equal(fs.existsSync(dir), false, `${path.relative(user, dir)} stayed`)
+  assert.equal(fs.existsSync(other), true, 'another extension\'s storage went')
+  assert.equal(fs.existsSync(path.join(user, 'profiles', '4d5e6f70', 'settings.json')), true)
+  if (linked) assert.equal(fs.existsSync(decoy), true, 'a folder behind a linked profile went')
+})
+
 test('2.1.1 audit A3-5: deleting the token snapshot removes the copies kept of an unreadable one and the per-process temp files — nothing else', async () => {
   const dir = scratchDir('storage')
   const paths = pathsIn(dir)

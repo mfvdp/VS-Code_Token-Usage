@@ -250,7 +250,11 @@ bridge's install record is kept too: it is the undo.
 extension's `globalStorage` directory, best effort, and only when the path ends in exactly
 `User/globalStorage/frederik.token-pace` — since 2.1.1 only that of the editor the extension is removed from
 (VS Code, VS Code Insiders, VSCodium, Cursor or Windsurf, told by the extensions folder the copy lies in), so a
-copy in another editor keeps its snapshot; from an extensions folder of no known editor nothing is removed. The copies of the two scripts go with it — the agent hook's
+copy in another editor keeps its snapshot; from an extensions folder of no known editor nothing is removed. Since
+2.1.3 it removes the storage of every VS Code profile of that editor as well, which VS Code keeps in
+`User/profiles/<profile>/globalStorage/frederik.token-pace` — each only when it is a real directory, never one reached
+through a link; before, a profile other than the default one kept its snapshot, its prompts and its scripts after
+the uninstall. The copies of the two scripts go with it — the agent hook's
 `agent-hook.js` and the status-line bridge's `statusline-bridge.js` —, so a hook still entered in
 Claude Code's settings, or a status line still connected, would then start a script that is gone:
 remove the hook's entries and run *Token Pace: Disconnect Claude Status Line* first. A notification channel's

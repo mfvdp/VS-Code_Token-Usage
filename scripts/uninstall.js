@@ -63,30 +63,63 @@ function userDataRoot(app) {
   return path.join(xdg, app)
 }
 
-/** Guard against deleting anything but our own storage directory, whatever the roots say. */
+/**
+ * Guard against deleting anything but our own storage directory, whatever the roots say: the default profile's
+ * `User/globalStorage/<id>`, or (2.1.3 R4-6) a profile's `User/profiles/<profile>/globalStorage/<id>`.
+ */
 function isOwnStorage(dir) {
   const parts = dir.split(path.sep)
-  return (
-    parts.length >= 3 &&
-    parts[parts.length - 1] === EXTENSION_ID &&
-    parts[parts.length - 2] === 'globalStorage' &&
-    parts[parts.length - 3] === 'User'
-  )
+  const n = parts.length
+  if (n < 3 || parts[n - 1] !== EXTENSION_ID || parts[n - 2] !== 'globalStorage') return false
+  if (parts[n - 3] === 'User') return true
+  return n >= 5 && parts[n - 4] === 'profiles' && parts[n - 5] === 'User' && parts[n - 3].length > 0
+    && parts[n - 3] !== '.' && parts[n - 3] !== '..'
+}
+
+/**
+ * 2.1.3 R4-6: every storage of this extension under one user-data root — the default profile's and each other
+ * profile's (VS Code keeps a profile's extension storage in `User/profiles/<profile>/globalStorage/<id>`). The hook runs
+ * only when the extension leaves the disk, which all profiles share, so none of them is still in use.
+ */
+function storagesOf(root) {
+  const dirs = [path.join(root, 'User', 'globalStorage', EXTENSION_ID)]
+  const profiles = path.join(root, 'User', 'profiles')
+  let names = []
+  try {
+    // The profiles folder itself must be a real directory, not a link to somewhere else.
+    if (fs.lstatSync(profiles).isDirectory()) names = fs.readdirSync(profiles)
+  } catch {
+    names = []
+  }
+  for (const name of names) dirs.push(path.join(profiles, name, 'globalStorage', EXTENSION_ID))
+  return dirs
+}
+
+/** True when `dir` and every folder between it and `stop` is a real directory — no link anywhere on the way. */
+function realDirectoryChain(dir, stop) {
+  for (let d = dir; d !== stop; d = path.dirname(d)) {
+    if (!fs.lstatSync(d).isDirectory()) return false
+    if (path.dirname(d) === d) return false
+  }
+  return true
 }
 
 function main() {
   const app = appDirOf(__dirname)
   const root = app === null ? null : userDataRoot(app)
   for (const r of root === null ? [] : [root]) {
-    const dir = path.join(r, 'User', 'globalStorage', EXTENSION_ID)
-    try {
-      if (!isOwnStorage(dir)) continue
-      const stat = fs.lstatSync(dir)
-      // Only a real directory, never a symlink pointing somewhere else.
-      if (!stat.isDirectory()) continue
-      fs.rmSync(dir, { recursive: true, force: true })
-    } catch {
-      // Missing, in use, or not ours to remove — all fine, this is best effort.
+    for (const dir of storagesOf(r)) {
+      try {
+        if (!isOwnStorage(dir)) continue
+        // Only a real directory, never a symlink pointing somewhere else — nor, for a profile, one reached through a
+        // linked profile or globalStorage folder.
+        const profiles = path.join(r, 'User', 'profiles')
+        const stop = dir.startsWith(profiles + path.sep) ? profiles : path.dirname(dir)
+        if (!realDirectoryChain(dir, stop)) continue
+        fs.rmSync(dir, { recursive: true, force: true })
+      } catch {
+        // Missing, in use, or not ours to remove — all fine, this is best effort.
+      }
     }
   }
 }

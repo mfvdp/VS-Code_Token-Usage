@@ -63,6 +63,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * *Connect Claude Status Line* wrote back `~/.claude/settings.json` as it had read it before its consent dialog: a
   change Claude Code (`/model`, `/config`, a permission rule) or another editor made while the dialog was open was
   lost, and was not in the backup either. The file is read again after the dialog, and the change is made to that.
+* Uninstalling Token Pace removed its storage only in VS Code's default profile: installed in another profile, it left
+  the token snapshot with every transcript's path, the prompts and the scripts behind. The uninstall removes the
+  storage of every profile of that editor now.
 
 ### Security
 
@@ -203,6 +206,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R4-5): `install` reads settings.json again after the consent and the `node` lookup and plans,
   backs up and refuses an unparsable file from that reading; test/bridge.test.ts writes the file from the consent
   stub and finds the edit kept, in the backup, and a file broken meanwhile refused untouched.
+* Review round 3 (F4, R4-6): scripts/uninstall.js also removes `User/profiles/*/globalStorage/frederik.token-pace`
+  (the ownership check widened to that shape; the profile, its globalStorage and our folder real directories, none
+  a link); test/storage.test.ts runs the hook over two profiles, another extension's storage and a linked profile.
 
 ## 2.1.2 — <date set at publish>
 

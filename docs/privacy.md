@@ -298,7 +298,8 @@ nothing of it enters the snapshot, an export, the diagnostics or the log. The ke
 with Claude Code 2.1.281 (four probe sessions, key names only). In Claude Code's auto mode no
 permission dialog is shown, so no wait is reported. *Clear Stored Data…*
 deletes `agent-hook.jsonl` ([Export and diagnostics](export.md)); the script stays while the hook
-is installed and goes with the extension's storage on uninstall.
+is installed and goes with the extension's storage on uninstall — since 2.1.3 in every VS Code profile, where a
+profile other than the default one kept its storage before.
 
 **The keep-warm line** ([Prompt cache](prompt-cache.md#keep-warm-in-a-terminal-opt-in), 1.8) is
 opt-in — `tokenPace.cacheKeepWarm`, off by default, with a consent dialog of its own, never in

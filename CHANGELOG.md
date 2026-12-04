@@ -106,7 +106,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   *Last 7 d* rows, the quota cards' subagent share and the data quality's *Subagent tokens in the hour buckets, last 7
   days* counted only the hours still kept as hours — the ones already folded into days stay days — and showed the
   figure without the `≈` that marks a lower bound, for up to seven days after the change. They carry `≈` now, as they
-  do once the oldest hours of the span are folded.
+  do once the oldest hours of the span are folded. The calibration in the data quality (`tokenPace.calibration.show`)
+  takes no sample from such a span, so for a while after the change it can read *not enough data* where it gave a
+  factor from the under-count.
 * The Summary's first sentence — *Today's usage is … % above the 7-day average* — described the last day of the
   selected range, not today: under *Yesterday*, *Last month* or a custom range ending before today it printed another
   day's usage as today's beside the *Today* tile with the real figure, also in the markdown document and *Copy Usage

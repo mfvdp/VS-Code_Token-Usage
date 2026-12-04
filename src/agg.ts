@@ -342,6 +342,12 @@ const PENDING_OPEN_DAYS = 7
 const PENDING_CAP = 4000
 
 /**
+ * 2.1.3 F5 (review R1-4): the finished replies kept at most among those whose transcript has moved on to another reply
+ * (`PendingTable.settled`) — enough for the lines of a few replies written into one file beside each other.
+ */
+const SETTLED_KEEP = 256
+
+/**
  * 2.1.2 C5 (audit T-2, T-3): the open messages (`Snapshot.pending`) as two insertion-ordered maps — the replies still
  * being written of the last `PENDING_OPEN_DAYS` days of the clock (`final` false), and the rest (finished, or
  * unfinished from before: an answer interrupted for good). A trim drops the oldest of the rest first and an unfinished
@@ -349,22 +355,55 @@ const PENDING_CAP = 4000
  * per trim (2.1.2 C4, F-3), which cost 2.7 times the reading time once they filled it and let the 257th go ahead of
  * finished ones. Both together hold at most `PENDING_CAP`; nothing is added to the snapshot: it keeps one list (the
  * rest first, then the unfinished), and a restore sorts it again by `final` and the hour.
+ *
+ * 2.1.3 F5 (review R1-4): a third map, `settled` — the finished replies whose transcript has since gone on to a line of
+ * another reply, and those a restore or a carry brings that name no transcript or are older than the last
+ * `PENDING_OPEN_DAYS` days. Claude Code
+ * writes a reply's lines one after another, the lines after the one with `stop_reason` too (the `tool_use` block), so
+ * only a reply whose transcript has moved on is done with its lines; its id is in the counted ids (`claudeSeen`), and a
+ * copy of it (a fork, a transcript read again) is passed over as before. At most `SETTLED_KEEP` of them are kept, the
+ * newest; the others go at every trim. The last reply of each transcript read stays with the rest, finished or not, as
+ * before. A transcript is named as the message names its record (`ownerKey`: the file's name, `main` and `agent` of
+ * an entry), in memory only, for the replies the table holds; nothing is added to the snapshot. A restore (and a carry)
+ * reads the entries in the snapshot's order — the settled first, then the rest — so of one transcript's finished
+ * replies of the last `PENDING_OPEN_DAYS` days the last stays with the rest; every other finished one is settled.
  */
 class PendingTable {
+  /** 2.1.3 F5 (review R1-4): finished, and its transcript has moved on (or is not known in this process). */
+  private settled = new Map<string, PendingMessage>()
   /** Finished, or unfinished from before the last `PENDING_OPEN_DAYS` days when it was read. */
   private done = new Map<string, PendingMessage>()
   /** Unfinished of the last `PENDING_OPEN_DAYS` days when it was read. */
   private open = new Map<string, PendingMessage>()
+  /** 2.1.3 F5 (review R1-4): per transcript (`ownerKey`) the id of its last line read, and back — only for ids held. */
+  private lastOf = new Map<string, string>()
+  private fileOf = new Map<string, string>()
 
-  get size(): number { return this.done.size + this.open.size }
-  has(id: string): boolean { return this.open.has(id) || this.done.has(id) }
-  get(id: string): PendingMessage | undefined { return this.open.get(id) ?? this.done.get(id) }
+  get size(): number { return this.settled.size + this.done.size + this.open.size }
+  has(id: string): boolean { return this.open.has(id) || this.done.has(id) || this.settled.has(id) }
+  get(id: string): PendingMessage | undefined { return this.open.get(id) ?? this.done.get(id) ?? this.settled.get(id) }
   /** A known id keeps its place (a finished one moves out of the unfinished); a new one goes by `final` and its hour. */
   set(id: string, p: PendingMessage): this {
-    if (this.open.has(id)) {
+    if (this.settled.has(id)) this.settled.set(id, p)
+    else if (this.open.has(id)) {
       if (p.final) { this.open.delete(id); this.done.set(id, p) } else this.open.set(id, p)
     } else if (this.done.has(id) || p.final || p.hour < PendingTable.recentHour()) this.done.set(id, p)
     else this.open.set(id, p)
+    return this
+  }
+  /**
+   * 2.1.3 F5 (review R1-4): an entry of a snapshot or of a carry, in the snapshot's order — placed as `set` places it and
+   * taken as the last line of the transcript its record names, so the finished one before it of that transcript is
+   * settled. A finished one is settled at once when it names no transcript (a version 6 entry) or is older than the last
+   * `PENDING_OPEN_DAYS` days — the window a reply still being written is kept for —, so the last reply of every
+   * transcript ever read does not stay for good.
+   */
+  restore(id: string, p: PendingMessage): this {
+    if (this.has(id)) return this.set(id, p)
+    const owner = p.main ?? p.agent
+    if (p.final && (owner === undefined || p.hour < PendingTable.recentHour())) { this.settled.set(id, p); return this }
+    this.set(id, p)
+    if (owner !== undefined) this.noteLine(id, owner)
     return this
   }
   /** Its last line came: the message joins the finished ones (as the newest of them). */
@@ -374,13 +413,49 @@ class PendingTable {
     this.open.delete(id)
     this.done.set(id, p)
   }
-  delete(id: string): boolean { return this.open.delete(id) || this.done.delete(id) }
-  clear(): void { this.done.clear(); this.open.clear() }
+  /**
+   * 2.1.3 F5 (review R1-4): a line of the reply `id` was read from the transcript `file` (its `ownerKey`). The reply the
+   * transcript wrote before it, when finished, is settled; `id` itself, settled before, may write on and joins the rest
+   * again.
+   */
+  noteLine(id: string, file: string): void {
+    const prev = this.lastOf.get(file)
+    if (prev === id) return
+    const elsewhere = this.fileOf.get(id)
+    if (elsewhere !== undefined) this.lastOf.delete(elsewhere)
+    this.lastOf.set(file, id)
+    this.fileOf.set(id, file)
+    const back = this.settled.get(id)
+    if (back !== undefined) { this.settled.delete(id); this.done.set(id, back) }
+    if (prev === undefined) return
+    this.fileOf.delete(prev)
+    const p = this.done.get(prev)
+    if (p !== undefined && p.final) { this.done.delete(prev); this.settled.set(prev, p) }
+  }
+  delete(id: string): boolean {
+    this.forget(id)
+    return this.open.delete(id) || this.done.delete(id) || this.settled.delete(id)
+  }
+  clear(): void { this.settled.clear(); this.done.clear(); this.open.clear(); this.lastOf.clear(); this.fileOf.clear() }
   values(): IterableIterator<PendingMessage> { return this.entriesOf(1) }
   keys(): IterableIterator<string> { return this.entriesOf(0) }
   [Symbol.iterator](): IterableIterator<[string, PendingMessage]> { return this.entriesOf(2) }
   private *entriesOf<K extends 0 | 1 | 2>(k: K): Generator<K extends 0 ? string : K extends 1 ? PendingMessage : [string, PendingMessage]> {
-    for (const m of [this.done, this.open]) for (const e of m) yield (k === 0 ? e[0] : k === 1 ? e[1] : e) as never
+    for (const m of [this.settled, this.done, this.open]) for (const e of m) yield (k === 0 ? e[0] : k === 1 ? e[1] : e) as never
+  }
+  /** 2.1.3 F5 (review R1-4): the transcript of an id that leaves the table forgets it. */
+  private forget(id: string): void {
+    const file = this.fileOf.get(id)
+    if (file === undefined) return
+    this.fileOf.delete(id)
+    if (this.lastOf.get(file) === id) this.lastOf.delete(file)
+  }
+  private dropOldest(m: Map<string, PendingMessage>): boolean {
+    const oldest = m.keys().next()
+    if (oldest.done) return false
+    m.delete(oldest.value)
+    this.forget(oldest.value)
+    return true
   }
 
   /**
@@ -388,20 +463,22 @@ class PendingTable {
    * its map that has aged out of the window (or finished meanwhile) joins the rest first, as its newest — it goes in its
    * turn behind the ones there, not ahead of them (2.1.2 C5, F-6: dropped at once, a reply whose last line came after
    * eight days was let go by the first new reply). Each message moves at most once: O(1) per message dropped.
+   * 2.1.3 F5 (review R1-4): the settled ones first — beyond `SETTLED_KEEP` at every trim, and at the limit before the rest.
    */
   trim(limit = PENDING_CAP): void {
+    while (this.settled.size > SETTLED_KEEP) this.dropOldest(this.settled)
     if (this.size <= limit) return
     const recent = PendingTable.recentHour()
     while (this.size > limit) {
+      if (this.dropOldest(this.settled)) continue
       const head = this.open.entries().next()
       if (!head.done && (head.value[1].final || head.value[1].hour < recent)) {
         this.open.delete(head.value[0])
         this.done.set(head.value[0], head.value[1])
         continue
       }
-      const oldest = this.done.keys().next()
-      if (!oldest.done) { this.done.delete(oldest.value); continue }
-      if (!head.done) this.open.delete(head.value[0])
+      if (this.dropOldest(this.done)) continue
+      if (!head.done) { this.open.delete(head.value[0]); this.forget(head.value[0]) }
     }
   }
 
@@ -2841,6 +2918,8 @@ export class Aggregator {
       notes.stop = m.stop_reason
       if (at !== null) this.creditMessage(p, cand, final, tools, at, m.model, notes, ctx)
       pending.set(id, p)
+      // 2.1.3 F5 (review R1-4): which transcript wrote which reply last — the counting side's alone.
+      if (!replay) this.pending.noteLine(id, ownerKey(ctx.file))
       this.trimPending(pending)
       if (idHash !== null) this.noteClaudeCounted(idHash, hour)
       return true
@@ -2915,6 +2994,7 @@ export class Aggregator {
     prev.webFetch = next.webFetch
     prev.final = prev.final || final
     if (newlyFinal) pending.markFinal(id)
+    if (!replay) this.pending.noteLine(id, ownerKey(ctx.file))
     return true
   }
 
@@ -4362,7 +4442,8 @@ export class Aggregator {
       const p = restorePending(v)
       if (p === null) continue
       if (on && p.project !== undefined && storedProjectKey(p.project) === null) p.project = UNATTRIBUTED
-      a.pending.set(k, p)
+      // 2.1.3 F5 (review R1-4): in the snapshot's order, so of one transcript's finished replies the last is not settled.
+      a.pending.restore(k, p)
     }
     for (const t of s.tools ?? []) {
       if (!t || typeof t !== 'object' || !isKnownSource(t.source)) continue
@@ -4882,7 +4963,7 @@ export class Aggregator {
         if (this.pending.has(id) || this.claudeCounted(claudeIdHash(id))) continue
         const q = structuredClone(p)
         if (on && q.project === undefined) q.project = UNATTRIBUTED
-        this.pending.set(id, q)
+        this.pending.restore(id, q)
         carried++
       }
       if (carried > 0) this.trimPending()

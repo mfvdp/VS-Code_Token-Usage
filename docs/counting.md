@@ -242,7 +242,15 @@ re-read behind 4,000 replies of other files, keeps the copy's figures: what the 
 is not counted (2.1.1 counted the copied part twice). Days older than **45** are dropped — a transcript older than Claude Code's 30 days cannot be copied any more —
 and at most **200,000** ids are kept, the oldest days first: about 32 KB at 4,000 ids, 320 KB at 40,000 and 1.6 MB at
 200,000. Reading a reply costs about 2 to 8 microseconds more (measured on 4,000 to 200,000 new replies; 10 before).
-The open messages stay as they are. A copy of a reply older than 45 days — a session kept longer than Claude Code's
+Since 2.1.3 the open messages keep fewer finished replies: a finished reply stays while its transcript has written no
+line of another reply after it — Claude Code writes the lines of a reply one after another, the `tool_use` block's
+after the one with `stop_reason` —, and of the finished replies whose transcript has gone on to another reply only the
+newest **256** are kept; a later line of an older one is passed over as a copy. A restore takes the stored list in its
+order, so the last reply of each transcript of the last seven days stays, and every other finished one counts as gone
+on. On a synthetic table of 120 transcripts of 50 replies each the open messages went from 4000 to 496 and the snapshot
+from 1,841 KB to 356 KB (2,407 KB to 535 KB with attribution on); after a first reading of 2,000 transcripts of the
+last 30 days, 2,256 open messages are kept instead of 4000, and 691 after the next start of VS Code. A copy of a reply
+older than 45 days — a session kept longer than Claude Code's
 default and forked — is counted again. *Clear Stored Data…* starts with an empty table, as with every other one; a
 re-read after a switch keeps the stored ids beside the ones it reads, and *Re-read Token History* the stored ids of the
 days before the first reply it reads again, so a copy of a reply whose transcript is gone — a session resumed, a

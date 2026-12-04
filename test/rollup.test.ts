@@ -1080,7 +1080,9 @@ test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read
   const reread = rereadUnder('project')
   // Y grew to 50 by the time the re-read read it, and 4000 other replies came after it.
   reread.addClaudeLine(open('msg_v3_Y', 50), projectCtx('-home-u-a'))
-  for (let i = 0; i < 4000; i++) reread.addClaudeLine(r2Line(`msg_v3_fill_${i}`, T - DAY, 1), projectCtx('-home-u-a'))
+  // 2.1.3 F5 (review R1-4, pinned and changed: the 4000 in Y's own transcript): each in a transcript of its own — the last
+  // reply of a transcript stays in the open messages; replies of a transcript that moved on go beyond 256.
+  for (let i = 0; i < 4000; i++) reread.addClaudeLine(r2Line(`msg_v3_fill_${i}`, T - DAY, 1), projectCtx('-home-u-a', `fill-${i}.jsonl`))
   reread.carryHistory(Aggregator.carryFrom(snap), NOW, 'max')
   const output = (): number => reread.all().reduce((n, b) => n + b.output, 0) - 4000
   // After the carry: X's 5 is a remainder (max per cell: the stored hour holds 10, the re-read 50 there) — the cell's

@@ -27,6 +27,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * The diagnostics and the dashboard's data quality list `~/.codex/archived_sessions/` also before Codex created it; the
   diagnostics mark a directory that is not there with *(not present)*. A directory that is not there gets no file
   watcher and no warning in the log any more; the sweep every minute finds it once it exists.
+* The stored state is smaller: of the finished Claude Code replies it keeps for their later lines, it keeps those whose
+  transcript has gone on to another reply only up to the newest 256 (it kept up to 4000 of every kind). On a synthetic
+  history of 6000 replies the file went from 1.8 MB to 0.36 MB, and writing it from about 8 ms to about 1 ms; after a
+  first reading of 2,000 transcripts and a restart, from 3.3 MB to 2.2 MB.
 
 ### Internal
 
@@ -81,6 +85,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   restarts from byte 0 (beside `resetJournal`); test/agg.o3.test.ts's world sets the Gemini CLI root as well.
 * Review round 3 (F5, R10-1): `weekOf` (src/agentTreeBuild.ts) takes the seven days' start and skips an agent entry whose
   activity is older — the rule of `agentTokensOf`.
+* Review round 3 (F5, R1-4): the open messages' table keeps a third map, the finished replies whose transcript has moved
+  on to another reply (`PendingTable.settled`, at most 256; per transcript the last id read, in memory only, by the
+  record's key). Nothing is added to the snapshot; a restore and a carry read it in order. Five tests of the 4000 cap
+  write their filler replies one per transcript (pinned and changed), so the cap is still what they hold.
 
 ## 2.1.2 — <date set at publish>
 

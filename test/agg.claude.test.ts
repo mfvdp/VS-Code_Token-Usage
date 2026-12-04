@@ -23,6 +23,14 @@ const utc: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday'
 const T0 = Date.UTC(2026, 2, 10, 9, 15, 0)
 const HOUR_MS = 3_600_000
 const CTX = ctxFor()
+/** 2.1.3 F5 (review R1-4): the i-th of many transcripts beside `ctx`'s — each one's last reply stays in the open messages. */
+const ownFiles = new Map<string, IngestContext>()
+function ownFile(ctx: IngestContext, i: number): IngestContext {
+  const file = ctx.file.replace(/\.jsonl$/, `-${i}.jsonl`)
+  let c = ownFiles.get(file)
+  if (!c) { c = { ...ctx, file }; ownFiles.set(file, c) }
+  return c
+}
 
 test('streaming snapshots of one message.id count once, with the per-field maximum', () => {
   const agg = new Aggregator()
@@ -1316,9 +1324,12 @@ test('2.1.2 C1 (audit A1-4): a transcript that repeats replies counted more than
   const copy = ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, 'cccc-fork.jsonl') })
   const requests = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.requests, 0)
   const input = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.input, 0)
+  // 2.1.3 F5 (review R1-4, pinned and changed: the 4000 in one other transcript): each in a transcript of its own, so they
+  // fill the table — the replies of a transcript that moved on to another reply are kept only to 256 since.
+  const others = Array.from({ length: 4000 }, (_, i) => ctxFor({ file: other.file.replace(/\.jsonl$/, `-${i}.jsonl`) }))
   const run = (agg: Aggregator): void => {
     for (let i = 0; i < 10; i++) agg.addClaudeLine(line(`msg_c1_orig_${i}`, i), parent)
-    for (let i = 0; i < 4000; i++) agg.addClaudeLine(line(`msg_c1_other_${i}`, 100 + i), other)
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(line(`msg_c1_other_${i}`, 100 + i), others[i])
   }
   // Live (and the cold scan reads the files in this order too: the parent, 4000 others, then the copy).
   const agg = new Aggregator()
@@ -1380,8 +1391,9 @@ test('2.1.2 C4 (audit F-3, found by the generated histories): a scan that reads 
     // The cold scan's order: the file of the streaming reply first (its first line so far), then 4000 replies of three
     // days ago in other files.
     agg.addClaudeLine(claudeLine({ id: 'msg_f3_X', ts: openAt, usage: { input: 100, output: 5 } }), parent)
+    // 2.1.3 F5 (review R1-4, pinned and changed: the 4000 in one other transcript): each in a transcript of its own.
     for (let i = 0; i < 4000; i++) {
-      agg.addClaudeLine(claudeLine({ id: `msg_f3_old_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+      agg.addClaudeLine(claudeLine({ id: `msg_f3_old_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), ownFile(other, i))
     }
     agg.addClaudeLine(claudeLine({ id: 'msg_f3_X', ts: openAt + 20_000, final: true, usage: { input: 100, output: 400 }, tools: [{ name: 'Bash' }] }), parent)
     return agg
@@ -1419,7 +1431,8 @@ test('2.1.2 C5 (F-6, found by the generated histories after T-2): an unfinished 
     const agg = new Aggregator()
     agg.addClaudeLine(claudeLine({ id: 'msg_f6_X', ts: start - 60_000, usage: { input: 100, output: 5 } }), parent)
     // A burst of 4000 finished replies of the days before, read after it: the table is full, X kept as still being written.
-    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_f6_burst_${i}`, ts: start - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+    // 2.1.3 F5 (review R1-4, pinned and changed: the burst in one other transcript): each in a transcript of its own.
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_f6_burst_${i}`, ts: start - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), ownFile(other, i))
     // Nine days later: X's last line is still to come; a few new replies are read first.
     now = start + 9 * 86_400_000
     for (let i = 0; i < 5; i++) agg.addClaudeLine(claudeLine({ id: `msg_f6_new_${i}`, ts: now - 60_000 + i, final: true, usage: { input: 1, output: 1 } }), other)
@@ -1442,7 +1455,8 @@ test('2.1.2 C5 (L-6, found by the generated histories at seed 2000644, a documen
     const x = (output: number, final = false): string => claudeLine({ id: 'msg_l6_X', ts: start, final, usage: { input: 100, output } })
     const agg = new Aggregator()
     agg.addClaudeLine(x(5), copy)
-    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_l6_burst_${i}`, ts: start + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+    // 2.1.3 F5 (review R1-4, pinned and changed: the burst in one other transcript): each in a transcript of its own.
+    for (let i = 0; i < 4000; i++) agg.addClaudeLine(claudeLine({ id: `msg_l6_burst_${i}`, ts: start + i * 1000, final: true, usage: { input: 1, output: 1 } }), ownFile(other, i))
     for (const l of [x(5), x(120), x(240, true)]) agg.addClaudeLine(l, original)
     const output = agg.all().reduce((n, b) => n + b.output, 0)
     // docs/counting.md: "keeps the copy's figures: what the original added to it after the fork is not counted".
@@ -1472,7 +1486,8 @@ test('2.1.2 C5 (audit T-2): a reply still being written is kept while finished r
         agg = Aggregator.fromSnapshot(snap)
       }
       // 4100 finished replies of three days ago in other files.
-      for (let i = 0; i < 4100; i++) agg.addClaudeLine(claudeLine({ id: `msg_t2_f_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), other)
+      // 2.1.3 F5 (review R1-4, pinned and changed: the 4100 in one other transcript): each in a transcript of its own.
+      for (let i = 0; i < 4100; i++) agg.addClaudeLine(claudeLine({ id: `msg_t2_f_${i}`, ts: now - 3 * 86_400_000 + i * 1000, final: true, usage: { input: 1, output: 1 } }), ownFile(other, i))
       const kept = U + 4100
       assert.equal(output(agg), kept + 5, `U=${U}`)
       agg.addClaudeLine(claudeLine({ id: 'msg_t2_X', ts: now - 40_000, final: true, usage: { input: 100, output: 400 } }), parent)
@@ -1574,4 +1589,92 @@ test('2.1.3 F5 (review R1-3): an open message and a bucket are restored field by
   const before = JSON.stringify(s4)
   assert.deepEqual(Aggregator.fromSnapshot(s4).all(), a.all())
   assert.equal(JSON.stringify(s4), before)
+})
+
+test('2.1.3 F5 (review R1-4): a finished reply leaves the open messages only once its transcript has moved on to another reply — a tool_use line written after the stop_reason line, read after 4100 replies of other transcripts, is still that reply\'s tool call; of the replies whose transcript moved on the newest 256 are kept, and a copy of an older one is passed over', () => {
+  const now = Date.now()
+  const a = ctxFor({ file: CLAUDE_MAIN })
+  const others = [0, 1, 2, 3].map((k) => ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, `dddd-other-${k}.jsonl`) }))
+  const reads = (agg: Aggregator): number => agg.tools().rows.filter((r) => r.name === 'Read').reduce((n, r) => n + r.calls, 0)
+  const output = (agg: Aggregator): number => agg.all().reduce((n, b) => n + b.output, 0)
+  const pendingSize = (agg: Aggregator): number => Object.keys(agg.toSnapshot().pending ?? {}).length
+  for (const restore of [false, true]) {
+    let agg = new Aggregator()
+    // X: its text line carries stop_reason; Claude Code writes the tool_use block's line after it.
+    agg.addClaudeLine(claudeLine({ id: 'msg_r14_X', ts: now - 60_000, final: true, stopReason: 'tool_use', usage: { input: 100, output: 40 } }), a)
+    if (restore) agg = Aggregator.fromSnapshot(JSON.parse(JSON.stringify(agg.toSnapshot())))
+    // 4100 finished replies of four other transcripts, three lines each, read before X's next line.
+    for (let i = 0; i < 4100; i++) {
+      const ctx = others[i % 4]
+      const id = `msg_r14_o_${i}`
+      const ts = now - 3 * 86_400_000 + i * 1000
+      agg.addClaudeLine(claudeLine({ id, ts, usage: { input: 1, output: 1 }, content: [{ type: 'thinking', thinking: 'x' }] }), ctx)
+      agg.addClaudeLine(claudeLine({ id, ts, final: true, stopReason: 'tool_use', usage: { input: 1, output: 2 } }), ctx)
+      agg.addClaudeLine(claudeLine({ id, ts, final: true, stopReason: 'tool_use', usage: { input: 1, output: 2 }, tools: [{ name: 'Read', id: `toolu_r14_${i}` }] }), ctx)
+    }
+    assert.ok(pendingSize(agg) <= 256 + 5, `${pendingSize(agg)} open messages`)
+    agg.addClaudeLine(claudeLine({ id: 'msg_r14_X', ts: now - 59_000, final: true, stopReason: 'tool_use', usage: { input: 100, output: 40 }, tools: [{ name: 'Read', id: 'toolu_r14_X' }] }), a)
+    assert.equal(reads(agg), 4101, `${restore ? 'restored: ' : ''}the tool_use line after the stop_reason line was passed over as a copy`)
+    assert.equal(agg.claudeCopiesSkipped, 0)
+    assert.equal(output(agg), 4100 * 2 + 40)
+    assert.equal(agg.all().reduce((n, b) => n + b.requests, 0), 4101)
+    // A late line of a reply whose transcript moved on more than 256 replies ago is a copy — nothing counted twice.
+    agg.addClaudeLine(claudeLine({ id: 'msg_r14_o_0', ts: now - 3 * 86_400_000, final: true, usage: { input: 1, output: 9 } }), others[0])
+    assert.equal(agg.claudeCopiesSkipped, 1)
+    assert.equal(output(agg), 4100 * 2 + 40)
+    // One of the newest 256 still takes its growth.
+    agg.addClaudeLine(claudeLine({ id: 'msg_r14_o_4099', ts: now, final: true, usage: { input: 1, output: 9 } }), others[3])
+    assert.equal(output(agg), 4100 * 2 + 40 + 7)
+  }
+  // A restore reads the entries in the snapshot's order: of one transcript's finished replies of the last seven days the
+  // last stays, the others are settled — the next new reply trims them to the newest 256 —; one that names no transcript
+  // (a version 6 entry) or is older is settled; an unfinished one stays. A 2.1.2 save: 1000 finished replies of four
+  // transcripts.
+  const base = new Aggregator()
+  base.addClaudeLine(claudeLine({ id: 'msg_r14_open', ts: now - 1000, usage: { input: 1, output: 1 } }), a)
+  const snap = JSON.parse(JSON.stringify(base.toSnapshot())) as Snapshot
+  const template = { ...snap.pending['msg_r14_open'], final: true }
+  delete template.main
+  const owners = ['ffff-0', 'ffff-1', 'ffff-2', 'ffff-3']
+  snap.pending = {
+    msg_r14_v6: { ...template },
+    // The last reply of a transcript, ten days old: settled — not every transcript's last reply stays for good.
+    msg_r14_oldlast: { ...template, main: 'ffff-9', hour: template.hour - 240 },
+    ...Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`msg_r14_r_${i}`, { ...template, main: owners[i % 4] }])),
+    msg_r14_open: snap.pending['msg_r14_open'],
+  }
+  const back = Aggregator.fromSnapshot(snap)
+  assert.equal(pendingSize(back), 1003)
+  back.addClaudeLine(claudeLine({ id: 'msg_r14_new', ts: now, final: true, usage: { input: 1, output: 1 } }), a)
+  const kept = Object.keys(back.toSnapshot().pending)
+  assert.equal(kept.length, 256 + 4 + 2)
+  for (const id of ['msg_r14_open', 'msg_r14_new', 'msg_r14_r_996', 'msg_r14_r_997', 'msg_r14_r_998', 'msg_r14_r_999', 'msg_r14_r_995']) {
+    assert.ok(kept.includes(id), id)
+  }
+  assert.equal(kept.includes('msg_r14_v6'), false)
+  assert.equal(kept.includes('msg_r14_oldlast'), false)
+  assert.equal(kept.includes('msg_r14_r_0'), false)
+})
+
+test('2.1.3 F5 (review R1-4): the live path counts the same with the settled replies trimmed — 30 transcripts writing streamed replies (thinking, text with stop_reason, tool_use) side by side, 6000 replies: every request, output figure and tool call once, no copy skipped, at most 256 + 30 open messages', () => {
+  const now = Date.now()
+  const files = Array.from({ length: 30 }, (_, k) => ctxFor({ file: CLAUDE_MAIN.replace(/[^/]+\.jsonl$/, `eeee-live-${k}.jsonl`) }))
+  const agg = new Aggregator()
+  let maxOpen = 0
+  for (let i = 0; i < 6000; i++) {
+    const ctx = files[(i * 7) % 30]
+    const id = `msg_r14_live_${i}`
+    const ts = now - 2 * 86_400_000 + i * 1000
+    agg.addClaudeLine(claudeLine({ id, ts, usage: { input: 10, output: 1 }, content: [{ type: 'thinking', thinking: 'x' }] }), ctx)
+    agg.addClaudeLine(claudeLine({ id, ts, final: true, stopReason: 'tool_use', usage: { input: 10, output: 30 } }), ctx)
+    agg.addClaudeLine(claudeLine({ id, ts, final: true, stopReason: 'tool_use', usage: { input: 10, output: 30 }, tools: [{ name: 'Bash', id: `toolu_r14_live_${i}` }] }), ctx)
+    if (i % 500 === 0) maxOpen = Math.max(maxOpen, Object.keys(agg.toSnapshot().pending ?? {}).length)
+  }
+  const t = agg.all().reduce((n, b) => ({ requests: n.requests + b.requests, input: n.input + b.input, output: n.output + b.output, final: n.final + b.outputFinal }),
+    { requests: 0, input: 0, output: 0, final: 0 })
+  assert.deepEqual(t, { requests: 6000, input: 60_000, output: 180_000, final: 6000 })
+  assert.equal(agg.tools().rows.filter((r) => r.name === 'Bash').reduce((n, r) => n + r.calls, 0), 6000)
+  assert.equal(agg.claudeCopiesSkipped, 0)
+  assert.ok(maxOpen <= 256 + 30, String(maxOpen))
+  assert.equal(Object.keys(agg.toSnapshot().pending ?? {}).length, 256 + 30)
 })

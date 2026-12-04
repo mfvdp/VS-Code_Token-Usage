@@ -306,7 +306,11 @@ counts nothing twice — for days formed by 2.1.2 or later; days formed before, 
 snapshot, are compared under the zone and boundary of the first roll-up after it, and usage near midnight of such a day
 can be counted twice when the zone or boundary had changed before. The tool rows are dated by the machine's zone when
 a line is read, not by these settings: after the machine's zone changed, the tool calls of the hours near midnight
-in the last 90 days can be counted twice in the tool table — the token figures are not affected. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
+in the last 90 days can be counted twice in the tool table — the token figures are not affected. After
+`tokenPace.hourRetentionDays` was raised, the days the snapshot had formed between the old and the new horizon come
+back from the reading as hours and stay hours until the roll-up reaches them again: in between they are shown under
+the zone and day boundary of now, so after a change of either a reply near midnight can show on the neighbouring day,
+and it returns to the day it was formed in when its hour is folded — the totals are exact throughout. Until the reading is done, every save writes the snapshot as it was before the switch, so VS Code closed during
 it loses nothing: the next start reads again and carries the same history. A window that only displays never reads
 again; it shows the leading window's snapshot. *Clear Stored Data…* is a fresh start from the transcripts and carries
 nothing over.

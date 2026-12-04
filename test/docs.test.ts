@@ -2129,7 +2129,9 @@ test('the provider switch is named where a reader looks: its three buttons, „A
     assert.ok(line && line.includes('following the dashboard\'s provider switch'), `docs/commands.md: ${row} does not say it follows the switch`)
   }
   assert.ok(commands.includes('every provider, whatever the switch shows'), 'docs/commands.md does not say the exports follow no switch')
-  assert.ok(flatText(doc.agents).includes('While the switch shows Codex, neither of the two prints an Agents part'), 'docs/agents.md does not say the text views leave the Agents part out')
+  // 2.1.3 (pinned and changed, F6 R10-4: "While the switch shows Codex, …" → Codex or Gemini CLI, as the view model's
+  // `claudeOnly` leaves the section out under both since 2.0).
+  assert.ok(flatText(doc.agents).includes('While the switch shows Codex or Gemini CLI, neither of the two prints an Agents part'), 'docs/agents.md does not say the text views leave the Agents part out')
   assert.ok(flatText(doc.export).includes('The CSV and JSON exports and *Copy Diagnostics* follow neither the switch nor the chips'))
   // What it does not reach: the bar, the budget item, the agents entry, the alerts — where a reader looks.
   const bar = flatText(doc.statusBar)
@@ -4017,9 +4019,13 @@ test('1.11 B6, C2, C3: docs/dashboard.md describes the Records section\'s four n
     '*Longest sessions* and *Largest sessions* rank the Claude Code sessions of the Agents section\'s last seven days that are no longer active',
     'a session still active is counted in a note and not ranked', '*Hours with the most cache written* ranks hours, not requests',
     'is headed *API cost (your rates)* while your own rates apply', 'says *Reading history…* and shows no record at all',
-    'a rescan that reads fewer transcripts shows fewer records, never an old one', 'The Quick Pick and the markdown view carry the same rows']) {
+    // 2.1.3 (pinned and changed, F6 R8-3: "a rescan that reads fewer transcripts shows fewer records, never an old one" —
+    // since 2.1.2 a re-read keeps the older days and the gone sessions' records, which the section is built from).
+    'the section is worked out from the stored buckets and session records at each build, so after a re-read it shows what the snapshot keeps — since 2.1.2 the older days among them',
+    'The Quick Pick and the markdown view carry the same rows']) {
     assert.ok(dash.includes(claim), `docs/dashboard.md does not say: ${claim}`)
   }
+  assert.equal(dash.includes('never an old one'), false, 'docs/dashboard.md still says a re-read shows no older record')
   const cost = flatText(doc.cost)
   const { PRICE_SOURCE_PAGES } = require('../src/prices') as typeof import('../src/prices')
   const { SOURCES } = require('../src/adapters') as typeof import('../src/adapters')
@@ -6278,7 +6284,13 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   const exp = flatText(doc.export)
   // 2.1.3 F1 (review R5-8, pinned and changed: the eleven read on GEMINI_CHECKED; the Gemini 4 rows of 2.1.3 beside them).
   assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === GEMINI_CHECKED).length, 11)
-  for (const claim of ['differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names the eleven Gemini rows read after `as_of` on every machine',
+  // 2.1.3 (pinned and changed, F6 R6-7: "which names the eleven Gemini rows read after `as_of`" → the eleven of
+  // GEMINI_CHECKED and the four Gemini 4 rows of PRICES_RECHECKED, as the table is built).
+  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === PRICES_RECHECKED).length, 4)
+  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 15)
+  for (const claim of ['differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names the Gemini rows read after `as_of` on every machine — the eleven read on 1 October 2026, and since 2.1.3 beside them the four Gemini 4 rows read on 4 December 2026 —, as it names every provider\'s rows',
+    // 2.1.3 (F6 R6-7): what the raw `input` column and `totals.input` hold per program, and the comparable total.
+    'The CSV\'s `TOTAL` row and the JSON\'s `totals.input` add the `input` figures up as they stand', '`totals.usage` is the total to compare across programs.',
     'the CSV of such a machine is a 1.15 one', 'a *Gemini reader* row with what its reader set aside, counts only',
     // 2.1 P5 (pinned and changed: "and so does Gemini CLI by default, which the message does not name" → the confirmation
     // names both programs since 2.1, §3 B1 rule 5).
@@ -6762,4 +6774,16 @@ test('2.1.3 review round 3 R9-5: CI and the release run the pinned Node patch li
   assert.ok(flatText(readDoc('docs/development.md')).includes('Since 2.1.3 they run a pinned patch line, 22.23.x (`check-latest: false` in `.github/workflows/ci.yml` and `release.yml`)'))
   assert.ok(flatText(readDoc('docs/development.md')).includes('The line is moved on purpose, after the suite ran green on the new one.'))
   assert.ok(flatText(readDoc('docs/release.md')).includes('a new line goes into `ci.yml` and `release.yml` together, after the suite ran green on it'))
+})
+
+test('2.1.3 review round 3 (F6, R1-7, R10-4): counting.md names the interim days after a raised hourRetentionDays; agents.md the section under Codex or Gemini CLI and what the tree reads', () => {
+  // R1-7: counting.md's re-read section names the interim form after a raised `tokenPace.hourRetentionDays`.
+  assert.ok(flatText(doc.counting).includes('After `tokenPace.hourRetentionDays` was raised, the days the snapshot had formed between the old and the new horizon come back from the reading as hours and stay hours until the roll-up reaches them again'),
+    'docs/counting.md does not say a re-read brings formed days back as hours after a raised hourRetentionDays')
+  // R10-4: agents.md — the section is left out under Codex or Gemini CLI; the tree reads Claude Code's tables only.
+  const agents = flatText(doc.agents)
+  assert.ok(agents.includes('while it shows Codex or Gemini CLI the section is left out'))
+  assert.ok(agents.includes('The tree reads only Claude Code\'s agent transcripts and records: Codex\'s subagent threads (which name their parent thread) and Gemini CLI\'s subagent recordings are counted in the totals'))
+  assert.equal(agents.includes('Codex records no agent identity'), false)
+  assert.equal(agents.includes('Codex writes no agent identity'), false)
 })

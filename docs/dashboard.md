@@ -213,7 +213,9 @@ start, a new conversation or a compaction, and an hour can hold several, as the 
 cost column follows `tokenPace.showCost` and is headed *API cost (your rates)* while your own rates apply; an
 absent figure is a dash. While Token Pace is still reading the history — the first scan, a rescan — the section
 says *Reading history…* and shows no record at all, so no record is read from half a history; and nothing of it is
-stored, so a rescan that reads fewer transcripts shows fewer records, never an old one. The Quick Pick and the
+stored: the section is worked out from the stored buckets and session records at each build, so after a re-read it
+shows what the snapshot keeps — since 2.1.2 the older days among them ([What a re-read keeps](counting.md#what-a-re-read-keeps))
+—, and the longest and largest sessions what the Agents section's last seven days hold. The Quick Pick and the
 markdown view carry the same rows.
 
 **Forecast states.** Every answer is a named state, never a bare number: `none` (nothing

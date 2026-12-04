@@ -447,6 +447,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F3, R2-9): the dashboard page's script is inlined without its comments and indentation
   (esbuild's `minifyWhitespace`, every name kept): 29.6 KB less in every dashboard document and in the extension's
   bundle.
+* Review round 3 (F6, R1-7): docs/counting.md's *What a re-read keeps* names the interim after a raised
+  `tokenPace.hourRetentionDays`: the days the snapshot had formed come back from the re-read as hours, shown under the
+  zone of now, until the roll-up folds them into the day they were formed in.
+* Review round 3 (F6, R6-7): docs/export.md says what the `input` column, the `TOTAL` row and `totals.input` add up per
+  program and that `totals.usage` is the total to compare; its 2.0 sentence on `pricing.checked_later` names the Gemini
+  rows as the table holds them (eleven and, since 2.1.3, four more).
+* Review round 3 (F6, R8-3): docs/dashboard.md's Records paragraph says the section ranks what the snapshot keeps after a
+  re-read — since 2.1.2 the older days among them —, not fewer records.
+* Review round 3 (F6, R10-4): docs/agents.md names Gemini CLI beside Codex where the switch leaves the section out, and
+  says the tree reads Claude Code's agent transcripts only: Codex's subagent threads and Gemini CLI's subagent
+  recordings are counted in the totals, not drawn.
 
 ## 2.1.2 — <date set at publish>
 

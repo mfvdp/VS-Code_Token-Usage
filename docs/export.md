@@ -31,7 +31,10 @@ it is empty for day and month rows, whose `day` is in your configured zone.
 reads and — since GPT-5.6 — its cache writes inside it, Gemini CLI's with its cache reads inside it. The usage of the
 JSON's `totals.usage`, as everywhere, counts each token once: fresh input, cache write and output (2.1.3: a Codex write
 was counted twice there until 2.1.2). A Codex row holds all its writes in `cacheWrite5m`: the rollout does not say a
-write's lifetime.
+write's lifetime. The CSV's `TOTAL` row and the JSON's `totals.input` add the `input` figures up as they stand, so in a
+file with more than one program they mix the two meanings, and adding `input`, `cacheRead` and output counts Codex's
+and Gemini CLI's cache reads (and Codex's writes) twice: their fresh input is `input` − `cacheRead` (Codex's minus
+`cacheWrite5m` as well). `totals.usage` is the total to compare across programs.
 
 A text cell that a spreadsheet would run as a formula — a model id, a tool name or a folder's name that starts
 with `=`, `+`, `-`, `@`, a tab or a carriage return — is written with a leading `'` (2.1.1), which Excel,
@@ -151,7 +154,8 @@ columns meet values a reader of 5 has never seen — `source` can be `gemini` (G
 provider) and `tier` can be `long` (a Gemini response priced at its long-context rate) — and
 `pricing.sources` names Google's price page (`ai.google.dev`) beside the other two; a file of a machine
 without Gemini CLI differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names
-the eleven Gemini rows read after `as_of` on every machine, as it names every provider's rows — and the CSV of such a
+the Gemini rows read after `as_of` on every machine — the eleven read on 1 October 2026, and since 2.1.3 beside them
+the four Gemini 4 rows read on 4 December 2026 —, as it names every provider's rows — and the CSV of such a
 machine is a 1.15 one, every column where schema 5 had it. `5`, 1.14, added `project` to `buckets[]` and as the CSV's last
 column, and gave `sessions[]` the range's sessions named by the dashboard's label — `p:` and the key
 where 1.13 wrote the bare hash of another rule, so no pseudonym of 1.14 matches one of an earlier file

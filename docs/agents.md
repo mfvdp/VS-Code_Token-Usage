@@ -18,7 +18,7 @@ row that holds every other session (see [The tree](#the-tree)). It is on by defa
 `tokenPace.dashboard.sections`; a list you have set yourself is kept as it is, so there the
 section appears once you add `agents` to it. The range and model chips do not apply:
 the section is always the last seven days, so the filter bar stays below it. The provider switch at
-the top of the dashboard does: while it shows Codex the section is left out, and it comes back in
+the top of the dashboard does: while it shows Codex or Gemini CLI the section is left out, and it comes back in
 its place under `Claude Code` or `All`. *Show Usage as
 Text* prints the running list, the 7-day block while you have it open, and then the tree of the
 sessions it lists as indented lists — every node open, at most 50 children each and at most 2000
@@ -28,12 +28,13 @@ together — the earlier sessions' too, whose group is closed on the dashboard �
 (`Last 7 days: 14 started · 5 ✓ · 2 ✕ · …`, in words beside it), every row opening the
 dashboard; past the sessions the tree lists — at most 20 active ones and 20 earlier ones — that
 row names how many sessions it counts and how many older ones it leaves out
-(`14 started · … · the 23 most recent sessions of the last 7 days`). While the switch shows Codex,
+(`14 started · … · the 23 most recent sessions of the last 7 days`). While the switch shows Codex or Gemini CLI,
 neither of the two prints an Agents part, as the page leaves the section out. The CSV and JSON
 exports carry the agents too, whatever the switch shows (see [Export and diagnostics](export.md)).
 
-Claude Code only. Codex writes no agent identity into its transcripts, and the section states
-nothing about Codex.
+Claude Code only. The tree is built from Claude Code's agent transcripts and records alone: a Codex subagent's
+thread, which names the thread it was forked from, and a Gemini CLI subagent's recording are counted in the totals
+(as subagent usage) but drawn nowhere here, and the section states nothing about Codex or Gemini CLI.
 
 ## Running now
 
@@ -1071,8 +1072,9 @@ Data…* removes them with the rest of the dashboard view state.
 
 ## Limits
 
-* **Claude Code only.** Codex records no agent identity; its subagent turns are counted in the
-  totals as they always were.
+* **Claude Code only.** The tree reads only Claude Code's agent transcripts and records: Codex's subagent threads
+  (which name their parent thread) and Gemini CLI's subagent recordings are counted in the totals as they always were,
+  but not drawn as a tree.
 * **Only the transcripts Token Pace reads.** An agent that runs on another machine — another
   computer, or the far side of a remote or a container this extension does not run in — is
   invisible here; see [Windows, WSL and remote development](windows-wsl-remote.md) for which

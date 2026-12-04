@@ -35,7 +35,8 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
    packages, creates the GitHub release, then publishes to the Marketplace and to Open VSX. It runs the Node patch line
    `release.yml` pins (22.23.x since 2.1.3); a new line goes into `ci.yml` and `release.yml` together, after the suite
    ran green on it — the date tests depend on the runtime's CLDR.
-   Each publish step is `if: env.<TOKEN> != ''`, so a missing secret **skips** the step
+   Each publish step runs only `if: env.HAS_<TOKEN> == 'true'` — a flag the job sets from whether the secret is
+   configured; the token itself reaches that one step only —, so a missing secret **skips** the step
    instead of failing the job — a green run is not by itself proof that anything was
    published. Read the step list.
 8. **Confirm on both stores.** Open VSX usually shows the new version after a few minutes,
@@ -108,7 +109,8 @@ changes, and no re-publish is needed for the badge to appear.
 * **A publish step was skipped.** Its secret is missing or empty. Add it and re-run the
   workflow from the GitHub UI — a re-run of the same tag republishes the same `.vsix`.
 * **The Marketplace step failed on authentication.** `VSCE_PAT` has expired or lost its
-  Marketplace scope. Renew it, fill in the expiry line above, re-run the workflow.
+  Marketplace scope. Renew it — note its new expiry where you keep such notes, never in this repository — and re-run
+  the workflow.
 * **Open VSX rejects the namespace.** The namespace does not exist yet, or `OVSX_PAT` belongs
   to an account without access to it. Create it, then re-run.
 * **The store page still shows the old text.** Nothing published, or the version was not

@@ -520,6 +520,14 @@ The join left no pending list. A reading pass by two further AI agents (Claude O
 twenty-seven side by side, one over Arabic, Hebrew and Persian —, none of them a native speaker; it found nothing to
 change. No German text changed after 2.1's English was frozen.
 
+**In 2.1.1** no text was added or changed in any language. **In 2.1.2** two sentences were added — German written with
+the English — and translated in the twenty-seven languages in one package by an AI agent (Claude Fable 5.1), 54
+values in all: the warning of *Clear Stored Data…* in a window that does not read the transcripts itself (the 2.1
+ledger's n=5), and *Fetch Quota Now*'s message for a provider whose list of quota sources leaves out `poll` (n=6). The
+join left no pending list, and a test holds both sentences in every language: n=5 names *Clear Stored Data…* by the
+language's own title of the command, n=6 writes `poll` twice. **In 2.1.3** no text was added or changed in any
+language: the English, the German and the twenty-seven languages' files are those of 2.1.2.
+
 **Open questions.** Neither the questions the 1.10 readers left for native speakers nor those of 1.11 are answered in
 1.12 — one is closed by a fact: VS Code itself writes 受限模式 for Restricted Mode in Traditional Chinese —, and 1.12
 leaves questions of its own, per language family. In French, Spanish, Brazilian Portuguese, Italian and Romanian:

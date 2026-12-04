@@ -14,7 +14,7 @@ CDX 5h ███┃▁▁▁▁ 33% · resets 1h05m     CC Fable 7d █┃▁▁
 Σ 4.6M · today                         ~$1.23 · today
 ```
 
-![Token Pace in the VS Code status bar: one entry per quota window, each with a pace-coloured bar, an elapsed marker, the percentage and the countdown to its reset](media/screenshot-status-bar.png)
+![Token Pace in the VS Code status bar, from Preview Status Bar States: an entry on pace and two ahead of pace, each with a pace-coloured bar, an elapsed marker, the percentage and the countdown to its reset, and a full window in red](media/screenshot-status-bar.png)
 
 ![The Token Pace dashboard in the secondary sidebar: the provider switch Claude Code · Codex · Gemini CLI · All and the flag of the language picker at the top; quota cards with pace verdict, forecast, the subagents' share of each Claude window and a seven-day sparkline coloured by pace, and Gemini CLI's card, which says that it keeps no quota on this machine; the Agents section with the agents running now over the tree of the active session, its workflow run and agents — each row with its state, usage, duration and tally, the names in the colour of their state, guide lines from every child to its parent — and the closed row of earlier sessions; the Tokens section folded, the filter block and the summary](media/screenshot-dashboard.png)
 

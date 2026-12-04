@@ -466,6 +466,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F6, R8b-1, the docs only): docs/troubleshooting.md and docs/status-bar-states.md no longer say that
   *Re-read history* picks up a quota cache file that appeared — it never reads one; the file is read again within about
   five seconds by itself. The card's click for these two states is unchanged in 2.1.3.
+* Review round 3 (F6, R8-4): the README's status-bar alt text says the picture shows Preview Status Bar States.
+* Review round 3 (F6, R8b-11): media/screenshot-prompt-cache.png is cropped losslessly from 840 × 912 to 840 × 871,
+  below the second session's heading — its last line was cut by the picture's edge.
+* Review round 3 (F6, R8b-2, R8b-9): docs/release.md's recovery step no longer asks for the token's expiry in this
+  repository, and its gate sentence names release.yml's `env.HAS_<TOKEN> == 'true'`.
+* Review round 3 (F6, R8b-8): docs/languages.md records 2.1.1 and 2.1.3 (no text changed) and 2.1.2's two sentences in
+  the twenty-seven languages (the ledger's n=5 and n=6, 54 values).
 
 ## 2.1.2 — <date set at publish>
 

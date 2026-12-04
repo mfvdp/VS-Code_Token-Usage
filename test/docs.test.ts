@@ -4910,7 +4910,9 @@ test('the five store pictures are the pages as 1.13 draws them — the picker re
   // dashboard's and the picker's background also by Gemini CLI's quota card. The tokens picture is the Gemini world's
   // All view (`dash-geminiall-dark.html` with its sections narrowed to `tokens`), so that the third table has figures
   // and the cache economy names three providers, cropped 840 × 1972 to its end.
-  for (const [file, w, h] of [['screenshot-dashboard.png', 840, 3200], ['screenshot-tokens.png', 840, 1972], ['screenshot-prompt-cache.png', 840, 912],
+  // 2.1.3 (pinned and changed, F6 R8b-11: the prompt-cache picture 840 × 912 → 840 × 871): its last line was cut by the
+  // picture's edge; cropped losslessly below the second session's heading, its pixels above unchanged.
+  for (const [file, w, h] of [['screenshot-dashboard.png', 840, 3200], ['screenshot-tokens.png', 840, 1972], ['screenshot-prompt-cache.png', 840, 871],
     ['screenshot-prompts.png', 840, 800], ['screenshot-languages.png', 840, 1704]] as const) {
     const png = readFileSync(join(ROOT, 'media', file))
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [w, h], `media/${file}`)
@@ -6822,4 +6824,23 @@ test('2.1.3 review round 3 (F6, R4-10, R8b-10, R8b-1): privacy.md\'s read and wr
     assert.ok(/within about five seconds/.test(trouble.get(kind) ?? '') && /within about five seconds/.test(states.get(kind) ?? ''))
   }
   assert.equal(/appeared since/.test(doc.troubleshooting + STATES), false, 'a page still says the re-read picks up a quota file')
+})
+
+test('2.1.3 review round 3 (F6, R8-4, R8b-2, R8b-9, R8b-8): the status-bar picture\'s alt text, release.md\'s gate and recovery, the 2.1.x language work', () => {
+  // R8-4: the status-bar picture's alt text says it shows the preview states.
+  assert.ok(README.includes('![Token Pace in the VS Code status bar, from Preview Status Bar States: an entry on pace and two ahead of pace'), 'the README\'s status-bar alt text does not name the preview')
+  // R8b-2 and R8b-9: release.md — no expiry into the repository; the gate as release.yml writes it.
+  const release = flatText(doc.release)
+  const yml = readDoc('.github/workflows/release.yml')
+  assert.ok(yml.includes("HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}") && yml.includes("if: env.HAS_VSCE_PAT == 'true'") && yml.includes("if: env.HAS_OVSX_PAT == 'true'"), 'release.yml gates its publish steps another way now')
+  assert.ok(release.includes('Each publish step runs only `if: env.HAS_<TOKEN> == \'true\'` — a flag the job sets from whether the secret is configured; the token itself reaches that one step only —'))
+  assert.equal(release.includes('`if: env.<TOKEN> != \'\'`'), false, 'docs/release.md still names the old gate expression')
+  assert.ok(release.includes('note its new expiry where you keep such notes, never in this repository'))
+  assert.equal(release.includes('fill in the expiry line'), false, 'docs/release.md still asks for the token\'s expiry in the repository')
+  // R8b-8: languages.md records 2.1.1, 2.1.2 (n=5, n=6, 54 values) and 2.1.3.
+  const languages = flatText(doc.languages)
+  for (const claim of ['**In 2.1.1** no text was added or changed in any language.', '**In 2.1.2** two sentences were added', '54 values in all',
+    '(the 2.1 ledger\'s n=5)', '(n=6)', '**In 2.1.3** no text was added or changed in any language']) {
+    assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
+  }
 })

@@ -32,6 +32,7 @@ import type { TextDirection } from './languages'
 import { WebviewMessage, parseWebviewMessage } from './viewModel'
 import type { CacheWatchCard, QuotaCard, ViewModel, WindowVm } from './viewModel'
 import type { Forecast, PaceVerdict } from './types'
+import type { Retro } from './forecast'
 
 /**
  * What a section is rebuilt from. A field of the UI state may be named as `ui.<field>`: the
@@ -147,6 +148,14 @@ export const HOST_ONLY_FORECAST_FIELDS = [
   'ratePerHour', 'etaMs', 'sustainablePerHour', 'confidence', 'basis',
 ] as const satisfies readonly (keyof Forecast)[]
 
+/**
+ * 2.1.3 F3 (review R2-2): the parts of a reset-history row's retrospective no push carries. `cycles` is every cycle the
+ * quota history splits into (908 of them, 172 KB, after 90 days of five windows): the page draws each row's label and
+ * `text` and never reads the retrospective itself, and the text views read `enough` from the host's view model. Every
+ * whole push and every fragment of the section carried them. Exported for the tests.
+ */
+export const HOST_ONLY_RETRO_FIELDS = ['cycles'] as const satisfies readonly (keyof Retro)[]
+
 /** A quota card's prompt-cache block as the page gets it. */
 export type PageCacheWatch = Omit<CacheWatchCard, typeof HOST_ONLY_CACHE_FIELDS[number]>
 /** A quota window's verdict as the page gets it (2.1.3 F3, R2-1). */
@@ -161,7 +170,11 @@ export type PageWindow = Omit<WindowVm, 'verdict' | 'forecast'> & { verdict: Pag
 /** A quota card as the page gets it — its block without the host's parts, its windows in their page form. */
 export type PageQuotaCard = Omit<QuotaCard, 'cacheWatch' | 'windows'> & { cacheWatch: PageCacheWatch | null; windows: PageWindow[] }
 /** The view model as the page gets it. */
-export type PageViewModel = Omit<ViewModel, typeof HOST_ONLY_FIELDS[number] | 'quotas'> & { quotas: PageQuotaCard[] }
+/** A reset-history row as the page gets it (2.1.3 F3, R2-2): its retrospective without HOST_ONLY_RETRO_FIELDS. */
+export type PageRetroRow = Omit<ViewModel['retro'][number], 'retro'> & { retro: Omit<Retro, typeof HOST_ONLY_RETRO_FIELDS[number]> }
+/** The view model as the page gets it. */
+export type PageViewModel = Omit<ViewModel, typeof HOST_ONLY_FIELDS[number] | 'quotas' | 'retro'>
+  & { quotas: PageQuotaCard[]; retro: PageRetroRow[] }
 
 /** A share the page places a marker by, to one decimal; anything else as it is. */
 function tenth(v: unknown): unknown {
@@ -212,15 +225,25 @@ export function pageQuotas(quotas: readonly QuotaCard[]): PageQuotaCard[] {
   })
 }
 
+/** 2.1.3 F3 (review R2-2): the reset history's rows as the page gets them — each retrospective without HOST_ONLY_RETRO_FIELDS. */
+export function pageRetro(rows: ViewModel['retro']): PageRetroRow[] {
+  if (!Array.isArray(rows)) return rows as unknown as PageRetroRow[]
+  return rows.map((r) => (r && typeof r === 'object' && r.retro && typeof r.retro === 'object'
+    ? { ...r, retro: without(r.retro, HOST_ONLY_RETRO_FIELDS) }
+    : r) as PageRetroRow)
+}
+
 /**
  * 1.8 L-3: the view model as the page gets it — every field but HOST_ONLY_FIELDS; 1.8 P10: and every
- * quota card's block without HOST_ONLY_CACHE_FIELDS.
+ * quota card's block without HOST_ONLY_CACHE_FIELDS; 2.1.3 F3: every quota window in its page form (R2-1) and every
+ * reset-history row without its cycles (R2-2).
  */
 export function pagePayload(vm: ViewModel): PageViewModel {
   const o: Record<string, unknown> = { ...vm }
   for (const f of HOST_ONLY_FIELDS) delete o[f]
   o.quotas = pageQuotas(vm.quotas)
-  return o as PageViewModel
+  o.retro = pageRetro(vm.retro)
+  return o as unknown as PageViewModel
 }
 
 /**
@@ -242,9 +265,12 @@ export function pageWords(): PageWords {
   return { lang: lang(), locale: locale(), dir: htmlDir(), dict: webviewDictionaryObject() }
 }
 
-/** A field of the view model as a push carries it: the quota cards without the host's parts (1.8 P10). */
+/**
+ * A field of the view model as a push carries it: the quota cards without the host's parts (1.8 P10, 2.1.3 R2-1), the reset
+ * history without its cycles (2.1.3 R2-2).
+ */
 function pageField(vm: ViewModel, f: keyof ViewModel): unknown {
-  return f === 'quotas' ? pageQuotas(vm.quotas) : vm[f]
+  return f === 'quotas' ? pageQuotas(vm.quotas) : f === 'retro' ? pageRetro(vm.retro) : vm[f]
 }
 
 /**

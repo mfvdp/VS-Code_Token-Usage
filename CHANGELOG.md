@@ -408,6 +408,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   them. The quota section, its sparklines with it, was pushed whole every five seconds while the dashboard was open:
   on a synthetic world with 90 days of quota history 70 KB/s, now 45 KB/s.
 
+* Review round 3 (F3, R2-2): the reset history's rows go to the page without the retrospective's cycle list, which the
+  page never reads (`pageRetro`); the host keeps it, and the text views read `enough` from it as before. After 90 days of
+  quota history a whole-page push is 451 KB instead of 623 KB, and the history section's fragment 1.4 KB instead of
+  172 KB.
+
 ## 2.1.2 — <date set at publish>
 
 ### Fixed

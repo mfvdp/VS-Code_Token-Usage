@@ -7891,7 +7891,13 @@ test('the whole page goes without the host\'s own fields: under every view no pu
     // and changed): and whose windows go in their page form — the elapsed share and the forecast's end to one decimal,
     // no verdict.points or verdict.ratio, of the forecast its state, end and text.
     assert.deepEqual(Object.keys(payload).sort(), Object.keys(vm).filter((k) => k !== 'allBudgets').sort())
-    for (const k of Object.keys(payload)) if (k !== 'quotas') assert.equal(payload[k], vm[k], k)
+    // 2.1.3 F3 (R2-2, pinned and changed): and the reset history's rows, without the retrospective's cycles.
+    for (const k of Object.keys(payload)) if (k !== 'quotas' && k !== 'retro') assert.equal(payload[k], vm[k], k)
+    assert.deepEqual(payload.retro, vm.retro.map((r: any) => {
+      const { cycles, ...retro } = r.retro
+      void cycles
+      return { ...r, retro }
+    }))
     const tenth = (v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 10) / 10 : v)
     assert.deepEqual(payload.quotas, vm.quotas.map((q: any) => ({
       ...q,
@@ -7917,10 +7923,12 @@ test('the whole page goes without the host\'s own fields: under every view no pu
     assert.equal(JSON.stringify(r.posted).includes('"allBudgets"'), false, providers.join())
   }
   // What the page lost is exactly the second copy: under All it was the `budgets` rows again — 2.1.3 F3 (R2-1, pinned
-  // and changed): besides the quota windows' host figures, measured on the cards' own page form.
+  // and changed): besides the quota windows' host figures and the reset history's cycles (R2-2), measured on their own
+  // page forms.
   const all = built(['claude', 'codex'])
-  const { pageQuotas } = loadDashboard()
+  const { pageQuotas, pageRetro } = loadDashboard()
   const cardsSaved = JSON.stringify(all.quotas).length - JSON.stringify(pageQuotas(all.quotas)).length
+    + JSON.stringify(all.retro).length - JSON.stringify(pageRetro(all.retro)).length
   assert.equal(JSON.stringify(all).length - JSON.stringify(pagePayload(all)).length,
     JSON.stringify({ allBudgets: all.allBudgets }).length - 1 + cardsSaved)
 })
@@ -9324,6 +9332,54 @@ test('no push carries a prompt-cache block\'s `all` or `allMoreText` — the who
   r.advance(AG_NOW + 20_000)
   r.p.update(warmOnly as never)
   assert.deepEqual(r.posted, [])
+})
+
+test('2.1.3 F3 (R2-2): the reset history goes to the page without the retrospective\'s cycles — the whole page and the history fragment —, the host keeps them for the text views, and a change of the cycles alone pushes nothing', () => {
+  const { HOST_ONLY_RETRO_FIELDS, pagePayload, pageRetro } = loadDashboard()
+  const { FINGERPRINT, win } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  assert.deepEqual([...HOST_ONLY_RETRO_FIELDS], ['cycles'])
+  // Four complete cycles of the five-hour window: rising readings, then a fall no reset announced.
+  const history = makeHistory()
+  let t = NOW - 24 * 3_600_000
+  for (let c = 0; c <= 4; c++) {
+    for (const percent of [20, 40, 60, 80]) {
+      history.add({ source: 'claude', ok: true, origin: 'poll', fetchedAt: Math.round(t / 1000), planType: null, windows: [win({ percent })] }, FINGERPRINT, t)
+      t += 30 * 60_000
+    }
+  }
+  const cfg = makeConfig({ 'tokenPace.dashboard.sections': ['quota', 'history'] })
+  const vm: any = buildViewModel(makeInput({ cfg, history }))
+  const row = vm.retro.find((r: any) => r.windowId === 'session:300')
+  assert.ok(row && row.retro.cycles.length >= 4 && row.retro.enough === true, JSON.stringify(row))
+  const page: any = pagePayload(vm)
+  for (const r of page.retro) assert.equal('cycles' in r.retro, false, r.windowId)
+  // Everything else of a row goes as it is — the label, the text, the retrospective's own figures; the host keeps the cycles.
+  const { cycles, ...rest } = row.retro
+  void cycles
+  assert.deepEqual(page.retro.find((r: any) => r.windowId === 'session:300'), { ...row, retro: rest })
+  assert.ok(Array.isArray(row.retro.cycles) && row.retro.cycles.length >= 4, 'the host lost the cycles')
+  assert.ok(JSON.stringify(page.retro).length < JSON.stringify(vm.retro).length)
+  // A row without a retrospective (the page's own fixtures) and a list that is no list pass as they are.
+  assert.deepEqual(pageRetro([{ source: 'claude', windowId: 'x', label: '5 h', retro: null, text: 'x' }] as never), [{ source: 'claude', windowId: 'x', label: '5 h', retro: null, text: 'x' }])
+  assert.deepEqual(pageRetro([]), [])
+  // Through the provider: the history fragment carries no cycle, and a change of the cycles alone pushes nothing.
+  const r = throttleRig()
+  r.p.update(vm)
+  r.p.resolveWebviewView(r.view)
+  assert.equal(JSON.stringify(r.posted[0].payload.retro).includes('"cycles"'), false)
+  const more = JSON.parse(JSON.stringify(vm))
+  more.retro.find((x: any) => x.windowId === 'session:300').retro.cycles.push({ ...row.retro.cycles[0] })
+  r.advance(AG_NOW + 5_000)
+  r.p.update(more)
+  assert.equal(r.posted.filter((m) => m.type === 'section' && m.key === 'history').length, 0)
+  // A change of a row's words goes, without the cycles.
+  const said = JSON.parse(JSON.stringify(more))
+  said.retro.find((x: any) => x.windowId === 'session:300').text += ' ·'
+  r.advance(AG_NOW + 10_000)
+  r.p.update(said)
+  const pushed = r.posted.filter((m) => m.type === 'section' && m.key === 'history')
+  assert.equal(pushed.length, 1)
+  assert.equal(JSON.stringify(pushed[0].payload).includes('"cycles"'), false)
 })
 
 test('2.1.3 F3 (R2-1): a quota window\'s page form carries its elapsed share and its forecast\'s end to one decimal, no verdict.points or verdict.ratio and of the forecast only what the page draws — the host keeps all —, so a quota fragment goes when something the page draws changed, not every five seconds', () => {

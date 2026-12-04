@@ -668,6 +668,11 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   model keeps them for the explanation, the text views, the status bar and the alerts. On a synthetic world (400 days
   of usage, 90 days of quota history), an idle hour with the dashboard open pushed 70 KB/s before and 45 KB/s after —
   the countdown and the age still move once a minute, a five-hour window's marker every 18 seconds.
+* **No cycle list for the reset history (2.1.3).** The reset history's rows carry the retrospective the host computed,
+  and with it every cycle the quota history splits into (`Retro.cycles`) — 908 cycles, 172 KB, after 90 days of five
+  windows. The page draws each row's label and words; the text views read the retrospective's `enough` in the host. The
+  page form leaves the cycles out (`pageRetro`, `HOST_ONLY_RETRO_FIELDS`): on the same synthetic world a whole-page push
+  went from 623 KB to 451 KB, and the history section's fragment from 172 KB to 1.4 KB.
 * **The filter bar from its chips' names.** Since 2.1.1 the bar is built from `modelChips` — the Models table's
   names, each once, at most twelve — and not from the table, whose figures move with every reply of a running
   session: each such reply pushed the bar again (about 3–8 KB) and rewrote the custom date fields under a reader

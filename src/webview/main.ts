@@ -3547,7 +3547,12 @@ function sAgents(): string {
   const ui = vm.ui || {};
   const expanded = Array.isArray(ui.agentsExpanded)
     ? ui.agentsExpanded.filter((k: Payload) => typeof k === 'string') : [];
-  const selected = typeof ui.agentSelected === 'string' ? ui.agentSelected : null;
+  // 2.1.3 R10-3: the node whose details are open is the selected one — the reader may have selected a launch (l:…) before
+  // its transcript was read, and the host shows its record's details (a:…) under that row since 2.1.1 (A1b-3); the stored
+  // key alone left that row aria-selected="false" and not the tree's Tab stop.
+  const shown = a.selected && typeof a.selected === 'object' && typeof a.selected.key === 'string' && a.selected.key !== ''
+    ? a.selected.key : null;
+  const selected = shown !== null ? shown : typeof ui.agentSelected === 'string' ? ui.agentSelected : null;
   const panel = agentPanelOf(a, roots, expanded, ui.agentSelectedIn);
   // 1.6 L1: the tree's one stop of the Tab key. A current item the render does not reach after all
   // — a payload that is no tree the builder made — hands it to the first item.

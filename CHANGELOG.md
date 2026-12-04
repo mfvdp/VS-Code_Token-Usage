@@ -127,6 +127,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   could announce them again and again. They are plain text of their card now.
 * A sorted column head of the dashboard's tables was read as *Usage ▼* beside the order its `aria-sort` already
   states. The arrow is decoration now.
+* An agent picked in the tree before its transcript was read kept showing its details under its row once the
+  transcript arrived, but a screen reader heard that row as not selected, and the `Tab` key landed on another one.
+  The row whose details are open is the selected one and the tree's `Tab` stop now.
 
 ### Security
 
@@ -388,6 +391,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   8947) need the same change.
 * Review round 3 (F2, R3-6): the sort arrows' generated content carries an empty alternative (`content: " ▲" / ""`);
   test/dashboard.test.ts holds both; docs/dashboard.md says so.
+* Review round 3 (F2, R10-3): `sAgents` takes the selected key from the shown details (`a.selected.key`) before the
+  stored `ui.agentSelected`, so a launch key (`l:…`) resolved to its record (`a:…`) marks the record's row;
+  test/dashboard.test.ts pins the resolved launch's `aria-selected` and the single `tabindex="0"`.
 
 
 ## 2.1.2 — <date set at publish>

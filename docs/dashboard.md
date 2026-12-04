@@ -321,7 +321,8 @@ running list's. The agent tree is a `tree` of `treeitem`s with `aria-level`, `ar
 `aria-posinset`, `aria-expanded` and `aria-selected`, each named in words — its whole name, its
 state, its tally — and described by its figures (the group of earlier sessions, which has no state,
 no figures and no details, is named by its words and its tally alone and carries no
-`aria-selected`); it is one stop of the `Tab` key, and the arrow
+`aria-selected`); the selected item is the one whose details are open, also when the agent was picked before its
+transcript was read (2.1.3); it is one stop of the `Tab` key, and the arrow
 keys, `Home`, `End`, `Enter`, `Space` and `Escape` work in it as in any tree (roving `tabindex`,
 see [Agents](agents.md#the-keyboard)); its toggle and its row are the mouse's targets. Every state
 glyph has a spoken label that says in words whether the state was recorded or derived (`running, derived`),

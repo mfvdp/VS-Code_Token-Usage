@@ -13934,3 +13934,18 @@ test('2.1.3 R3-6: a sorted column head\'s arrow is decoration — aria-sort says
   assert.match(css, /th\[aria-sort="ascending"\]::after \{ content: " ▲" \/ ""; \}/)
   assert.match(css, /th\[aria-sort="descending"\]::after \{ content: " ▼" \/ ""; \}/)
 })
+
+test('2.1.3 R10-3: a launch selected before its transcript was read and then resolved — the row whose details are open is the selected one and the tree\'s Tab stop', () => {
+  const a = agentCtx()
+  // The reader selected the launch (l:…); the host's details are the record's (a:…), as buildForest maps the alias.
+  const h = treePart(agentsHtml(a, { agents: agentTree({ selected: detailsOf() }), ui: openUi({ agentSelected: AK.l1 }) }))
+  assert.ok(h.indexOf('ag-details') >= 0, 'the details are drawn')
+  // One selected item, the record's — its start tag carries aria-selected="true".
+  assert.equal(h.split('aria-selected="true"').length - 1, 1, h)
+  const tag = h.slice(h.indexOf(' data-key="' + AK.a1 + '"'))
+  assert.match(tag.slice(0, tag.indexOf('>')), /aria-selected="true"/)
+  assert.equal(h.split('tabindex="0"').length - 1, 1, h)
+  assert.ok(h.indexOf(' data-key="' + AK.a1 + '" tabindex="0"') >= 0, h)
+  const pressed = [...h.matchAll(/data-act="agentSelect" data-key="([^"]*)" data-pressed="true"/g)].map((m) => m[1])
+  assert.deepEqual(pressed, [AK.a1])
+})

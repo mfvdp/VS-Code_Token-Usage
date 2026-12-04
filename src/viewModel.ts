@@ -2567,7 +2567,8 @@ export function buildViewModel(input: VmInput, opts: { shareBuckets?: boolean } 
     prompts: input.prompts !== undefined && cfg.dashboard.sections.includes('prompts') ? promptsVm(input.prompts) : null,
   }
 
-  vm.digest = digest(vm)
+  // 2.1.3 R6-11: with the overflow display the card's percentage follows.
+  vm.digest = digest({ ...vm, overflowDisplay: cfg.overflowDisplay })
   vm.footnotes = footnotesFor(vm, cfg)
   return vm
 }

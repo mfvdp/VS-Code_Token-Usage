@@ -115,6 +115,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * With `tokenPace.percentMode: remaining`, a screen reader heard the dashboard's quota bar say the remaining share as
   the used one — *7 d: 38% used* for a window 62 % used — while the bar's value said 62. It says the used share in
   either mode now.
+* With `tokenPace.overflowDisplay: clamp`, the Summary said *The fullest quota window is … at 112 %* while the card and
+  the status bar showed 100 %. It follows the setting now.
 
 ### Security
 
@@ -340,6 +342,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F2, R6-5): `quotaCard`'s accessible text takes `percentText(w.percent, 'used', overflowDisplay)`
   whatever `percentMode` says (the card's `percentText` still follows it); test/viewModel.test.ts holds both modes and
   the clamp; docs/status-bar.md says so.
+* Review round 3 (F2, R6-11): `DigestInput.overflowDisplay` (optional; the view model passes `cfg.overflowDisplay`), and
+  `criticalWindow` clamps before it rounds, as `percentText` does; test/digest.test.ts holds both modes and the view
+  model's card beside the sentence.
 
 
 ## 2.1.2 — <date set at publish>

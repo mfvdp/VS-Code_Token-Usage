@@ -34,6 +34,11 @@ export interface DigestInput {
   unpricedModels: string[]
   totals: Array<{ source: Source; title: string; rows: Array<{ label: string; usage: string }> }>
   showCost: boolean
+  /**
+   * 2.1.3 R6-11: `tokenPace.overflowDisplay` — under 'clamp' the fullest window's figure stops at 100, as the card and the
+   * status bar print it. Left out, the figure is the reading's own (the view model's default, 'actual').
+   */
+  overflowDisplay?: 'clamp' | 'actual'
 }
 
 const MAX_SENTENCES = 5
@@ -139,7 +144,8 @@ function criticalWindow(d: DigestInput): string | null {
     }
   }
   if (!best) return null
-  const pct = Math.round(best.percent)
+  // The card's rounding (render.ts percentText): clamped first under 'clamp', then rounded.
+  const pct = Math.round(d.overflowDisplay === 'clamp' ? Math.min(100, best.percent) : best.percent)
   return best.text
     ? t('The fullest quota window is {0} {1} at {2} % — {3}.', best.title, best.label, pct, best.text)
     : t('The fullest quota window is {0} {1} at {2} %.', best.title, best.label, pct)

@@ -305,3 +305,19 @@ test('2.1.3 R6-2: the model sentence ignores the table\'s cap and sort (tokenPac
   assert.ok(line.includes(`, ${whole.costShare} of the API equivalent`), line)
   assert.notEqual(whole.costShare, '39 %')
 })
+
+test('2.1.3 R6-11: the fullest-window sentence follows tokenPace.overflowDisplay — clamped at 100 % as the card prints it', () => {
+  const over = (overflowDisplay?: 'clamp' | 'actual'): string | undefined => digest(input({
+    quotas: [{ title: 'Claude Code', windows: [{ label: '5 h', percent: 112, display: 'overflow', verdict: { text: 'limit reached' } }] }],
+    overflowDisplay,
+  })).find((x) => x.startsWith('The fullest quota window'))
+  assert.equal(over('clamp'), 'The fullest quota window is Claude Code 5 h at 100 % — limit reached.')
+  assert.equal(over('actual'), 'The fullest quota window is Claude Code 5 h at 112 % — limit reached.')
+  assert.equal(over(), 'The fullest quota window is Claude Code 5 h at 112 % — limit reached.')
+  // Through the view model: the card's figure and the sentence's agree.
+  const quotas = [state('claude', { windows: [win({ percent: 112, resetsAt: NOW + 3_600_000, windowMinutes: 300 })] })]
+  const vm = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.overflowDisplay': 'clamp' }), quotas }))
+  assert.equal(vm.quotas[0].windows[0].percentText, '100%')
+  const line = String(vm.digest.find((x) => x.startsWith('The fullest quota window')))
+  assert.match(line, /^The fullest quota window is Claude Code 5 h at 100 %/, line)
+})

@@ -103,6 +103,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   among the rows `tokenPace.dashboard.modelRows` left in the table's sort order: with a model used by the main session
   and its subagents it could name another model, and the share it gave was one row's. It sums each model's rows over
   the whole range now, as the records' *Top models* do.
+* With `tokenPace.retentionDays` below about a year, the heatmap put a rolled-up month's whole usage on the month's
+  first day — the year's peak day, an active day and part of a streak — and called every other day of that month *no
+  usage*, while the key figures and the records leave such a month out. The heatmap leaves it out too, and the days of
+  a rolled-up month that kept no figure of their own read *outside coverage*.
 
 ### Security
 
@@ -315,6 +319,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   source and model before the sort and the cap (`ModelTotal`), and the digest's model sentence reads it
   (`DigestInput.models.byModel`); test/digest.test.ts holds a model with a main-session and a subagent row, and a cap of
   one row under a sort by name.
+* Review round 3 (F2, R6-3): `heatmap()` takes its day values from the day and hour buckets (`heatmapValues`, one
+  pass over `bucketsIn` from the first of the grid's first month) instead of `Aggregator.series`, which puts a month
+  bucket on the month's first day; a day of a month that holds a month bucket and has no usage of its own is outside
+  coverage. test/stats.test.ts holds a whole rolled-up month and one with its last day kept; docs/counting.md says so.
 
 
 ## 2.1.2 — <date set at publish>

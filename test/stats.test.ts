@@ -1717,3 +1717,27 @@ test('2.1.1 audit A4-15: a row priced by a rule announced ahead names the day th
   assert.match(String(row.price), new RegExp(`list as of ${GEMINI_CHECKED}$`))
   assert.doesNotMatch(String(row.price), /2027-01-01/)
 })
+
+test('2.1.3 R6-3: a rolled-up month in the heatmap\'s year is no day — no peak, no active day, its days outside coverage', () => {
+  const day = (d: string, output: number, model = 'claude-opus-4-6'): Bucket => ({
+    ...emptyBucket('claude', model, false, 'standard', 'd', null, d), output, requests: 1, outputFinal: 1,
+  })
+  const buckets: Bucket[] = [
+    // May rolled up whole; June rolled up but for its last day, which the roll-up's horizon kept as a day.
+    { ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'm', null, '2026-05'), output: 310_000, requests: 31, outputFinal: 31 },
+    { ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'm', null, '2026-06'), output: 290_000, requests: 29, outputFinal: 29 },
+    day('2026-06-30', 10_000),
+  ]
+  for (let i = 1; i <= 5; i++) buckets.push(day(addDays(TODAY, -i), 20_000))
+  const h = heatmap(ctxOf(fromBuckets(buckets)), 'usage', '2026-01-01')
+  const cells = new Map(h.weeks.flatMap((w) => w.days).map((d) => [d.day, d]))
+  assert.equal(h.activeDays, 6, 'five recent days and June 30th; the months add none')
+  assert.deepEqual(h.peakDay, { day: addDays(TODAY, -5), text: '20K' }, 'the first of the equal recent days, not May 1st with the month')
+  assert.equal(h.longestStreak, 5)
+  for (const d of ['2026-05-01', '2026-05-02', '2026-05-31', '2026-06-01', '2026-06-29']) {
+    assert.deepEqual([cells.get(d)?.level, cells.get(d)?.text], [null, 'outside coverage'], d)
+  }
+  assert.equal(cells.get('2026-06-30')?.text, '2026-06-30: 10K')
+  assert.equal(cells.get('2026-07-15')?.text, '2026-07-15: no usage', 'a watched day of a month with no roll-up')
+  assert.equal(cells.get('2026-04-30')?.text, '2026-04-30: no usage')
+})

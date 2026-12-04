@@ -2116,6 +2116,43 @@ function levelsOf(values: number[]): number[] {
   return [at(0.25), at(0.5), at(0.75)]
 }
 
+/**
+ * 2.1.3 R6-3: the heatmap's figures per day, from the day and hour buckets alone — a rolled-up month bucket names no day
+ * (`Aggregator.series` puts it on the month's first, which made that day the year's peak and the month's other days "no
+ * usage"); the months that hold one are returned instead, with each day's usage beside the metric's value.
+ */
+function heatmapValues(
+  ctx: StatsCtx,
+  days: string[],
+  metric: 'usage' | 'cost',
+): { values: number[]; usage: number[]; rolled: Set<string> } {
+  const values = new Array<number>(days.length).fill(0)
+  const usage = new Array<number>(days.length).fill(0)
+  const rolled = new Set<string>()
+  if (days.length === 0) return { values, usage, rolled }
+  const idx = new Map(days.map((d, i) => [d, i]))
+  const from = days[0]
+  const to = days[days.length - 1]
+  // From the first of the first day's month, so a month bucket that begins before the grid is seen too.
+  for (const b of bucketsIn(ctx, `${from.slice(0, 7)}-01`, to)) {
+    if (b.res === 'm') {
+      rolled.add(b.day)
+      continue
+    }
+    const i = idx.get(dayOfBucket(b, ctx.tcfg))
+    if (i === undefined) continue
+    const use = billable(b)
+    usage[i] += use
+    if (metric === 'usage') {
+      values[i] += use
+      continue
+    }
+    const c = costOfBucketOn(b, ctx)
+    if (c && !c.unpriced) values[i] += c.usd
+  }
+  return { values, usage, rolled }
+}
+
 function levelFor(value: number, thresholds: number[]): 0 | 1 | 2 | 3 | 4 {
   if (value <= 0) return 0
   if (thresholds.length < 3) return 4
@@ -2135,7 +2172,7 @@ export function heatmap(
   const lastStart = addDays(today, -weekdayOf(today, ctx.tcfg))
   const from = addDays(lastStart, -52 * 7)
   const days = daysBetween(from, addDays(lastStart, 6))
-  const values = seriesOf(ctx, days, metric === 'cost' ? 'cost' : 'usage')
+  const { values, usage, rolled } = heatmapValues(ctx, days, metric)
   const thresholds = levelsOf(values.filter((_, i) => days[i] <= today))
 
   const weeks: { days: HeatmapDay[] }[] = []
@@ -2152,10 +2189,13 @@ export function heatmap(
   for (let i = 0; i < days.length; i++) {
     const day = days[i]
     const value = values[i]
+    const used = usage[i]
     if (i % 7 === 0) weeks.push({ days: [] })
     // No first day at all means nothing was ever ingested: every cell is outside coverage,
     // never a measured zero. "no usage" is a statement about a day we watched.
-    const outside = firstDay === null || day < firstDay || day > today
+    // 2.1.3 R6-3: nor is it one about a day of a rolled-up month that kept no day of its own — its usage may be in the
+    // month's bucket, which names no day (docs/counting.md), so the day is not watched any more.
+    const outside = firstDay === null || day < firstDay || day > today || (used === 0 && rolled.has(day.slice(0, 7)))
     const level: HeatmapDay['level'] = outside ? null : levelFor(value, thresholds)
     weeks[weeks.length - 1].days.push({
       day,

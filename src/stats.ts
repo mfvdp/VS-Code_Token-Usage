@@ -2302,6 +2302,7 @@ export function heatmap(
   const from = addDays(lastStart, -52 * 7)
   const days = daysBetween(from, addDays(lastStart, 6))
   const { values, usage, unpriced, rolled } = heatmapValues(ctx, days, metric)
+  const dayHorizon = ctx.agg.dayHorizon()
   const thresholds = levelsOf(values.filter((_, i) => days[i] <= today))
 
   const weeks: { days: HeatmapDay[] }[] = []
@@ -2324,7 +2325,10 @@ export function heatmap(
     // never a measured zero. "no usage" is a statement about a day we watched.
     // 2.1.3 R6-3: nor is it one about a day of a rolled-up month that kept no day of its own — its usage may be in the
     // month's bucket, which names no day (docs/counting.md), so the day is not watched any more.
-    const outside = firstDay === null || day < firstDay || day > today || (used === 0 && rolled.has(day.slice(0, 7)))
+    // 2.1.3 FP (review B-1): only a day before the roll-up's horizon — the month that holds the horizon is folded up to
+    // it, and its days from the horizon on are watched days.
+    const outside = firstDay === null || day < firstDay || day > today
+      || (used === 0 && rolled.has(day.slice(0, 7)) && (dayHorizon === null || day < dayHorizon))
     const level: HeatmapDay['level'] = outside ? null : levelFor(value, thresholds)
     // 2.1.3 R6-4: a cost cell of a day with usage but no priced cost is a dash, not "no usage"; a day with an unpriced
     // part carries the lower-bound mark the records' cost days carry.
@@ -2340,7 +2344,11 @@ export function heatmap(
           ? `${day}: ${figure}`
           : used > 0 ? `${day}: –` : t('{0}: no usage', day),
     })
-    if (outside) continue
+    // 2.1.3 FP (review B-1): a day nobody watched never bridges two active days.
+    if (outside) {
+      run = 0
+      continue
+    }
     // 2.1.3 R6-4: a day is active by its usage in both metrics — a day used only with a model without a price is still a
     // day of the streak. The peak and the variability stay the metric's.
     if (used > 0) {

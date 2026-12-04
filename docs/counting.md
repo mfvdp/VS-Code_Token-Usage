@@ -41,8 +41,9 @@ inside a running quota window need hour resolution. A month bucket is only count
 contains the whole month, because its days can no longer be told apart — and for the same reason it is no active day:
 *Active days* and *Avg per active day* (and the calendar card's Avg/day) count only the days of day and hour buckets,
 while the range's usage, requests and cost include the month (2.1.1). The heatmap, too, counts no active day, streak
-or peak day for it, and a day of such a month that kept no figure of its own is *outside coverage* there, not *no
-usage* (2.1.3). Note that Claude Code
+or peak day for it, and a day of such a month before the roll-up's horizon that kept no figure of its own is *outside
+coverage* there, not *no usage*, and ends a streak (2.1.3); the month that holds the horizon is folded only up to it,
+and its days from the horizon on are days like any other. Note that Claude Code
 deletes its own transcripts after about 30 days, and Gemini CLI its chat recordings after 30 days by default, so
 anything older than that exists only in this snapshot and cannot be rebuilt by a re-scan. *Clear Stored Data…* starts
 from the transcripts alone and loses it; *Token Pace: Re-read Token History* and a switch that reads every transcript

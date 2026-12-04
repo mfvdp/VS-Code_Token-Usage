@@ -106,7 +106,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * With `tokenPace.retentionDays` below about a year, the heatmap put a rolled-up month's whole usage on the month's
   first day — the year's peak day, an active day and part of a streak — and called every other day of that month *no
   usage*, while the key figures and the records leave such a month out. The heatmap leaves it out too, and the days of
-  a rolled-up month that kept no figure of their own read *outside coverage*.
+  a rolled-up month before the roll-up's horizon that kept no figure of their own read *outside coverage* and end a
+  streak.
 * With usage of a model that has no price on file, the cost heatmap called a day used only with that model *no usage*
   and left it out of the active days and the streak, and the calendar periods and the month projection carried no
   lower-bound mark where the totals rows beside them carry `⚠`. Such a day reads `–` and counts as active, a day with
@@ -247,6 +248,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   from 36 hours before that day's (or month's) first day on — an hour bucket deeper below, inside a formed day (2.1.1's
   `bucketFor` drift after a raised `tokenPace.hourRetentionDays`), stays inside the record as in 2.1.2; ending the
   record at it left the formed days above it outside, and a carry after a change of zone counted them twice.
+* Review round 3 (FP, B-1): `Aggregator.dayHorizon()` is public; the heatmap applies R6-3's rolled-month rule only
+  to the days before it — the month that holds the horizon is folded up to it, and its idle days after it read *no
+  usage* again (R6-3 called them *outside coverage* and joined active days across them into one streak: 9 instead of
+  1 on the reviewer's history of usage every third day) — and a day outside coverage resets the streak. Two tests of
+  test/stats.test.ts.
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.

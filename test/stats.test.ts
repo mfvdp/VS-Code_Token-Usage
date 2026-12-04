@@ -1742,6 +1742,50 @@ test('2.1.3 R6-3: a rolled-up month in the heatmap\'s year is no day — no peak
   assert.equal(cells.get('2026-04-30')?.text, '2026-04-30: no usage')
 })
 
+// 2.1.3 FP (review B-1): the month that holds the roll-up's horizon is folded only up to it — its days from the horizon
+// on are day buckets of watched days. R6-3 called every idle one of them "outside coverage" and skipped it in the streak,
+// so active days apart joined one streak; and a day outside coverage between two active days bridged them.
+test('2.1.3 FP (review B-1): the heatmap — an idle day of the horizon month after the roll-up\'s horizon reads "no usage", and a day outside coverage breaks a streak', () => {
+  const utc0: TimeConfig = { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' }
+  const start = Date.UTC(2026, 8, 1)
+  const buckets: Bucket[] = []
+  // Usage on every third day, 2026-09-01 … 2026-12-03.
+  for (let d = 0; d < 94; d += 3) {
+    buckets.push({ ...emptyBucket('claude', 'claude-sonnet-4-5', false, 'standard', 'd', null, dayOf(start + d * 86_400_000, utc0)), input: 1000, output: 100, requests: 1, outputFinal: 1 })
+  }
+  const agg = Aggregator.fromSnapshot({
+    version: 9, buckets, cursors: {}, pending: {}, sessions: {}, attribution: 'none',
+    rollup: { lastRun: 0, hourRetentionDays: 45, retentionDays: 60 }, firstIngest: start,
+  } as Snapshot, 'none')
+  const now = Date.UTC(2026, 11, 4, 12)
+  // retentionDays 60: the horizon is 2026-10-05 — September folds whole, October up to its 4th.
+  agg.rollup(now, 45, 60, utc0)
+  assert.deepEqual(agg.all().filter((b) => b.res === 'm').map((b) => b.day).sort(), ['2026-09', '2026-10'])
+  assert.ok(agg.all().some((b) => b.res === 'd' && b.day === '2026-10-07'))
+  const h = heatmap(ctxOf(agg, { tcfg: utc0, now }), 'usage', '2026-09-01')
+  const cells = new Map(h.weeks.flatMap((w) => w.days).map((d) => [d.day, d]))
+  for (const d of ['2026-10-05', '2026-10-06', '2026-10-08', '2026-10-09', '2026-10-11', '2026-10-30']) {
+    assert.deepEqual([cells.get(d)?.level, cells.get(d)?.text], [0, `${d}: no usage`], d)
+  }
+  assert.equal(cells.get('2026-10-07')?.text, '2026-10-07: 1.1K')
+  for (const d of ['2026-09-02', '2026-10-01', '2026-10-02', '2026-10-04']) {
+    assert.deepEqual([cells.get(d)?.level, cells.get(d)?.text], [null, 'outside coverage'], d)
+  }
+  assert.equal(h.longestStreak, 1, 'usage on every third day is no streak longer than one day')
+})
+
+test('2.1.3 FP (review B-1): a day outside coverage between two active days breaks the streak', () => {
+  const day = (d: string): Bucket => ({ ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, d), output: 1000, requests: 1, outputFinal: 1 })
+  // June rolled up but for its last day; July 1st and 2nd active — and May 31st active, June 1st … 29th outside.
+  const buckets: Bucket[] = [
+    day('2026-05-30'), day('2026-05-31'),
+    { ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'm', null, '2026-06'), output: 290_000, requests: 29, outputFinal: 29 },
+    day('2026-06-30'), day('2026-07-01'), day('2026-07-02'),
+  ]
+  const h = heatmap(ctxOf(fromBuckets(buckets)), 'usage', '2026-01-01')
+  assert.equal(h.longestStreak, 3, 'June 30th to July 2nd — not May 30th joined over the month nobody kept the days of')
+})
+
 test('2.1.3 R6-4: the cost heatmap — a day used only with a model without a price reads "–", not "no usage", and stays in the streak; a partly priced day carries ⚠', () => {
   const day = (d: string, model: string, output: number): Bucket => ({
     ...emptyBucket('claude', model, false, 'standard', 'd', null, d), input: 5_000, output, requests: 1, outputFinal: 1,

@@ -2314,8 +2314,11 @@ export class Aggregator {
     return oldestKept === null ? h : Math.min(h, oldestKept)
   }
 
-  /** Day below which day buckets have been folded into months; null before any roll-up. */
-  private dayHorizon(): string | null {
+  /**
+   * Day below which day buckets have been folded into months; null before any roll-up.
+   * 2.1.3 FP (review B-1): public for the heatmap — the month that holds this day is folded only up to it.
+   */
+  dayHorizon(): string | null {
     const r = this.rollupState
     if (r.lastRun <= 0) return null
     // 2.1.2 C3 (audit R-2): the day of the last roll-up under its own configuration — the last segment's.

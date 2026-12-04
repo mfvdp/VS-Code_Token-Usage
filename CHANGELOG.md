@@ -30,9 +30,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   corrected usage at once; a day before 4 December 2026 keeps its writes at the input rate. The cache economy's Codex
   row subtracts what the writes cost, as Claude Code's does, and says so.
 * With Claude Code 2.1.336 or later, the `context` entry and the context card showed the share of the auto-compact
-  window beside the whole window's size — `300,000 / 1,000,000 · 75 %` for a window 30 % full. The share is the
-  session's input tokens of the whole window now, as Claude Code's documentation says to compute it
-  (docs/quota-sources.md); the status-line payload's `used_percentage` is no longer read nor kept in the mirror.
+  window beside the whole window's size — `300,000 / 1,000,000 · 75 %` for a window 30 % full. The share is now the
+  session's input tokens over the whole window, as Claude Code's documentation says to compute it
+  (docs/quota-sources.md); the status-line payload's `used_percentage` is neither read nor kept in the mirror any more.
 * With `CLAUDE_CONFIG_DIR` set (or `tokenPace.claudeDir` naming another Claude Code directory), the Claude quota was
   read from `~/.claude.json` in the home directory, which Claude Code does not write then. Token Pace reads, and
   watches, the `.claude.json` inside that directory, as Claude Code keeps it (docs/quota-sources.md).
@@ -131,26 +131,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   transcript arrived, but a screen reader heard that row as not selected, and the `Tab` key landed on another one.
   The row whose details are open is the selected one and the tree's `Tab` stop now.
 
-### Security
-
-* *Connect Claude Status Line*, *Disconnect Claude Status Line* and the move of an older status-line command rewrote
-  `~/.claude/settings.json` readable by every local user (0644 under the usual umask), also when you kept it at 0600
-  because its `env` block holds a key, and wrote each backup of it the same way — one more full copy beside it with
-  every connect, never removed. The rewritten file keeps its own permissions now (a new one is created 0600), the
-  backup is readable by you alone, and only the newest backup of the file is kept.
-* With the Codex quota fetch on, the lookup of `codex` searched relative `PATH` entries too (`.`, `bin`), resolved
-  against the folder VS Code was started in: a repository opened with `code .` that holds an executable named `codex`
-  could have had it started. Only the absolute directories of `PATH` are searched now, as for `claude.exe`.
-* With `tokenPace.writeQuotaCache` on and its write allowed, a fetch in a window in Restricted Mode still wrote the
-  shared quota cache file, although what VS Code shows for Token Pace in Restricted Mode and the documentation say
-  both writes outside the extension's storage are disabled there. Nothing is written in Restricted Mode now; once you
-  trust the workspace, the next fetch writes it.
-* The development tools were brought past six advisories of `npm audit` (three high: markdown-it, @azure/msal-node
-  through @vscode/vsce's @azure/identity; three moderate: qs, minimatch). None of them reached the extension, which
-  ships no dependency at all; the release workflow's Open VSX step now runs a locked `ovsx` instead of resolving one at
-  publish time with the access token in its environment. What remains is minimatch inside @vscode/vsce, which no vsce
-  4 release fixes yet.
-
 ### Changed
 
 * The diagnostics and the dashboard's data quality list `~/.codex/archived_sessions/` also before Codex created it; the
@@ -180,7 +160,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   made) are machine-scoped, and in Restricted Mode no workspace value of them applies: a cloned repository's
   `.vscode/settings.json` could delete up to 90 days of quota readings or make the fetch six times as frequent. A value
   you set in a workspace's settings stops applying; set it in your user settings.
-
 * While a Claude Code session runs with the status-line bridge set up, each VS Code window builds the dashboard's figures
   at most every five seconds, as at any other time; every write of the status line (about every 300 ms while a reply
   streams) built them again at once, in every window — on a synthetic history, 44 builds in 20 seconds instead of 4,
@@ -198,6 +177,26 @@ This project follows [Semantic Versioning](https://semver.org/).
   then a millisecond per 200 characters — about every 5 seconds for 1,700 open rows, whose redraw costs the page a
   third of a second. Opening a node or another click on the tree is answered at once, and the clocks tick every
   second as before.
+
+### Security
+
+* *Connect Claude Status Line*, *Disconnect Claude Status Line* and the move of an older status-line command rewrote
+  `~/.claude/settings.json` readable by every local user (0644 under the usual umask), also when you kept it at 0600
+  because its `env` block holds a key, and wrote each backup of it the same way — one more full copy beside it with
+  every connect, never removed. The rewritten file keeps its own permissions now (a new one is created 0600), the
+  backup is readable by you alone, and only the newest backup of the file is kept.
+* With the Codex quota fetch on, the lookup of `codex` searched relative `PATH` entries too (`.`, `bin`), resolved
+  against the folder VS Code was started in: a repository opened with `code .` that holds an executable named `codex`
+  could have had it started. Only the absolute directories of `PATH` are searched now, as for `claude.exe`.
+* With `tokenPace.writeQuotaCache` on and its write allowed, a fetch in a window in Restricted Mode still wrote the
+  shared quota cache file, although what VS Code shows for Token Pace in Restricted Mode and the documentation say
+  both writes outside the extension's storage are disabled there. Nothing is written in Restricted Mode now; once you
+  trust the workspace, the next fetch writes it.
+* The development tools were brought past six advisories of `npm audit` (three high: markdown-it, @azure/msal-node
+  through @vscode/vsce's @azure/identity; three moderate: qs, minimatch). None of them reached the extension, which
+  ships no dependency at all; the release workflow's Open VSX step now runs a locked `ovsx` instead of resolving one at
+  publish time with the access token in its environment. What remains is minimatch inside @vscode/vsce, which no vsce
+  4 release fixes yet.
 
 ### Internal
 
@@ -337,7 +336,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   poll's wiring test (pinned and changed) still fires the poll every second until the files are counted — the parked
   files no longer wait for the held sweep —, and checks every pass's line for five listed files of one active session
   instead of one exact "4 of 5" line, as a pass already under way when the files are written can log a part of them.
-  Under load (parts 2 and 3 beside it) the old test passed 6 of 6 runs, so F0's two timeouts were not reproduced here.
 * Review round 3 (F4, R8-1): `quotaOptions` gates `writeQuotaCache` by `vscode.workspace.isTrusted` as well, and
   `onDidGrantWorkspaceTrust` gives the quota manager its options again; test/extension.part4.test.ts fetches against a
   stand-in in an untrusted window (no cache file), then trusts it and finds the file written by the next fetch.
@@ -404,27 +402,21 @@ This project follows [Semantic Versioning](https://semver.org/).
   `aria-hidden="true"`; test/dashboard.test.ts holds both (one pin changed); docs/dashboard.md says so.
 * Review round 3 (F2, R3-5): the quota card's problem box, its local-estimate box and the quota invitation carry no
   `role="status"`; test/dashboard.test.ts holds the section without a live region (five pins changed, two of them
-  absence checks that now look for `class="box">` and `role="status"` apart); docs/dashboard.md says so. The webview
-  harness's checks that expect `role === 'status'` on the local estimate and the invitation (check.mjs 8597, 8933,
-  8947) need the same change.
+  absence checks that now look for `class="box">` and `role="status"` apart); docs/dashboard.md says so.
 * Review round 3 (F2, R3-6): the sort arrows' generated content carries an empty alternative (`content: " ▲" / ""`);
   test/dashboard.test.ts holds both; docs/dashboard.md says so.
 * Review round 3 (F2, R10-3): `sAgents` takes the selected key from the shown details (`a.selected.key`) before the
   stored `ui.agentSelected`, so a launch key (`l:…`) resolved to its record (`a:…`) marks the record's row;
   test/dashboard.test.ts pins the resolved launch's `aria-selected` and the single `tabindex="0"`.
-
-
 * Review round 3 (F3, R2-1): a quota window goes to the page without the figures the clock moves at every build and the
   page never reads — the verdict's gap and ratio, the forecast's rates, end time, confidence and basis — and with its
   elapsed share and the forecast's end to one decimal (`pageQuotas`, docs/development.md); the host's view model keeps
   them. The quota section, its sparklines with it, was pushed whole every five seconds while the dashboard was open:
   on a synthetic world with 90 days of quota history 70 KB/s, now 45 KB/s.
-
 * Review round 3 (F3, R2-2): the reset history's rows go to the page without the retrospective's cycle list, which the
   page never reads (`pageRetro`); the host keeps it, and the text views read `enough` from it as before. After 90 days of
   quota history a whole-page push is 451 KB instead of 623 KB, and the history section's fragment 1.4 KB instead of
   172 KB.
-
 * Review round 3 (F3, R2-3): the status bar assigns an item's property only when it changed since the item's last frame,
   and shows an item once, when it is made — VS Code sends the whole entry to the window at every assignment, and every
   property of every item was assigned every second (12 a second, 4 KB of tooltip markdown, in an idle window). One

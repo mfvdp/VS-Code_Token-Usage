@@ -4700,7 +4700,8 @@ export class Aggregator {
    * decides, so a day or a month of one side is never compared with a part of it. 2.1.2 C4 (audit V-1): an hour's horizon
    * is the furthest the roll-ups folded (`foldedHourBoundary`), and a day or a month either side holds as a bucket of
    * that provider is compared whole whatever the horizons say — a raised retention setting moves them back over days and
-   * months the stored roll-ups folded already. Per cell and per counter the
+   * months the stored roll-ups folded already (2.1.3 FP2, verify V-1: a day so only for a stored snapshot without the
+   * record of its folds, `dayLabels`; with it, an hour from the furthest fold on stays an hour). Per cell and per counter the
    * remainder is what the stored side holds beyond the re-read's sum over all projects: max(0, stored − re-read). It is
    * added as a bucket of that cell, under the project the stored bucket had (a names switch keeps the stored keys —
    * the same salt makes the same key) or, from a snapshot without projects, under the unattributed key; it is shared
@@ -4770,6 +4771,12 @@ export class Aggregator {
         else if (b.res === 'm') heldMonths.add(`${b.source}|${b.day}`)
       }
     }
+    // 2.1.3 FP2 (verify V-1): a day held as a bucket takes the hours at or after `hh` into its cell only for a stored
+    // snapshot without the record of its folds (`dayLabels`, a 2.1.1 one). With the record, `hh` is how far the roll-ups
+    // folded, and such an hour is an hour on both sides: a held day of the local day of now — another day after a change
+    // of zone — turned the stored share of a transcript the re-read could not read into a day bucket no record covered,
+    // and after the next change of zone a carry that read the transcript again counted the reply twice.
+    const noRecord = old.dayLabels.length === 0
     const on = this.attribution !== 'none'
     type Cell = { source: Source; res: Resolution; hour: number | null; day: string; model: string; isSub: boolean; tier: Tier }
     const cellOf = (b: Bucket): Cell => {
@@ -4779,7 +4786,7 @@ export class Aggregator {
       const inMonth = (d: string): boolean => heldMonths.has(`${b.source}|${monthOf(d)}`)
       if (b.res === 'h' && b.hour !== null) {
         day = dayOfH(b.hour)
-        if ((hh === null || b.hour >= hh) && !heldDays.has(`${b.source}|${day}`) && !inMonth(day)) {
+        if ((hh === null || b.hour >= hh) && (!noRecord || !heldDays.has(`${b.source}|${day}`)) && !inMonth(day)) {
           return { ...base, res: 'h', hour: b.hour, day: b.day }
         }
       }

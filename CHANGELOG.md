@@ -7,6 +7,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+* A reply could be counted twice after two changes of the time zone or the day boundary with a re-read in between:
+  when *Re-read Token History* or an attribution or names switch could not read a transcript, it kept that
+  transcript's usage of the hours not yet folded as the local day they fell on under the new zone, and a later
+  re-read that read the transcript again, after another change of zone, counted the reply beside that day. Rare;
+  such an hour is kept as an hour now, and the re-reads count it once (docs/counting.md).
 * After an update from a version before 2.1.2 with `tokenPace.retentionDays` set close to `tokenPace.hourRetentionDays`
   (60 and 45, say), usage near midnight of the following weeks was put on the day of the old time zone once you changed
   the zone or the day boundary. It is put on the day of the zone in use when the hour is folded into its day, as

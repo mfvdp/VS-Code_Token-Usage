@@ -1250,6 +1250,47 @@ test('2.1.2 C4 (audit F-5, found by the generated histories): the history a carr
   assert.equal(snapOf(first).dayLabels[0].zone, 'UTC')
 })
 
+test('2.1.3 FP2 (verify V-1, found by the generated histories): a carry under another zone keeps the share of a transcript it cannot read as the hour it is, not as the day its local day already holds — after a second change of zone, a carry that reads the transcript again counts the reply once (800, not 1270 before)', () => {
+  const at = (h: number, m: number, d: number) => Date.UTC(2026, 2, d, h, m)
+  const line = (id: string, ts: number, model: string, input: number) =>
+    claudeLine({ id, ts, cwd: null, sessionId: null, final: true, model, usage: { input, output: 1 } })
+  const utc4: TimeConfig = { ...utc, dayBoundaryHour: 4 }
+  const ny6: TimeConfig = { ...newYork, dayBoundaryHour: 6 }
+  const ny0: TimeConfig = { ...newYork, dayBoundaryHour: 0 }
+  const X = line('msg_v1_x', at(9, 10, 1), 'claude-sonnet-4-5', 100)
+  // 09:20 UTC on 2 March: 04:20 in New York, the local day 1 March with the day from 06:00.
+  const Y = line('msg_v1_y', at(9, 20, 2), 'claude-opus-4-6', 470)
+  const Z = line('msg_v1_z', at(9, 30, 2), 'claude-sonnet-4-5', 230)
+  const yHour = hourIndex(at(9, 20, 2))
+  assert.equal(dayOfHour(yHour, ny6), '2026-03-01')
+  const stored = new Aggregator()
+  stored.timeConfig = utc4
+  for (const l of [X, Y, Z]) stored.addClaudeLine(l, CTX)
+  const t1 = at(4, 30, 3)
+  // Under UTC with the day from 04:00: X's hour is folded into the day 1 March, Y and Z stay hours.
+  stored.rollup(t1, 1, 400, utc4)
+  assert.ok(stored.all().some((b) => b.res === 'd' && b.day === '2026-03-01' && b.input === 100))
+  // The zone since New York +6; a carry whose re-read cannot read Y's transcript.
+  const first = new Aggregator()
+  first.timeConfig = ny6
+  for (const l of [X, Z]) first.addClaudeLine(l, CTX)
+  const t2 = t1 + 3_600_000
+  first.carryHistory(Aggregator.carryFrom(snapOf(stored)), t2, 'max')
+  assert.equal(inputOf(first), 800)
+  const opus = first.all().filter((b) => b.model === 'claude-opus-4-6')
+  assert.deepEqual(opus.map((b) => [b.res, b.hour, b.input]), [['h', yHour, 470]], 'Y\'s share kept as its hour, not as the day 1 March')
+  first.rollup(t2, 1, 400, ny6)
+  assert.equal(inputOf(first), 800)
+  // The zone since New York +0; a carry that reads Y's transcript again.
+  const second = new Aggregator()
+  second.timeConfig = ny0
+  for (const l of [X, Y, Z]) second.addClaudeLine(l, CTX)
+  second.carryHistory(Aggregator.carryFrom(snapOf(first)), t2 + 3_600_000, 'max')
+  assert.equal(inputOf(second), 800, 'Y counted twice: the kept day 1 March and the re-read hour')
+  second.rollup(t2 + 3_600_000, 1, 400, ny0)
+  assert.equal(inputOf(second), 800)
+})
+
 // ---------------------------------------------------------------------------
 // 2.1.2 C4 (audit V-4, V-6 (b) (c)): the cap of the day labels, and the before rule's first day and session cut under the
 // labels — three branches of C3 that survived their mutation.

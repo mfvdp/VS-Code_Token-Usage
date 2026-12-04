@@ -307,7 +307,11 @@ Switching off and on again changes no total. The hours are compared with the sto
 time zone or day boundary changed since (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, a laptop in another zone)
 counts nothing twice — for days formed by 2.1.2 or later; days formed before, or while a 2.1.1 window saved the
 snapshot, are compared under the zone and boundary of the first roll-up after it, and usage near midnight of such a day
-can be counted twice when the zone or boundary had changed before. An hour of such a day that the reading reads back as an
+can be counted twice when the zone or boundary had changed before. Since 2.1.3 an hour the roll-ups have not folded
+yet is compared as that hour, also where the snapshot holds the local day it falls on as a day; only a snapshot saved
+by a 2.1.1 window, which does not record how far its roll-ups folded, compares it with that day. Before, a reading that
+could not read a transcript kept such an hour's usage as that day, and after a further change of zone or boundary the
+next reading that read the transcript counted it twice. An hour of such a day that the reading reads back as an
 hour (`tokenPace.hourRetentionDays` raised since) is not known to have been a day any more: it is folded under the zone and
 boundary of the roll-up that reaches it, so a zone or boundary changed in between can put its usage on the day beside —
 the totals stay. The tool rows are dated by the machine's zone when

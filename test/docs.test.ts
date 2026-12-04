@@ -178,6 +178,18 @@ function drawable(glyphs: BarGlyphs, style: BarStyle): Set<string> {
 // Bar examples: the settings UI may only show glyphs the renderer emits
 // ---------------------------------------------------------------------------
 
+
+/**
+ * 2.1.3 (published 2026-12-04): a CHANGELOG heading's date — `<date set at publish>` while a version waits for its
+ * publish, the publish date once it shipped, with "(first published with x.y.z)" for the versions that shipped together.
+ */
+const HEADING_DATE = String.raw`(?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)`
+function headingOf(version: string, atStart = false): RegExp {
+  return new RegExp(`${atStart ? '^' : ''}\\n## ${version.replace(/\./g, '\\.')} — ${HEADING_DATE}\\n`)
+}
+/** The entry without its heading line — the body's words, where no date, path or build name may appear. */
+const bodyOf = (entry: string): string => entry.replace(/^\n## [^\n]*\n/, '')
+
 test('every barGlyphs example is a bar the renderer can actually draw', () => {
   const sets: BarGlyphs[] = ['blocks', 'shapes', 'dots', 'pie']
   const shown = examples('tokenPace.barGlyphs')
@@ -1993,7 +2005,7 @@ test('the snapshot version and the agent tables\' revision are stated on the pag
   for (const heading of ['## 1.5.0', '## 1.5.1']) assert.equal(log.includes(`\n${heading} `), false, `the CHANGELOG still has the heading ${heading}`)
   // A store page: no path of the machine it was built on, no internal file, no secret.
   for (const never of [/\/home\//, /plan-1\.\d/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//]) {
-    assert.equal(never.test(entry), false, `the 1.6.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.6.0 entry mentions ${never}`)
   }
 })
 
@@ -2353,7 +2365,7 @@ test('the 1.7.0 release notes: in the order a store page reads, the versions unc
   assert.equal(entry.includes('package.json'), false, 'the 1.7.0 entry talks about the manifest\'s version')
   // A store page: no path of the machine it was built on, no internal file, no secret.
   for (const never of [/\/home\//, /plan-1\.\d/, /p11-input/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//]) {
-    assert.equal(never.test(entry), false, `the 1.7.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.7.0 entry mentions ${never}`)
   }
 })
 
@@ -2778,7 +2790,7 @@ test('the 1.8.0 release notes: the newest entry, every section in order, the ver
   }
   // A store page: no path of the machine it was built on, no internal file, no secret, no package version talk.
   for (const never of [/\/home\//, /plan-1\.\d/, /p11-input/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/]) {
-    assert.equal(never.test(entry), false, `the 1.8.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.8.0 entry mentions ${never}`)
   }
 })
 
@@ -3203,7 +3215,7 @@ test('the 1.9.0 release notes: its date set at publish, every section in order, 
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
   // The release cadence: the date is set on the release branch at publish, never before.
-  assert.match(entry, /^\n## 1\.9\.0 — <date set at publish>\n\n\*\*/, 'the 1.9.0 CHANGELOG entry does not keep its date for the publish, or does not open with its summary')
+  assert.match(entry, /^\n## 1\.9\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*/, 'the 1.9.0 CHANGELOG entry does not keep its date for the publish, or does not open with its summary')
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -3280,7 +3292,7 @@ test('the 1.9.0 release notes: its date set at publish, every section in order, 
   assert.equal(/review/i.test(flat.replace(/not reviewed by native speakers/g, '')), false, 'the 1.9.0 entry claims a review')
   // A store page: no path of the machine it was built on, no internal file, no secret, no package version talk.
   for (const never of [/\/home\//, /plan-1\.\d/, /p1\d-input/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/]) {
-    assert.equal(never.test(entry), false, `the 1.9.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.9.0 entry mentions ${never}`)
   }
 })
 
@@ -3680,8 +3692,8 @@ test('the 1.10.0 release notes: the newest entry, its date set at publish, every
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
   // The release cadence: the date is set on the release branch at publish, never before.
-  assert.match(entry, /^\n## 1\.10\.0 — <date set at publish>\n\n\*\*/, 'the 1.10.0 CHANGELOG entry does not keep its date for the publish, or does not open with its summary')
-  assert.ok(log.includes('\n## 1.9.0 — <date set at publish>\n'), 'the 1.9.0 entry is gone or dated')
+  assert.match(entry, /^\n## 1\.10\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*/, 'the 1.10.0 CHANGELOG entry does not keep its date for the publish, or does not open with its summary')
+  assert.ok(headingOf('1.9.0').test(log), 'the 1.9.0 entry is gone or dated')
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -3754,7 +3766,7 @@ test('the 1.10.0 release notes: the newest entry, its date set at publish, every
   }
   assert.equal(/review/i.test(flat.replace(/not reviewed by native speakers/g, '')), false, 'the 1.10.0 entry claims a review')
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /worktree/i, /Review [12L]\b/]) {
-    assert.equal(never.test(entry), false, `the 1.10.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.10.0 entry mentions ${never}`)
   }
   // The old words are not claimed anywhere: the manifest's examples carry the bar's word, the countdown's old verb and the
   // 7-day block's old head are gone from the pages, and nothing says the keep-warm line is the one thing typed.
@@ -4058,8 +4070,8 @@ test('the 1.11.0 release notes: the newest entry, its date set at publish, every
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
   // The release cadence: the date is set on the release branch at publish, never before.
-  assert.match(entry, /^\n## 1\.11\.0 — <date set at publish>\n\n\*\*/, 'the 1.11.0 entry is not there with its date left for the publish, or does not open with its summary')
-  assert.ok(log.includes('\n## 1.10.0 — <date set at publish>\n'), 'the 1.10.0 entry is gone or dated')
+  assert.match(entry, /^\n## 1\.11\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*/, 'the 1.11.0 entry is not there with its date left for the publish, or does not open with its summary')
+  assert.ok(headingOf('1.10.0').test(log), 'the 1.10.0 entry is gone or dated')
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -4134,7 +4146,7 @@ test('the 1.11.0 release notes: the newest entry, its date set at publish, every
     assert.equal(never.test(entry), false, `the 1.11.0 entry says ${never}`)
   }
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /worktree/i, /Review [12L]\b/, /\d{4}-\d{2}-\d{2}/]) {
-    assert.equal(never.test(entry), false, `the 1.11.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.11.0 entry mentions ${never}`)
   }
   // The old counts and the old claims stand nowhere a reader looks (§4 P9 item 4).
   for (const [name, text] of [['CHANGELOG.md 1.11.0', entry], ['docs/languages.md', doc.languages], ['docs/dashboard.md', doc.dashboard], ['docs/settings.md', doc.settings],
@@ -4496,11 +4508,11 @@ test('the 1.12.0 release notes: the newest entry, its date set at publish, every
   const first = log.indexOf('\n## 1.12.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
-  assert.ok(log.slice(0, first).includes('\n## 1.13.0 — <date set at publish>\n'), 'the 1.13.0 entry does not stand above the 1.12.0 entry, undated')
+  assert.ok(headingOf('1.13.0').test(log.slice(0, first)), 'the 1.13.0 entry does not stand above the 1.12.0 entry, undated')
   // The release cadence: the date is set on the release branch at publish, never before; 1.11.0 and 1.10.0 untouched.
-  assert.match(entry, /^\n## 1\.12\.0 — <date set at publish>\n\n\*\*/, 'the CHANGELOG\'s 1.12.0 entry is not there with its date left for the publish, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 1.11.0 — <date set at publish>\n'), 'the 1.11.0 entry does not follow, undated')
-  assert.ok(log.includes('\n## 1.10.0 — <date set at publish>\n'), 'the 1.10.0 entry is gone or dated')
+  assert.match(entry, /^\n## 1\.12\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*/, 'the CHANGELOG\'s 1.12.0 entry is not there with its date left for the publish, or does not open with its summary')
+  assert.ok(headingOf('1.11.0', true).test(log.slice(second)), 'the 1.11.0 entry does not follow, undated')
+  assert.ok(headingOf('1.10.0').test(log), 'the 1.10.0 entry is gone or dated')
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -4616,7 +4628,7 @@ test('the 1.12.0 release notes: the newest entry, its date set at publish, every
     assert.equal(never.test(entry), false, `the 1.12.0 entry says ${never}`)
   }
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /worktree/i, /Review [123L]\b/, /\d{4}-\d{2}-\d{2}/]) {
-    assert.equal(never.test(entry), false, `the 1.12.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.12.0 entry mentions ${never}`)
   }
 })
 
@@ -4954,11 +4966,11 @@ test('the 1.13.0 release notes: the newest entry, its date set at publish, Added
   const first = log.indexOf('\n## 1.13.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
-  assert.ok(log.slice(0, first).includes('\n## 1.14.0 — <date set at publish>\n'), 'the 1.14.0 entry does not stand above the 1.13.0 entry, undated')
+  assert.ok(headingOf('1.14.0').test(log.slice(0, first)), 'the 1.14.0 entry does not stand above the 1.13.0 entry, undated')
   // The release cadence: the date is set at publish; 1.12.0 and 1.11.0 below it, undated.
-  assert.match(entry, /^\n## 1\.13\.0 — <date set at publish>\n\n\*\*/, 'the 1.13.0 CHANGELOG entry is not there with its date left for the publish, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 1.12.0 — <date set at publish>\n'), 'the 1.12.0 entry does not follow, undated')
-  assert.ok(log.includes('\n## 1.11.0 — <date set at publish>\n'), 'the 1.11.0 entry is gone or dated')
+  assert.match(entry, /^\n## 1\.13\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*/, 'the 1.13.0 CHANGELOG entry is not there with its date left for the publish, or does not open with its summary')
+  assert.ok(headingOf('1.12.0', true).test(log.slice(second)), 'the 1.12.0 entry does not follow, undated')
+  assert.ok(headingOf('1.11.0').test(log), 'the 1.11.0 entry is gone or dated')
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -5065,7 +5077,7 @@ test('the 1.13.0 release notes: the newest entry, its date set at publish, Added
     assert.equal(never.test(entry), false, `the 1.13.0 entry says ${never}`)
   }
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /worktree/i, /Review [123L]\b/, /\d{4}-\d{2}-\d{2}/]) {
-    assert.equal(never.test(entry), false, `the 1.13.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.13.0 entry mentions ${never}`)
   }
 })
 
@@ -5286,9 +5298,9 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
   // The release cadence: the date is set at publish; 1.13.0, 1.12.0 and 1.11.0 below it, undated.
-  assert.match(entry, /^\n## 1\.14\.0 — <date set at publish>\n\n\*\*What did this project cost\?\*\*/, 'the 1.14.0 CHANGELOG entry is not undated, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 1.13.0 — <date set at publish>\n'), 'the 1.13.0 entry does not follow, undated')
-  for (const v of ['1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  assert.match(entry, /^\n## 1\.14\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*What did this project cost\?\*\*/, 'the 1.14.0 CHANGELOG entry is not undated, or does not open with its summary')
+  assert.ok(headingOf('1.13.0', true).test(log.slice(second)), 'the 1.13.0 entry does not follow, undated')
+  for (const v of ['1.12.0', '1.11.0']) assert.ok(headingOf(v).test(log), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -5419,7 +5431,7 @@ test('the 1.14.0 release notes: the newest entry, its date set at publish, Added
     assert.equal(never.test(entry), false, `the 1.14.0 entry says ${never}`)
   }
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\b/, /\bO1\b/, /\d{4}-\d{2}-\d{2}/, /8f31c0a4e2b1(?![`)])/]) {
-    assert.equal(never.test(entry), false, `the 1.14.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.14.0 entry mentions ${never}`)
   }
 })
 
@@ -5667,11 +5679,11 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
   const first = log.indexOf('\n## 1.15.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
-  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.0.0 — <date set at publish>\n'), 'the 2.0.0 entry does not stand above the 1.15.0 entry, undated')
+  assert.ok(first > 0 && headingOf('2.0.0').test(log.slice(0, first)), 'the 2.0.0 entry does not stand above the 1.15.0 entry, undated')
   // The release cadence: the date is set at publish; 1.14.0 below it, undated, as 1.13.0, 1.12.0 and 1.11.0.
-  assert.match(entry, /^\n## 1\.15\.0 — <date set at publish>\n\n\*\*The quota card says when Token Pace is not fetching\.\*\*/, 'the CHANGELOG\'s 1.15.0 entry is not there with its date left for the publish, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 1.14.0 — <date set at publish>\n'), 'the 1.14.0 entry does not follow, undated')
-  for (const v of ['1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  assert.match(entry, /^\n## 1\.15\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*The quota card says when Token Pace is not fetching\.\*\*/, 'the CHANGELOG\'s 1.15.0 entry is not there with its date left for the publish, or does not open with its summary')
+  assert.ok(headingOf('1.14.0', true).test(log.slice(second)), 'the 1.14.0 entry does not follow, undated')
+  for (const v of ['1.13.0', '1.12.0', '1.11.0']) assert.ok(headingOf(v).test(log), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -5791,10 +5803,10 @@ test('the 1.15.0 release notes: the newest entry, its date set at publish, Added
     assert.equal(never.test(entry), false, `the 1.15.0 entry says ${never}`)
   }
   for (const never of [/\/home\//, /plan-1\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\b/, /\bO1\b/, /\b1339323\b/]) {
-    assert.equal(never.test(entry), false, `the 1.15.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 1.15.0 entry mentions ${never}`)
   }
-  // The one date in the entry is the prompt cache's example; the entry's own date is left for the publish.
-  assert.deepEqual(entry.match(/\d{4}-\d{2}-\d{2}/g), ['2026-09-28'])
+  // The one date in the entry's body is the prompt cache's example; the entry's own date stands in its heading.
+  assert.deepEqual(bodyOf(entry).match(/\d{4}-\d{2}-\d{2}/g), ['2026-09-28'])
 })
 
 test('the pages carry the sentences of the 1.15 documentation package, held to the code — the quota card\'s line and the question, the clocks, the glue, the folded line, the Quick Pick\'s rows, the closed switch and the follower, the six reset forms, the ledger and the frame — and the old claims are gone (1.15 P7)', () => {
@@ -6052,11 +6064,11 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   const first = log.indexOf('\n## 2.0.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
-  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.1.0 — <date set at publish>\n'), 'the 2.1.0 entry does not stand above the 2.0.0 entry, undated')
+  assert.ok(first > 0 && headingOf('2.1.0').test(log.slice(0, first)), 'the 2.1.0 entry does not stand above the 2.0.0 entry, undated')
   // The release cadence: the date is set at publish; 1.15.0 below it, undated, as every entry since 1.11.0.
-  assert.match(entry, /^\n## 2\.0\.0 — <date set at publish>\n\n\*\*Gemini CLI is the third provider\.\*\*/, 'the 2.0.0 CHANGELOG entry is not dated at publish, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 1.15.0 — <date set at publish>\n'), 'the 1.15.0 entry does not follow, undated')
-  for (const v of ['1.14.0', '1.13.0', '1.12.0', '1.11.0']) assert.ok(log.includes(`\n## ${v} — <date set at publish>\n`), `the ${v} entry is gone or dated`)
+  assert.match(entry, /^\n## 2\.0\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*Gemini CLI is the third provider\.\*\*/, 'the 2.0.0 CHANGELOG entry is not dated at publish, or does not open with its summary')
+  assert.ok(headingOf('1.15.0', true).test(log.slice(second)), 'the 1.15.0 entry does not follow, undated')
+  for (const v of ['1.14.0', '1.13.0', '1.12.0', '1.11.0']) assert.ok(headingOf(v).test(log), `the ${v} entry is gone or dated`)
   const flat = flatText(entry)
   const heads = ['### Added', '### Changed', '### Fixed', '### Privacy', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -6181,10 +6193,10 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   }
   // A `/tmp/` is a scratch path unless it is Gemini CLI's own `~/.gemini/tmp/`, which the entry names.
   for (const never of [/\/home\//, /plan-\d\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /(?<!\.gemini)\/tmp\//, /package\.json/, /Review [123L]\b/, /\bP[1-9]\d?\b/, /\bO1\b/, /\b45475e5\b/, /\b[0-9a-f]{7}\b/]) {
-    assert.equal(never.test(entry), false, `the 2.0.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 2.0.0 entry mentions ${never}`)
   }
-  // The only ISO days in the entry are the footnote's; the entry's own date is left for the publish.
-  assert.deepEqual([...new Set(entry.match(/\d{4}-\d{2}-\d{2}/g))].sort(), ['2026-09-06', '2026-09-24', '2026-10-01'])
+  // The only ISO days in the entry's body are the footnote's; the entry's own date stands in its heading.
+  assert.deepEqual([...new Set(bodyOf(entry).match(/\d{4}-\d{2}-\d{2}/g))].sort(), ['2026-09-06', '2026-09-24', '2026-10-01'])
 })
 
 // 2.1 P3 (§3 A1 rule 5, A2 rule 4): the first drafts of the two sentences, held to the code; P7 completes the pages.
@@ -6485,10 +6497,10 @@ test('the 2.1.0 release notes: the newest entry, its date set at publish, Change
   const first = log.indexOf('\n## 2.1.0 ')
   const second = log.indexOf('\n## ', first + 4)
   const entry = log.slice(first, second)
-  assert.ok(first > 0 && log.slice(0, first).includes('\n## 2.1.1 — <date set at publish>\n'), 'the 2.1.1 entry does not stand above the 2.1.0 entry, undated')
+  assert.ok(first > 0 && headingOf('2.1.1').test(log.slice(0, first)), 'the 2.1.1 entry does not stand above the 2.1.0 entry, undated')
   // The release cadence: the date is set at publish; 2.0.0 below it, undated.
-  assert.match(entry, /^\n## 2\.1\.0 — <date set at publish>\n\n\*\*Projects on Windows join up, and two messages say only what applies\.\*\*/, 'the newest CHANGELOG entry is not 2.1.0 with its date left for the publish, or does not open with its summary')
-  assert.ok(log.slice(second).startsWith('\n## 2.0.0 — <date set at publish>\n'), 'the 2.0.0 entry does not follow, undated')
+  assert.match(entry, /^\n## 2\.1\.0 — (?:<date set at publish>|\d{4}-\d{2}-\d{2}(?: \(first published with [0-9.]+\))?)\n\n\*\*Projects on Windows join up, and two messages say only what applies\.\*\*/, 'the newest CHANGELOG entry is not 2.1.0 with its date left for the publish, or does not open with its summary')
+  assert.ok(headingOf('2.0.0', true).test(log.slice(second)), 'the 2.0.0 entry does not follow, undated')
   const flat = flatText(entry)
   const heads = ['### Changed', '### Fixed', '### Languages', '### Internal']
   const order = heads.map((h) => flat.indexOf(h))
@@ -6588,7 +6600,7 @@ test('the 2.1.0 release notes: the newest entry, its date set at publish, Change
   }
   for (const never of [/\/home\//, /plan-\d\.\d+/, /\.claude\/projects/, /VSCE_PAT|OVSX_PAT/, /research\//, /[A-Za-z]:\\/, /\/tmp\//, /package\.json/,
     /Review [123L]\b/, /\bP[1-9]\d?\b/, /\bO1\b/, /\b386c50c\b/, /\b[0-9a-f]{7}\b/, /\d{4}-\d{2}-\d{2}/, /sectionFields/, /SECTION_FIELDS/]) {
-    assert.equal(never.test(entry), false, `the 2.1.0 entry mentions ${never}`)
+    assert.equal(never.test(bodyOf(entry)), false, `the 2.1.0 entry mentions ${never}`)
   }
 })
 

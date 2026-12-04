@@ -3,7 +3,7 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## 2.1.3 — <date set at publish>
+## 2.1.3 — 2026-12-04
 
 ### Fixed
 
@@ -548,7 +548,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   for the poll's exact total failed now and then under load. A takeover of the lease still reads what arrived while
   another window led.
 
-## 2.1.2 — <date set at publish>
+## 2.1.2 — 2026-12-04 (first published with 2.1.3)
 
 ### Fixed
 
@@ -772,7 +772,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   same seed fails on 9088a65); the generator excludes a fork of a reply still being written in a history with the
   4100-reply burst, with that sentence, and a test pins the limit.
 
-## 2.1.1 — <date set at publish>
+## 2.1.1 — 2026-12-04 (first published with 2.1.3)
 
 ### Fixed
 
@@ -912,7 +912,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   a hosted runner; `npm audit fix` cleared three advisories of the development tree (the six that remain need the
   next major of `@vscode/vsce`; nothing of that tree ships in the package).
 
-## 2.1.0 — <date set at publish>
+## 2.1.0 — 2026-12-04 (first published with 2.1.3)
 
 **Projects on Windows join up, and two messages say only what applies.** On Windows, a folder used with Gemini CLI
 and with Claude Code or Codex is now one project, not two. *Clear Stored Data…* says which programs delete their own
@@ -979,7 +979,7 @@ of 2.0 keeps working.
 * **The dashboard harness** draws the Codex view's quota box at the narrowest sidebar and right to left — 702 probe
   files; the smoke test in a real window keeps its ten checks.
 
-## 2.0.0 — <date set at publish>
+## 2.0.0 — 2026-12-04 (first published with 2.1.3)
 
 **Gemini CLI is the third provider.** If you run Google's Gemini CLI on this machine, Token Pace now counts its tokens
 from the chat recordings Gemini CLI writes itself — per model, per hour and day, per session and project, with the
@@ -1111,7 +1111,7 @@ closed. A major number for a third provider, not a break: every setting, snapsho
 * **The dashboard harness** draws Gemini CLI's view, its card and its hue at the narrowest sidebar and right to left,
   the switch's third button on every page — 693 probe files.
 
-## 1.15.0 — <date set at publish>
+## 1.15.0 — 2026-12-04 (first published with 2.1.3)
 
 **The quota card says when Token Pace is not fetching.** With `tokenPace.quotaSource` at its default `auto`, Token
 Pace shows what Claude Code, its status line, a cache file or Codex last wrote on this machine and fetches nothing
@@ -1199,7 +1199,7 @@ write the reset clock one way.
 * **The dashboard harness** draws the quota card's line and its button in every language, right to left in Arabic,
   Hebrew and Persian too — 677 probe files —, and holds every figure with its word at the narrowest sidebar.
 
-## 1.14.0 — <date set at publish>
+## 1.14.0 — 2026-12-04 (first published with 2.1.3)
 
 **What did this project cost?** With `tokenPace.attribution` switched on, the dashboard's Projects section lists
 your projects for the range you chose — their usage, their API cost with the same footnote the models table has,
@@ -1335,7 +1335,7 @@ figure, lists take each language's separator, and the bar's settings read the fi
 * **The dashboard harness** draws the Projects row and table in every language — pressed, folded and right to left,
   660 probe files —, and holds the chips' words whole and a label with its figure at the narrowest sidebar.
 
-## 1.13.0 — <date set at publish>
+## 1.13.0 — 2026-12-04 (first published with 2.1.3)
 
 **Arabic, Hebrew and Persian, with the dashboard mirrored for them.** Three languages written from right to left join
 the flag at the top of the dashboard — Arabic (العربية), Hebrew (עברית) and Persian (فارسی) —, twenty-nine in all,
@@ -1435,7 +1435,7 @@ and app-server settings, the German reset times, and the prompt cache's countdow
 * **The dashboard harness** probes every language written from right to left, and the smoke test in a real window
   checks the Arabic status bar's marks.
 
-## 1.12.0 — <date set at publish>
+## 1.12.0 — 2026-12-04 (first published with 2.1.3)
 
 **Notifications to your phone, a chat or your mail, a Codex app-server that stays connected, and the macOS Keychain
 asked for by name.** Token Pace can now send a short message when Claude Code waits for you, a long turn finished or
@@ -1573,7 +1573,7 @@ ellipsis, and VS Code's own words in Turkish and Traditional Chinese.
 * **The dashboard harness** checks that a duration's parts stand on one line at the narrowest sidebar in every
   language, and reads the English chip and metric words on every page.
 
-## 1.11.0 — <date set at publish>
+## 1.11.0 — 2026-12-04 (first published with 2.1.3)
 
 **Twenty-six languages, the records the dashboard still lacked, and a price table you can audit.** Twelve
 more languages join the flag at the top of the dashboard — Nederlands, Українська, Svenska, Norsk, Dansk,
@@ -1700,7 +1700,7 @@ Beside it the 1.10 leftovers: a Chinese stacked table's double gap, a forecast w
   probe files —, measures every character of every page in another language than English against a
   font's missing-glyph box, and holds the picker's flag to the registry's.
 
-## 1.10.0 — <date set at publish>
+## 1.10.0 — 2026-12-04 (first published with 2.1.3)
 
 **A prompt list that types into Claude Code's and Codex's terminals, and the 1.9 leftovers in every
 language.** A new dashboard section, *Prompts* — off by default, added with `prompts` in
@@ -1879,7 +1879,7 @@ translated by AI agents, as in 1.9, and not reviewed by native speakers.
   width, the layout rules of this release on every language page, and no longer builds a check on an
   empty prefix of a translated message.
 
-## 1.9.0 — <date set at publish>
+## 1.9.0 — 2026-12-04 (first published with 2.1.3)
 
 **Token Pace in fourteen languages, switched at the top of the dashboard.** A flag beside the
 provider switch opens the list of languages — English, Deutsch and, new in this release, Français,

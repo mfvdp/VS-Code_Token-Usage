@@ -231,7 +231,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
       const rm = new Map<string, Figures>()
       for (const b of agg.all()) {
         if (b.source !== p) continue
-        const m = b.res === 'm' ? b.day : b.day.slice(0, 7)
+        const m = utcMonthOf(b)
         if (!rm.has(m)) rm.set(m, zero())
         addTo(rm.get(m)!, { input: b.input, output: b.output, requests: b.requests })
       }
@@ -299,6 +299,16 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     if (first !== undefined && first.before < labelsDroppedBelow) unlabelled.push([first.before, labelsDroppedBelow])
     labelsDroppedBelow = null
   }
+  /**
+   * 2.1.3 (review round 3, the lead's check under the machine zone): the UTC month a bucket of the result lies in, for the
+   * month checks (b') and (c'), which hold under UTC and boundary 0 only. An hour bucket's `day` is the machine day of its
+   * ingest (`localDay`), which no figure of the product reads — its key is the hour, and the dashboard, the export, the
+   * roll-up and the carry's compare take `dayOfHour` in the configured zone; grouped by that `day`, the check compared a
+   * UTC truth against machine-zone months and failed on 3 of 100 seeds under Europe/Berlin and on 2 of 47 under
+   * America/New_York (the hour buckets at a month boundary within the hour retention), while the gates run under TZ=UTC.
+   */
+  const utcMonthOf = (b: { res: string; hour: number | null; day: string }): string =>
+    b.res === 'm' ? b.day : b.res === 'h' && b.hour !== null ? new Date(b.hour * HOUR).toISOString().slice(0, 7) : b.day.slice(0, 7)
   /** `dayOfHour` goes through Intl; the check asks it for every line after every scan — memoised per hour and config. */
   const dayMemo = new Map<string, string>()
   const dayAt = (h: number, cfg: TimeConfig): string => {
@@ -592,7 +602,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
       const m = new Map<string, Figures>()
       for (const b of a.all()) {
         if (b.source !== p) continue
-        const k = b.res === 'm' ? b.day : b.day.slice(0, 7)
+        const k = utcMonthOf(b)
         if (!m.has(k)) m.set(k, zero())
         addTo(m.get(k)!, { input: b.input, output: b.output, requests: b.requests })
       }
@@ -600,7 +610,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     }
     const firstMonth = new Map<Source, string>()
     for (const b of re.all()) {
-      const k = b.res === 'm' ? b.day : b.day.slice(0, 7)
+      const k = utcMonthOf(b)
       const have = firstMonth.get(b.source)
       if (have === undefined || k < have) firstMonth.set(b.source, k)
     }

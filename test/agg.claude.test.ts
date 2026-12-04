@@ -1487,3 +1487,91 @@ test('2.1.2 C5 (audit T-2): a reply still being written is kept while finished r
   for (let i = 0; i < 5000; i++) replay.addClaudeLine(claudeLine({ id: `msg_t2_r_${i}`, ts: now - 86_400_000 + i, final: i % 2 === 0, agentId: 'a1', usage: { input: 1, output: 1 } }), sub)
   assert.equal((replay as unknown as { replayPending: { size: number } }).replayPending.size, 4000)
 })
+
+test('2.1.3 F5 (review R1-3): an open message and a bucket are restored field by field — an hour, a day, a model or a figure that is none drops the entry and its next line is a copy, never counted twice; a flag, the tier, the tools and the file names are checked; a string counter of a bucket never concatenates; a well-formed entry round-trips as it was', () => {
+  const ts = Date.UTC(2026, 11, 4, 12)
+  const a = new Aggregator()
+  a.addClaudeLine(claudeLine({ id: 'm1', ts, usage: { input: 100, output: 10 }, tools: [{ name: 'Read' }] }), CTX)
+  const clean = JSON.parse(JSON.stringify(a.toSnapshot())) as Snapshot
+  // A well-formed entry comes back as it was written.
+  assert.deepEqual(Aggregator.fromSnapshot(JSON.parse(JSON.stringify(clean))).toSnapshot().pending, clean.pending)
+
+  // The reviewer's case: input null, output '10', hour a string. Before: the reply's last line (input 100, output 50)
+  // made the bucket's input 200. Now the entry is dropped, and that line is a copy of a counted reply.
+  const s = JSON.parse(JSON.stringify(clean)) as Snapshot
+  const p = s.pending['m1'] as unknown as Record<string, unknown>
+  p.input = null
+  p.output = '10'
+  p.hour = String(p.hour)
+  const b = Aggregator.fromSnapshot(s)
+  assert.equal(Object.keys(b.toSnapshot().pending).length, 0)
+  b.addClaudeLine(claudeLine({ id: 'm1', ts: ts + 2000, final: true, usage: { input: 100, output: 50 } }), CTX)
+  assert.deepEqual(b.all().map((x) => [x.input, x.output, x.requests]), [[100, 10, 1]])
+  assert.equal(b.claudeCopiesSkipped, 1)
+  // Each bad figure alone drops the entry as well.
+  for (const f of ['input', 'cacheWrite', 'cacheWrite1h', 'cacheRead', 'output', 'reasoning', 'webSearch', 'webFetch']) {
+    for (const bad of [null, '10', -1, Infinity]) {
+      const sx = JSON.parse(JSON.stringify(clean)) as Snapshot
+      ;(sx.pending['m1'] as unknown as Record<string, unknown>)[f] = bad
+      assert.equal(Object.keys(Aggregator.fromSnapshot(sx).toSnapshot().pending).length, 0, `${f} ${String(bad)}`)
+    }
+  }
+
+  // With every figure a figure, the other fields are checked one by one and the entry stays.
+  const s1 = JSON.parse(JSON.stringify(clean)) as Snapshot
+  const p1 = s1.pending['m1'] as unknown as Record<string, unknown>
+  p1.tier = 'turbo'
+  p1.final = 'yes'
+  p1.isSub = 1
+  p1.tools = { Read: 1, Bash: 'x', Edit: -2, Grep: 1.5 }
+  p1.toolIds = ['toolu_m1_0', 7, ...Array.from({ length: 80 }, (_, i) => `toolu_x_${i}`)]
+  p1.firstAt = 'soon'
+  p1.session = 5
+  const c = Aggregator.fromSnapshot(s1)
+  const back = c.toSnapshot().pending['m1']
+  assert.equal(back.input, 100)
+  assert.equal(back.tier, 'standard')
+  assert.equal(back.final, false)
+  assert.equal(back.isSub, false)
+  assert.deepEqual(back.tools, { Read: 1 })
+  assert.equal(back.toolIds!.length, 64)
+  assert.equal(back.toolIds![0], 'toolu_m1_0')
+  assert.ok(back.toolIds!.every((x) => typeof x === 'string'))
+  assert.equal(back.firstAt, undefined)
+  assert.equal(back.session, undefined)
+  c.addClaudeLine(claudeLine({ id: 'm1', ts: ts + 2000, final: true, usage: { input: 100, output: 50 }, tools: [{ name: 'Read' }] }), CTX)
+  assert.deepEqual(c.all().map((x) => [x.input, x.output, x.requests, x.outputFinal]), [[100, 50, 1, 1]])
+
+  // An entry without a model, or with a day that is no day, is dropped.
+  for (const edit of [{ model: 7 }, { model: '' }, { day: 20261204 }, { hour: 1.5 }, { hour: null }]) {
+    const sx = JSON.parse(JSON.stringify(clean)) as Snapshot
+    Object.assign(sx.pending['m1'], edit)
+    assert.equal(Object.keys(Aggregator.fromSnapshot(sx).toSnapshot().pending).length, 0, JSON.stringify(edit))
+  }
+
+  // A 1.7 entry without thinking keeps it absent, and its next line still grows it.
+  const s2 = JSON.parse(JSON.stringify(clean)) as Snapshot
+  delete (s2.pending['m1'] as { reasoning?: number }).reasoning
+  const e = Aggregator.fromSnapshot(s2)
+  assert.equal('reasoning' in e.toSnapshot().pending['m1'], false)
+  e.addClaudeLine(claudeLine({ id: 'm1', ts: ts + 2000, usage: { input: 100, output: 20, thinking: 5 } }), CTX)
+  assert.deepEqual(e.all().map((x) => [x.output, x.reasoning]), [[20, 5]])
+
+  // Buckets: a counter that is a string, null or negative is 0 — two rows of one key add up as numbers.
+  const s3 = JSON.parse(JSON.stringify(clean)) as Snapshot
+  const row = s3.buckets[0] as unknown as Record<string, unknown>
+  row.input = '100'
+  s3.buckets.push({ ...s3.buckets[0], input: 100, output: null as unknown as number, requests: -3 })
+  const d = Aggregator.fromSnapshot(s3)
+  assert.deepEqual(d.all().map((x) => x.input), [100])
+  assert.deepEqual(d.all().map((x) => x.output), [10])
+  assert.deepEqual(d.all().map((x) => x.requests), [1])
+  const sum = d.sum('2026-12-01', '2026-12-31', utc)
+  assert.equal(sum.input, 100)
+  assert.equal(typeof sum.input, 'number')
+  // A clean bucket is restored as written, the stored object never changed.
+  const s4 = JSON.parse(JSON.stringify(clean)) as Snapshot
+  const before = JSON.stringify(s4)
+  assert.deepEqual(Aggregator.fromSnapshot(s4).all(), a.all())
+  assert.equal(JSON.stringify(s4), before)
+})

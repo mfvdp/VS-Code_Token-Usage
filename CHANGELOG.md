@@ -39,6 +39,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   every full scan and every roll-up, per provider that lost nothing), not only the totals and the months, and write two
   more kinds of transcript — a Codex rollout forked from another (`forked_from_id`, with and without `task_started`) and
   a Claude Code subagent's transcript. The pinned seeds keep the histories they were pinned with.
+* Review round 3 (F5, R1-3): a snapshot's open messages and bucket counters are restored field by field, as the other
+  tables have been since 2.1.1 — an open message whose hour, day, model or a figure is none is dropped (its next line
+  is then a copy of a counted reply), a bucket counter that is no figure is 0. A hand-edited snapshot with `input: null`
+  on an open message doubled the bucket's input at the reply's next line, and a counter `"100"` turned the sums into
+  strings.
 
 ## 2.1.2 — <date set at publish>
 

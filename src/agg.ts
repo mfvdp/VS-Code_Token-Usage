@@ -1668,6 +1668,49 @@ function tokenCounter(v: unknown): number {
   return tokenFigure(v) ?? 0
 }
 
+const PENDING_TIERS: readonly Tier[] = ['standard', 'fast', 'us', 'fast-us', 'long']
+
+/**
+ * 2.1.3 F5 (review R1-3): an open message (`Snapshot.pending`) restored field by field, as the other tables are. The
+ * hour a whole hour index, the day a day key, the model a name and every figure a finite figure of at least 0 (thinking
+ * may be absent, as in a 1.7 snapshot) — else no entry: a figure taken as 0 would let the message's next line add its
+ * whole figure again (a `null` input doubled the bucket's), and a string concatenated. Without the entry that line is
+ * a copy (`claudeSeen`) — at worst the growth of one reply is not counted, never a figure twice. The flags booleans,
+ * the tier one of its five, the tool counts whole, the tool ids strings and at most `TOOL_IDS_PER_MESSAGE`, the file
+ * names strings; a field a version 5–8 entry lacks stays absent. The caller checks the project key.
+ */
+function restorePending(v: unknown): PendingMessage | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  const r = v as Record<string, unknown>
+  if (!Number.isSafeInteger(r.hour) || typeof r.day !== 'string' || !DAY_KEY_RE.test(r.day)) return null
+  if (typeof r.model !== 'string' || r.model.length === 0) return null
+  for (const f of PENDING_COUNTERS) {
+    if (f === 'reasoning' && r[f] === undefined) continue
+    if (tokenFigure(r[f]) === null) return null
+  }
+  const p: PendingMessage = {
+    hour: r.hour as number,
+    day: r.day,
+    model: r.model,
+    isSub: r.isSub === true,
+    tier: PENDING_TIERS.includes(r.tier as Tier) ? r.tier as Tier : 'standard',
+    input: tokenCounter(r.input), cacheWrite: tokenCounter(r.cacheWrite), cacheWrite1h: tokenCounter(r.cacheWrite1h),
+    cacheRead: tokenCounter(r.cacheRead), output: tokenCounter(r.output),
+    webSearch: tokenCounter(r.webSearch), webFetch: tokenCounter(r.webFetch),
+    final: r.final === true,
+  }
+  if (r.reasoning !== undefined) p.reasoning = tokenCounter(r.reasoning)
+  for (const k of ['session', 'project', 'agent', 'main'] as const) if (typeof r[k] === 'string') p[k] = r[k] as string
+  if (r.tools && typeof r.tools === 'object' && !Array.isArray(r.tools)) {
+    const tools: Record<string, number> = {}
+    for (const [name, n] of Object.entries(r.tools)) if (name && Number.isSafeInteger(n) && (n as number) >= 0) tools[name] = n as number
+    p.tools = tools
+  }
+  if (Array.isArray(r.toolIds)) p.toolIds = r.toolIds.filter((x): x is string => typeof x === 'string' && x.length > 0).slice(0, TOOL_IDS_PER_MESSAGE)
+  if (typeof r.firstAt === 'number' && Number.isFinite(r.firstAt) && r.firstAt > 0) p.firstAt = r.firstAt
+  return p
+}
+
 function restoreJournalAgent(v: unknown): JournalAgent | null {
   if (!v || typeof v !== 'object') return null
   const r = v as Record<string, unknown>
@@ -4278,10 +4321,11 @@ export class Aggregator {
       a.capClaudeSeen()
     }
     for (const [k, v] of Object.entries(dropsTree ? {} : s.pending ?? {})) {
-      // 2.1.1 audit A3-8: the same for an open message that is no object.
-      if (!v || typeof v !== 'object' || Array.isArray(v)) continue
-      if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) v.project = UNATTRIBUTED
-      a.pending.set(k, v)
+      // 2.1.1 audit A3-8: the same for an open message that is no object. 2.1.3 F5 (review R1-3): field by field.
+      const p = restorePending(v)
+      if (p === null) continue
+      if (on && p.project !== undefined && storedProjectKey(p.project) === null) p.project = UNATTRIBUTED
+      a.pending.set(k, p)
     }
     for (const t of s.tools ?? []) {
       if (!t || typeof t !== 'object' || !isKnownSource(t.source)) continue
@@ -4395,10 +4439,16 @@ export class Aggregator {
    */
   private restoreBucket(b: Bucket, on: boolean): void {
     let row = b
-    if (on) {
-      if (storedProjectKey(b.project) === null) row = { ...b, project: UNATTRIBUTED }
-    } else if (b.project !== undefined) {
+    // 2.1.3 F5 (review R1-3): every counter a finite figure of at least 0, else 0 — a string concatenated in `mergeInto`
+    // and in every sum after it. The row is copied only when a counter changes.
+    if (BUCKET_COUNTERS.some((f) => tokenCounter(b[f]) !== b[f])) {
       row = { ...b }
+      for (const f of BUCKET_COUNTERS) row[f] = tokenCounter(b[f])
+    }
+    if (on) {
+      if (storedProjectKey(b.project) === null) row = { ...row, project: UNATTRIBUTED }
+    } else if (b.project !== undefined) {
+      row = { ...row }
       delete row.project
     }
     const k = bucketKey(row)

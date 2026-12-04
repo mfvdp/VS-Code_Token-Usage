@@ -655,7 +655,7 @@ export function writeAgentWorld(fx: Fixture): AgentWorld {
  */
 export async function seedSnapshot(fx: Fixture, version: 6 | 8): Promise<Snapshot> {
   const { agg, scan, discover } = lazy()
-  discover.configureRoots({ claude: [fx.claudeDir], codex: [fx.codexDir] })
+  discover.configureRoots({ claude: [fx.claudeDir], codex: [fx.codexDir], gemini: [fx.geminiDir] })
   const a = new agg.Aggregator()
   await scan.scan(a)
   const snap = JSON.parse(JSON.stringify(a.toSnapshot())) as Snapshot

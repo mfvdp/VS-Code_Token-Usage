@@ -285,6 +285,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, extra b — F1's R5-6 leftover): `keychainService()` hashes VS Code's `CLAUDE_CONFIG_DIR`, else the
   `claudeCode.environmentVariables` directory `claudeDirsOf` resolved (`configureKeychainConfigDir`, set at activation).
   test/quota.test.ts covers both sources and the variable winning; test/extension.part4.test.ts checks the activation.
+* Review round 3 (F4, extra c): `seedSnapshot` (test/helpers/extHost.ts) and the two scans of `activeAgentSessions` in
+  test/extension.test.ts configure the Gemini root explicitly (the fixture's, a folder of the test's own) instead of
+  leaving it at the default below the test's home.
 
 ## 2.1.2 — <date set at publish>
 

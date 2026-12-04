@@ -21,7 +21,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   — the wiring test into `test/extension.test.ts` and `extension.part2.test.ts` to `part4` (the fake host and the helpers
   in `test/helpers/extHost.ts`, every test's body unchanged), the generated histories into `test/carryScenario.test.ts`
   (seeds 1–53) and `carryScenario.part2.test.ts` (seeds 54–100, the longer batch, the pinned seeds; the generator in
-  `test/helpers/carry.ts`). On a 12-core machine the suite took 112 to 114 s and takes 50 to 57 s.
+  `test/helpers/carry.ts`). On a 12-core machine the suite took 112 to 114 s and 50 to 57 s after the split; the
+  per-day check and the two new steps of R1-8 below bring it to 69 to 81 s.
+* Review round 3 (F0): the wiring test of the agent poll fires the poll again until the files are counted — a pass
+  that met a scan or an ingest still running left its files to the sweep, which the test holds; one suite run after
+  the split met it under load.
 * Review round 3 (F0, R9-6): every wall-clock bound in the tests goes through `test/helpers/budget.ts` (×10 on a hosted
   CI runner), the tests' own timeouts with it — two SMTP bounds had stayed at one second, and three widened bounds sat
   in tests whose 5 s or 10 s timeout was not widened. `test/wallClock.test.ts` holds the rule.

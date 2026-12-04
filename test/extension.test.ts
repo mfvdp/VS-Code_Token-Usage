@@ -2241,7 +2241,15 @@ test('while an agent runs, the poll hands the new and changed files of active se
 
     // No watcher sees any of it, and the sweep is held: only a pass of the poll can.
     assert.ok(intervals.fire(ext.AGENT_POLL_MS) > 0, 'no interval of the poll\'s period is armed')
-    await waitFor('the polled files to be counted', () => state.textOf(TOKENS_ITEM) === `Σ ${base + 105 + 207} · 7d`)
+    // 2.1.3 (review round 3, F0): a pass that meets a scan, an ingest or a replay still running hands its files to an
+    // ingest that waits for the next event — in a window the sweep's minute brings it; here the sweep is held, so the
+    // poll's next ticks are fired until the files are counted (one suite run of the split, under load, met it).
+    let fired = Date.now()
+    await waitFor('the polled files to be counted', () => {
+      if (state.textOf(TOKENS_ITEM) === `Σ ${base + 105 + 207} · 7d`) return true
+      if (Date.now() - fired > 1000) { intervals.fire(ext.AGENT_POLL_MS); fired = Date.now() }
+      return false
+    })
     // One active session — this one, through its running agent; the fixture's own is quiet — with
     // five files.
     assert.match(state.logText(), /Agent poll: 4 of 5 agent file\(s\) changed in 1 active session\(s\)/)

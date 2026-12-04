@@ -4666,6 +4666,9 @@ test('the pages carry the sentences of the 1.12 documentation package, held to t
     'a fetch in the background skips the Keychain and takes the token of `~/.claude/.credentials.json` if that file holds a current one, which on a Mac may be another setup\'s leftover of another account: a fetch by hand may then show one account\'s quota and a fetch in the background another.',
     'so for at most the 20 seconds such a question may take, that child can run beside the restarted standing one: never two children for one read',
     'In the default `persistent` mode each rate-limit update the app-server pushes is written the same way — the provider\'s answer verbatim, as for a fetch.',
+    // 2.1.3 F1 (review R5-7): Codex's own push, one limit's windows, merged and not written back.
+    'A push of one limit\'s windows alone, the shape Codex sends (2.1.3), is not a whole answer and is not written; the next fetch writes the file.',
+    'since 2.1.3 the pushed windows replace the ones they update, and every other window of the last reading (another limit\'s, a slot the push left out), its credits and its plan stay.',
     'A window that follows keeps no child',
     '**The macOS Keychain path is untested on macOS by the author.**',
   ]) assert.ok(quota.includes(claim), `docs/quota-sources.md does not say: ${claim}`)

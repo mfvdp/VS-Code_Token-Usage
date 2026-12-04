@@ -58,9 +58,22 @@ function limits(percent) {
   if (leak) { body.account = { email: LEAK_EMAIL, id: LEAK_ACCOUNT }; body.rateLimits.note = LEAK_EMAIL }
   return body
 }
+// 2.1.3 F1 (review R5-7, pinned and changed: a push took the read's shape): a push as Codex sends it — one limit's
+// snapshot under rateLimits, no rateLimitsByLimitId (codex-rs app-server, AccountRateLimitsUpdatedNotification).
+function pushed(percent) {
+  const body = {
+    rateLimits: {
+      limitId: 'codex', limitName: null,
+      primary: { usedPercent: percent, windowDurationMins: 300, resetsAt: null },
+      secondary: null, credits: null, planType: 'plus',
+    },
+  }
+  if (leak) { body.account = { email: LEAK_EMAIL, id: LEAK_ACCOUNT }; body.rateLimits.note = LEAK_EMAIL }
+  return body
+}
 function out(msg) { process.stdout.write(JSON.stringify(msg) + '\n') }
 function command(line) {
-  if (line === 'push') { out({ method: 'account/rateLimits/updated', params: limits(${PUSH_PERCENT} + pushes++) }); return }
+  if (line === 'push') { out({ method: 'account/rateLimits/updated', params: pushed(${PUSH_PERCENT} + pushes++) }); return }
   const m = /^exit (\d+)$/.exec(line)
   if (m) process.exit(Number(m[1]))
 }

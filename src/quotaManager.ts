@@ -22,7 +22,7 @@ import { t } from './i18n'
 import {
   CLAUDE_VERSION_FALLBACK, detectClaudeVersion as realDetectClaudeVersion, PollFn, PollOptions, RETRY_AFTER_MAX_S,
 } from './poller'
-import { codexStateFromBody, quotaFileFor, writeQuotaCacheFile } from './quota'
+import { codexPushBody, codexStateFromBody, mergeCodexPush, quotaFileFor, writeQuotaCacheFile } from './quota'
 import { RESET_JITTER_MS as RESET_SAME_MS } from './resetRule'
 import { fingerprintFor } from './quotaHistory'
 import {
@@ -1138,18 +1138,24 @@ export class QuotaManager {
    */
   private applyPush(params: unknown): void {
     const now = this.deps.now()
-    const state = codexStateFromBody(params, Math.floor(now / 1000), 'push')
-    if (!state.ok) {
+    // 2.1.3 F1 (review R5-7): Codex pushes one limit's snapshot, `{ rateLimits: {…} }` — read in the read's shape and
+    // merged into the last reading, whose other windows it leaves as they were.
+    const push = codexPushBody(params)
+    const pushed = codexStateFromBody(push.body, Math.floor(now / 1000), 'push')
+    if (!pushed.ok) {
       this.log('codex: push carried no usable rate limits — ignored')
       return
     }
+    const state = push.sparse ? mergeCodexPush(pushed, this.lastStates.codex) : pushed
     this.polled.codex = state
     this.lastStates.codex = state
     delete this.problem.codex
     this.failCount.codex = 0
     this.nextPollAt.codex = now + this.intervalMs()
     this.addHistory(state, now)
-    this.writeBack('codex', params, state)
+    // The cache file holds a provider's answer verbatim (quota-cache-format.md): a sparse push is not one — the next
+    // read writes it.
+    if (!push.sparse) this.writeBack('codex', params, state)
     this.persist()
     this.invalidate()
     this.onUpdate()

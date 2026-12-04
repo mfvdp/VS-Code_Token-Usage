@@ -40,6 +40,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   Token Pace read an empty `~/.claude` and showed no Claude Code usage. With `tokenPace.claudeDir` empty and no
   `CLAUDE_CONFIG_DIR` in VS Code's own environment, that entry (an absolute path) now names Claude Code's directory;
   the log's roots line says where it came from (docs/troubleshooting.md).
+* A rate-limit update the Codex app-server pushed was always ignored (*push carried no usable rate limits*): Codex
+  sends one limit's windows, `{ rateLimits: { limitId, primary, … } }`, and Token Pace read only the fetch's shape. Such
+  a push is now taken as a reading, merged into the last one as Codex asks — the windows it carries replace theirs,
+  every other window, the credits and the plan stay. It is not written to the quota cache file, which holds whole
+  answers only.
 * Usage of a pricing tier this version does not know — recorded by a later version before a downgrade, or in an edited
   state file — was priced at the standard rates without a mark (a long-context US request at the short-context price,
   without the US surcharge). Its tokens are counted as before and reported as unpriced, so the cost is marked a lower
@@ -140,6 +145,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F1, R5-6): `claudeConfigDirOfEnvSetting` and `claudeDirsOf` in src/discover.ts read the Claude Code
   extension's setting (a list of `{ name, value }`, or an object) field by field; the extension passes the directory
   to the roots, the scan worker and the credentials as `tokenPace.claudeDir` would be.
+* Review round 3 (F1, R5-7): `codexPushBody` wraps a push of one limit's snapshot in the fetch's shape and
+  `mergeCodexPush` merges its state into the last one (src/quota.ts); the fake app-server of test/helpers and the
+  push tests of test/quotaManager.test.ts send Codex's own shape (pinned and changed).
 
 ## 2.1.2 — <date set at publish>
 

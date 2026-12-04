@@ -15,7 +15,7 @@ import {
   CACHE_READING_KEEP_MS, CACHE_READINGS_MAX, CODEX_BINARY_MISS_MS, HistorySink, QuotaDeps, QuotaFiles, QuotaManager, QuotaOptions,
   Scheduled,
 } from '../src/quotaManager'
-import { codexStateFromBody } from '../src/quota'
+import { codexPushBody, codexStateFromBody, mergeCodexPush } from '../src/quota'
 import { QuotaHistory } from '../src/quotaHistory'
 import { buildItems, makeContext, quotaTooltip, StatusTextInput, UsageSource } from '../src/statusText'
 import { attemptWhen } from '../src/time'
@@ -471,10 +471,11 @@ test('a push from the persistent app-server is data, and resets the fallback tim
   sink.cb!('account/rateLimits/updated', { rateLimitsByLimitId: {} })
   assert.equal(h.mgr.current(BASE)[1].ok, false)
 
+  // 2.1.3 F1 (review R5-7, pinned and changed: the push took the read's shape) — Codex's own: one limit's snapshot.
   sink.cb!('account/rateLimits/updated', {
-    rateLimits: { planType: 'plus' },
-    rateLimitsByLimitId: {
-      codex: { limitId: 'codex', primary: { usedPercent: 61, windowDurationMins: 300, resetsAt: null } },
+    rateLimits: {
+      limitId: 'codex', limitName: null, primary: { usedPercent: 61, windowDurationMins: 300, resetsAt: null },
+      secondary: null, credits: null, planType: 'plus',
     },
   })
   const codex = h.mgr.current(BASE)[1]
@@ -487,6 +488,80 @@ test('a push from the persistent app-server is data, and resets the fallback tim
 
   h.mgr.dispose()
   assert.equal(stopped, 1)
+})
+
+test('2.1.3 F1 (review R5-7): a push as Codex sends it — { rateLimits: {…} }, one limit\'s sparse snapshot — is read, merged into the last reading, and leaves the other limits\' windows as they were', async () => {
+  const sink: { cb: ((method: string, params: unknown) => void) | null } = { cb: null }
+  const fake = {
+    start() { /* nothing */ },
+    stop() { /* nothing */ },
+    onNotification(cb: (method: string, params: unknown) => void) {
+      sink.cb = cb
+      return { dispose: () => { sink.cb = null } }
+    },
+    onReady() { return { dispose: () => { /* nothing */ } } },
+  }
+  // The last read: the main limit's 5 h and 7 d windows, a second limit's 5 h window, credits and a plan.
+  const read = {
+    rateLimits: { planType: 'plus', credits: { hasCredits: true, unlimited: false, balance: '12.50' } },
+    rateLimitsByLimitId: {
+      codex: { limitId: 'codex', primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: null }, secondary: { usedPercent: 70, windowDurationMins: 10080, resetsAt: null } },
+      codex_spark: { limitId: 'codex_spark', limitName: 'Spark', primary: { usedPercent: 8, windowDurationMins: 300, resetsAt: null }, secondary: null },
+    },
+  }
+  const h = harness({ appServerMode: 'persistent', writeQuotaCache: true }, {
+    findCodexBinary: () => '/nowhere/codex',
+    createAppServer: () => fake as never,
+  }, () => true, (source) => (source === 'codex'
+    ? { state: codexStateFromBody(read, BASE / 1000, 'poll'), retryAfterSeconds: null, raw: read, via: 'connection' }
+    : { state: claudeState(BASE / 1000), retryAfterSeconds: null, raw: { limits: [] } }))
+  h.mgr.tick(() => { /* nothing */ })
+  await flush()
+  assert.ok(sink.cb)
+  const windowsOf = (): Array<[string, number | null]> => h.mgr.current(h.now())[1].windows.map((w) => [w.id, w.percent])
+  assert.deepEqual(windowsOf(), [['codex:300', 30], ['codex:10080', 70], ['codex_spark:300', 8]])
+  const cacheBefore = fs.readFileSync(h.files.cacheFiles!.codex!, 'utf8')
+
+  // The main limit's 5 h window moves; its 7 d window (secondary null — not in this update), the other limit, the
+  // credits and the plan stay.
+  h.setNow(BASE + MIN)
+  sink.cb!('account/rateLimits/updated', { rateLimits: {
+    limitId: 'codex', limitName: null, primary: { usedPercent: 41, windowDurationMins: 300, resetsAt: null },
+    secondary: null, credits: null, planType: null,
+  } })
+  let codex = h.mgr.current(h.now())[1]
+  assert.deepEqual([codex.ok, codex.origin, codex.fetchedAt], [true, 'push', Math.floor((BASE + MIN) / 1000)])
+  assert.deepEqual(windowsOf(), [['codex:300', 41], ['codex:10080', 70], ['codex_spark:300', 8]])
+  assert.deepEqual([codex.planType, codex.extra?.enabled], ['plus', true])
+  assert.equal(h.logs.some((l) => l.includes('push carried no usable rate limits')), false)
+  // Not the provider's answer: the cache file keeps the last read's.
+  assert.equal(fs.readFileSync(h.files.cacheFiles!.codex!, 'utf8'), cacheBefore)
+
+  // Another limit id's push moves that limit alone; one without a limitId is Codex's main limit.
+  h.setNow(BASE + 2 * MIN)
+  sink.cb!('account/rateLimits/updated', { rateLimits: { limitId: 'codex_spark', primary: { usedPercent: 9, windowDurationMins: 300, resetsAt: null } } })
+  assert.deepEqual(windowsOf(), [['codex:300', 41], ['codex:10080', 70], ['codex_spark:300', 9]])
+  sink.cb!('account/rateLimits/updated', { rate_limits: { secondary: { used_percent: 72, window_duration_mins: 10080, resets_at: null } } })
+  codex = h.mgr.current(h.now())[1]
+  assert.deepEqual(windowsOf(), [['codex:300', 41], ['codex:10080', 72], ['codex_spark:300', 9]])
+
+  // A push with no window is ignored, never a zero.
+  sink.cb!('account/rateLimits/updated', { rateLimits: { limitId: 'codex', primary: null, secondary: null } })
+  assert.ok(h.logs.some((l) => l.includes('push carried no usable rate limits')))
+  assert.deepEqual(windowsOf(), [['codex:300', 41], ['codex:10080', 72], ['codex_spark:300', 9]])
+  h.mgr.dispose()
+})
+
+test('a sparse push with no reading before it stands alone (2.1.3 F1, review R5-7)', () => {
+  const pushed = codexStateFromBody(codexPushBody({ rateLimits: { primary: { usedPercent: 12, windowDurationMins: 300 } } }).body, 100, 'push')
+  assert.deepEqual(mergeCodexPush(pushed, undefined), pushed)
+  assert.deepEqual(pushed.windows.map((w) => [w.id, w.percent]), [['codex:300', 12]])
+  // A push in the read's shape, or none at all, is passed on as it is.
+  for (const p of [null, 42, [], {}, { rateLimitsByLimitId: {} }, { rateLimits: 'x' }, { rateLimits: [] }]) {
+    assert.deepEqual(codexPushBody(p), { body: p, sparse: false }, JSON.stringify(p))
+  }
+  // The wrapped body names no drift a read would not: the snapshot's own leaves are read where a read has them.
+  assert.deepEqual(codexStateFromBody(codexPushBody({ rateLimits: { limitId: 'codex', primary: { usedPercent: 5, windowDurationMins: 300, resetsAt: 1_700_000_000 } } }).body, 100, 'push').drift, undefined)
 })
 
 test('with writeQuotaCache on, a push from the standing connection is written to the cache file as a fetch\'s read is — the provider\'s answer verbatim, neighbouring keys and all (1.12 §0a.1, Review 2 F8)', async () => {

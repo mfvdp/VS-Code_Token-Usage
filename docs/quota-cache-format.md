@@ -26,7 +26,8 @@ Token Pace can be on either end of this file:
   consent). After a successful fetch of its own it writes the same format back, so your
   status line or panel widget gets the number without a second request — and, in the default
   `tokenPace.codexAppServer.mode: persistent` (1.12), after each rate-limit update the Codex
-  app-server pushes, its `body` then that push's parameters as the app-server sent them.
+  app-server pushes, its `body` then that push's parameters as the app-server sent them. A push of one limit's
+  windows alone — the shape Codex's own pushes have (2.1.3) — is not written; the next fetch writes the file.
 
 ## Location
 

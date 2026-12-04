@@ -313,7 +313,11 @@ account's, and the other windows show what the fetching window writes. A window 
 * **Pushes, where Codex sends them.** An `account/rateLimits/updated` push is taken as a reading and
   moves the next scheduled fetch a whole interval on, so while pushes keep coming no fetch is made.
   Pushes are taken whatever the focus. Whether Codex sends them without being asked is not
-  documented; without them the interval fetch delivers as before.
+  documented; without them the interval fetch delivers as before. A push carries one limit's windows,
+  `{ "rateLimits": { "limitId": "codex", "primary": …, "secondary": null, … } }` — a sparse update, which Codex asks
+  its clients to merge into the last reading: since 2.1.3 the pushed windows replace the ones they update, and every
+  other window of the last reading (another limit's, a slot the push left out), its credits and its plan stay. Until
+  2.1.3 such a push was ignored as *no usable rate limits*, because only the fetch's shape was read.
 * **Restarts.** A child that exits, refuses `initialize` or leaves a question unanswered for 20
   seconds is ended and started again after 5 seconds, the wait doubling up to 5 minutes. After five
   restarts within an hour it is not restarted: each fetch then starts a child of its own, as in
@@ -347,7 +351,8 @@ three. This is one of exactly **two** writes Token Pace can make outside its own
 by default, enabling it asks for its own separate consent that names the file, an existing file with
 a newer `fetched_at` is never overwritten, and the write is atomic (temp file plus rename). In the
 default `persistent` mode each rate-limit update the app-server pushes is written the same way — the
-provider's answer verbatim, as for a fetch.
+provider's answer verbatim, as for a fetch. A push of one limit's windows alone, the shape Codex sends (2.1.3), is not
+a whole answer and is not written; the next fetch writes the file.
 
 ## Claude status-line bridge (opt-in)
 

@@ -503,6 +503,54 @@ function codexWindow(
   }
 }
 
+/** Main quota first, model-specific buckets after; each by window length. */
+function codexWindowOrder(a: QuotaWindow, b: QuotaWindow): number {
+  const am = a.id.startsWith('codex:') ? 0 : 1
+  const bm = b.id.startsWith('codex:') ? 0 : 1
+  return am - bm || (a.windowMinutes ?? 1e9) - (b.windowMinutes ?? 1e9)
+}
+
+/**
+ * 2.1.3 F1 (review R5-7): the body of an app-server push in the read's shape. Codex's `account/rateLimits/updated` is
+ * "Sparse rolling rate-limit update" — `{ rateLimits: { limitId, primary, secondary, credits, planType, … } }`, one
+ * limit's snapshot and no `rateLimitsByLimitId` (codex-rs app-server protocol, AccountRateLimitsUpdatedNotification).
+ * Such a push is wrapped as `{ rateLimitsByLimitId: { [limitId ?? 'codex']: … } }`, its credits and plan type left
+ * where a read has them; `sparse` says it was. A push that already has the read's shape, or no rate limits, is
+ * returned as it is.
+ */
+export function codexPushBody(params: unknown): { body: unknown; sparse: boolean } {
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) return { body: params, sparse: false }
+  const p = params as Record<string, unknown>
+  if (pick(p, 'rateLimitsByLimitId', 'rate_limits_by_limit_id') !== undefined) return { body: params, sparse: false }
+  const rl = pick(p, 'rateLimits', 'rate_limits')
+  if (rl === null || typeof rl !== 'object' || Array.isArray(rl)) return { body: params, sparse: false }
+  const { credits, planType, plan_type: planTypeSnake, ...limit } = rl as Record<string, unknown>
+  const limitId = str(pick(limit, 'limitId', 'limit_id')) ?? 'codex'
+  const { rateLimits: _camel, rate_limits: _snake, ...rest } = p
+  return {
+    body: { ...rest, rateLimits: { credits, planType, plan_type: planTypeSnake }, rateLimitsByLimitId: { [limitId]: limit } },
+    sparse: true,
+  }
+}
+
+/**
+ * 2.1.3 F1 (review R5-7): a sparse push merged into the reading before it, as the protocol asks ("Clients should merge
+ * available values into the most recent `account/rateLimits/read` response or refetch that snapshot"): the pushed
+ * windows replace the ones of the same id, every other window of the last reading — another limit id's, a slot the
+ * push left out — stays; the credits and the plan type stay where the push has none. Without a usable last Codex
+ * reading the push stands alone.
+ */
+export function mergeCodexPush(pushed: QuotaState, last: QuotaState | null | undefined): QuotaState {
+  // `last` is the Codex reading before it (the manager's own, by provider), never another provider's.
+  if (!last || !last.ok) return pushed
+  const ids = new Set(pushed.windows.map((w) => w.id))
+  const windows = [...pushed.windows, ...last.windows.filter((w) => !ids.has(w.id))].sort(codexWindowOrder)
+  const merged: QuotaState = { ...pushed, windows, planType: pushed.planType ?? last.planType ?? null }
+  const extra = pushed.extra ?? last.extra
+  if (extra !== undefined) merged.extra = extra
+  return merged
+}
+
 export function codexStateFromBody(
   body: any, fetchedAt: number | null, origin?: QuotaOrigin,
 ): QuotaState {
@@ -534,11 +582,7 @@ export function codexStateFromBody(
     }
   }
   // Main quota first, model-specific buckets after.
-  windows.sort((a, b) => {
-    const am = a.id.startsWith('codex:') ? 0 : 1
-    const bm = b.id.startsWith('codex:') ? 0 : 1
-    return am - bm || (a.windowMinutes ?? 1e9) - (b.windowMinutes ?? 1e9)
-  })
+  windows.sort(codexWindowOrder)
   const extra = codexExtra(pick(rateLimits, 'credits'), pick(body, 'rateLimitResetCredits', 'rate_limit_reset_credits'), consumed)
   const drift = driftOf(body, consumed, notes)
   const state: QuotaState = {

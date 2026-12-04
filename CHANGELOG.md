@@ -112,6 +112,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   lower-bound mark where the totals rows beside them carry `⚠`. Such a day reads `–` and counts as active, a day with
   unpriced usage beside priced usage carries `⚠`, and the calendar rows (on the page and in the markdown document)
   and the projection carry `⚠` as the totals rows do.
+* With `tokenPace.percentMode: remaining`, a screen reader heard the dashboard's quota bar say the remaining share as
+  the used one — *7 d: 38% used* for a window 62 % used — while the bar's value said 62. It says the used share in
+  either mode now.
 
 ### Security
 
@@ -334,6 +337,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   `unpriced`, the totals rows' rule; false while costs are off) is read by the page's and the markdown's calendar rows
   and the month projection. test/stats.test.ts, test/dashboard.test.ts and test/textViews.test.ts hold them;
   docs/dashboard.md says so.
+* Review round 3 (F2, R6-5): `quotaCard`'s accessible text takes `percentText(w.percent, 'used', overflowDisplay)`
+  whatever `percentMode` says (the card's `percentText` still follows it); test/viewModel.test.ts holds both modes and
+  the clamp; docs/status-bar.md says so.
 
 
 ## 2.1.2 — <date set at publish>

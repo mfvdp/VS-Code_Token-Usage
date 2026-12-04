@@ -81,7 +81,8 @@ Part of the [Token Pace documentation](../README.md#documentation).
 * **Remaining mode.** `percentMode: remaining` turns the number into what is left and mirrors
   the bar; the choice is carried through item, bar direction, tooltip header and legend.
   `used` is rounded, `remaining` is floored, so neither mode ever claims headroom that is not
-  there.
+  there. The dashboard's quota bar tells a screen reader the used share in either mode (`7 d: 62% used`), as its
+  value does (2.1.3).
 * **Countdown.** `resetFormat`: `none`, `relative` (`45m`, `2h14m`, `3d 5h` —
   `CC 5h 25% · resets 2h14m`), `absolute` (`06:00`, with a weekday prefix beyond a day —
   `CC 5h 25% · resets at 06:00`, `· resets at Mo 06:00`), `both`

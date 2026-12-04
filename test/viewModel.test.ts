@@ -3780,3 +3780,20 @@ test('2.1 P5 (§3 B2 rule 1): every quota card says whether its provider can be 
   }
   assert.deepEqual(cardsOf([consent('claude'), consent('codex')]), [['claude', true], ['codex', false], ['gemini', false]])
 })
+
+test('2.1.3 R6-5: the quota bar\'s accessible text says the used share whatever tokenPace.percentMode shows, as aria-valuenow does', () => {
+  const resetsAt = NOW + 5 * 3_600_000 - 30_000
+  const quotas = [state('claude', { windows: [win({ percent: 60, resetsAt, windowMinutes: 300 })] })]
+  for (const mode of ['used', 'remaining']) {
+    const w = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.percentMode': mode }), quotas })).quotas[0].windows[0]
+    assert.equal(w.percentText, mode === 'used' ? '60%' : '40%', 'the card shows the chosen figure')
+    assert.equal(w.aria.now, 60)
+    assert.equal(w.aria.text, '5 h: 60% used, 60 % ahead of pace', mode)
+  }
+  // Clamped like the card under overflowDisplay 'clamp'.
+  const over = buildViewModel(makeInput({
+    cfg: makeConfig({ 'tokenPace.percentMode': 'remaining', 'tokenPace.overflowDisplay': 'clamp' }),
+    quotas: [state('claude', { windows: [win({ percent: 112, resetsAt, windowMinutes: 300 })] })],
+  })).quotas[0].windows[0]
+  assert.match(over.aria.text, /^5 h: 100% used/)
+})

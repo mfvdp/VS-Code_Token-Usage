@@ -1839,7 +1839,10 @@ function quotaCard(
     // The same rounding rule as the status bar, from the same function — two views that
     // disagree about whether 99.6 % is "100%" or "99%" would look like two readings.
     const pct = percentText(w.percent, cfg.percentMode, cfg.overflowDisplay)
-    const text = w.unlimited ? t('unlimited') : display === 'resetDue' ? t('reset due') : t('{0} used', pct)
+    // 2.1.3 R6-5: the accessible text says the used share whatever `percentMode` shows — it reads "{0} used", and the
+    // bar's aria-valuenow is the used percent; under 'remaining' it named the remaining share as used.
+    const text = w.unlimited ? t('unlimited') : display === 'resetDue' ? t('reset due')
+      : t('{0} used', percentText(w.percent, 'used', cfg.overflowDisplay))
     const reset = formatReset(w.resetsAt, now, 'relative', tcfg)
     // Why the bar wears its colour, from the very verdict that coloured it and the pace
     // configuration as it applies after the presets. The views print these lines; none of

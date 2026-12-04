@@ -94,6 +94,23 @@ function findRepoRoot(start: string): string {
 
 const REPO = findRepoRoot(__dirname)
 
+/**
+ * 2.1.3 review round 3 R9-1: moves every ISO stamp (`2026-09-30T12:00:05.000Z`) in the files of a copied Gemini fixture
+ * by `shiftMs` (a whole number of hours, so no reply changes its hour), in place. The file names keep their dates: the
+ * reader takes a reply's time from its stamp, not from the name.
+ */
+function redateGeminiFixture(dir: string, shiftMs: number): void {
+  assert.equal(shiftMs % 3_600_000, 0, 'a re-dating moves whole hours')
+  const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile()) continue
+    const file = path.join(entry.parentPath, entry.name)
+    const text = fs.readFileSync(file, 'utf8')
+    const moved = text.replace(stamp, (at) => new Date(Date.parse(at) + shiftMs).toISOString())
+    if (moved !== text) fs.writeFileSync(file, moved)
+  }
+}
+
 function makeFixture(): Fixture {
   const home = tmpDir('tp-home')
   const data = tmpDir('tp-data')
@@ -6663,6 +6680,11 @@ test('2.1 §3 A3 rules 4, 6, 7 (§0a.1, §0a.2): with the fold on (as on win32) 
   const gone = path.join(fx.claudeDir, 'projects', '-Users-U-Gone', 'sess-gone.jsonl')
   write(gone, [claudeLine({ id: 'hg1', ts: W, cwd: '/Users/U/Gone', sessionId: 'sess-gone', usage: { input: 9, output: 1 }, final: true })])
   fs.cpSync(path.join(REPO, 'test', 'fixtures', 'gemini', 'gemini-dir'), fx.geminiDir, { recursive: true })
+  // 2.1.3 review round 3 R9-1: the copied recordings are dated 2026-09-30; the activations below roll up against the
+  // real clock under the default hour retention (45 days), so from 2026-11-14 on their hours folded into a day and the
+  // sums below differed with no token lost. Re-dated by whole hours relative to this test's clock — the newest stamp in
+  // the fixture (16:00) lands in W's hour —, the default retention path stays under test on every date.
+  redateGeminiFixture(fx.geminiDir, Math.floor(W / 3_600_000) * 3_600_000 - Date.UTC(2026, 8, 30, 16))
   fs.writeFileSync(path.join(fx.geminiDir, 'tmp', 'app', '.project_root'), '/users/u/app\n')
   const ctx = { attribution: 'project' as const, projectSalt: SALT, hashProjects: false }
   const cased = projectKeyOf(SALT, '-Users-U-App')

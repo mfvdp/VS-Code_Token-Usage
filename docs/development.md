@@ -42,6 +42,12 @@ start waits, the scan an attribution or names switch started reports to the firs
 item (*{0} of {1} files*, its own total), and a message the cancelled worker posted before its end is never shown —
 the wiring test replays it with a scripted worker in place of `dist/scanWorker.js`, every wait bounded at 10 s.
 
+Since 2.1.3 `test/clockAhead.test.ts` runs every wiring test that copies a dated fixture — the Gemini CLI recordings of
+`test/fixtures/gemini/`, dated 30 September 2026 — once more in a child process whose clock and file times stand 400
+days ahead (the preload `test/helpers/dateShift.cjs`, used by that test alone): a test whose result depends on today's
+date fails there at once, not on the day its records age past a retention. A test that needs such a fixture in the
+recent past moves the copy's dates to its own clock.
+
 The version probe behind the quota fetch's user agent (`test/poller.test.ts`) has every edge
 injected — the platform, the `PATH`, the file check and the start of the process —, so its Windows
 cases run the same on every runner, and no test starts a process or reads the real `PATH`. A

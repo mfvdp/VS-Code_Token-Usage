@@ -3,6 +3,16 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 2.1.3 — <date set at publish>
+
+### Internal
+
+* Review round 3 (F0, R9-1): the test suite was red on every machine since 14 November 2026 — a test of the 2.1
+  project-key fold, not the extension. It copied Gemini CLI recordings dated 30 September 2026 and compared sums the
+  start's roll-up had folded into a day once those hours were older than the 45 days of hourly detail. The test now
+  moves the copied recordings to its own clock; test/clockAhead.test.ts runs every test that copies the dated fixture
+  once more with the clock and the file times 400 days ahead (the preload test/helpers/dateShift.cjs).
+
 ## 2.1.2 — <date set at publish>
 
 ### Fixed

@@ -25,6 +25,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F0, R9-6): every wall-clock bound in the tests goes through `test/helpers/budget.ts` (×10 on a hosted
   CI runner), the tests' own timeouts with it — two SMTP bounds had stayed at one second, and three widened bounds sat
   in tests whose 5 s or 10 s timeout was not widened. `test/wallClock.test.ts` holds the rule.
+* Review round 3 (F0, R9-7): CI's privacy check runs also when the tests failed (`if: ${{ !cancelled() }}`).
 
 ## 2.1.2 — <date set at publish>
 

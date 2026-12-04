@@ -6688,3 +6688,11 @@ test('2.1.3 review round 3 R9-2: the wiring test is four files that each set up 
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   }
 })
+
+test('2.1.3 review round 3 R9-7: CI runs the privacy check also when the tests failed', () => {
+  const ci = readDoc('.github/workflows/ci.yml')
+  const at = ci.indexOf('      - name: Privacy check (http literals against the allow-list)\n')
+  assert.ok(at > 0, 'ci.yml has no privacy step')
+  assert.ok(ci.slice(at).startsWith('      - name: Privacy check (http literals against the allow-list)\n        if: ${{ !cancelled() }}\n        run: npm run check:privacy\n'),
+    'the privacy step runs only after a green suite')
+})

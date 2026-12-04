@@ -92,5 +92,8 @@ jobs:
             echo '```'
           } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
+      # Also when the suite failed (2.1.3 review round 3 R9-7): a privacy regression in the same push is seen at once,
+      # not after the suite is green again. A build that failed leaves no dist/, and the check says so.
       - name: Privacy check (http literals against the allow-list)
+        if: ${{ !cancelled() }}
         run: npm run check:privacy

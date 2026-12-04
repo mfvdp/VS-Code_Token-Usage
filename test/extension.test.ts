@@ -3226,6 +3226,20 @@ test('a replay still saving at disposal draws no frame after it and leaves the e
   }
 })
 
+test('2.1.3 R7-8: a snapshot save that fails — the timed one and the exit one — leaves no temp file behind', async () => {
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  // state.json is a folder with a file in it: every rename over it fails, as a refused rename on Windows does.
+  fs.mkdirSync(fx.stateFile)
+  fs.writeFileSync(path.join(fx.stateFile, 'keep'), 'x')
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  await waitFor('the failed save', () => state.logText().includes('Could not persist the snapshot'))
+  await waitFor('the temp file to go', () => !fs.readdirSync(fx.storage).some((n) => n.startsWith('state.json.tmp-')))
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.deepEqual(fs.readdirSync(fx.storage).filter((n) => n.startsWith('state.json.')), [], 'a temp file was left behind')
+})
+
 test('a follower shows the agents of the leader\'s state and neither polls nor replays', async () => {
   const fx = makeFixture()
   writeAgentWorld(fx)

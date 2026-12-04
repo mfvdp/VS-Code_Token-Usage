@@ -86,6 +86,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   same. It snoozes until the midnight after the click now.
 * *Clear Stored Data… → Quota history* reported the history deleted but left the copies Token Pace keeps of a history
   it could not read (`quotaHistory.json.corrupt-<time>`), with the readings in them. They go with the history now.
+* A save of the token snapshot that failed — a full disk, or on Windows a rename another window's read refused — left
+  its temporary file of several megabytes in the extension's storage until *Clear Stored Data…*. It is removed now.
 
 ### Security
 
@@ -257,6 +259,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   23:50 alert at 08:00.
 * Review round 3 (F4, R7-6): `isKeptCopyOf` (src/storage.ts) matches `<file>.corrupt-<digits>` beside
   `<file>.unreadable-<digits>`; test/storage.test.ts deletes the history with two such names beside it, one of digits.
+* Review round 3 (F4, R7-8): `saveState` and `saveStateSync` remove their temp file when the write or the rename
+  fails; test/extension.test.ts makes `state.json` a folder and finds no `state.json.*` left after the timed save and
+  the exit save.
 
 ## 2.1.2 — <date set at publish>
 

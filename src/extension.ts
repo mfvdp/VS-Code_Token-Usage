@@ -1410,6 +1410,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       snapshotBytes = fileSize(paths.state)
     } catch (err) {
       log.warn(`Could not persist the snapshot: ${err}`)
+      // 2.1.3 R7-8: a write cut short (a full disk) or a refused rename (Windows, a reader holding state.json) leaves no
+      // full-size copy under this process's id behind.
+      await fs.promises.rm(tmp, { force: true }).catch(() => undefined)
     } finally {
       saving = false
     }
@@ -1424,7 +1427,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       fs.writeFileSync(tmp, JSON.stringify(carry ?? agg.toSnapshot()))
       fs.renameSync(tmp, paths.state)
     } catch {
-      // On the way out there is nothing left to report to.
+      // On the way out there is nothing left to report to. 2.1.3 R7-8: nor a temp file to leave behind.
+      try { fs.rmSync(tmp, { force: true }) } catch { /* gone or not ours to remove */ }
     }
   }
 

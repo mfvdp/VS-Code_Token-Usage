@@ -32,6 +32,9 @@ token snapshot like every provider's ([Quota sources](quota-sources.md)).
   for Codex from the plan type plus the set of limit ids. Never from the token.
 * **Merging, not overwriting.** Several windows share one file, so a save re-reads it, unions the
   samples and writes atomically; last-writer-wins would throw away what the other window saw.
+  Since 2.1.3 a save re-reads the file only when it changed since this window last read or wrote
+  it (another inode, size or modification time): a file this window wrote itself holds nothing
+  the window does not know.
 * **Thinning.** The series is kept on the sparkline's own grid: inside the last seven days one
   reading per window per quarter hour (the newest of the slot), one per hour beyond that. The
   last reading before a reset and the first one after it are always kept, as are the first

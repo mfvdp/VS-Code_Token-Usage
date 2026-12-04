@@ -16,6 +16,14 @@ function historyText(list: QuotaSample[]): string {
   return JSON.stringify({ version: HISTORY_VERSION, samples: list })
 }
 
+/**
+ * The file's identity and version as `stat` gives them — inode, size, modification time (2.1.3 F3, review R2-5). Every
+ * writer replaces the file by a rename, so another window's write changes the inode.
+ */
+function stampOf(st: fs.Stats): string {
+  return `${st.ino}:${st.size}:${st.mtimeMs}`
+}
+
 /** Hard ceiling independent of retention: 20 000 samples are roughly 1.5 MB of JSON. */
 const DEFAULT_MAX_SAMPLES = 20_000
 
@@ -292,16 +300,12 @@ function streamKey(s: QuotaSample): string {
   return `${s.s}|${s.w}|${s.f}`
 }
 
-/** Every stream (or only the streams in `only`) thinned; the result is sorted by time again. */
-function thinAll(list: QuotaSample[], now: number, thinOld: boolean, only?: Set<string>): QuotaSample[] {
+/** Every stream thinned; the result is sorted by time again. (The add thins only its own streams: `thinStreams`.) */
+function thinAll(list: QuotaSample[], now: number, thinOld: boolean): QuotaSample[] {
   const streams = new Map<string, QuotaSample[]>()
   const out: QuotaSample[] = []
   for (const s of list) {
     const key = streamKey(s)
-    if (only && !only.has(key)) {
-      out.push(s)
-      continue
-    }
     const stream = streams.get(key)
     if (stream) stream.push(s)
     else streams.set(key, [s])
@@ -323,8 +327,13 @@ export class QuotaHistory {
   private loaded = false
   /** At most one `.corrupt-<ts>` copy per instance — a broken file must not breed copies. */
   private corruptKept = false
-  /** 2.1.1 audit A6-6: the file's text as the last readFile() found it; null when it could not be read. */
-  private lastRead: string | null = null
+  /**
+   * The file as this instance last read or wrote it: its stamp (`stampOf`), taken before the read and before the
+   * rename, and its text; null when it could not be read or written (2.1.1 audit A6-6, 2.1.3 F3 review R2-5).
+   */
+  private disk: { stamp: string; text: string } | null = null
+  /** 2.1.3 F3 (review R2-5): each stream's newest sample, so that `previous` needs no scan of the store. */
+  private newest = new Map<string, QuotaSample>()
   /**
    * The `now` of the last `prune`. A save merges the file back in, and without the horizon the
    * merge would resurrect every sample the prune had just dropped — retention and thinning
@@ -350,10 +359,8 @@ export class QuotaHistory {
   /** Missing file = normal first start. Unreadable file = keep one copy, then start empty. */
   load(): void {
     this.loaded = true
-    let raw: string
-    try {
-      raw = fs.readFileSync(this.file, 'utf8')
-    } catch {
+    const raw = this.readText()
+    if (raw === null) {
       this.setItems([])
       return
     }
@@ -379,18 +386,32 @@ export class QuotaHistory {
    * time, apply the last prune's retention and thinning to the union (else the file would
    * hand back what the prune dropped), cap, then tmp + rename. Best effort — history is a
    * convenience, so a read-only storage directory must never break the poll loop.
+   *
+   * 2.1.3 F3 (review R2-5): while the file is the one this instance last read or wrote — the same inode, size and
+   * modification time — it holds no sample of another window, and the save neither reads it again nor merges it: the
+   * same rules apply to the samples in memory. The merge brought back only what this instance's own rules had dropped
+   * since, a reading's thinning among them. Another window's write changes the stamp, and the next save merges.
    */
   save(): void {
-    const merged = new Map<string, QuotaSample>()
-    for (const s of this.readFile()) merged.set(keyOf(s), s)
-    for (const s of this.items) merged.set(keyOf(s), s)
-    let list = [...merged.values()].sort((a, b) => a.t - b.t)
-    list = this.horizon === null ? this.capped(list) : this.trimmed(list, this.horizon)
-    this.setItems(list)
+    let list: QuotaSample[]
+    if (this.disk !== null && this.disk.stamp === this.stamp()) {
+      list = this.horizon === null ? this.capped(this.items) : this.trimmed(this.items, this.horizon)
+      // The rules only drop: as many samples are the same samples, and the keys and the newest of each stream stand.
+      if (list.length === this.items.length) this.items = list
+      else this.setItems(list)
+    } else {
+      const merged = new Map<string, QuotaSample>()
+      for (const s of this.readFile()) merged.set(keyOf(s), s)
+      for (const s of this.items) merged.set(keyOf(s), s)
+      list = [...merged.values()].sort((a, b) => a.t - b.t)
+      list = this.horizon === null ? this.capped(list) : this.trimmed(list, this.horizon)
+      this.setItems(list)
+    }
+    const text = historyText(list)
     // 2.1.1 audit A6-6: the file already says exactly this — the five-minute save of a quiet machine — so it is left
     // alone: a rewrite gave it a new inode, and every other window's watcher answered that with a reload.
-    if (this.lastRead !== null && this.lastRead === historyText(list)) return
-    this.writeFile(list)
+    if (this.disk !== null && this.disk.text === text) return
+    this.writeFile(text)
   }
 
   /**
@@ -430,6 +451,7 @@ export class QuotaHistory {
     if (t > now + QUOTA_FUTURE_SLACK_MS) return 0
     let added = 0
     const touched = new Set<string>()
+    const windows = new Set<string>()
     for (const w of state.windows ?? []) {
       if (!w || typeof w.id !== 'string' || w.id === '') continue
       const p = w.percent
@@ -442,12 +464,13 @@ export class QuotaHistory {
       // The same reading again — a reset time that only jittered, or rode along with the
       // clock of an idle rolling window, is the same reading.
       if (prev && prev.p === p && !resetMoved(prev, sample) && t - prev.t <= GAP_KEEP_MS) continue
-      this.items.push(sample)
+      this.insert(sample)
       this.keys.add(key)
       touched.add(streamKey(sample))
+      windows.add(sample.w)
       added++
     }
-    if (added > 0) this.setItems(thinAll(this.items, now, false, touched))
+    if (added > 0) this.thinStreams(touched, windows, now)
     return added
   }
 
@@ -497,6 +520,7 @@ export class QuotaHistory {
   clear(): void {
     this.loaded = true
     this.setItems([])
+    this.disk = null
     try {
       fs.unlinkSync(this.file)
     } catch {
@@ -522,9 +546,96 @@ export class QuotaHistory {
     list.sort((a, b) => a.t - b.t)
     this.items = list
     this.keys = new Set(list.map(keyOf))
+    this.newest = new Map()
+    for (const s of list) this.noteNewest(s)
   }
 
+  private noteNewest(s: QuotaSample): void {
+    const key = streamKey(s)
+    const cur = this.newest.get(key)
+    if (!cur || cur.t < s.t) this.newest.set(key, s)
+  }
+
+  /**
+   * One sample into the time-sorted store, after every sample of its time — in place, where the add sorted the whole
+   * store again (2.1.3 F3, review R2-5). A reading is nearly always the newest of all: the end.
+   */
+  private insert(s: QuotaSample): void {
+    const items = this.items
+    let lo = 0
+    let hi = items.length
+    if (hi === 0 || items[hi - 1].t <= s.t) {
+      items.push(s)
+    } else {
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (items[mid].t <= s.t) lo = mid + 1
+        else hi = mid
+      }
+      items.splice(lo, 0, s)
+    }
+    this.noteNewest(s)
+  }
+
+  /**
+   * The streams in `touched` thinned by the add's rules (`thinned`, no hourly grid), every other sample left where it
+   * is — the add thinned and sorted the whole store again (2.1.3 F3, review R2-5). `windows` holds the touched
+   * streams' window ids, a test that passes over most samples without building their key. A stream's newest sample is
+   * never thinned, so `newest` stands.
+   */
+  private thinStreams(touched: Set<string>, windows: Set<string>, now: number): void {
+    const streams = new Map<string, QuotaSample[]>()
+    for (const s of this.items) {
+      if (!windows.has(s.w)) continue
+      const key = streamKey(s)
+      if (!touched.has(key)) continue
+      const stream = streams.get(key)
+      if (stream) stream.push(s)
+      else streams.set(key, [s])
+    }
+    const dropped = new Set<QuotaSample>()
+    for (const stream of streams.values()) {
+      const kept = thinned(stream, now, false)
+      if (kept.length === stream.length) continue
+      const keep = new Set(kept)
+      for (const s of stream) if (!keep.has(s)) dropped.add(s)
+    }
+    if (dropped.size === 0) return
+    this.items = this.items.filter((s) => !dropped.has(s))
+    for (const s of dropped) this.keys.delete(keyOf(s))
+  }
+
+  /** The file's stamp now; null when it cannot be read. */
+  private stamp(): string | null {
+    try {
+      return stampOf(fs.statSync(this.file))
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * The file's text, and `disk` with it; null when it cannot be read. The stamp is taken before the read: a write of
+   * another window in between leaves a stamp older than the text, and the next save merges again.
+   */
+  private readText(): string | null {
+    this.disk = null
+    const stamp = this.stamp()
+    let raw: string
+    try {
+      raw = fs.readFileSync(this.file, 'utf8')
+    } catch {
+      return null
+    }
+    if (stamp !== null) this.disk = { stamp, text: raw }
+    return raw
+  }
+
+  /** The sample of the same stream just before `s` in time — the stream's newest unless `s` is older than that. */
   private previous(s: QuotaSample): QuotaSample | null {
+    const newest = this.newest.get(streamKey(s))
+    if (!newest) return null
+    if (newest.t <= s.t) return newest
     let best: QuotaSample | null = null
     for (const c of this.items) {
       if (c.s !== s.s || c.w !== s.w || c.f !== s.f) continue
@@ -535,14 +646,8 @@ export class QuotaHistory {
   }
 
   private readFile(): QuotaSample[] {
-    let raw: string
-    this.lastRead = null
-    try {
-      raw = fs.readFileSync(this.file, 'utf8')
-    } catch {
-      return []
-    }
-    this.lastRead = raw
+    const raw = this.readText()
+    if (raw === null) return []
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
@@ -568,12 +673,18 @@ export class QuotaHistory {
     }
   }
 
-  private writeFile(list: QuotaSample[]): void {
+  /** `text` is `historyText` of the list — built once, for the compare and for the write (2.1.3 F3, review R2-5). */
+  private writeFile(text: string): void {
     const tmp = `${this.file}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
+    this.disk = null
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true })
-      fs.writeFileSync(tmp, historyText(list))
+      fs.writeFileSync(tmp, text)
+      // The rename keeps the inode and the modification time: the stamp of the written file, taken before anyone else
+      // can replace it.
+      const stamp = stampOf(fs.statSync(tmp))
       fs.renameSync(tmp, this.file)
+      this.disk = { stamp, text }
     } catch {
       try {
         fs.unlinkSync(tmp)

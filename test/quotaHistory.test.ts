@@ -594,3 +594,84 @@ test('2.1.1 audit A6-6: a save that would write what the file already holds leav
   h.save()
   assert.ok(fs.existsSync(file))
 })
+
+/** 2.1.3 F3 (R2-5): how often `file` is read — `readFileSync` with its path — until `restore`. */
+function countReads(file: string): { count(): number; restore(): void } {
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const real = nodeFs.readFileSync
+  let n = 0
+  nodeFs.readFileSync = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(file)) n++
+    return (real as (...a: unknown[]) => unknown).apply(this, args)
+  } as typeof fs.readFileSync
+  return { count: () => n, restore: () => { nodeFs.readFileSync = real } }
+}
+
+// 2.1.3 F3 (R2-5): the leader saves the history at every new reading, and save() read and parsed the whole file it had
+// written itself a moment before (1.4 MB at 90 days) to merge it back in.
+test('2.1.3 F3 (R2-5): a save reads the file again only when another writer changed it — its own last write is not read back; another window\'s write is read once and merged in', () => {
+  const file = tmpFile('h.json')
+  const h = new QuotaHistory(file, 30)
+  h.load()
+  h.add(state(BASE, [win('w', 10, null)]), FP, BASE)
+  h.save()
+  const reads = countReads(file)
+  try {
+    for (let k = 1; k <= 5; k++) {
+      h.add(state(BASE + k * H, [win('w', 10 + k, null)]), FP, BASE + k * H)
+      h.save()
+    }
+    h.prune(BASE + 5 * H)
+    h.save()
+    assert.equal(reads.count(), 0, 'the save read back what it had written itself')
+    const other = new QuotaHistory(file, 30)
+    other.load()
+    other.add(state(BASE + 6 * H, [win('w', 90, null)]), FP, BASE + 6 * H)
+    other.save()
+    const before = reads.count()
+    h.add(state(BASE + 7 * H, [win('w', 17, null)]), FP, BASE + 7 * H)
+    h.save()
+    assert.equal(reads.count() - before, 1, 'another window\'s write was not read')
+    h.add(state(BASE + 8 * H, [win('w', 18, null)]), FP, BASE + 8 * H)
+    h.save()
+    assert.equal(reads.count() - before, 1)
+  } finally {
+    reads.restore()
+  }
+  const c = new QuotaHistory(file, 30)
+  c.load()
+  assert.deepEqual(c.samples('claude', 'w', FP).map((s) => s.p), [10, 11, 12, 13, 14, 15, 90, 17, 18])
+  assert.deepEqual(h.samples('claude', 'w', FP).map((s) => s.p), [10, 11, 12, 13, 14, 15, 90, 17, 18])
+})
+
+test('2.1.3 F3 (R2-5): a reading that replaces another in its quarter hour replaces it in the file too — the save does not bring back from the file what the add thinned', () => {
+  const file = tmpFile('h.json')
+  const h = new QuotaHistory(file, 30)
+  h.load()
+  h.add(state(SLOT0, [win('w', 10, null)]), FP, SLOT0)
+  h.add(state(SLOT0 + H, [win('w', 20, null)]), FP, SLOT0 + H)
+  h.add(state(SLOT0 + H + MIN, [win('w', 21, null)]), FP, SLOT0 + H + MIN)
+  h.save()
+  // 22 shares 21's quarter hour, and 21 is no anchor of the stream (10 starts it, 20 is its third reading, 22 its newest).
+  h.add(state(SLOT0 + H + 2 * MIN, [win('w', 22, null)]), FP, SLOT0 + H + 2 * MIN)
+  assert.deepEqual(h.samples('claude', 'w', FP).map((s) => s.p), [10, 20, 22])
+  h.save()
+  assert.deepEqual(h.samples('claude', 'w', FP).map((s) => s.p), [10, 20, 22])
+  const c = new QuotaHistory(file, 30)
+  c.load()
+  assert.deepEqual(c.samples('claude', 'w', FP).map((s) => s.p), [10, 20, 22])
+})
+
+test('2.1.3 F3 (R2-5): a reading older than its stream\'s newest is compared with the reading before it, not with the newest — and lands in time order', () => {
+  const h = new QuotaHistory(tmpFile('h.json'), 30)
+  h.load()
+  assert.equal(h.add(state(BASE, [win('w', 10, null)]), FP, BASE + 3 * H), 1)
+  assert.equal(h.add(state(BASE + 2 * H, [win('w', 20, null)]), FP, BASE + 3 * H), 1)
+  // Between the two, the value of the one before: a repeat, dropped — the newest (20) would have let it through.
+  assert.equal(h.add(state(BASE + H, [win('w', 10, null)]), FP, BASE + 3 * H), 0)
+  // Between the two, a new value: kept, in its place.
+  assert.equal(h.add(state(BASE + H, [win('w', 15, null)]), FP, BASE + 3 * H), 1)
+  assert.deepEqual(h.samples('claude', 'w', FP).map((s) => s.p), [10, 15, 20])
+  // After the newest, the newest is the reading before.
+  assert.equal(h.add(state(BASE + 3 * H, [win('w', 20, null)]), FP, BASE + 3 * H), 0)
+})

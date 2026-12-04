@@ -718,6 +718,16 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   three times. A window that gets the lease after all restores the snapshot again under the leader's rule. In the fake
   host on a 5.4 MB synthetic snapshot and a 640 KB reset history: 10.9 MB and 1.3 MB read and 645–685 ms to
   `activate()` before, 5.4 MB and 0.6 MB and 298–319 ms after.
+* **A reading costs the history its own stream (2.1.3).** The leader saves the quota history at every kept reading — at
+  every percent step of the status-line mirror. `QuotaHistory.add` (`src/quotaHistory.ts`) finds the stream's previous
+  sample in a map of each stream's newest (a scan only for a reading older than that), inserts the sample in place and
+  thins only the streams it touched; it thinned and sorted the whole store and rebuilt its key set. `save()` re-reads
+  and merges the file only when its stamp (inode, size, modification time) differs from the one this instance last
+  read or wrote, and builds the file's text once, for the A6-6 compare and the write. The merge of the window's own
+  file brought back only what its own thinning had dropped; on 60 seeded replays of 400 readings, old and new code
+  side by side, the reset history's cycles are the same at every step after the first prune and before it differ only
+  in a cycle's reset time, within the reset time's jitter (≤ 0.15 s). On a 90-day store of 13,325 samples (1.4 MB): a
+  median 10–14 ms to add and 65–75 ms to save before, 2.2–3.2 ms and 9–26 ms after.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

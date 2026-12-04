@@ -422,6 +422,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   history once, and builds the view model once — it read both files twice and built the model three times (on a 5.4 MB
   snapshot: 10.9 MB read and 645–685 ms to activation before, 5.4 MB and 298–319 ms after). A follower's reload reads
   the reset history again only when its file changed.
+* Review round 3 (F3, R2-5): a kept quota reading costs the leading window a median 2–3 ms to add and 9–26 ms to save
+  on a 90-day history of 13,325 samples, where it cost 10–14 and 65–75 ms: the add finds the previous reading of its
+  stream at once and thins only its own streams, and the save reads the file back only when another window changed
+  it.
 
 ## 2.1.2 — <date set at publish>
 

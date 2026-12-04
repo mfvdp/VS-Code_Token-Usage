@@ -53,6 +53,7 @@ jobs:
         run: npm run check:privacy
 
       - name: Package
+        id: package
         run: npx --yes @vscode/vsce package --out token-pace-${{ github.ref_name }}.vsix
 
       - name: GitHub release
@@ -63,16 +64,38 @@ jobs:
 
       # Each publish step is skipped rather than failed when its token is not configured,
       # so a fork or a first release can produce the .vsix without any secrets.
+      #
+      # The two stores are independent of each other (2.1.3's first release run: the Marketplace
+      # token had expired, its step failed, and the Open VSX step after it was skipped with the
+      # rest of the job). So each publish step runs whenever the package exists, whatever the
+      # other store's step did — `!cancelled()` in place of the implicit `success()` — and the
+      # job still ends red when one of them failed. Each step first asks its store whether it
+      # already has the version and publishes only when it does not, so a re-run of the failed
+      # job after a renewed token publishes exactly what is still missing.
       - name: Publish to the Visual Studio Marketplace
-        if: env.HAS_VSCE_PAT == 'true'
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.HAS_VSCE_PAT == 'true' }}
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --yes @vscode/vsce publish --packagePath token-pace-${{ github.ref_name }}.vsix
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          have=$(curl -sS --max-time 30 -X POST https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery \
+            -H 'Content-Type: application/json' -H 'Accept: application/json;api-version=3.0-preview.1' \
+            -d '{"filters":[{"criteria":[{"filterType":7,"value":"frederik.token-pace"}]}],"flags":1}' \
+            | node -e 'let s = ""; process.stdin.on("data", (d) => { s += d }).on("end", () => { const e = JSON.parse(s).results[0].extensions[0]; console.log((e ? e.versions : []).map((v) => v.version).join(" ")) })' \
+            || echo "")
+          case " $have " in
+            *" $version "*) echo "The Marketplace already has $version — nothing to publish."; exit 0 ;;
+          esac
+          npx --yes @vscode/vsce publish --packagePath "token-pace-${GITHUB_REF_NAME}.vsix"
 
       - name: Publish to Open VSX
-        if: env.HAS_OVSX_PAT == 'true'
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.HAS_OVSX_PAT == 'true' }}
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         # 2.1.3 R4-11: ovsx is a devDependency, locked like vsce: npx runs the copy `npm ci` installed and resolves no
         # tree of its own while OVSX_PAT is in the environment. The version moves with package.json's.
-        run: npx --yes ovsx@1.4.0 publish token-pace-${{ github.ref_name }}.vsix --pat "$OVSX_PAT"
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://open-vsx.org/api/frederik/token-pace/$version" || echo "000")
+          if [ "$code" = "200" ]; then echo "Open VSX already has $version — nothing to publish."; exit 0; fi
+          npx --yes ovsx@1.4.0 publish "token-pace-${GITHUB_REF_NAME}.vsix" --pat "$OVSX_PAT"

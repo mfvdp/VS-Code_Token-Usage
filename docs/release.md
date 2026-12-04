@@ -38,7 +38,10 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
    Each publish step runs only `if: env.HAS_<TOKEN> == 'true'` — a flag the job sets from whether the secret is
    configured; the token itself reaches that one step only —, so a missing secret **skips** the step
    instead of failing the job — a green run is not by itself proof that anything was
-   published. Read the step list.
+   published. Read the step list. The two store steps run independently of each other (`!cancelled()`
+   in front of the flag, since 2.1.3): a failed Marketplace publish does not skip Open VSX, and the job
+   still ends red. Each step first asks its store whether it already has the version and publishes only
+   when it does not, so a re-run of a failed job publishes exactly what is still missing.
 8. **Confirm on both stores.** Open VSX usually shows the new version after a few minutes,
    the Marketplace after roughly ten. Without a login:
    `https://open-vsx.org/api/frederik/token-pace` returns the published version as JSON, and
@@ -67,10 +70,12 @@ Both live in the repository's *Settings → Secrets and variables → Actions*.
 | `OVSX_PAT` | Open VSX (`ovsx publish`) | An access token created in the Open VSX user settings of the account that owns the namespace |
 
 Azure DevOps personal access tokens always expire — a year at most, and the page offers much
-shorter defaults. When it has expired the Marketplace step does not stop the release: the
-token is still present, so the step runs, `vsce` fails on an authentication error, and what
-you get is one red step at the end of an otherwise finished release, with the GitHub release
-and Open VSX already done. The expiry date is deliberately **not** written here — this is a
+shorter defaults (the 2.1.3 release met one that had run out after the 90-day default). When it
+has expired the Marketplace step does not stop the release: the token is still present, so the
+step runs, `vsce` fails with *Access Denied: The Personal Access Token used has expired*, and what
+you get is one red step in an otherwise finished release, with the GitHub release and Open VSX
+done. Renew the token, update the secret, and re-run the failed job: the Open VSX step sees its
+version already there and skips, the Marketplace step publishes. The expiry date is deliberately **not** written here — this is a
 public repository and nothing about the tokens belongs in it. Look it up before a release in
 Azure DevOps under *User settings → Personal access tokens*, and renew the token *before* a
 release rather than during one.
@@ -107,10 +112,11 @@ changes, and no re-publish is needed for the badge to appear.
 ## When something goes wrong
 
 * **A publish step was skipped.** Its secret is missing or empty. Add it and re-run the
-  workflow from the GitHub UI — a re-run of the same tag republishes the same `.vsix`.
+  failed job from the GitHub UI (or `gh run rerun <run id> --failed`) — the same tag, the same `.vsix`;
+  a store that already has the version is left alone, the other one gets it.
 * **The Marketplace step failed on authentication.** `VSCE_PAT` has expired or lost its
-  Marketplace scope. Renew it — note its new expiry where you keep such notes, never in this repository — and re-run
-  the workflow.
+  Marketplace scope. Renew it — note its new expiry where you keep such notes, never in this repository — update
+  the secret, and re-run the failed job.
 * **Open VSX rejects the namespace.** The namespace does not exist yet, or `OVSX_PAT` belongs
   to an account without access to it. Create it, then re-run.
 * **The store page still shows the old text.** Nothing published, or the version was not

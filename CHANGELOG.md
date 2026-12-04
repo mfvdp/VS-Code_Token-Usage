@@ -7,6 +7,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+* The release workflow publishes to each store on its own. Its first 2.1.3 run met an expired Marketplace token: that
+  step failed and the Open VSX step after it was skipped with the rest of the job. Now a failed store does not stop the
+  other, the job still ends red, and each step first asks its store whether it already has the version — a re-run after
+  a renewed token publishes exactly what is still missing.
 * A `~/.claude.json` written again at the same size within the same instant of the file system's clock, under an inode
   the file system handed straight back, was answered from the extension's memo of the last read: a second account's
   marker in it went unnoticed until the file changed again, and its readings could join the first account's history.

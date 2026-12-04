@@ -17,6 +17,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * An agent's *Tool errors* and the *Compactions* of an agent or a session doubled when a Claude Code transcript was read
   again from its first line — a backup restored over it, a sync tool replacing the file —, up to *Tool errors: 2 of 1
   tool calls*, in the details and in the export. They are counted anew on such a read.
+* The agents view's *Last 7 days · where the agent tokens went* counted, at its whole usage, an agent of a workflow run
+  that had written nothing for more than seven days while its run went on, and so disagreed with the data quality's
+  *Agent entries, last 7 days*. It counts only the agents active within the seven days; the tree still shows the run's
+  earlier agents.
 
 ### Changed
 
@@ -75,6 +79,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.
 * Review round 3 (F5, R10-2): `Aggregator.resetRawGateCounts(file)`, called by the scan when a Claude transcript
   restarts from byte 0 (beside `resetJournal`); test/agg.o3.test.ts's world sets the Gemini CLI root as well.
+* Review round 3 (F5, R10-1): `weekOf` (src/agentTreeBuild.ts) takes the seven days' start and skips an agent entry whose
+  activity is older — the rule of `agentTokensOf`.
 
 ## 2.1.2 — <date set at publish>
 

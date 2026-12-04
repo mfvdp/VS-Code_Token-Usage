@@ -4090,6 +4090,23 @@ test('2.1.1 audit A1b-2: a run\'s early agent older than the seven days is kept 
   assert.equal(all(gone.roots).some((n) => n.key === agentKey('aaaa0001')), false)
 })
 
+test('2.1.3 F5 (review R10-1): a kept run\'s agent whose last line is older than the seven days stays in the tree but not in the 7-day block — the block counts the agents active within the seven days, as the data quality\'s agent entries do', () => {
+  // Agent A's last line is nine days old (50K); agent B ran an hour ago (2K); the run's journal an hour ago keeps A in the tree.
+  const a = wfRec('bbbb0001', { firstTs: NOW - 9 * DAY - HOUR, lastTs: NOW - 9 * DAY, input: 50_000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 })
+  const b = wfRec('bbbb0002', { firstTs: NOW - 2 * HOUR, lastTs: NOW - HOUR, input: 2000, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 })
+  const journal = [jagent('bbbb0001', { step: 1, outcome: 'completed' }), jagent('bbbb0002', { step: 2, outcome: 'completed' })]
+  const vm = build({ agents: [a, b], runs: [run(journal, { lastTs: NOW - HOUR })], mains: [main({ lastTs: NOW - HOUR })], weekOpen: true })
+  assert.ok(all(vm.roots).some((n) => n.key === agentKey('bbbb0001')), 'the kept run\'s early agent left the tree')
+  assert.equal(node(vm, wfKey).usage, '52K')
+  const w = vm.week!
+  assert.deepEqual(w.rows.map((r) => [r.agents, r.usage]), [[1, '2K']])
+  assert.deepEqual(w.top.map((x) => x.key), [agentKey('bbbb0002')])
+  // An agent whose rejected request lies within the seven days is active within them.
+  const rejected = wfRec('bbbb0001', { ...a, rejected: { at: NOW - 2 * DAY, status: 429, error: null, limit: null } })
+  const withRejection = build({ agents: [rejected, b], runs: [run(journal, { lastTs: NOW - HOUR })], mains: [main({ lastTs: NOW - HOUR })], weekOpen: true })
+  assert.equal(withRejection.week!.rows.reduce((n, r) => n + r.agents, 0), 2)
+})
+
 // 2.1.1 audit A1b-3: a launch whose transcript has not been read is a node of its own, `l:<toolUseId>`; once it is read the
 // agent is its record's node, `a:<agentId>`, and the launch no node. A selection made in between kept the old key and found
 // nothing: the details closed and the note said the node was gone, of an agent that was running in the tree.

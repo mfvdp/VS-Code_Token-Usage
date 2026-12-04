@@ -107,7 +107,10 @@ and the button says to a screen reader whether it is open. Only while it is open
 **What it counts.** Every agent entry of the seven days the tree covers that counted at least one
 request — of every session, the ones the tree does not list included — once, at its **whole usage**,
 the figure its tree row shows (fresh input + cache write + output). An agent without a counted
-request is not in it, nor a launch whose transcript was never read. An agent entry is a whole agent: one
+request is not in it, nor a launch whose transcript was never read. Since 2.1.3 the block counts only an agent active
+within the seven days — its last line, or a request the API rejected after it, is younger than seven days —, the rule
+of the data quality's `Agent entries, last 7 days`: a workflow run's agent the tree keeps while its run's journal is
+within the seven days, whose own last line is older, is in the tree but not in the block. An agent entry is a whole agent: one
 that started eight days ago and wrote on into the seven is counted whole, where the hour buckets of
 the tables split the same tokens by the hour of each reply — so the block's figures and the tables'
 subagent figures are two different cuts of the same tokens, and are not added to each other. The

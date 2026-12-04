@@ -2775,13 +2775,18 @@ function costSumText(sum: number, priced: number, of: number): string {
  * TOP_AGENTS largest agents themselves, as rows that select their nodes. A cost only with
  * `pricing` — `tokenPace.showCost` on —, and for a group or the whole only of the agents with a
  * price, marked when that is not all of them.
+ * 2.1.3 F5 (review R10-1): only an agent active within the seven days (`since`: its last line, or the request the API
+ * rejected after it) — the rule of the data quality's agent entries (`agentTokensOf`). A workflow run's agent the tree
+ * keeps for its run (2.1.1, A1b-2) but whose own last line is older is not counted here: its whole usage was put into
+ * the seven days, and the block disagreed with the data quality.
  */
-function weekOf(roots: readonly Entry[], pricing: PricingOptions | null, tcfg: TimeConfig): AgentWeek {
+function weekOf(roots: readonly Entry[], pricing: PricingOptions | null, tcfg: TimeConfig, since: number): AgentWeek {
   interface Counted { e: Entry; w: WeekOf; usage: number; cost: number | null }
   const counted: Counted[] = []
   for (const r of roots) {
     for (const e of preorder(r)) {
       if (e.kind !== 'agent' || e.week === null || e.counters === null || e.counters.requests <= 0) continue
+      if (e.lastTs === null || e.lastTs < since) continue
       counted.push({ e, w: e.week, usage: billable(bucketOf(e.counters, true)), cost: pricing ? agentCost(e, pricing, tcfg) : null })
     }
   }
@@ -2971,7 +2976,7 @@ export function buildAgentTree(input: AgentTreeInput, now: number): AgentTreeVm 
   // 1.6 L3: the 7-day block, while the reader has it open. Its largest agents are rows on the page
   // as the running list's are (§3.0 b) — their details open wherever their tree rows are — and the
   // block's rows are rows of the payload too, so the tree has that many fewer places under its cap.
-  const week = input.weekOpen === true ? weekOf(forest.roots, input.pricing ?? null, input.tcfg) : null
+  const week = input.weekOpen === true ? weekOf(forest.roots, input.pricing ?? null, input.tcfg, now - AGENT_RETENTION_DAYS * DAY_MS) : null
   const weekKeys = new Set(week !== null ? week.top.map((x) => x.key) : [])
   const cap = MAX_PAGE_NODES - (week !== null ? week.rows.length + week.top.length : 0)
   const payload = payloadOf(shown, isOpen, limitOf, selected, liveDrawn, cap)

@@ -389,7 +389,9 @@ are disabled in Restricted Mode. The bridge's command names the script's copy in
 wrote into `settings.json` is moved to the copy once, on the first activation of 1.8 in a trusted
 window: the write you consented to at install time, with a backup of the original bytes first, changing
 only the `statusLine` entry's `command` string and only while the entry still holds the command Token
-Pace recorded; the log says so.
+Pace recorded; the log says so. Since 2.1.3 a rewritten `settings.json` keeps its own permissions, and the backup —
+a whole copy of the file, the keys of an `env` block included — is readable by you alone and the only one kept: a
+newer backup removes the older ones.
 
 Beside them stands the one write that is no file and no click of yours: the opt-in keep-warm line, typed
 into Claude Code's terminal (above) — off by default as well, and never in Restricted Mode. Those are the

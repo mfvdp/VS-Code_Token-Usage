@@ -297,10 +297,56 @@ export function resolveWriteTarget(file: string): { ok: true; file: string } | {
  * and the rename stays atomic on the same filesystem.
  */
 function writeJsonAtomic(file: string, value: unknown): void {
-  const tmp = `${file}.token-pace.tmp`
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  fs.renameSync(tmp, file)
+  writeTextAtomic(file, `${JSON.stringify(value, null, 2)}\n`)
+}
+
+/**
+ * 2.1.3 R4-3: the permission bits the rewritten file keeps — the target's own (a `settings.json` kept at 0600 because
+ * its `env` block holds a key stays 0600), 0600 when there is none yet. The default mode, 0666 less the umask, made
+ * such a file readable by every local user.
+ */
+function modeOf(file: string): number {
+  try {
+    return fs.statSync(file).mode & 0o777
+  } catch {
+    return 0o600
+  }
+}
+
+/** A file written with `mode` whatever the umask says: created with it, then set to it (the umask only takes bits away). */
+function writeWithMode(file: string, text: string, mode: number): void {
+  fs.writeFileSync(file, text, { encoding: 'utf8', mode })
+  fs.chmodSync(file, mode)
+}
+
+/** The prefix of every backup of `file` — `backupNameFor`'s name without its time. */
+function backupPrefixOf(file: string): string {
+  return `${path.basename(file)}.token-pace-backup-`
+}
+
+/**
+ * 2.1.3 R4-3: a backup of the original bytes, readable by the user alone (0600: it is a whole copy of whatever
+ * `settings.json` held, keys included), and the only one of this file — the older ones beside it go once this one is
+ * written, so the copies do not pile up with every connect.
+ */
+function writeBackup(target: string, backup: string, raw: string): void {
+  writeWithMode(backup, raw, 0o600)
+  const dir = path.dirname(backup)
+  const prefix = backupPrefixOf(target)
+  let names: string[]
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  for (const name of names) {
+    if (!name.startsWith(prefix) || name === path.basename(backup)) continue
+    try {
+      // A real file only — never a folder or a link someone put there under that name.
+      if (fs.lstatSync(path.join(dir, name)).isFile()) fs.unlinkSync(path.join(dir, name))
+    } catch { /* an older copy that stays is no harm */ }
+  }
 }
 
 /** Managed-settings locations that outrank the user's own file on each platform. */
@@ -463,7 +509,7 @@ export async function install(
   try {
     if (read.kind === 'ok') {
       backup = backupNameFor(target.file, now)
-      fs.writeFileSync(backup, read.raw, 'utf8')
+      writeBackup(target.file, backup, read.raw)
     }
     writeJsonAtomic(target.file, plan.newSettings)
   } catch (e) {
@@ -673,8 +719,16 @@ function replaceCommandText(raw: string, current: string, next: string, expected
 /** tmp + rename of a text, on the resolved path — `writeJsonAtomic` for bytes already made. */
 function writeTextAtomic(file: string, text: string): void {
   const tmp = `${file}.token-pace.tmp`
-  fs.writeFileSync(tmp, text, 'utf8')
-  fs.renameSync(tmp, file)
+  const mode = modeOf(file)
+  try {
+    // 2.1.3 R4-3: a leftover of an interrupted write keeps no mode of its own into this one.
+    fs.rmSync(tmp, { force: true })
+    writeWithMode(tmp, text, mode)
+    fs.renameSync(tmp, file)
+  } catch (e) {
+    try { fs.unlinkSync(tmp) } catch { /* never written */ }
+    throw e
+  }
 }
 
 /**
@@ -706,7 +760,7 @@ async function writeMigration(
   const expected = { ...read.settings, statusLine: { ...entry, command: next } }
   const backup = backupNameFor(target.file, now)
   try {
-    fs.writeFileSync(backup, read.raw, 'utf8')
+    writeBackup(target.file, backup, read.raw)
     const text = replaceCommandText(read.raw, record.installedCommand, next, expected)
     if (text !== null) writeTextAtomic(target.file, text)
     else writeJsonAtomic(target.file, expected)

@@ -395,7 +395,11 @@ extension can do, because it edits a file that belongs to another program. The r
 * A `settings.json` that does not parse is **never** written to — not repaired, not reformatted,
   not touched.
 * A backup of the original bytes is written first, next to it, as
-  `settings.json.token-pace-backup-<timestamp>`.
+  `settings.json.token-pace-backup-<timestamp>`. Since 2.1.3 it is readable by you alone (mode 0600 on macOS and
+  Linux) — it is a whole copy of the file, the keys of an `env` block included —, and only the newest one is kept: a
+  connect or a move that writes one removes the older backups of that file. `settings.json` itself keeps its own
+  permissions when it is rewritten (one Token Pace creates is 0600); until 2.1.3 a rewrite left it readable by every
+  local user.
 * An existing status-line command is preserved by chaining: it is called by the script with the
   same input and its output is passed through unchanged. Extra keys of the entry (`padding` and
   the like) are carried over. Since 2.1.2 the command Token Pace writes carries it in base64 —

@@ -58,6 +58,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   its workspace it cut the readings of every window to that length for good. Only the window that fetches writes the
   quota history now, on its way out as every five minutes.
 
+### Security
+
+* *Connect Claude Status Line*, *Disconnect Claude Status Line* and the move of an older status-line command rewrote
+  `~/.claude/settings.json` readable by every local user (0644 under the usual umask), also when you kept it at 0600
+  because its `env` block holds a key, and wrote each backup of it the same way — one more full copy beside it with
+  every connect, never removed. The rewritten file keeps its own permissions now (a new one is created 0600), the
+  backup is readable by you alone, and only the newest backup of the file is kept.
+
 ### Changed
 
 * The diagnostics and the dashboard's data quality list `~/.codex/archived_sessions/` also before Codex created it; the
@@ -179,6 +187,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   quota-history prune and save run only when the window is no follower, as the five-minute save; test/extension.test.ts
   holds a follower with a one-day retention that cuts nothing and one whose file the leader deleted that writes
   nothing back.
+* Review round 3 (F4, R4-3): src/bridge.ts writes settings.json through `writeTextAtomic` with the target's mode (0600
+  when there is none) set on the temp file against the umask, and its backups through `writeBackup` (0600, the older
+  `<file>.token-pace-backup-*` files removed, a real file only); a failed write removes its temp file. Two tests of
+  test/bridge.test.ts read the modes back under a umask of 022 (skipped on win32) and count the backups.
 
 ## 2.1.2 — <date set at publish>
 

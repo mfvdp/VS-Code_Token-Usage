@@ -860,3 +860,79 @@ test('a mirror that cannot be read is deleted; stale temp files of a whole paylo
   assert.equal(narrowMirrorFile(file, NOW), 'absent')
   assert.deepEqual(fs.readdirSync(dir).sort(), ['other.json.tmp', path.basename(fresh)])
 })
+
+// ---------------------------------------------------------------------------
+// 2.1.3 R4-3: the file modes of settings.json and of its backup
+// ---------------------------------------------------------------------------
+
+const modeOfFile = (file: string): number => fs.statSync(file).mode & 0o777
+const backupsIn = (dir: string): string[] => fs.readdirSync(dir).filter((n) => n.startsWith('settings.json.token-pace-backup-')).sort()
+
+test('2.1.3 R4-3: connect, disconnect and the move keep a settings.json kept at 0600 at 0600, under a umask of 022; the backup is 0600; a new file is 0600', async (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX permission bits')
+    return
+  }
+  const umask = process.umask(0o022)
+  try {
+    // Install over a 0600 file whose env block holds a (synthetic) key, then disconnect.
+    const dir = scratchDir('bridge-mode')
+    const paths = pathsIn(dir)
+    fs.writeFileSync(paths.settingsFile, '{\n  "env": { "ANTHROPIC_API_KEY": "sk-ant-synthetic-0000" }\n}\n', { mode: 0o600 })
+    fs.chmodSync(paths.settingsFile, 0o600)
+    const memento = new FakeMemento()
+    const result = await install(paths, opts(memento), () => Promise.resolve(true))
+    assert.equal(result.ok, true)
+    assert.equal(modeOfFile(paths.settingsFile).toString(8), '600', 'the install widened settings.json')
+    const backup = result.ok ? result.backup as string : ''
+    assert.equal(modeOfFile(backup).toString(8), '600', 'the backup holding the key is readable by others')
+    assert.deepEqual(await restore(paths, memento), { ok: true, restored: 'removed' })
+    assert.equal(modeOfFile(paths.settingsFile).toString(8), '600', 'the disconnect widened settings.json')
+
+    // A file kept at 0644 stays 0644: the target's own mode, not a fixed one.
+    const open = scratchDir('bridge-mode-644')
+    const openPaths = pathsIn(open)
+    fs.writeFileSync(openPaths.settingsFile, '{}\n')
+    fs.chmodSync(openPaths.settingsFile, 0o644)
+    assert.equal((await install(openPaths, opts(new FakeMemento()), () => Promise.resolve(true))).ok, true)
+    assert.equal(modeOfFile(openPaths.settingsFile).toString(8), '644')
+
+    // No settings.json yet: the one the install creates is 0600.
+    const fresh = scratchDir('bridge-mode-new')
+    const freshPaths = pathsIn(fresh)
+    assert.equal((await install(freshPaths, opts(new FakeMemento()), () => Promise.resolve(true))).ok, true)
+    assert.equal(modeOfFile(freshPaths.settingsFile).toString(8), '600')
+
+    // The 1.8 move of an older command: the file and its backup the same.
+    const old = scratchDir('bridge-mode-move')
+    const oldPaths = pathsIn(old)
+    const { memento: oldMemento } = oldInstall(old, oldPaths)
+    fs.chmodSync(oldPaths.settingsFile, 0o600)
+    const moved = await migrateBridge(oldPaths, oldMemento, { restricted: false, now: NOW })
+    assert.equal(moved.kind, 'migrated')
+    assert.equal(modeOfFile(oldPaths.settingsFile).toString(8), '600', 'the move widened settings.json')
+    assert.equal(modeOfFile(moved.kind === 'migrated' ? moved.backup as string : '').toString(8), '600')
+    assert.equal(fs.existsSync(`${oldPaths.settingsFile}.token-pace.tmp`), false)
+  } finally {
+    process.umask(umask)
+  }
+})
+
+test('2.1.3 R4-3: only the newest backup of settings.json stays — a connect after a disconnect removes the older copy; a folder of that name is left alone', async () => {
+  const dir = scratchDir('bridge-backups')
+  const paths = pathsIn(dir)
+  fs.writeFileSync(paths.settingsFile, '{\n  "model": "opus"\n}\n')
+  const memento = new FakeMemento()
+  const first = await install(paths, opts(memento), () => Promise.resolve(true))
+  assert.equal(first.ok, true)
+  assert.deepEqual(backupsIn(dir), [path.basename(first.ok ? first.backup as string : '')])
+  assert.deepEqual(await restore(paths, memento), { ok: true, restored: 'removed' })
+  // Something of that name that is no file stays where it is.
+  const folder = path.join(dir, 'settings.json.token-pace-backup-folder')
+  fs.mkdirSync(folder)
+  const second = await install(paths, opts(memento, { now: NOW + 60_000 }), () => Promise.resolve(true))
+  assert.equal(second.ok, true)
+  const newest = path.basename(second.ok ? second.backup as string : '')
+  assert.deepEqual(backupsIn(dir), [path.basename(folder), newest].sort())
+  assert.equal(fs.readFileSync(path.join(dir, newest), 'utf8'), '{\n  "model": "opus"\n}\n')
+})

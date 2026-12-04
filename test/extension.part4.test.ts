@@ -19,9 +19,9 @@ import {
 import { disposeAll } from './helpers/fakeVscode'
 import { Snapshot } from '../src/types'
 import {
-  activateHost, addSyntheticProject, coldStartLines, holdIntervals, HOUR, lazy, LIVE, makeFixture, redateGeminiFixture,
-  REPO, seedSnapshot, settle, sleep, state, T, TIMED_SAVE_MS, waitColdStartLine, waitFor, waitOwnColdStart,
-  wiringEnvironment, writeLines,
+  activateHost, addSyntheticProject, coldStartLines, EXPECTED_BILLABLE, holdIntervals, HOUR, lazy, LIVE, makeFixture,
+  redateGeminiFixture, REPO, seedSnapshot, settle, sleep, state, T, TIMED_SAVE_MS, TOKENS_ITEM, waitColdStartLine,
+  waitFor, waitOwnColdStart, wiringEnvironment, writeLines,
 } from './helpers/extHost'
 
 wiringEnvironment()
@@ -952,4 +952,73 @@ test('2.1.2 C5 (audit T-6): Re-read Token History while a directory of transcrip
     fs.chmodSync(dir, 0o755)
   }
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
+// ---------------------------------------------------------------------------
+// 2.1.3 review round 3 R9-8: two commands and one failure branch the suite never ran
+// ---------------------------------------------------------------------------
+
+test('2.1.3 review round 3 R9-8: Cycle Status Bar Windows writes the next tokenPace.windowSelect of the cycle, says it, and the next run goes on from the value written — all → leading → worstPace, and auto back to all', async () => {
+  const said = (): string[] => state.messages.filter((m) => m.text.startsWith('Token Pace: status bar windows')).map((m) => `${m.kind} ${m.text}`)
+  await activateHost(makeFixture(), REPO)
+  await waitOwnColdStart(state)
+  assert.equal(state.settings.get('tokenPace.windowSelect'), 'all')
+  await state.execute('tokenPace.cycleWindowSelect')
+  await waitFor('the first message', () => said().length === 1)
+  assert.equal(state.settings.get('tokenPace.windowSelect'), 'leading')
+  await state.execute('tokenPace.cycleWindowSelect')
+  await waitFor('the second message', () => said().length === 2)
+  assert.equal(state.settings.get('tokenPace.windowSelect'), 'worstPace')
+  assert.deepEqual(said(), ['info Token Pace: status bar windows — leading.', 'info Token Pace: status bar windows — worstPace.'])
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+
+  await activateHost(makeFixture(), REPO, { settings: { 'tokenPace.windowSelect': 'auto' } })
+  await waitOwnColdStart(state)
+  await state.execute('tokenPace.cycleWindowSelect')
+  await waitFor('the message', () => said().length === 1)
+  assert.equal(state.settings.get('tokenPace.windowSelect'), 'all')
+  assert.deepEqual(said(), ['info Token Pace: status bar windows — all.'])
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
+test('2.1.3 review round 3 R9-8: Show Dashboard opens what tokenPace.dashboard.mode names — the Quick Pick, the markdown document, or the dashboard view — and nothing else', async () => {
+  for (const mode of ['quickPick', 'markdown', 'webview'] as const) {
+    await activateHost(makeFixture(), REPO, { settings: { 'tokenPace.dashboard.mode': mode } })
+    await waitOwnColdStart(state)
+    const count = (): [number, number, number] => [state.quickPickControls.length, state.documents.length,
+      state.executedArgs.filter((c) => c.id === 'tokenPace.dashboard.focus').length]
+    const before = count()
+    await state.execute('tokenPace.showDashboard')
+    const after = count()
+    const opened = after.map((n, i) => n - before[i])
+    assert.deepEqual(opened, mode === 'quickPick' ? [1, 0, 0] : mode === 'markdown' ? [0, 1, 0] : [0, 0, 1], mode)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  }
+})
+
+test('2.1.3 review round 3 R9-8: when the main-thread fallback scan fails too, the log says so and the window stays usable — its bar drawn, a command answered, and Re-read Token History reads every figure', async () => {
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const proto = Aggregator.prototype as unknown as { isGoneFile: (...a: unknown[]) => boolean }
+  const real = proto.isGoneFile
+  let failures = 0
+  proto.isGoneFile = function (this: unknown, ...a: unknown[]): boolean {
+    if (failures === 0) { failures++; throw new Error('synthetic scan failure') }
+    return real.apply(this, a)
+  }
+  try {
+    // Without dist/scanWorker.js: the worker cannot start, the scan falls back to this thread, and that scan throws.
+    await activateHost(makeFixture(), tmpDir('tp-fallback-fails'))
+    await waitFor('the fallback failure', () => state.logText().includes('The fallback failed too: Error: synthetic scan failure'))
+    assert.match(state.logText(), /falling back to the main thread/)
+    await waitFor('the bar after the failed scan', () => !(state.textOf(TOKENS_ITEM) ?? '').includes('reading history'))
+    for (const item of state.live()) assert.doesNotMatch(item.text, /NaN|undefined|Infinity/, `${item.id}: ${item.text}`)
+    await state.execute('tokenPace.showUsageMarkdown')
+    assert.ok(state.documents.length > 0, 'no usage document opened after the failed scan')
+    await state.execute('tokenPace.rescan')
+    await waitFor('the re-read', () => state.textOf(TOKENS_ITEM) === `Σ ${EXPECTED_BILLABLE} · 7d`)
+    assert.equal(failures, 1)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    proto.isGoneFile = real
+  }
 })

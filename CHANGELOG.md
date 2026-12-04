@@ -29,6 +29,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F0, R9-5): CI and the release run a pinned Node patch line, 22.23.x, instead of the newest Node 22:
   four tests hold CLDR 48's date forms, and a Node 22 with a newer CLDR would turn CI and a tag's publish red without
   a change to the code. The line is moved on purpose (docs/development.md, docs/release.md).
+* Review round 3 (F0, R9-8): wiring tests for what the suite never ran — *Cycle Status Bar Windows*, *Show Dashboard*
+  under its three modes, and a window whose fallback scan fails too (the log line, the bar, a command, a re-read).
 
 ## 2.1.2 — <date set at publish>
 

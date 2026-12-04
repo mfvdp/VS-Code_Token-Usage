@@ -35,6 +35,7 @@ const PINNED_LONG: Array<[number, number, string]> = [
   [600098, 120, 'audit B-2: a reply both sides hold open, the re-read at a fork\'s older figures'],
   [1001895, 40, 'F-6: an unfinished reply aged out of the seven days, its last line behind a burst'],
   [2000644, 40, 'L-6: a fork of a reply still being written and the burst — excluded, the documented limit'],
+  [9458, 80, 'review B-2: a day formed before a 2.1.1 window\'s save, read back as hours, folded under a later zone — excluded, the documented limit'],
 ]
 
 /** 2.1.2 C5 (audit T-1): a short batch of longer histories in the suite — fresh seeds, 120 steps each (about 9 s). */

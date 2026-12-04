@@ -276,6 +276,28 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
   /** An hour the table still holds as an hour shows under the configuration of now (a re-read with a raised retention
    *  brings a formed day back as hours — review round 3 R1-7); a folded one keeps the day of the first roll-up to pass it. */
   let hourBuckets = new Set<string>()
+  /**
+   * 2.1.3 FP (review B-2, seed 9458 at 80 steps; seed 7000010 at 120): a 2.1.1 window's save, or a carry over a 2.1.1
+   * snapshot, drops the record of day labels; the next roll-up starts it again only up to the oldest hour it holds as an
+   * hour, so an hour between that and the furthest fold before the save — a day there was formed, then read back as hours
+   * by a carry with a raised hourRetentionDays, or a late line for it read since — is folded under the zone and boundary
+   * of the fold that reaches it, which a later change moves (docs/counting.md). Nothing tells that hour was a day.
+   * Excluded as the zone changes of (b') and (c') are: the days a reply of such an hour can lie on are compared as one.
+   */
+  const unlabelled: Array<[number, number]> = []
+  /** The furthest fold before a 2.1.1 save that the next roll-up has not met yet; null while the record stands. */
+  let labelsDroppedBelow: number | null = null
+  const noteLabelsDropped = (): void => {
+    const formedBelow = rollups.reduce((m, r) => Math.max(m, r.horizon), -Infinity)
+    labelsDroppedBelow = Math.max(labelsDroppedBelow ?? -Infinity, formedBelow)
+  }
+  /** After a roll-up: where the record started again, and the hours above it formed before the save. */
+  const noteLabelsRestarted = (): void => {
+    if (labelsDroppedBelow === null) return
+    const first = (agg.toSnapshot().dayLabels ?? [])[0]
+    if (first !== undefined && first.before < labelsDroppedBelow) unlabelled.push([first.before, labelsDroppedBelow])
+    labelsDroppedBelow = null
+  }
   /** `dayOfHour` goes through Intl; the check asks it for every line after every scan — memoised per hour and config. */
   const dayMemo = new Map<string, string>()
   const dayAt = (h: number, cfg: TimeConfig): string => {
@@ -327,6 +349,10 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
           const h = hourOf(l)
           const day = truthDay(p, h)
           if (hourBuckets.has(`${p}|${h}`) && foldedDay(h) !== day) join(day, foldedDay(h))
+          if (unlabelled.some(([from, to]) => h >= from && h < to)) {
+            for (const r of rollups) join(day, dayAt(h, r.cfg))
+            join(day, dayAt(h, tcfg))
+          }
           if (!want.has(day)) want.set(day, zero())
           addTo(want.get(day)!, l.delta)
         }
@@ -540,7 +566,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     for (const f of files) if (!f.deleted && !readable(f) && f.lines.some((l) => l.seen)) unread[f.provider] = true
     for (const p of PROVIDERS) if (unread[p]) unattributedRisk[p] = true
     const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
-    if (legacy) { delete snap.goneFiles; delete snap.claudeSeen; delete snap.dayLabels }
+    if (legacy) { delete snap.goneFiles; delete snap.claudeSeen; delete snap.dayLabels; noteLabelsDropped() }
     appendSome(between)
     const outBefore = outOf()
     if (rule === 'max') {
@@ -622,6 +648,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     const before = totalsOf(agg)
     trackRollup(now, hourRet, tcfg)
     agg.rollup(now, hourRet, ret, tcfg)
+    noteLabelsRestarted()
     unchanged(before, `the roll-up after the carry (${rule})`)
     checkDays(`the roll-up after the carry (${rule})`)
   }
@@ -691,6 +718,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
         log.push(`rollup ${hourRet}/${ret} ${tcfg.zone}+${tcfg.dayBoundaryHour}`)
         trackRollup(now, hourRet, tcfg)
         agg.rollup(now, hourRet, ret, tcfg)
+        noteLabelsRestarted()
         legacyNoZoneUntilRollup = false
         unchanged(before, 'a roll-up')
         checkDays('a roll-up')
@@ -789,6 +817,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
           delete s.goneFiles; delete s.claudeSeen; delete s.dayLabels
           legacyNoZoneUntilRollup = true
           legacySaved = true
+          noteLabelsDropped()
         }
         agg = restore(s)
         unchanged(before, 'a save and a restore')

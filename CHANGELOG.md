@@ -362,6 +362,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   restore threw, the catch kept the file aside and the window started empty, and the test still passed.
 * Review round 3 (FP, L-6): README.md's first bullet says what `windowSelect`'s default shows — one status bar entry per
   tool, the quota window that needs attention — and that `all` shows every window (it said "an entry per quota window").
+* Review round 3 (FP, B-2): the carry scenarios' invariant (h) (test/helpers/carry.ts) compares as one the days a reply
+  of an hour can lie on when that hour lies between where the record of day labels started again after a 2.1.1 window's
+  save and the furthest fold before it — a day formed there and read back as hours by a carry with a raised
+  `tokenPace.hourRetentionDays` is folded under the zone of the fold that reaches it, and nothing tells it was a day.
+  docs/counting.md says so; test/carryScenario.part2.test.ts pins seed 9458 at 80 steps. A batch of 80 fresh seeds
+  (9401–9480, 80 steps) passes whole.
 * Review round 3 (F4, R7-3): `startPoll`'s `finally` drops the forced and user-action marks a `forcePoll` left while the
   source was in flight — unless a user's fetch met a background one (1.12 B2 rule 2, its test unchanged); two tests of
   test/quotaManager.test.ts count the requests after a reading and after a 429.

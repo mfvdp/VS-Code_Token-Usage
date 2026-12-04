@@ -307,7 +307,10 @@ Switching off and on again changes no total. The hours are compared with the sto
 time zone or day boundary changed since (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, a laptop in another zone)
 counts nothing twice — for days formed by 2.1.2 or later; days formed before, or while a 2.1.1 window saved the
 snapshot, are compared under the zone and boundary of the first roll-up after it, and usage near midnight of such a day
-can be counted twice when the zone or boundary had changed before. The tool rows are dated by the machine's zone when
+can be counted twice when the zone or boundary had changed before. An hour of such a day that the reading reads back as an
+hour (`tokenPace.hourRetentionDays` raised since) is not known to have been a day any more: it is folded under the zone and
+boundary of the roll-up that reaches it, so a zone or boundary changed in between can put its usage on the day beside —
+the totals stay. The tool rows are dated by the machine's zone when
 a line is read, not by these settings: after the machine's zone changed, the tool calls of the hours near midnight
 in the last 90 days can be counted twice in the tool table — the token figures are not affected. After
 `tokenPace.hourRetentionDays` was raised, the days the snapshot had formed between the old and the new horizon come

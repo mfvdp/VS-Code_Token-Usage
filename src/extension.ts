@@ -2664,10 +2664,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
         scanWorker = null
         void worker.terminate().catch(() => undefined)
       }
-      try {
-        history.prune(Date.now())
-        history.save()
-      } catch { /* a lost sample is survivable */ }
+      // 2.1.3 R7-7: only a writer saves the quota history on the way out, as the five-minute save — a follower adds no
+      // sample, so its save could only write back what the leader deleted a moment before (Clear Stored Data) or cut
+      // the shared file to this window's retention.
+      if (role !== 'follower') {
+        try {
+          history.prune(Date.now())
+          history.save()
+        } catch { /* a lost sample is survivable */ }
+      }
       saveStateSync()
     },
   })

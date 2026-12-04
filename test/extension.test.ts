@@ -36,6 +36,7 @@ import { fakeAppServer, pgrepCount, pidAlive, pidGone } from './helpers/fakeAppS
 // Shapes and constants only: agentTree.ts imports nothing, so loading it early reads no setting.
 import { AgentTreeVm, EARLIER_KEY, emptyAgentTree, TreeNode } from '../src/agentTree'
 import type { ViewModel } from '../src/viewModel'
+import { QuotaHistory } from '../src/quotaHistory'
 import { bridgeBlocksDelete, hookMirrorNote } from '../src/storage'
 import { MainRec, Snapshot, STATE_VERSION } from '../src/types'
 import {
@@ -275,6 +276,47 @@ test('a live foreign lease makes the window a follower: no cold scan, no snapsho
 
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
   assert.equal(fs.existsSync(fx.stateFile), false, 'a follower wrote the snapshot on the way out')
+})
+
+test('2.1.3 R7-7 (R4-2): a follower\'s exit does not write the quota history — a file the leading window deleted a moment before (Clear Stored Data) is not written back, nor cut to the follower\'s retention', async () => {
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({
+    pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000,
+  }))
+  // Five daily readings the leading window (30 days) sampled into the shared file, two to six days old.
+  const historyFile = path.join(fx.storage, 'quotaHistory.json')
+  const leader = new QuotaHistory(historyFile, 30)
+  const now = Date.now()
+  for (let i = 0; i < 5; i++) {
+    const at = now - (6 - i) * 24 * HOUR
+    leader.add({
+      source: 'claude', ok: true, fetchedAt: Math.floor(at / 1000), origin: 'poll', planType: null,
+      windows: [{
+        id: 'session:300', kind: 'session', label: '5 h', shortLabel: '5h', model: null, percent: 10 + 10 * i,
+        resetsAt: now + HOUR, windowMinutes: 300, limitReached: false, unlimited: false,
+      }],
+    }, 'fp000001', at)
+  }
+  leader.save()
+  assert.equal(fs.existsSync(historyFile), true)
+
+  const samplesOnDisk = (): number => (JSON.parse(fs.readFileSync(historyFile, 'utf8')) as { samples: unknown[] }).samples.length
+  const onDisk = samplesOnDisk()
+  assert.ok(onDisk >= 5, `${onDisk}`)
+
+  // A follower with a retention of one day, as a workspace's value would have given it: its exit cuts nothing.
+  await activateHost(fx, REPO, { settings: { 'tokenPace.quotaHistoryDays': 1 } })
+  await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.equal(samplesOnDisk(), onDisk, 'the follower cut the shared quota history to its own retention')
+
+  // The leading window's Clear Stored Data → Quota history deletes the file; the follower closes before its reload.
+  await activateHost(fx, REPO)
+  await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+  fs.rmSync(historyFile)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  assert.equal(fs.existsSync(historyFile), false, 'the follower wrote the deleted quota history back on its way out')
 })
 
 test('1.13 B7 (c): a follower takes the lease over at its next check once the leader\'s process is gone, and its quota manager then starts its own standing connection — the fake app-server, one child, ended with the window (§0a.4, §7a Q20; 1.12 A1 rule 2)', async (t) => {

@@ -62,7 +62,13 @@
         "tokenPace.showProjectNames",
         "tokenPace.hourRetentionDays",
         "tokenPace.retentionDays",
-        "tokenPace.leaderElection"
+        "tokenPace.leaderElection",
+        "tokenPace.quotaHistoryDays",
+        "tokenPace.pollIntervalMinutes",
+        "tokenPace.claudeQuotaSources",
+        "tokenPace.codexQuotaSources",
+        "tokenPace.timezone",
+        "tokenPace.dayBoundaryHour"
       ]
     },
     "virtualWorkspaces": {
@@ -525,7 +531,8 @@
             "type": "string",
             "order": 8,
             "default": "system",
-            "markdownDescription": "%config.timezone.description%"
+            "markdownDescription": "%config.timezone.description%",
+            "scope": "machine"
           },
           "tokenPace.dayBoundaryHour": {
             "type": "number",
@@ -533,7 +540,8 @@
             "default": 0,
             "minimum": 0,
             "maximum": 23,
-            "markdownDescription": "%config.dayBoundaryHour.description%"
+            "markdownDescription": "%config.dayBoundaryHour.description%",
+            "scope": "machine"
           },
           "tokenPace.planName": {
             "type": "object",
@@ -1263,7 +1271,8 @@
             "default": 30,
             "minimum": 5,
             "maximum": 1440,
-            "markdownDescription": "%config.pollIntervalMinutes.description%"
+            "markdownDescription": "%config.pollIntervalMinutes.description%",
+            "scope": "machine"
           },
           "tokenPace.claudeQuotaSources": {
             "type": "array",
@@ -1290,7 +1299,8 @@
                 "%config.claudeQuotaSources.enum.poll%"
               ]
             },
-            "markdownDescription": "%config.claudeQuotaSources.description%"
+            "markdownDescription": "%config.claudeQuotaSources.description%",
+            "scope": "machine"
           },
           "tokenPace.codexQuotaSources": {
             "type": "array",
@@ -1314,7 +1324,8 @@
                 "%config.codexQuotaSources.enum.poll%"
               ]
             },
-            "markdownDescription": "%config.codexQuotaSources.description%"
+            "markdownDescription": "%config.codexQuotaSources.description%",
+            "scope": "machine"
           },
           "tokenPace.claudeQuotaFile": {
             "type": "string",
@@ -1471,7 +1482,8 @@
             "default": 30,
             "minimum": 0,
             "maximum": 90,
-            "markdownDescription": "%config.quotaHistoryDays.description%"
+            "markdownDescription": "%config.quotaHistoryDays.description%",
+            "scope": "machine"
           },
           "tokenPace.attribution": {
             "type": "string",

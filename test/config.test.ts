@@ -766,10 +766,14 @@ test('2.0 P7 (§3 B7 rules 2–4, 8): the manifest offers Gemini CLI wherever a 
   for (const k of ['gemini', 'gemini cli', 'google']) assert.ok(manifest.keywords.includes(k), k)
 })
 
+// 2.1.3 (pinned and changed, R4-2, R4-9): six more — the quota history's retention prunes the shared quotaHistory.json,
+// the zone and the day boundary decide into which day the leader folds the shared snapshot's hours, and the interval and
+// the two source lists decide how often (and whether) the consented fetch sends the token.
 test('2.1.1 audit A3-3: the settings that rewrite the shared snapshot or its writer are machine-scoped and restricted in untrusted workspaces — a cloned repository\'s .vscode/settings.json cannot fold, delete or re-key the history', () => {
   const shared = [
     'tokenPace.attribution', 'tokenPace.showProjectNames', 'tokenPace.hourRetentionDays', 'tokenPace.retentionDays',
-    'tokenPace.leaderElection',
+    'tokenPace.leaderElection', 'tokenPace.quotaHistoryDays', 'tokenPace.pollIntervalMinutes',
+    'tokenPace.claudeQuotaSources', 'tokenPace.codexQuotaSources', 'tokenPace.timezone', 'tokenPace.dayBoundaryHour',
   ]
   for (const key of shared) assert.equal(properties[key].scope, 'machine', `${key} must be machine-scoped`)
   const caps = (readManifest<{ capabilities: { untrustedWorkspaces: { supported: unknown; restrictedConfigurations?: string[]; description?: string } } }>()).capabilities

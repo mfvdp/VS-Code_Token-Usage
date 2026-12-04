@@ -53,6 +53,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   error and a `Retry-After` of a second or two was asked again at every 30-second quota tick — 120 requests an hour
   instead of the backoff's one after 10 minutes, and past the *at most every 30 minutes* the network consent names. A
   `Retry-After` shorter than the backoff no longer shortens it; a longer one is still taken, up to 6 hours.
+* A window that followed another wrote the quota history when it closed: right after *Clear Stored Data… → Quota
+  history* in the leading window it put every deleted reading back, and with a shorter `tokenPace.quotaHistoryDays` in
+  its workspace it cut the readings of every window to that length for good. Only the window that fetches writes the
+  quota history now, on its way out as every five minutes.
 
 ### Changed
 
@@ -76,6 +80,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   Carbon $4 per million input tokens, $0.20 cached and $20 output, Gemini 4 Neon $3 / $0.15 / $15, Gemini 4 Hydrogen
   $1.50 / $0.075 / $7.50, and the deprecated Gemini 4 Argon at $4 / $0.20 / $20, which from 15 December 2026 routes to
   Gemini 4 Carbon at Carbon's rates.
+* **A workspace can no longer change six more settings that act on what every window shares.**
+  `tokenPace.quotaHistoryDays` (it cuts the shared quota history), `tokenPace.timezone` and `tokenPace.dayBoundaryHour`
+  (the leading window folds the shared history's hours into the days they give), `tokenPace.pollIntervalMinutes`,
+  `tokenPace.claudeQuotaSources` and `tokenPace.codexQuotaSources` (how often, and whether, the fetch you allowed is
+  made) are machine-scoped, and in Restricted Mode no workspace value of them applies: a cloned repository's
+  `.vscode/settings.json` could delete up to 90 days of quota readings or make the fetch six times as frequent. A value
+  you set in a workspace's settings stops applying; set it in your user settings.
 
 ### Internal
 
@@ -163,6 +174,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`max(backoff, min(header, RETRY_AFTER_MAX_S))`); test/poller.test.ts holds a 1-s, a 0.001-s, a 30-s and a 120-s
   header to the first backoff (the A2-8 test's short case pinned and changed to 5400 s), and test/quotaManager.test.ts
   an hour of 30-s ticks against a stand-in 429 to at most six requests.
+* Review round 3 (F4, R4-2, R4-9, R7-7): the six settings carry `"scope": "machine"` and stand in
+  `restrictedConfigurations`; the A3-3 test of test/config.test.ts lists them (pinned and changed). The teardown's
+  quota-history prune and save run only when the window is no follower, as the five-minute save; test/extension.test.ts
+  holds a follower with a one-day retention that cuts nothing and one whose file the leader deleted that writes
+  nothing back.
 
 ## 2.1.2 — <date set at publish>
 

@@ -413,6 +413,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   quota history a whole-page push is 451 KB instead of 623 KB, and the history section's fragment 1.4 KB instead of
   172 KB.
 
+* Review round 3 (F3, R2-3): the status bar assigns an item's property only when it changed since the item's last frame,
+  and shows an item once, when it is made — VS Code sends the whole entry to the window at every assignment, and every
+  property of every item was assigned every second (12 a second, 4 KB of tooltip markdown, in an idle window). One
+  frame builds each provider's usage table and the price line once instead of once per item (15 sums over the buckets
+  instead of 55 with nine entries; a median 3.2 ms instead of 10 ms).
+
 ## 2.1.2 — <date set at publish>
 
 ### Fixed

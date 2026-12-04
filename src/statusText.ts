@@ -185,6 +185,12 @@ export interface RenderContext extends StatusTextInput {
   pricing: PricingOptions
   /** Synthetic data: the preview must never look like a reading. */
   preview: boolean
+  /**
+   * 2.1.3 F3 (review R2-3): the tooltip parts one frame asks for more than once — a provider's usage table (each of its
+   * window items, the tokens and the cost item print it) and the price line —, built once per context. A context is one
+   * call's (`buildItems`, `previewItems`), so no part outlives the input it was built from.
+   */
+  memo: Map<string, string[]>
 }
 
 export function makeContext(input: StatusTextInput, preview = false): RenderContext {
@@ -197,7 +203,19 @@ export function makeContext(input: StatusTextInput, preview = false): RenderCont
       unknownModel: input.cfg.unknownModelPricing,
     },
     preview,
+    memo: new Map(),
   }
+}
+
+/** A part of this frame's tooltips, built once per context (2.1.3 F3, R2-3); the caller copies it out with a spread. */
+function memoised(ctx: RenderContext, key: string, build: () => string[]): string[] {
+  // A context a caller assembled by hand (a test) has no memo: built every time, as before.
+  if (!(ctx.memo instanceof Map)) return build()
+  const kept = ctx.memo.get(key)
+  if (kept !== undefined) return kept
+  const made = build()
+  ctx.memo.set(key, made)
+  return made
 }
 
 // ---------------------------------------------------------------------------
@@ -866,6 +884,10 @@ function billableOf(ctx: RenderContext, from: string, to: string, source: Source
 }
 
 function usageTable(source: Source, ctx: RenderContext): string[] {
+  return memoised(ctx, `usage|${source}`, () => usageTableOf(source, ctx))
+}
+
+function usageTableOf(source: Source, ctx: RenderContext): string[] {
   const days = lastDays(30, ctx.now, ctx.tcfg)
   const today = days[days.length - 1]
   const week = days[Math.max(0, days.length - 7)]
@@ -962,6 +984,10 @@ function provenanceLine(ctx: RenderContext, hasQuota: boolean): string {
  * the tooltip prints: "checked later" only for a row of theirs (a Codex tooltip names no Claude model).
  */
 function priceLine(ctx: RenderContext, sources: readonly Source[]): string[] {
+  return memoised(ctx, `price|${sources.join(',')}`, () => priceLineOf(ctx, sources))
+}
+
+function priceLineOf(ctx: RenderContext, sources: readonly Source[]): string[] {
   if (!ctx.cfg.showCost) return []
   const later = laterChecksText(sources)
   const custom = isCustomPricing(ctx.pricing)

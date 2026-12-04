@@ -702,6 +702,14 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   buckets, a write every 300 ms for 20 s: 44 view-model builds and 2.4–2.8 s of CPU before, 4 builds and 1.0 s after. The
   dashboard's context, prompt-cache and quota cards follow such a write up to five seconds later; a finished fetch, a
   message of the page and a setting still rebuild the model at once.
+* **The status bar hands over what moved (2.1.3).** The bar is drawn every second, and VS Code sends an item's whole
+  entry — text, tooltip markdown, command, colours — to the window at every assignment of one of its properties, equal
+  or not. `StatusBar.render` (`src/statusbar.ts`) keeps the model each item last drew and assigns a property only when
+  it differs, and shows an item once, when it is made; and one frame builds each provider's usage table and the price
+  line once (`RenderContext.memo` in `src/statusText.ts`), where every window item, the tokens and the cost item built
+  them again. In the fake host, a leading window idle for a minute: 720 property assignments and 256 KB of tooltip
+  markdown before, none after. One frame with full tooltips and nine entries on 2,326 buckets: 55 sums over the
+  buckets and a median 10 ms before, 15 and 3.2 ms after.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

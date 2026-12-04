@@ -695,7 +695,7 @@ test('the token item follows summary.period and summary.scope', () => {
 })
 
 test('cost is an estimate, zero is a dash, unpriced tokens carry a warning', () => {
-  const withCost = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'] })
+  const withCost = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'], 'tokenPace.windowSelect': 'all' })
   const cost = buildItems(input({ cfg: withCost })).find((m) => m.id === 'tokenPace.cost')
   assert.equal(cost?.text, '~$2.46 · today')
 
@@ -711,7 +711,7 @@ test('cost is an estimate, zero is a dash, unpriced tokens carry a warning', () 
 })
 
 test('2.0 §3 B3 rule 3: long-context tokens without a published long-context rate are named under the cost table and mark the cost a lower bound — beside the fast-mode ones, in German too', () => {
-  const withCost = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'] })
+  const withCost = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'], 'tokenPace.windowSelect': 'all' })
   const long: UsageSource = {
     ...fakeAgg(),
     cost: () => ({
@@ -2211,4 +2211,135 @@ test('2.1.1 audit A4-12: a budget label is printed as text in the tooltip — a 
   assert.equal(md.includes('<img'), false, md)
   const plain = budgetTooltip([budget()], ctx)
   assert.ok(plain.includes('- All providers · this month: ~$84.00 of $200.00 · 42 %'), plain)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1.3 review round 3, F3 (R2-3): the bar hands VS Code only what moved
+// ---------------------------------------------------------------------------
+
+/** Every property VS Code's StatusBarItem sends to the window on assignment, recorded per item, and every show(). */
+const SENT_FIELDS = ['name', 'text', 'accessibilityInformation', 'tooltip', 'backgroundColor', 'color', 'command'] as const
+
+function recordingBar(): { sets: Array<{ id: string; field: string; value: unknown }>; shows: string[]; restore(): void } {
+  const sets: Array<{ id: string; field: string; value: unknown }> = []
+  const shows: string[] = []
+  const saved = VSCODE_STUB.window
+  VSCODE_STUB.window = {
+    ...saved,
+    createStatusBarItem: (id: string, alignment: number, priority: number) => {
+      const values: Record<string, unknown> = {}
+      const it: Record<string, any> = { id, alignment, priority, disposed: false,
+        show() { shows.push(id) }, dispose() { this.disposed = true } }
+      for (const field of SENT_FIELDS) {
+        Object.defineProperty(it, field, {
+          get: () => values[field],
+          set: (value: unknown) => { values[field] = value; sets.push({ id, field, value }) },
+        })
+      }
+      return it
+    },
+  }
+  return { sets, shows, restore: () => { VSCODE_STUB.window = saved } }
+}
+
+/** A property's value as VS Code compares nothing: the markdown's source, a colour's id, anything else as JSON. */
+function sentForm(v: unknown): string {
+  if (v && typeof v === 'object' && 'value' in (v as object)) return `md:${String((v as { value: unknown }).value)}`
+  if (v && typeof v === 'object' && 'id' in (v as object)) return `color:${String((v as { id: unknown }).id)}`
+  return JSON.stringify(v) ?? 'undefined'
+}
+
+test('2.1.3 F3 (R2-3): a minute of frames with readings that do not move hands VS Code each property only when it changed, and shows each item once', () => {
+  const { StatusBar } = loadStatusBar()
+  const rec = recordingBar()
+  try {
+    const bar = new StatusBar()
+    const agg = fakeAgg() as unknown as Parameters<typeof bar.update>[0]['agg']
+    const two = state({ windows: [win(), win({ id: 'weekly_all:10080', kind: 'weekly', label: '7 d', shortLabel: '7d', percent: 69, windowMinutes: 10080, resetsAt: NOW + 6 * 24 * HOUR })] })
+    const frame = (at: number): void => bar.update({ ...input({ quotas: [two], now: at, cfg: cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'], 'tokenPace.windowSelect': 'all' }) }), agg })
+    frame(NOW)
+    const items = new Set(rec.sets.map((s) => s.id))
+    assert.ok(items.size >= 4, [...items].join())
+    const first = rec.sets.length
+    // Every property of every item once, on creation.
+    assert.equal(first, items.size * SENT_FIELDS.length)
+    assert.deepEqual([...rec.shows].sort(), [...items].sort())
+    // A minute of the one-second tick: the readings, the figures and the settings unchanged; only the clock moves.
+    for (let i = 1; i <= 60; i++) frame(NOW + i * 1000)
+    const later = rec.sets.slice(first)
+    // Before 2.1.3 every frame assigned all seven: 60 × 7 per item.
+    assert.ok(later.length <= items.size * 4, `${later.length} assignments in a minute for ${items.size} items: ${later.map((s) => `${s.id}.${s.field}`).join(' ')}`)
+    // None of them hands VS Code what it already has: each carries a value the property did not hold.
+    const held = new Map<string, string>()
+    for (const s of rec.sets) {
+      const key = `${s.id}.${s.field}`
+      const form = sentForm(s.value)
+      assert.notEqual(held.get(key), form, `${key} assigned the value it held`)
+      held.set(key, form)
+    }
+    // The countdown that moved did reach the bar.
+    assert.ok(later.some((s) => s.field === 'text'), 'no text moved within a minute of a 3 h 30 min countdown')
+    assert.deepEqual([...rec.shows].sort(), [...items].sort(), 'show() after the item was made')
+    bar.dispose()
+  } finally {
+    rec.restore()
+  }
+})
+
+test('2.1.3 F3 (R2-3): a frame that changed nothing assigns nothing, and a change of the figures reaches the tooltip at the next frame', () => {
+  const { StatusBar } = loadStatusBar()
+  const rec = recordingBar()
+  try {
+    const bar = new StatusBar()
+    const agg = fakeAgg()
+    const show = cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens'] })
+    bar.update({ ...input({ cfg: show }), agg: agg as never })
+    const first = rec.sets.length
+    // The same frame again: nothing.
+    bar.update({ ...input({ cfg: show }), agg: agg as never })
+    assert.equal(rec.sets.length, first)
+    // More usage: the tokens item's text and tooltip (and the quota window's tooltip, whose table prints it) follow.
+    const more: UsageSource = {
+      sum: (from, to, tcfg, filter) => { const b = agg.sum(from, to, tcfg, filter); return { ...b, output: b.output * 2 } },
+      cost: agg.cost,
+    }
+    bar.update({ ...input({ cfg: show }), agg: more as never })
+    const moved = rec.sets.slice(first)
+    const tip = moved.find((s) => s.id === 'tokenPace.tokens' && s.field === 'tooltip')
+    assert.ok(tip, moved.map((s) => `${s.id}.${s.field}`).join(' '))
+    assert.ok(String((tip.value as { value: string }).value).includes('420K'), String((tip.value as { value: string }).value))
+    assert.equal(moved.some((s) => s.field === 'command' || s.field === 'name' || s.field === 'color'), false,
+      moved.map((s) => `${s.id}.${s.field}`).join(' '))
+    bar.dispose()
+  } finally {
+    rec.restore()
+  }
+})
+
+test('2.1.3 F3 (R2-3): one frame builds each provider\'s usage table once, however many of its items print it', () => {
+  const calls: string[] = []
+  const agg = fakeAgg()
+  const counting: UsageSource = {
+    sum: (from, to, tcfg, filter) => { calls.push(`${from}..${to} ${filter?.source ?? '*'}`); return agg.sum(from, to, tcfg, filter) },
+    cost: agg.cost,
+  }
+  const three = state({ windows: [
+    win(),
+    win({ id: 'weekly_all:10080', kind: 'weekly', label: '7 d', shortLabel: '7d', percent: 69, windowMinutes: 10080, resetsAt: NOW + 6 * 24 * HOUR }),
+    win({ id: 'weekly_scoped:10080:fable', kind: 'weekly', label: '7 d · Fable', shortLabel: 'Fable 7d', percent: 12, windowMinutes: 10080, resetsAt: NOW + 6 * 24 * HOUR }),
+  ] })
+  const frame = input({ quotas: [three], agg: counting, cfg: cfg({ 'tokenPace.statusBar.show': ['claudeQuota', 'tokens', 'cost'], 'tokenPace.windowSelect': 'all' }) })
+  const items = buildItems(frame)
+  assert.equal(items.length, 5, items.map((m) => m.id).join())
+  // The table's 7- and 30-day rows are asked of the aggregator nowhere else: each once per provider and frame. Before
+  // 2.1.3 the three window items, the tokens item and the cost item each built Claude's table again (five times each).
+  const ranges = calls.filter((c) => !/^(\S+)\.\.\1 /.test(c))
+  assert.ok(ranges.length > 0, calls.join(' | '))
+  assert.deepEqual(ranges, [...new Set(ranges)], ranges.join(' | '))
+  for (const src of ['claude', 'codex', 'gemini']) assert.equal(ranges.filter((c) => c.endsWith(` ${src}`)).length, 2, src)
+  // Another frame, a context of its own, the very same tooltips.
+  for (const m of items) {
+    const alone = buildItems(frame).find((x) => x.id === m.id)
+    assert.equal(alone?.tooltipMarkdown, m.tooltipMarkdown, m.id)
+  }
 })

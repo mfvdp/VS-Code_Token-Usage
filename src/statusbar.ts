@@ -51,11 +51,15 @@ function markdown(src: string): vscode.MarkdownString {
   return m
 }
 
-/** One live item plus the two properties that can only be set when it is created. */
+/**
+ * One live item plus the two properties that can only be set when it is created, and (2.1.3 F3, review R2-3) the model
+ * it last drew — a property is handed to VS Code again only when it differs from it.
+ */
 interface Entry {
   item: vscode.StatusBarItem
   alignment: vscode.StatusBarAlignment
   priority: number
+  last: ItemModel | null
 }
 
 export class StatusBar implements vscode.Disposable {
@@ -113,24 +117,35 @@ export class StatusBar implements vscode.Disposable {
         map.delete(m.id)
         entry = undefined
       }
+      const created = !entry
       if (!entry) {
-        entry = { item: vscode.window.createStatusBarItem(m.id, alignment, priority), alignment, priority }
+        entry = { item: vscode.window.createStatusBarItem(m.id, alignment, priority), alignment, priority, last: null }
         map.set(m.id, entry)
       }
       const it = entry.item
-      it.name = m.name
-      it.text = m.text
+      // 2.1.3 F3 (review R2-3): the bar is drawn every second, and VS Code sends an item's whole entry — its tooltip's
+      // markdown, its command, its colours — to the window at every assignment, equal or not. A property is assigned
+      // when the item is new or its value moved since the model this item last drew; a countdown moves its text once a
+      // minute, so the bar's traffic follows.
+      const last = entry.last
+      if (!last || last.name !== m.name) it.name = m.name
+      if (!last || last.text !== m.text) it.text = m.text
       // 1.8 A7: an item whose text is too short to say what it is (`$(watch) cache 4m`) carries the
-      // words a screen reader says instead; every other item is read by its text, as before. Set on
-      // every render, so an id that loses its words loses them on the bar too. The item keeps `name`.
-      it.accessibilityInformation = m.ariaLabel ? { label: m.ariaLabel } : undefined
-      it.tooltip = m.tooltipMarkdown === '' ? undefined : markdown(m.tooltipMarkdown)
+      // words a screen reader says instead; every other item is read by its text, as before. Set
+      // whenever it changes, so an id that loses its words loses them on the bar too. The item keeps `name`.
+      if (!last || last.ariaLabel !== m.ariaLabel) it.accessibilityInformation = m.ariaLabel ? { label: m.ariaLabel } : undefined
+      if (!last || last.tooltipMarkdown !== m.tooltipMarkdown) it.tooltip = m.tooltipMarkdown === '' ? undefined : markdown(m.tooltipMarkdown)
       // Either an alarm background or a coloured foreground, never both: once a background
       // is set the workbench replaces the foreground and discards `color` silently.
-      it.backgroundColor = m.alarm ? new vscode.ThemeColor(ALARM_BACKGROUND) : undefined
-      it.color = m.alarm || m.colorId === null ? undefined : new vscode.ThemeColor(m.colorId)
-      it.command = commandOf(m)
-      it.show()
+      if (!last || last.alarm !== m.alarm || last.colorId !== m.colorId) {
+        it.backgroundColor = m.alarm ? new vscode.ThemeColor(ALARM_BACKGROUND) : undefined
+        it.color = m.alarm || m.colorId === null ? undefined : new vscode.ThemeColor(m.colorId)
+      }
+      // A command with arguments is an object whose title is the item's name: it is made again when either moves.
+      if (!last || last.command !== m.command || !sameArgs(last.commandArgs, m.commandArgs)
+        || (hasArgs(m) && last.name !== m.name)) it.command = commandOf(m)
+      if (created) it.show()
+      entry.last = m
     }
     for (const [id, entry] of [...map]) {
       if (seen.has(id)) continue
@@ -148,6 +163,17 @@ export class StatusBar implements vscode.Disposable {
 
 function alignmentOf(cfg: Config): vscode.StatusBarAlignment {
   return cfg.alignment === 'right' ? vscode.StatusBarAlignment.Right : vscode.StatusBarAlignment.Left
+}
+
+function hasArgs(m: ItemModel): boolean {
+  return Array.isArray(m.commandArgs) && m.commandArgs.length > 0
+}
+
+/** Whether two models' command arguments are the same — compared as their JSON, as VS Code passes them on. */
+function sameArgs(a: unknown[] | undefined, b: unknown[] | undefined): boolean {
+  const none = (x: unknown[] | undefined): boolean => !Array.isArray(x) || x.length === 0
+  if (none(a) || none(b)) return none(a) && none(b)
+  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 function commandOf(m: ItemModel): string | vscode.Command | undefined {

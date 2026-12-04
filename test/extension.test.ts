@@ -489,7 +489,6 @@ const SAVED_ENV: Record<string, string | undefined> = {}
 const ENV_KEYS = ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'CLAUDE_SECURESTORAGE_CONFIG_DIR']
 
 let fixture: Fixture
-let workerFingerprint: string[] = []
 
 before(() => {
   fixture = makeFixture()
@@ -586,7 +585,6 @@ test('activation reads the synthetic transcripts, fills the status bar and relea
   // Two Claude models plus one Codex model, all in the same hour.
   assert.equal(snap.buckets.length, 3)
   assert.equal(Object.keys(snap.cursors).length, 2)
-  workerFingerprint = bucketFingerprint(fixture.stateFile)
 
   // --- commands -------------------------------------------------------------
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')) as {
@@ -696,6 +694,15 @@ test('activation reads the synthetic transcripts, fills the status bar and relea
 })
 
 test('without dist/scanWorker.js the main-thread fallback produces the same counts', async () => {
+  // 2.1.3 review round 3 R9-3: the worker run to compare against is this test's own — it took the fingerprint the first
+  // test left in a module variable, and failed alone (a name pattern, a split of the file, another order).
+  const viaWorker = makeFixture()
+  await activateHost(viaWorker, REPO)
+  await waitOwnColdStart(state, 'the worker scan')
+  assert.doesNotMatch(state.logText(), /falling back to the main thread/, 'the comparison run did not scan in the worker')
+  const workerFingerprint = bucketFingerprint(viaWorker.stateFile)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+
   const fx = makeFixture()
   const bare = tmpDir('tp-noext')
   await activateHost(fx, bare)

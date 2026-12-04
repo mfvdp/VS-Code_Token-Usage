@@ -12,6 +12,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   start's roll-up had folded into a day once those hours were older than the 45 days of hourly detail. The test now
   moves the copied recordings to its own clock; test/clockAhead.test.ts runs every test that copies the dated fixture
   once more with the clock and the file times 400 days ahead (the preload test/helpers/dateShift.cjs).
+* Review round 3 (F0, R9-3): the wiring test's main-thread fallback test makes its own worker run to compare against;
+  it read a fingerprint the first test left in a module variable and failed when run alone.
 
 ## 2.1.2 — <date set at publish>
 

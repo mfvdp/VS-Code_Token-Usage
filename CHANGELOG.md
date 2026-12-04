@@ -418,6 +418,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   property of every item was assigned every second (12 a second, 4 KB of tooltip markdown, in an idle window). One
   frame builds each provider's usage table and the price line once instead of once per item (15 sums over the buckets
   instead of 55 with nine entries; a median 3.2 ms instead of 10 ms).
+* Review round 3 (F3, R2-4): a window that starts as a follower reads and restores the token snapshot and the reset
+  history once, and builds the view model once — it read both files twice and built the model three times (on a 5.4 MB
+  snapshot: 10.9 MB read and 645–685 ms to activation before, 5.4 MB and 298–319 ms after). A follower's reload reads
+  the reset history again only when its file changed.
 
 ## 2.1.2 — <date set at publish>
 

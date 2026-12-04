@@ -463,6 +463,76 @@ test('2.1.1 audit A6-4: a follower reads the token snapshot again only when stat
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
 })
 
+test('2.1.3 F3 (R2-4): a follower\'s activation reads and restores the token snapshot once and builds the view model once; a write of quota.json alone reads neither the snapshot nor the quota history again, a write of the history reads it', async () => {
+  const { DashboardProvider } = require('../src/dashboard') as typeof import('../src/dashboard')
+  const fx = makeFixture()
+  await seedSnapshot(fx, 8)
+  const historyFile = path.join(fx.storage, 'quotaHistory.json')
+  fs.writeFileSync(historyFile, JSON.stringify({ version: 1, samples: [] }))
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const realRead = nodeFs.readFileSync
+  const reads = { state: 0, history: 0 }
+  nodeFs.readFileSync = function (this: unknown, ...args: unknown[]): unknown {
+    if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(fx.stateFile)) reads.state++
+    if (typeof args[0] === 'string' && path.resolve(args[0]) === path.resolve(historyFile)) reads.history++
+    return (realRead as (...a: unknown[]) => unknown).apply(this, args)
+  } as typeof fs.readFileSync
+  const builds = spyMethod(DashboardProvider.prototype as unknown as Record<string, unknown>, 'update')
+  try {
+    await activateHost(fx, REPO)
+    // The activation as a whole — the restore before the role was known, the role, the first frame —, synchronous.
+    assert.match(state.logText(), /Role: single → follower/)
+    assert.deepEqual({ ...reads, builds: builds.count() }, { state: 1, history: 1, builds: 1 })
+    // The follower shows the leader's snapshot: its usage is on the bar.
+    await waitFor('the follower\'s figures', () => String(state.textOf(TOKENS_ITEM) ?? '').startsWith('Σ'))
+    await sleep(1_500)
+    reads.state = 0
+    reads.history = 0
+    // A quota poll of the leader: quota.json alone.
+    fs.writeFileSync(path.join(fx.storage, 'quota.json'), JSON.stringify({}))
+    await sleep(1_600)
+    assert.deepEqual(reads, { state: 0, history: 0 }, 'a write of quota.json made the follower read the snapshot or the history again')
+    // The leader's history save: the history is read, the snapshot is not.
+    fs.writeFileSync(historyFile, JSON.stringify({ version: 1, samples: [] }) + ' ')
+    await waitFor('the follower read the new history', () => reads.history > 0)
+    assert.equal(reads.state, 0)
+  } finally {
+    nodeFs.readFileSync = realRead
+    builds.restore()
+  }
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+})
+
+test('2.1.3 F3 (R2-4): a window that finds another window\'s lease at its start but gets the lease after all restores the snapshot again under the leader\'s rule — a 1.13 snapshot under session is read again, the log says why once, the figures are the transcripts\'', async () => {
+  const { Lease } = require('../src/lease') as typeof import('../src/lease')
+  const proto = Lease.prototype as unknown as { tryAcquire: (now?: number) => boolean }
+  const realAcquire = proto.tryAcquire
+  const fx = makeFixture()
+  const seeded = await seedSnapshot(fx, 8)
+  fs.writeFileSync(fx.stateFile, JSON.stringify({ ...seeded, version: 8, attribution: 'session' as const }))
+  // The other window's lease stands when the activation looks; by the role's own check it is gone (its process ended).
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  let first = true
+  proto.tryAcquire = function (this: unknown, ...a: unknown[]): boolean {
+    if (first) { first = false; return true }
+    return (realAcquire as (...x: unknown[]) => boolean).apply(this, a)
+  }
+  try {
+    const host = await activateHost(fx, REPO, { settings: { 'tokenPace.attribution': 'session' } })
+    assert.match(state.logText(), /Role: single → leader/)
+    await waitOwnColdStart(state)
+    assert.equal(state.log.filter((l) => l.message.includes('The per-project figures of 1.14 need one re-read of the transcripts.')).length, 1)
+    assert.ok(coldStartLines(state) > host.coldLinesAtStart)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    const after = JSON.parse(fs.readFileSync(fx.stateFile, 'utf8')) as Snapshot
+    assert.equal(after.version, 9)
+    assert.ok(after.buckets.length > 0 && after.buckets.every((b) => typeof b.project === 'string'))
+  } finally {
+    proto.tryAcquire = realAcquire
+  }
+})
+
 test('2.1.1 audit A3-5: a token snapshot that is cut short, or of a version this build does not read, is kept as state.json.unreadable-<ms> before the transcripts are read again, and the log says so; a readable one is left alone', async () => {
   for (const [content, why] of [
     ['{"version":9,"buckets":[{"hour":1', 'it does not parse'],

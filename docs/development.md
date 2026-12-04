@@ -710,6 +710,14 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   them again. In the fake host, a leading window idle for a minute: 720 property assignments and 256 KB of tooltip
   markdown before, none after. One frame with full tooltips and nine entries on 2,326 buckets: 55 sums over the
   buckets and a median 10 ms before, 15 and 3.2 ms after.
+* **A following window reads its files once at its start (2.1.3).** A window that finds another window's live lease
+  when it starts (`Lease.heldByAnother` in `src/lease.ts`, which writes nothing) restores the token snapshot it just
+  read under the follower's rule, and its first reload keeps that restore while `state.json` is the file it read; the
+  reset history is read again only when `quotaHistory.json` changed since the last read; and the window's first frame
+  is the one view-model build of its start. It read `state.json` and `quotaHistory.json` twice and built the model
+  three times. A window that gets the lease after all restores the snapshot again under the leader's rule. In the fake
+  host on a 5.4 MB synthetic snapshot and a 640 KB reset history: 10.9 MB and 1.3 MB read and 645–685 ms to
+  `activate()` before, 5.4 MB and 0.6 MB and 298–319 ms after.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

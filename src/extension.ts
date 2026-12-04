@@ -439,6 +439,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   }
 
   // --------------------------------------------------------------- core objects
+  // 2.1.3 F3 (review R2-4): the snapshot's stamp before it is read — a change after this stamp is a reload's business.
+  const storedStamp = fileStamp(paths.state)
   const stored = loadSnapshot(paths.state)
   // 2.1.1 audit A3-5: a snapshot that is there but cannot be used — cut short, or of a version this build does not read
   // (a later build's, after a downgrade) — is rebuilt from the transcripts and saved over; the history older than them
@@ -474,7 +476,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       return restore(undefined)
     }
   }
-  let agg = restoredOrKept(stored, (s) => restoreAgg(s))
+  /**
+   * 2.1.3 F3 (review R2-4): a window that will follow — another window's live lease stands — restores the stored state
+   * as a follower does, and the follower's first reload takes that restore when `state.json` is still the file it was
+   * read from (`restoredAtLoad`): a follower's activation parsed and restored a 5 MB snapshot twice. The role is decided
+   * later (`updateRole`); a window that leads after all goes on as after a takeover — `becomeLeader` restores the stored
+   * state again under the leader's rule wherever the follower's restore kept something the leader's would not.
+   */
+  const followerAtLoad = cfg.leaderElection && new Lease(paths.leader).heldByAnother()
+  let restoredAtLoad: string | null = followerAtLoad ? storedStamp : null
+  let agg = restoredOrKept(stored, followerAtLoad ? restoreFollowerAgg : (s) => restoreAgg(s))
   /**
    * 2.1.2 C1 (audit A3-2): the stored history a re-read of every transcript has to keep — the snapshot before an
    * attribution switch (none → project or session), a names switch (hash → basename) or the same change found at a
@@ -490,6 +501,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   let snapshotBytes = fileSize(paths.state)
 
   const history = new QuotaHistory(paths.history, cfg.quotaHistoryDays)
+  /**
+   * 2.1.3 F3 (review R2-4): the stamp of the quota history as this window last loaded it — a follower's reload reads it
+   * again only when it moved; undefined while this window's own samples may differ from the file (it led).
+   */
+  let historyStamp: string | null | undefined = fileStamp(paths.history)
   history.load()
 
   // 1.12 B1: the platform the credentials cascade, the consent's Claude paragraph, the Keychain question and
@@ -598,6 +614,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   let role: Role = 'single'
   let roleWired = false
   let scanning = false
+  /** 2.1.3 F3 (review R2-4): true until the activation's first frame — a follower's first reload draws none of its own. */
+  let activating = true
   let ingesting = false
   /** The one-time agent replay while it runs; no ingest, roll-up or timed save meanwhile. */
   let replayRun: Promise<void> | null = null
@@ -1627,29 +1645,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
    * milliseconds of the window's main thread, every time.
    */
   let followerStateStamp: string | null = null
-  function stateStamp(): string | null {
-    try {
-      const st = fs.statSync(paths.state)
-      return `${st.ino}:${st.size}:${st.mtimeMs}`
-    } catch {
-      return null
-    }
-  }
 
-  /** `onlyChanged`: the watcher's call — the token snapshot is read again only when its stamp moved (see above). */
+  /**
+   * `onlyChanged`: the watcher's call — the token snapshot is read again only when its stamp moved (see above). 2.1.3 F3
+   * (review R2-4): the first reload after the activation takes the activation's restore while `state.json` is the file it
+   * read (`restoredAtLoad`); the quota history is read again only when its stamp moved; and during the activation no
+   * frame is drawn here — the activation's own first frame follows.
+   */
   function followerReload(onlyChanged = false): void {
-    const stamp = stateStamp()
-    if (!onlyChanged || stamp === null || stamp !== followerStateStamp) {
+    const stamp = fileStamp(paths.state)
+    const atLoad = restoredAtLoad !== null && stamp === restoredAtLoad
+    restoredAtLoad = null
+    if (atLoad) {
+      followerStateStamp = stamp
+    } else if (!onlyChanged || stamp === null || stamp !== followerStateStamp) {
       agg = restoredOrKept(loadSnapshot(paths.state), restoreFollowerAgg)
       snapshotBytes = fileSize(paths.state)
       followerStateStamp = stamp
     }
-    history.load()
+    const hs = fileStamp(paths.history)
+    if (historyStamp === undefined || hs !== historyStamp) {
+      historyStamp = hs
+      history.load()
+    }
     // The leader has just written; whatever the manager last read is one step behind — quota.json's poll readings
     // included (2.1.1 audit A2-1: they were read once, at activation).
     quotaMgr.reloadShared()
     quotaMgr.invalidate()
-    render(true)
+    if (!activating) render(true)
   }
 
   function watchSharedFiles(): void {
@@ -1694,6 +1717,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   function becomeLeader(): void {
     stopSharedFileWatchers()
+    // 2.1.3 F3 (review R2-4): a later turn to follower reads the snapshot and the history again — a leader writes both.
+    restoredAtLoad = null
+    historyStamp = undefined
     // 1.15 fix pass after Review 2 (F4): the follower read a hash table under basename as it stood — the leader's rule
     // (§3 A4) reads the stored state again now: an empty aggregator, so the ingest below reads every transcript with names.
     if (followerKeptHash || followerKeptUnread || followerKeptBuckets) {
@@ -1701,10 +1727,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       followerKeptUnread = false
       followerKeptBuckets = false
       const snapshot = loadSnapshot(paths.state)
-      // 2.0 §3 C7: the line the follower did not say, said once by the new leader.
-      if (needsProjectReread(snapshot, cfg.attribution)) log.info(PROJECT_REREAD_LINE)
-      const unread = sourcesToReread(snapshot)
-      if (unread.length > 0) log.info(unreadLine(unread))
+      // 2.0 §3 C7: the line the follower did not say, said once by the new leader. 2.1.3 F3 (review R2-4): during the
+      // activation — restored as a follower, then given the lease after all — `bootstrap` says it, as for any leader.
+      if (!activating) {
+        if (needsProjectReread(snapshot, cfg.attribution)) log.info(PROJECT_REREAD_LINE)
+        const unread = sourcesToReread(snapshot)
+        if (unread.length > 0) log.info(unreadLine(unread))
+      }
       // 2.1.2 C1 (audit A3-2): the ingest below reads every transcript into an empty table — the stored history goes over it.
       if (rereadsStoredHistory(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')) { carry = snapshot ?? null; carryRule = 'max' }
       agg = restoredOrKept(snapshot, (s) => restoreAgg(s))
@@ -2723,10 +2752,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   watchQuotaFiles()
   watchHookFile()
   updateRole()
-  // Set before the first frame so the first-run card says "reading history" rather than "empty";
-  // `bootstrap` clears it again for a follower, which never scans.
-  scanning = true
-  render(true)
+  // Set before the first frame so the first-run card says "reading history" rather than "empty". 2.1.3 F3 (review R2-4):
+  // a follower, which never scans, draws its first frame in `bootstrap` (synchronously, before its first wait) — this
+  // one built a second whole view model that said "reading history" for a moment.
+  if ((role as Role) !== 'follower') {
+    scanning = true
+    render(true)
+  }
+  activating = false
 
   // The cold scan is deliberately not awaited: activation must not wait for a gigabyte of
   // transcripts, and every view above already renders the "reading history" state.
@@ -3146,6 +3179,16 @@ function quotaFilesLine(): string {
 /** 2.1.3 F5 (review R1-2): whether a configured root is a directory that is there — never throws. */
 function isDirectory(p: string): boolean {
   try { return fs.statSync(p).isDirectory() } catch { return false }
+}
+
+/** A file's identity and version — inode, size and modification time —, or null when it cannot be stat'ed. */
+function fileStamp(file: string): string | null {
+  try {
+    const st = fs.statSync(file)
+    return `${st.ino}:${st.size}:${st.mtimeMs}`
+  } catch {
+    return null
+  }
 }
 
 function fileSize(file: string): number {

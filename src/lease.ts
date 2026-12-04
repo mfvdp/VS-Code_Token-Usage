@@ -74,6 +74,16 @@ export class Lease {
     return r ? { pid: r.pid, expiresAt: r.expiresAt } : null
   }
 
+  /**
+   * 2.1.3 F3 (review R2-4): whether another window's live lease stands — what `tryAcquire` would refuse to take, asked
+   * without writing anything. The activation asks it before the role is decided, to restore the stored state the way
+   * the window will most likely need it; the role itself is still `tryAcquire`'s answer.
+   */
+  heldByAnother(now = Date.now()): boolean {
+    const r = this.read()
+    return r !== null && r.id !== this.id && this.live(r, now) && processAlive(r.pid)
+  }
+
   isLeader(now = Date.now()): boolean {
     const r = this.read()
     return r !== null && r.id === this.id && this.live(r, now)

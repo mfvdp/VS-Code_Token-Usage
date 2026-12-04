@@ -244,3 +244,25 @@ test('2.1.1 audit A2-6: a lease that cannot be written (read-only storage, a ful
     fs.chmodSync(dir, 0o755)
   }
 })
+
+test('2.1.3 F3 (R2-4): heldByAnother says what tryAcquire would refuse — a live lease of another window — and writes nothing', () => {
+  const file = tmpFile()
+  const a = new Lease(file, TTL)
+  const b = new Lease(file, TTL)
+  // None at all: free.
+  assert.equal(b.heldByAnother(NOW), false)
+  assert.equal(fs.existsSync(file), false, 'the question wrote a lease')
+  a.tryAcquire(NOW)
+  const written = fs.readFileSync(file, 'utf8')
+  // Another window's live lease; its own holder is not "another"; expired, it is free.
+  assert.equal(b.heldByAnother(NOW + 1_000), true)
+  assert.equal(b.tryAcquire(NOW + 1_000), false)
+  assert.equal(a.heldByAnother(NOW + 1_000), false)
+  assert.equal(b.heldByAnother(NOW + TTL + 1), false)
+  assert.equal(fs.readFileSync(file, 'utf8'), written)
+  // A holder whose process is gone, and a record that is none, hold nothing.
+  fs.writeFileSync(file, JSON.stringify({ pid: deadPid(), id: 'someone-else', expiresAt: NOW + TTL }))
+  assert.equal(b.heldByAnother(NOW), false)
+  fs.writeFileSync(file, '{"pid":')
+  assert.equal(b.heldByAnother(NOW), false)
+})

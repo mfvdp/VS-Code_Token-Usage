@@ -2452,8 +2452,9 @@ function topOf(
  *
  * 1.11 B: four more tables — the most expensive days (B1), the longest and the largest Claude Code
  * sessions (B2), the hours with the most cache written (B3) — each at most `topN` rows (B5). All of
- * it is computed here, at each build, from what the aggregator holds, and nothing of it is stored: a
- * rescan that reads fewer transcripts shows fewer records, never an old one. While the host is still
+ * it is computed here, at each build, from what the aggregator holds — its buckets and session records, which a re-read
+ * of the transcripts keeps where the transcripts no longer hold them (2.1.2), so the older days stay — and nothing of it
+ * is stored on its own. While the host is still
  * reading the transcripts (`settled` false, B4) no record is shown at all — a peak day read from a
  * half-read history is as false as a longest session read from a half-replayed index. `words` carries
  * the Agents tree's own names for a session (see `RecordsWords`).

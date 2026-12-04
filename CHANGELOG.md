@@ -273,6 +273,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   with a trailing separator or a `..` segment named another item. `claudeConfigDirOfEnvSetting` resolves it for the
   roots as before. test/quota.test.ts, test/discover.test.ts and the activation test of test/extension.part4.test.ts
   (its value now ends in a separator).
+* Review round 3 (FP, L-4): two comments say what the code does since round 3 — the records' (src/stats.ts: a re-read
+  keeps the older days) and the diagnostics' (src/diagnostics.ts: the notification settings' addresses print as set or
+  not set; there are endpoint settings since 1.12).
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.

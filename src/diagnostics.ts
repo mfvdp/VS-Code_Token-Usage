@@ -12,9 +12,11 @@
  * read in one place, never stored, and never handed to this module.
  *
  * Paths are shortened to `~`, proxy URLs lose their password, and the settings
- * snapshot is the user's own configuration, which contains no secrets by design
- * (there is no key or endpoint setting at all) — a defensive redaction is
- * applied anyway for anything that later looks like one.
+ * snapshot is the user's own configuration, which contains no secrets by design:
+ * a webhook's address, a bot's token and a password are kept in VS Code's secret
+ * storage (1.12), and the notification settings' hosts, addresses and chat ids
+ * print as set or not set (`setOrNot`) — a defensive redaction is applied anyway
+ * for anything that later looks like one.
  */
 
 /** Where a `http.*` value came from — the answer to "why is this not what I set?". */

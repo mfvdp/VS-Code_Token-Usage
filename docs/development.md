@@ -624,7 +624,8 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   a section whose fields changed and that the page shows (`SECTION_FIELDS`, `shownSections` in
   `src/dashboard.ts`); the Agents section at most every two seconds (`SECTION_MIN_INTERVAL_MS`), a
   reader's own click on it at once; since 2.1.3 the heatmap at most once a minute, a switch of its metric, the provider
-  or a chip at once. The rule: a section names among its fields everything its renderer
+  or a chip at once, and a large agent tree a millisecond per 200 characters of its fragment when that is longer
+  (`sectionIntervalOf`). The rule: a section names among its fields everything its renderer
   reads, so its fragment carries what it was built from whatever order the fragments arrive in — the quota,
   cost-column and Projects sections learned it in 2.0's real-window acceptance (`provider`, `pricing`,
   `projectFilter`). Since 2.1 a unit test (`test/sectionFields.test.ts`) derives what each section renderer
@@ -706,6 +707,12 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   fragments of one reply, median of seven: the default sections 103 → 64 ms, all eighteen 140 → 68 ms, the default
   sections with a 1,698-row agent tree 486 → 56 ms; the page after a whole push and the fragments of 5 and 60 seconds
   later is pixel for pixel the same at 300 and 600 px, both themes.
+* **A large agent tree waits longer (2.1.3).** Every push of the Agents section rewrites and lays out the whole tree,
+  linear in its rows, and an opened tree was pushed every two seconds whatever its size. `sectionIntervalOf` keeps
+  two seconds up to a 400 KB fragment and a millisecond per 200 characters beyond it; a reader's own click still
+  goes at once. Measured in headless Chrome at 300 px on a synthetic tree of 1,698 opened rows: the fragment is
+  1.03 MB and its push costs the page 334 ms (build 16, `innerHTML` 76, glue 29, layout 214) — every 2 s 17 % of a
+  core, every 5.2 s now 6.5 %; the default page's tree (44 KB) still goes every two seconds.
 * **A quota file's write is the tick's frame (2.1.3).** A change of the status-line mirror, of `~/.claude.json` or of a
   configured quota cache file draws the status bar with the new reading at once and leaves the view model to the
   one-second tick, which builds it at most every five seconds (`VM_MIN_INTERVAL_MS`); it built the whole model at once

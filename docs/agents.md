@@ -927,6 +927,9 @@ anew, and its run's agents with it.
 * The section is pushed at most once every **2 seconds**. A running agent writes a line every
   0.6 seconds at the median, and every push redraws the running list and the tree; the other
   sections are not held back by it, and opening a node or a click of yours is answered at once.
+  Since 2.1.3 a large tree waits longer: a millisecond per 200 characters of what the section sends
+  when that is more than two seconds — 5 seconds for an opened tree of 1,700 rows (1 MB), whose
+  redraw costs the page about a third of a second.
   The keyboard focus stays on its row through a push — on the running list's row, or on the
   tree's item it was on, else the nearest item above it that is still shown (see
   [The keyboard](#the-keyboard)).

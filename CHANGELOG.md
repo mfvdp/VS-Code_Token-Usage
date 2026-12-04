@@ -194,6 +194,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   the ten sections one reply changes took 103 ms of the page's time on the default layout, 140 ms with every section
   and 486 ms with a large agent tree open, now 64, 68 and 56 ms (headless Chrome, synthetic data). The page looks the
   same.
+* An agent tree opened wide is redrawn less often while agents run: two seconds as before up to a fragment of 400 KB,
+  then a millisecond per 200 characters — about every 5 seconds for 1,700 open rows, whose redraw costs the page a
+  third of a second. Opening a node or another click on the tree is answered at once, and the clocks tick every
+  second as before.
 
 ### Internal
 

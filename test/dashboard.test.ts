@@ -7052,6 +7052,41 @@ test('the agent tree is pushed at most every two seconds, and no other section w
   assert.deepEqual(r.live(), [])
 })
 
+// 2.1.3 F3 (R3-2): an opened agent tree of 1,700 rows is a 1.9 MB fragment that costs the page about half a second to
+// rewrite and lay out; every two seconds while an agent writes was a quarter of a core.
+test('2.1.3 F3 (R3-2): the agent tree\'s interval grows with its fragment — two seconds up to 400 KB, a millisecond per 200 bytes beyond (9.5 s at 1.9 MB); a reader\'s own click on it still goes at once', () => {
+  const { sectionIntervalOf, SECTION_MIN_INTERVAL_MS } = loadDashboard()
+  assert.equal(sectionIntervalOf('agents', 45_000), 2000)
+  assert.equal(sectionIntervalOf('agents', 400_000), 2000)
+  assert.equal(sectionIntervalOf('agents', 600_000), 3000)
+  assert.equal(sectionIntervalOf('agents', 1_900_000), 9500)
+  // The other sections keep their own: the heatmap a minute, whatever its size; a section without one, none.
+  assert.equal(sectionIntervalOf('heatmap', 5_000_000), SECTION_MIN_INTERVAL_MS.heatmap)
+  assert.equal(sectionIntervalOf('summary', 5_000_000), 0)
+  // In the provider: a tree whose fragment is about 600 KB waits three seconds after its last push, not two.
+  const big = (n: number): Record<string, unknown> => ({ ...flushTree(n), note: 'x'.repeat(600_000) })
+  const r = throttleRig()
+  r.p.update(flushVm({ agents: big(1) }))
+  r.p.resolveWebviewView(r.view)
+  r.posted.length = 0
+  r.advance(AG_NOW + 500)
+  r.p.update(flushVm({ agents: big(2) }))
+  assert.deepEqual(r.sections(), [])
+  // The fragment is the 600,000 characters of the note and the rest of the tree's JSON: three seconds and a millisecond.
+  assert.equal(r.live().length, 1)
+  const due = r.live()[0].at
+  assert.ok(due >= AG_NOW + 3000 && due <= AG_NOW + 3010, String(due - AG_NOW))
+  r.advance(AG_NOW + 2000)
+  assert.deepEqual(r.sections(), [], 'a large tree went after two seconds')
+  r.advance(due)
+  assert.deepEqual(r.sections(), ['agents'])
+  // The reader opens a node a moment later: the tree goes at once, however large.
+  r.posted.length = 0
+  r.advance(due + 100)
+  r.p.update(flushVm({ agents: big(3), ui: agentUi({ agentsExpanded: ['a:/p/3.jsonl'] }) }))
+  assert.ok(r.sections().includes('agents'), r.sections().join())
+})
+
 // 2.1.3 F3 (R2-7): while a session writes, every build moved today's heatmap cell, and the whole 53-week fragment (28 KB)
 // went every five seconds — 40 % of what the page was sent.
 test('2.1.3 F3 (R2-7): the heatmap is pushed at most once a minute while its figures move; the reader\'s own switches that redraw it — its metric, the provider, a model or a project chip — at once', () => {

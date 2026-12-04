@@ -338,6 +338,23 @@ function minIntervalOf(key: string): number {
 }
 
 /**
+ * 2.1.3 F3 (review R3-2): how many characters of the Agents section's serialised fragment one millisecond of its interval
+ * stands for. The page rewrites and lays out the whole tree at every push, linear in its rows: an opened tree of 1,700
+ * rows is a 1.9 MB fragment and about half a second of the page's time, which every two seconds was a quarter of a core.
+ */
+const AGENTS_CHARS_PER_MS = 200
+
+/**
+ * The least time between two pushes of a section whose serialised fragment is `chars` long: its own interval, and for
+ * the Agents section a millisecond per AGENTS_CHARS_PER_MS characters when that is longer (2.1.3 F3, review R3-2) — two
+ * seconds up to 400 KB, 9.5 s at 1.9 MB. A reader's own click is answered at once whatever it says (`holdFor`).
+ */
+export function sectionIntervalOf(key: string, chars: number): number {
+  const min = minIntervalOf(key)
+  return key === 'agents' ? Math.max(min, Math.round(chars / AGENTS_CHARS_PER_MS)) : min
+}
+
+/**
  * What the throttle reads the time from and waits with. The provider takes the system's; a test
  * hands in a clock it can move and a timer it can fire.
  */
@@ -584,7 +601,7 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
       if (this.alreadyLeftOut(key, vm)) continue
       // Held back, not dropped: `sent` still holds what the page has, so the flush the timer
       // makes compares against it again and pushes whatever the latest view model says.
-      const hold = this.holdFor(key, vm, fields, now)
+      const hold = this.holdFor(key, vm, fields, now, next.length)
       if (hold > 0) {
         wait = Math.min(wait, hold)
         continue
@@ -601,8 +618,8 @@ export class DashboardProvider implements vscode.WebviewViewProvider, vscode.Dis
    * now. Only a section with an interval of its own ever waits, never for a change to the view
    * state it follows, and never because the clock went backwards.
    */
-  private holdFor(key: string, vm: ViewModel, fields: SectionField[], now: number): number {
-    const min = minIntervalOf(key)
+  private holdFor(key: string, vm: ViewModel, fields: SectionField[], now: number, chars: number): number {
+    const min = sectionIntervalOf(key, chars)
     const last = this.pushedAt.get(key)
     if (min === 0 || last === undefined || now < last) return 0
     const left = last + min - now

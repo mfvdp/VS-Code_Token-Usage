@@ -13928,3 +13928,9 @@ test('2.1.3 R3-5: the quota section draws no live region — its boxes are drawn
   assert.ok(invite.startsWith('<div class="box info">No quota reading yet.'), invite)
   assert.equal(invite.includes('role="status"'), false, invite)
 })
+
+test('2.1.3 R3-6: a sorted column head\'s arrow is decoration — aria-sort says the order, the name stays the word', () => {
+  const css = STYLE.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /th\[aria-sort="ascending"\]::after \{ content: " ▲" \/ ""; \}/)
+  assert.match(css, /th\[aria-sort="descending"\]::after \{ content: " ▼" \/ ""; \}/)
+})

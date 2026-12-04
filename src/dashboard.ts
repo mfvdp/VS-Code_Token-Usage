@@ -968,8 +968,8 @@ table { border-collapse: collapse; width: 100%; font-size: 11px; font-variant-nu
 th { text-align: end; font-weight: 500; color: var(--dim); padding: 3px 0; padding-inline-start: 8px;
      white-space: nowrap; border-bottom: 1px solid var(--line); }
 th.sortable { cursor: pointer; }
-th[aria-sort="ascending"]::after { content: " ▲"; }
-th[aria-sort="descending"]::after { content: " ▼"; }
+th[aria-sort="ascending"]::after { content: " ▲" / ""; }
+th[aria-sort="descending"]::after { content: " ▼" / ""; }
 th:first-child, td:first-child { text-align: start; padding-inline-start: 0; }
 td { text-align: end; padding: 3px 0; padding-inline-start: 8px; white-space: nowrap; }
 tr.more td { color: var(--dim); font-style: italic; text-align: start; }

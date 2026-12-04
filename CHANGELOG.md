@@ -125,6 +125,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * The quota section's notes — a source's problem, the local estimate, the invitation to get a first reading — were
   live regions drawn anew at every quota update (every few seconds while the dashboard is visible), so a screen reader
   could announce them again and again. They are plain text of their card now.
+* A sorted column head of the dashboard's tables was read as *Usage ▼* beside the order its `aria-sort` already
+  states. The arrow is decoration now.
 
 ### Security
 
@@ -384,6 +386,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   absence checks that now look for `class="box">` and `role="status"` apart); docs/dashboard.md says so. The webview
   harness's checks that expect `role === 'status'` on the local estimate and the invitation (check.mjs 8597, 8933,
   8947) need the same change.
+* Review round 3 (F2, R3-6): the sort arrows' generated content carries an empty alternative (`content: " ▲" / ""`);
+  test/dashboard.test.ts holds both; docs/dashboard.md says so.
 
 
 ## 2.1.2 — <date set at publish>

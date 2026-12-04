@@ -60,6 +60,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * *Copy Usage Summary* pasted a quota card's reason as it stood — before any quota source exists that is *No quota
   file at* and the full path of the cache file, your home directory and account name in it. The card, the summary and
   the markdown view print the home directory as `~` now, as *Copy Diagnostics* does.
+* The status bar's tooltip of a quota entry printed the same reason — and the words of a failed fetch — with your home
+  directory and account name in full. It prints the home directory as `~` too.
 * *Connect Claude Status Line* wrote back `~/.claude/settings.json` as it had read it before its consent dialog: a
   change Claude Code (`/model`, `/config`, a permission rule) or another editor made while the dialog was open was
   lost, and was not in the backup either. The file is read again after the dialog, and the change is made to that.
@@ -326,6 +328,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R4-4): the view model passes a quota card's `problem` and `lastFailure` through `scrubHome`
   (src/diagnostics.ts) with the home directory, once, so the page, the summary and the markdown document follow;
   test/exporter.test.ts holds a reason and a failed attempt naming files in the home directory to `~` in all three.
+* Review round 3 (FP, L-7): `homeScrubbed` (src/viewModel.ts) is exported; the status bar's problem tooltip scrubs a
+  reason before it cuts it at 200 characters, and the quota tooltip's failed-attempt line scrubs the poller's words;
+  test/statusbar.test.ts holds both with a path in the home directory.
 * Review round 3 (F4, R4-5): `install` reads settings.json again after the consent and the `node` lookup and plans,
   backs up and refuses an unparsable file from that reading; test/bridge.test.ts writes the file from the consent
   stub and finds the edit kept, in the backup, and a file broken meanwhile refused untouched.

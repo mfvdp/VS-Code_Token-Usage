@@ -27,7 +27,7 @@ import { isCustomPricing, PRICES_AS_OF, PricingOptions } from './prices'
 import { countdownText, promptCacheText } from './promptCache'
 // Type only: this module renders, it never reads a file, and `quotaSources` does.
 import type { ContextReading, PromptCacheReading } from './quotaSources'
-import { laterChecksText, priceSourcesText, quotaSourceNote } from './viewModel'
+import { homeScrubbed, laterChecksText, priceSourcesText, quotaSourceNote } from './viewModel'
 import {
   ageMinutes, BarOptions, compact, decimalText, estimate, extraUsageText, full, originName, percentOf,
   percentText, renderBar, usd,
@@ -811,7 +811,8 @@ function freshnessLine(q: QuotaState, cfg: Config, now: number): string {
  */
 function attemptLine(q: QuotaState, ctx: RenderContext): string | null {
   if (!q.ok) return null
-  const failed = lastFailureText(q, ctx.now, ctx.tcfg, span)
+  // 2.1.3 FP (review B, L-7): the home directory in the poller's words as `~`, as the card has it (R4-4).
+  const failed = lastFailureText(q, ctx.now, ctx.tcfg, (p) => span(homeScrubbed(p)))
   if (failed !== null) return `$(clock) ${failed}`
   const when = attemptWhen(q.nextAttemptAt, q.attemptHeld, ctx.now)
   return when?.kind === 'focus' ? `$(clock) ${nextAttemptWords(when)}` : null
@@ -1507,7 +1508,8 @@ export function problemTooltip(q: QuotaState, ctx: RenderContext): string {
   ]
   if (q.problem) {
     out.push('')
-    out.push(t('Reported: {0}', span(q.problem.slice(0, 200))))
+    // 2.1.3 FP (review B, L-7): the home directory as `~`, as the card has it (R4-4) — before the cut, so no half path.
+    out.push(t('Reported: {0}', span(homeScrubbed(q.problem).slice(0, 200))))
   }
   if (q.fetchedAt !== null) {
     out.push('')

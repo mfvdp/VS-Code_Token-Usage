@@ -2343,3 +2343,24 @@ test('2.1.3 F3 (R2-3): one frame builds each provider\'s usage table once, howev
     assert.equal(alone?.tooltipMarkdown, m.tooltipMarkdown, m.id)
   }
 })
+
+// 2.1.3 FP (review B, L-7; the sibling of R4-4): the status bar's tooltips printed a quota card's reason and a failed
+// attempt's words as they stood — the full path of a file in the home directory, the account's name in it. They print
+// the home directory as `~`, as the card, the summary and the markdown document do since R4-4.
+test('2.1.3 FP (L-7): the problem tooltip and the quota tooltip\'s failed attempt print the home directory as ~', () => {
+  const home = require('node:os').homedir() as string
+  const sep = require('node:path').sep as string
+  const file = `${home}${sep}.cache${sep}claude-usage${sep}state.json`
+  const missing = state({ ok: false, windows: [], problem: `No quota file at ${file}`, problemKind: 'noFile' })
+  const tip = problemTooltip(missing, makeContext(input({ quotas: [missing] })))
+  assert.equal(tip.includes(home), false, tip)
+  assert.ok(tip.includes(`~${sep}.cache${sep}claude-usage${sep}state.json`), tip)
+  const failed = state({
+    source: 'codex', fetchedAt: Math.round((NOW - 2 * 3_600_000) / 1000), nextAttemptAt: NOW + 72 * 60_000,
+    lastFailure: { at: NOW - 20 * 60_000, problem: `app-server said: cannot read ${home}${sep}.codex${sep}auth.json`, kind: 'unknown' },
+  })
+  const qt = quotaTooltip(failed, makeContext(input({ quotas: [failed] })))
+  assert.ok(qt.includes('cannot read'), qt)
+  assert.equal(qt.includes(home), false, qt)
+  assert.ok(qt.includes(`~${sep}.codex${sep}auth.json`), qt)
+})

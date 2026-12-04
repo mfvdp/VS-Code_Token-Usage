@@ -1344,8 +1344,11 @@ export interface SparkVm {
 }
 
 /** Longer than this without a reading is a hole in the coverage, not a flat line. */
-/** 2.1.3 R4-4: the home directory in a card's reason, as `~` — the rule of the diagnostics report (`scrubHome`). */
-function homeScrubbed(text: string): string {
+/**
+ * 2.1.3 R4-4: the home directory in a card's reason, as `~` — the rule of the diagnostics report (`scrubHome`).
+ * 2.1.3 FP (review B, L-7): the status bar's tooltips print a reason and a failed attempt's words through it too.
+ */
+export function homeScrubbed(text: string): string {
   return scrubHome(text, os.homedir())
 }
 

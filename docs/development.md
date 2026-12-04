@@ -695,6 +695,17 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   it runs none (`toggleChangedFit`); the reader's click still runs every fit at once, before the event reaches the
   section. Measured in headless Chrome on the harness's default page, both themes, at 420 and 600 px: 17 runs of every
   fit per whole render before (the render's own and 16 toggles), 1 after.
+* **A fragment fits its own section (2.1.3).** A fragment rewrote one section's body and then styled and fitted the
+  whole page: a footer fragment re-measured every agent row, the chart and every table, and one reply of a running
+  session pushes ten fragments. `renderSection` now styles only the body it wrote and runs only the fits whose
+  targets that body holds (`applyStylesIn`): the chart's two (`.chart`), the scroll hints (`.scroll`), the heat map's
+  pin (`.heat`), the agent rows' three (`.ag-fig`, `.ag-model`). Each fit's targets live in one section, and the
+  others' widths move only with the page's: when the rewrite brought a vertical scroll bar or took one away, every
+  fit runs. A whole render, a section put back by the provider switch, a resize and a section opened keep the
+  whole-page path. Measured in headless Chrome at 300 px on a synthetic world (400 days, 100 projects), the ten
+  fragments of one reply, median of seven: the default sections 103 → 64 ms, all eighteen 140 → 68 ms, the default
+  sections with a 1,698-row agent tree 486 → 56 ms; the page after a whole push and the fragments of 5 and 60 seconds
+  later is pixel for pixel the same at 300 and 600 px, both themes.
 * **A quota file's write is the tick's frame (2.1.3).** A change of the status-line mirror, of `~/.claude.json` or of a
   configured quota cache file draws the status bar with the new reading at once and leaves the view model to the
   one-second tick, which builds it at most every five seconds (`VM_MIN_INTERVAL_MS`); it built the whole model at once

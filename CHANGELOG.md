@@ -190,6 +190,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   running session up to a minute late —; its whole year of cells went every five seconds, 40 % of what the page was
   sent (335 KB a minute of 845 KB, now 28 KB of 538 KB). A switch of its metric, of the provider or of a model or project
   chip redraws it at once, as before.
+* While a session writes, the dashboard redraws a changed section and measures only that section, not the whole page:
+  the ten sections one reply changes took 103 ms of the page's time on the default layout, 140 ms with every section
+  and 486 ms with a large agent tree open, now 64, 68 and 56 ms (headless Chrome, synthetic data). The page looks the
+  same.
 
 ### Internal
 

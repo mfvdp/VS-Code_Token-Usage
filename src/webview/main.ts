@@ -4464,6 +4464,9 @@ function renderSection(key: string): void {
   // live line's node (promptKeep, promptAfter).
   const prompts = key === 'prompts' ? promptKeep(body) : null;
   agentFocusInTree = !!(focus && focus.tree);
+  // 2.1.3 F3 (review R3-1): the page's width before the rewrite — a scroll bar the new body brings or takes away moves
+  // every section's, and then every fit runs (applyStylesIn).
+  const width = pageWidth();
   promptWriting = true;
   try {
     body.innerHTML = bodyHtml(key, render);
@@ -4474,7 +4477,7 @@ function renderSection(key: string): void {
   glueLabels(body);
   isolateFigures(body);
   restoreScroll(body, scrolls, '.heat');
-  applyStyles();
+  applyStylesIn(body, width);
   restoreScroll(body, scrolls, '.scroll');
   if (dates) restoreDates(body, dates);
   restorePop(keep);
@@ -4863,24 +4866,68 @@ function agentControlOf(li: HTMLElement, what: 'toggle' | 'select' | 'more'): HT
  * Each selector names the very attribute the line below reads, so the value is there.
  */
 function applyStyles(): void {
-  document.querySelectorAll<HTMLElement>('[data-w]').forEach(el => { el.style.width = el.dataset.w! + '%'; });
-  document.querySelectorAll<HTMLElement>('[data-bh]').forEach(el => { el.style.height = el.dataset.bh! + '%'; });
+  styleIn(document);
+  applyFits();
+}
+
+/** The styles `applyStyles` writes, for the elements inside `root` (2.1.3 F3, review R3-1: a fragment's own body). */
+function styleIn(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>('[data-w]').forEach(el => { el.style.width = el.dataset.w! + '%'; });
+  root.querySelectorAll<HTMLElement>('[data-bh]').forEach(el => { el.style.height = el.dataset.bh! + '%'; });
   // 1.13 A2 rule 7 (§7a Q3): the quota bars' parts and marks from the bar's inline start — the left edge left to right,
   // the right edge right to left; data-x is the bar's only such attribute (the charts place by data-b and data-bh).
-  document.querySelectorAll<HTMLElement>('[data-x]').forEach(el => { el.style.insetInlineStart = el.dataset.x! + '%'; });
-  document.querySelectorAll<HTMLElement>('[data-b]').forEach(el => { el.style.bottom = el.dataset.b! + '%'; });
+  root.querySelectorAll<HTMLElement>('[data-x]').forEach(el => { el.style.insetInlineStart = el.dataset.x! + '%'; });
+  root.querySelectorAll<HTMLElement>('[data-b]').forEach(el => { el.style.bottom = el.dataset.b! + '%'; });
   // 1.6 N2: a details panel inside a nested entry of the agent tree steps back out of the levels
   // above it (the stylesheet multiplies the level by the indent of one).
-  document.querySelectorAll<HTMLElement>('[data-ind]').forEach(el => { el.style.setProperty('--ag-ind', el.dataset.ind!); });
-  applyFits();
+  root.querySelectorAll<HTMLElement>('[data-ind]').forEach(el => { el.style.setProperty('--ag-ind', el.dataset.ind!); });
+}
+
+/** The page's width without its vertical scroll bar; 0 where there is no document element (2.1.3 F3, review R3-1). */
+function pageWidth(): number {
+  const de = document.documentElement;
+  return de ? de.clientWidth : 0;
+}
+
+/**
+ * 2.1.3 F3 (review R3-1): `applyStyles` for a fragment — the styles of the body it rewrote, and only the fits whose
+ * targets that body holds: the chart's two, the tables' scroll hint, the heat map's pin, the agent rows' three. Each fit's
+ * targets live in one section, and the others' widths move only with the page's: when the rewrite brought a vertical
+ * scroll bar or took one away (`width`, the page's width before it), every fit runs, as after a whole render. A footer
+ * fragment re-measured every agent row, the chart and every table; one reply of a running session pushes ten fragments.
+ */
+function applyStylesIn(body: Element, width: number): void {
+  // A body that cannot be asked for its elements (a test's stand-in) is styled and fitted with the whole page.
+  if (typeof body.querySelectorAll !== 'function') {
+    applyStyles();
+    return;
+  }
+  styleIn(body);
+  if (pageWidth() !== width) {
+    applyFits();
+    return;
+  }
+  const holds = (sel: string): boolean => body.querySelectorAll(sel).length > 0;
+  if (holds('.chart')) {
+    fitChart();
+    fitBands();
+  }
+  if (holds('.scroll')) fitScroll();
+  if (holds('.heat')) scrollHeat();
+  if (holds('.ag-fig') || holds('.ag-model')) {
+    fitAgentNames();
+    fitAgentFigures();
+    fitGuides();
+  }
+  noteFittedOpen();
 }
 
 /**
  * The decisions that need a measured page rather than a view model: which labels fit, which of
  * the chart's bands are thin (1.7 P7b), which tables are cut off, where the heat map should start,
  * how much of an agent row's name and figures the row has room for, and where the tree's guide
- * lines give way to its open details panel (1.8 L-4). Run after every render, on a resize and when
- * a folded section opens (1.8 L-6: all of them). VS Code 1.138 (Chromium 148) lays out a closed
+ * lines give way to its open details panel (1.8 L-4). Run after every whole render, on a resize and when
+ * a folded section opens (1.8 L-6: all of them); a fragment runs those its body needs (2.1.3 R3-1, applyStylesIn). VS Code 1.138 (Chromium 148) lays out a closed
  * section's content when a script measures it, so a render fits a folded section as it fits an open
  * one; the run on opening is a robustness rule, for an engine that lays out nothing of a closed
  * section (Chromium before 131; the harness's `chartclosedlegacy` pages emulate one) and would give a

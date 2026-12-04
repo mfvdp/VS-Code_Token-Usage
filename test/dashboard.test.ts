@@ -9030,6 +9030,76 @@ test('2.1.2 C2 (audit A5-6): a toggle the render queued for a section it created
   assert.match(SOURCE, /function applyFits\(\): void \{[^}]*fitGuides\(\);\s*noteFittedOpen\(\);\s*\}/)
 })
 
+// 2.1.3 F3 (R3-1): a fragment rewrote one section's body and then styled and fitted the whole page — a footer fragment
+// re-measured every agent row, the chart and every table; one reply of a running session pushes ten fragments.
+test('2.1.3 F3 (R3-1): a fragment styles its own body and runs only the fits whose targets that body holds — a footer none, the chart its two, the heat map its one, the agents their three; every fit when the page\'s width moved across the rewrite', () => {
+  const FITS = ['fitChart', 'fitBands', 'fitScroll', 'scrollHeat', 'fitAgentNames', 'fitAgentFigures', 'fitGuides']
+  const CLASSES = ['chart', 'scroll', 'heat', 'ag-fig']
+  type Body = { innerHTML: string; dataset: Record<string, string>; style: Record<string, string>; contains: () => boolean; querySelector: (q: string) => unknown; querySelectorAll: (q: string) => unknown[] }
+  const bodies = new Map<string, Body>()
+  // A body answers a class selector with one element while its markup holds the class, and nothing else.
+  const holds = (b: Body, q: string): boolean => {
+    const m = /^\.([a-z-]+)$/.exec(q)
+    return !!m && CLASSES.includes(m[1]) && new RegExp('class="[^"]*\\b' + m[1] + '\\b').test(b.innerHTML)
+  }
+  const bodyOf = (key: string): Body => {
+    let b = bodies.get(key)
+    if (!b) {
+      const made: Body = {
+        innerHTML: '', dataset: {}, style: {}, contains: () => false,
+        querySelector: (q) => (holds(made, q) ? { scrollLeft: 0, dataset: {}, style: {} } : null),
+        querySelectorAll: (q) => (holds(made, q) ? [{ scrollLeft: 0, dataset: {}, style: {} }] : []),
+      }
+      bodies.set(key, (b = made))
+    }
+    return b
+  }
+  const page = { width: 600 }
+  const root = { innerHTML: '', dataset: {}, style: {} }
+  const c = nodeVm.createContext({
+    acquireVsCodeApi: () => ({ postMessage: () => undefined }),
+    document: {
+      addEventListener: () => undefined, getElementById: () => root, querySelectorAll: () => [], activeElement: null,
+      documentElement: { get clientWidth() { return page.width } },
+      querySelector: (sel: string) => { const m = /^\[data-body="([a-zA-Z]+)"\]$/.exec(sel); return m ? bodyOf(m[1]) : null },
+    },
+    window: { addEventListener: () => undefined, setInterval: () => 0 },
+    console,
+  }) as Record<string, unknown>
+  nodeVm.runInContext(SCRIPT, c)
+  const ran: string[] = []
+  for (const name of [...FITS, 'noteFittedOpen']) c[name] = () => { ran.push(name) }
+  c.fixture = model({
+    sections: ['agents', 'chart', 'heatmap', 'models', 'summary'], provider: 'claude', ui: agentUi(),
+    agents: agentTree({ roots: [treeNode(AK.a1, 'running')] }),
+    models: { rows: [modelRow()], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } },
+  })
+  nodeVm.runInContext('vm = fixture', c)
+  const fragment = (key: string): string[] => {
+    ran.length = 0
+    nodeVm.runInContext(`renderSection('${key}')`, c)
+    return [...ran]
+  }
+  // Each body holds what the test says it holds.
+  const has = (key: string, cls: string): boolean => holds(bodyOf(key), '.' + cls)
+  assert.deepEqual(fragment('footer'), ['noteFittedOpen'])
+  assert.deepEqual(fragment('summary'), ['noteFittedOpen'])
+  assert.deepEqual(fragment('chart'), ['fitChart', 'fitBands', 'noteFittedOpen'])
+  assert.ok(has('chart', 'chart'))
+  assert.deepEqual(fragment('heatmap'), ['scrollHeat', 'noteFittedOpen'])
+  assert.ok(has('heatmap', 'heat'))
+  assert.deepEqual(fragment('models'), ['fitScroll', 'noteFittedOpen'])
+  assert.ok(has('models', 'scroll'))
+  assert.deepEqual(fragment('agents'), ['fitAgentNames', 'fitAgentFigures', 'fitGuides', 'noteFittedOpen'])
+  assert.ok(has('agents', 'ag-fig'))
+  // A rewrite that brought a vertical scroll bar (or took it away) moved every section's width: every fit, as a whole
+  // render runs them.
+  const realBody = bodyOf('footer')
+  let writes = 0
+  Object.defineProperty(realBody, 'innerHTML', { get: () => '', set: () => { if (++writes === 1) page.width = 585 } })
+  assert.deepEqual(fragment('footer'), [...FITS, 'noteFittedOpen'])
+})
+
 test('1.8 L-6: opening a folded section runs every fit — the script registers one toggle listener, and it calls applyFits: a chart drawn closed has its labels thinned once it opens', () => {
   const a = agentCtx()
   // One listener for the toggle event, in the capture phase (the event does not bubble), none other.

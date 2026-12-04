@@ -1769,6 +1769,22 @@ test('the release page names the two secrets, keeps the token expiry out of the 
   }
 })
 
+test('2.1.3 F4 (R4-11): the release workflow runs the locked publishing tools — ovsx is a devDependency of an exact version, the npx call names that version, and the lock holds it', () => {
+  const workflow = readDoc('.github/workflows/release.yml')
+  const pkg = JSON.parse(readDoc('package.json')) as { devDependencies: Record<string, string> }
+  const lock = JSON.parse(readDoc('package-lock.json')) as { packages: Record<string, { version?: string }> }
+  const pinned = pkg.devDependencies.ovsx
+  assert.match(pinned ?? '', /^\d+\.\d+\.\d+$/, 'ovsx is no devDependency of an exact version')
+  assert.equal(lock.packages['node_modules/ovsx']?.version, pinned, 'package-lock.json does not hold that ovsx')
+  const calls = [...workflow.matchAll(/npx --yes ovsx@(\S+) /g)].map((m) => m[1])
+  assert.deepEqual(calls, [pinned], 'release.yml\'s npx call does not name the locked ovsx — it would resolve its tree unlocked')
+  // vsce is called without a version, which npx answers from the local install the lock holds.
+  for (const m of workflow.matchAll(/npx --yes @vscode\/vsce(@\S+)? /g)) assert.equal(m[1], undefined, m[0])
+  assert.ok(pkg.devDependencies['@vscode/vsce'], '@vscode/vsce is no devDependency')
+  assert.ok(flatText(doc.release).includes(`\`ovsx\` and \`@vscode/vsce\` are devDependencies, locked in \`package-lock.json\``),
+    'docs/release.md does not say the publishing tools are locked')
+})
+
 test('the tooltip chapter states the prompt-cache row, and only for a connected bridge', () => {
   // The row exists because the status line delivered a reading; without the bridge there is
   // nothing to show of it. 1.8 A5 (pinned and changed: "Without the bridge the row is absent rather

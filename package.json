@@ -1909,6 +1909,7 @@
     "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.2",
     "markdown-it": "^14.3.2",
+    "ovsx": "1.4.0",
     "typescript": "^5.6.0"
   }
 }

@@ -73,4 +73,6 @@ jobs:
         if: env.HAS_OVSX_PAT == 'true'
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx --yes ovsx@1.2.0 publish token-pace-${{ github.ref_name }}.vsix --pat "$OVSX_PAT"
+        # 2.1.3 R4-11: ovsx is a devDependency, locked like vsce: npx runs the copy `npm ci` installed and resolves no
+        # tree of its own while OVSX_PAT is in the environment. The version moves with package.json's.
+        run: npx --yes ovsx@1.4.0 publish token-pace-${{ github.ref_name }}.vsix --pat "$OVSX_PAT"

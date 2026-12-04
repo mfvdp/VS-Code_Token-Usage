@@ -109,6 +109,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   shared quota cache file, although what VS Code shows for Token Pace in Restricted Mode and the documentation say
   both writes outside the extension's storage are disabled there. Nothing is written in Restricted Mode now; once you
   trust the workspace, the next fetch writes it.
+* The development tools were brought past six advisories of `npm audit` (three high: markdown-it, @azure/msal-node
+  through @vscode/vsce's @azure/identity; three moderate: qs, minimatch). None of them reached the extension, which
+  ships no dependency at all; the release workflow's Open VSX step now runs a locked `ovsx` instead of resolving one at
+  publish time with the access token in its environment. What remains is minimatch inside @vscode/vsce, which no vsce
+  4 release fixes yet.
 
 ### Changed
 
@@ -288,6 +293,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, extra c): `seedSnapshot` (test/helpers/extHost.ts) and the two scans of `activeAgentSessions` in
   test/extension.test.ts configure the Gemini root explicitly (the fixture's, a folder of the test's own) instead of
   leaving it at the default below the test's home.
+* Review round 3 (F4, R4-11): `npm audit fix` without `--force` (package-lock.json: markdown-it 14.3.2 → 14.3.3, qs
+  6.16.0 → 6.17.1, @azure/identity 4.13.2 → 4.14.1, @azure/msal-node 5.6.0 → 7.2.4, @vscode/vsce 4.0.0 → 4.1.1 within
+  `^4.0.0`, open 10 → 11 under it); `ovsx` 1.4.0 an exact devDependency (1.3.0 and later share vsce 4; 1.2.0 would have
+  brought vsce 3.9.2 with keytar's native download into every `npm ci`), and release.yml's `npx --yes ovsx@1.4.0`
+  names it. `npm audit`: 6 (3 high) → 3 moderate, all the one minimatch advisory under vsce. The vsix lists the same
+  103 files. test/docs.test.ts holds the npx call, package.json and the lock to one ovsx version.
 
 ## 2.1.2 — <date set at publish>
 

@@ -74,6 +74,11 @@ public repository and nothing about the tokens belongs in it. Look it up before 
 Azure DevOps under *User settings → Personal access tokens*, and renew the token *before* a
 release rather than during one.
 
+`ovsx` and `@vscode/vsce` are devDependencies, locked in `package-lock.json` (since 2.1.3): the workflow's
+`npx` calls run the copies `npm ci` installed and resolve no package tree of their own while a token is
+in the environment. The `ovsx@…` in `release.yml` names the exact version in `package.json`; the two
+move together, and a test holds them to it.
+
 `ovsx publish` needs the **namespace to exist**; `release.yml` has no create-namespace step.
 The namespace `frederik` was created by hand once (Open VSX → *Namespaces* → create, with the
 account that holds `OVSX_PAT`). A brand-new namespace, or a publisher name change, has to be

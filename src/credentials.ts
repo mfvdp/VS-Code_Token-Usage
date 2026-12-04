@@ -124,14 +124,26 @@ export function credentialsPath(claudeDir?: string): string {
 }
 
 /**
+ * 2.1.3 F4 (review R5-6's leftover): the `CLAUDE_CONFIG_DIR` Claude Code runs with when VS Code's own environment has
+ * none — the entry of the Claude Code extension's `claudeCode.environmentVariables` (`claudeDirsOf`), set at activation.
+ */
+let claudeCodeConfigDir: string | null = null
+
+/** 2.1.3 F4: the activation tells the item name which `CLAUDE_CONFIG_DIR` the Claude Code extension sets, or none. */
+export function configureKeychainConfigDir(dir: string | null | undefined): void {
+  claudeCodeConfigDir = dir?.trim() || null
+}
+
+/**
  * Item name of the macOS keychain entry.
  *
  * Claude Code appends a hash of `CLAUDE_CONFIG_DIR` when that variable is set, so
  * that several configurations can live side by side without overwriting one
- * another's entry.
+ * another's entry. 2.1.3 F4: VS Code's own variable, else the one the Claude Code
+ * extension starts it with (`configureKeychainConfigDir`) — the directory `claudeDirsOf` resolved.
  */
 export function keychainService(): string {
-  const dir = process.env.CLAUDE_CONFIG_DIR?.trim()
+  const dir = process.env.CLAUDE_CONFIG_DIR?.trim() || claudeCodeConfigDir
   if (!dir) return KEYCHAIN_SERVICE
   const suffix = crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)
   return `${KEYCHAIN_SERVICE}-${suffix}`

@@ -10,6 +10,7 @@
 
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import * as crypto from 'crypto'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -1106,5 +1107,26 @@ test('2.1.3 R8-1: in Restricted Mode a poll writes no external quota cache file,
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
   } finally {
     g.fetch = savedFetch
+  }
+})
+
+test('2.1.3 F4 (R5-6\'s leftover): with no CLAUDE_CONFIG_DIR of VS Code\'s own, the activation names the Keychain item by the hash of the claudeCode.environmentVariables entry, as Claude Code started with it does', async () => {
+  const credentials = require('../src/credentials') as typeof import('../src/credentials')
+  assert.equal(process.env.CLAUDE_CONFIG_DIR, undefined)
+  const fx = makeFixture()
+  const dir = path.join(tmpDir('tp-f4-claude-code-env'), '.claude-work')
+  try {
+    await activateHost(fx, REPO, { settings: { 'claudeCode.environmentVariables': [{ name: 'CLAUDE_CONFIG_DIR', value: dir }] } })
+    await waitOwnColdStart(state, 'the cold scan')
+    const suffix = crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)
+    assert.equal(credentials.keychainService(), `Claude Code-credentials-${suffix}`)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // A window without that entry names the plain item again.
+    await activateHost(makeFixture(), REPO)
+    await waitOwnColdStart(state, 'the cold scan')
+    assert.equal(credentials.keychainService(), 'Claude Code-credentials')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    credentials.configureKeychainConfigDir(null)
   }
 })

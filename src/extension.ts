@@ -59,7 +59,7 @@ import {
   readConfig, readPaceConfig, readTimeConfig, transcriptDirsOf,
 } from './config'
 import { KeepWarmConsent, NetworkConsent, WriteConsent } from './consent'
-import { KeychainGate, watchCredentials, watchKeychain } from './credentials'
+import { configureKeychainConfigDir, KeychainGate, watchCredentials, watchKeychain } from './credentials'
 import { DashboardProvider } from './dashboard'
 import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
@@ -298,6 +298,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     const r = claudeDirsOf([], process.env.CLAUDE_CONFIG_DIR, claudeCodeEnvSetting)
     return r.from === 'claudeCode.environmentVariables' ? r.dirs[0] : null
   })()
+  // 2.1.3 F4 (R5-6's leftover): the Keychain item's name hashes that directory as well, as Claude Code started with it does.
+  configureKeychainConfigDir(claudeCodeConfigDir)
   /** The transcript directories of `c` — Claude's from the Claude Code extension's setting where `c` names none. */
   const transcriptDirs = (c: Config): ReturnType<typeof transcriptDirsOf> => {
     const dirs = transcriptDirsOf(c)

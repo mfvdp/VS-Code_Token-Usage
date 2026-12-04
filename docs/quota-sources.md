@@ -210,7 +210,8 @@ ends.
 
 > **The macOS Keychain path is untested on macOS by the author.** It was built on Linux and tested
 > against a stand-in `security`: the item name (`Claude Code-credentials`, with the hash of
-> `CLAUDE_CONFIG_DIR` appended when that variable is set), the exit code of a missing item, that
+> `CLAUDE_CONFIG_DIR` appended when that variable is set — since 2.1.3 also when only the Claude Code
+> extension's `claudeCode.environmentVariables` sets it), the exit code of a missing item, that
 > reading an item's attributes raises no dialog, and how long a quiet read takes against one a
 > dialog was answered for are Apple's and Claude Code's facts, not verified here. One consequence of the
 > gate, as built: until a fetch by hand has read the Keychain in a window — and again after a slow read, as

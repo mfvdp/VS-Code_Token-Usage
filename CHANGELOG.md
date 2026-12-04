@@ -91,6 +91,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * A transcript line written while Token Pace was reading — during the first reading of a window, or while it read
   other changed files — could wait up to a minute (the next sweep) before the status bar and the dashboard counted
   it, when no later line followed: the last reply of a burst showed late. It is read as soon as that reading ends.
+* On macOS, with `CLAUDE_CONFIG_DIR` set only in the Claude Code extension's `claudeCode.environmentVariables` (not in
+  VS Code's own environment), Token Pace read the Keychain item of the default configuration, not the one Claude
+  Code keeps its token in for that directory. The item's name now carries that directory's hash, as Claude Code's does.
 
 ### Security
 
@@ -279,6 +282,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R8-1): `quotaOptions` gates `writeQuotaCache` by `vscode.workspace.isTrusted` as well, and
   `onDidGrantWorkspaceTrust` gives the quota manager its options again; test/extension.part4.test.ts fetches against a
   stand-in in an untrusted window (no cache file), then trusts it and finds the file written by the next fetch.
+* Review round 3 (F4, extra b — F1's R5-6 leftover): `keychainService()` hashes VS Code's `CLAUDE_CONFIG_DIR`, else the
+  `claudeCode.environmentVariables` directory `claudeDirsOf` resolved (`configureKeychainConfigDir`, set at activation).
+  test/quota.test.ts covers both sources and the variable winning; test/extension.part4.test.ts checks the activation.
 
 ## 2.1.2 — <date set at publish>
 

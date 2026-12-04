@@ -11,7 +11,8 @@ import {
   readClaudeJsonUtilization, readClaudeQuota, readCodexQuota, readStatuslineMirror, RECACHE_MAX,
   STATUSLINE_SESSION_RE, writeQuotaCacheFile,
 } from '../src/quota'
-import { credentialsPath, isCredentialsError, keychainService, loadCredentials } from '../src/credentials'
+import { configureKeychainConfigDir, credentialsPath, isCredentialsError, keychainService, loadCredentials } from '../src/credentials'
+import { claudeDirsOf } from '../src/discover'
 import { CodexRateLimitsSnapshot } from '../src/types'
 import { LEAK_SESSION_ID, LEAK_STATUS_SECRETS, leakyStatusPayload, scratchDir, writeLeakyMirror } from './fixtures/helpers'
 
@@ -590,6 +591,36 @@ test('the keychain item name carries the config-dir hash only when that is set',
     const suffix = crypto.createHash('sha256').update('/home/example/.claude-work').digest('hex').slice(0, 8)
     assert.equal(keychainService(), `Claude Code-credentials-${suffix}`)
   })
+})
+
+test('2.1.3 F4 (R5-6\'s leftover): the keychain item name hashes the CLAUDE_CONFIG_DIR claudeDirsOf resolved — VS Code\'s own variable, else the claudeCode.environmentVariables entry; the variable wins', () => {
+  const hashed = (dir: string): string => `Claude Code-credentials-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)}`
+  const fromSetting = '/home/example/.claude-setting'
+  const entry = [{ name: 'CLAUDE_CONFIG_DIR', value: fromSetting }]
+  /** What the activation does: the setting's directory when claudeDirsOf took Claude's directory from it, else none. */
+  const configure = (env: string | undefined): void => {
+    const r = claudeDirsOf([], env, entry)
+    configureKeychainConfigDir(r.from === 'claudeCode.environmentVariables' ? r.dirs[0] : null)
+  }
+  try {
+    // Source 1: only the Claude Code extension's setting names one.
+    withEnv({ CLAUDE_CONFIG_DIR: undefined }, () => {
+      configure(undefined)
+      assert.equal(keychainService(), hashed(fromSetting))
+    })
+    // Source 2: VS Code's own variable — it wins over the setting, as claudeDirsOf has it.
+    withEnv({ CLAUDE_CONFIG_DIR: '/home/example/.claude-env' }, () => {
+      configure(process.env.CLAUDE_CONFIG_DIR)
+      assert.equal(keychainService(), hashed('/home/example/.claude-env'))
+    })
+    // Neither: the plain name.
+    withEnv({ CLAUDE_CONFIG_DIR: undefined }, () => {
+      configureKeychainConfigDir(null)
+      assert.equal(keychainService(), 'Claude Code-credentials')
+    })
+  } finally {
+    configureKeychainConfigDir(null)
+  }
 })
 
 test('the environment token wins, and the file supplies the expiry', async () => {

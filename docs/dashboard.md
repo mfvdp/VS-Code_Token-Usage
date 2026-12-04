@@ -307,7 +307,8 @@ the debug log, the diagnostics report, and the CSV and JSON exports. The whole a
 what VS Code reports, what switches at once and what cannot, the twenty-nine languages and their flags,
 the notation that stays the same in every language, right to left — is in [Languages](languages.md).
 
-**Accessibility.** Bars are `role="progressbar"` with `aria-valuenow` and a spoken
+**Accessibility.** A section's fold is named by its heading alone — its twisty and the gear's label beside it are not
+read into the name (2.1.3). Bars are `role="progressbar"` with `aria-valuenow` and a spoken
 `aria-valuetext`; sortable headers carry `aria-sort`; toggles carry `aria-pressed`; chart
 columns are focusable buttons. The running list's rows are buttons ahead of the tree, under a
 level-three heading; the `Last 7 days` button at the end of its first line carries `aria-expanded`,

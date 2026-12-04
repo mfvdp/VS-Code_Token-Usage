@@ -582,7 +582,7 @@ test('2.1.1 audit A5-3: a word with an apostrophe is escaped once wherever the p
       from: '2026-09-01', last: '2026-09-30', projectedText: '~3', projectedOver: false, projectionBasis: null, unmeasurable: null, partial: false }] }),
   ].join('\n')
   assert.equal(drawn.includes('&amp;#39;'), false, drawn)
-  for (const want of ["dell&#39;intervallo", '<th>Uso&#39;</th>', '<th>Modell&#39;o</th>', 'oggi&#39;|uso&#39;|', '<h2>Token&#39;</h2>',
+  for (const want of ["dell&#39;intervallo", '<th>Uso&#39;</th>', '<th>Modell&#39;o</th>', 'oggi&#39;|uso&#39;|', '<h2 id="sh-tokens">Token&#39;</h2>',
     'entro l&#39;2026-09-30', 'B: 1 d&#39;2']) {
     assert.ok(drawn.includes(want), want + ' in ' + drawn)
   }
@@ -2622,8 +2622,9 @@ function renderPage(over: Record<string, unknown> = {}): string {
 test('every section is a fold the keyboard can reach, open unless the reader closed it', () => {
   const open = renderPage({ sections: ['quota', 'history'] })
   // A native <details>: focusable, announced as expandable, and toggled with Enter or Space
-  // without a line of ARIA from us. The gear at the end of the header is part of the summary.
-  assert.ok(open.indexOf('<details open><summary data-act="section" data-key="quota"><h2>Quota</h2>'
+  // without a line of ARIA from us. The gear at the end of the header is part of the summary. 2.1.3 R3-3 (pinned and
+  // changed): the summary is named by its heading alone (aria-labelledby), not by its whole content — the gear's label in it.
+  assert.ok(open.indexOf('<details open><summary data-act="section" data-key="quota" aria-labelledby="sh-quota"><h2 id="sh-quota">Quota</h2>'
     + '<button class="gear" data-act="sectionSettings" data-key="quota"') >= 0, open)
   assert.equal(open.split('<details').length - 1, 2)
 
@@ -3450,7 +3451,8 @@ test('every section header carries a gear that opens its own settings', () => {
     key + ': ' + html)
   }
   // Inside the summary, at its right end, and drawn rather than typed.
-  assert.ok(html.indexOf('<h2>Quota</h2><button class="gear"') >= 0, html)
+  // 2.1.3 R3-3 (pinned and changed): the heading carries the id the summary is named by.
+  assert.ok(html.indexOf('<h2 id="sh-quota">Quota</h2><button class="gear"') >= 0, html)
   assert.equal(html.split('</svg></button></summary>').length - 1, 3, html)
   assert.match(STYLE, /summary h2 \{[^}]*flex: 1 1 auto/)
   assert.match(STYLE, /\.gear \{[^}]*opacity: \.6/s)
@@ -7477,7 +7479,8 @@ test('under Codex the Agents and Context sections are left out — no heading, f
   // Under All and under Claude Code both sections are on the page, the tree and the context card in them.
   for (const h of [hAll, hClaude]) {
     for (const key of ['agents', 'context']) {
-      assert.ok(h.indexOf('<section data-sec="' + key + '"><details open><summary data-act="section" data-key="' + key + '">') >= 0, key)
+      // 2.1.3 R3-3 (pinned and changed): and named by its heading.
+      assert.ok(h.indexOf('<section data-sec="' + key + '"><details open><summary data-act="section" data-key="' + key + '" aria-labelledby="sh-' + key + '">') >= 0, key)
     }
     assert.ok(h.indexOf('role="tree"') >= 0)
     assert.equal(h.indexOf(CLAUDE_ONLY), -1)
@@ -7489,8 +7492,9 @@ test('under Codex the Agents and Context sections are left out — no heading, f
     assert.equal(hCodex.indexOf('data-body="' + key + '"'), -1, key)
     assert.equal(hCodex.indexOf('data-key="' + key + '"'), -1, key)
   }
-  assert.equal(hCodex.indexOf('<h2>Agents</h2>'), -1)
-  assert.equal(hCodex.indexOf('<h2>Context window</h2>'), -1)
+  // 2.1.3 R3-3 (pinned and changed): the heading's end, whatever attributes its start carries.
+  assert.equal(hCodex.indexOf('>Agents</h2>'), -1)
+  assert.equal(hCodex.indexOf('>Context window</h2>'), -1)
   assert.equal(hCodex.indexOf('role="tree"'), -1)
   // 1.11 P6 (pinned and changed: the reason stood nowhere on the page): §3.0 (c) — the Records section's two session
   // tables are Claude Code's, and under Codex the view model's line stands in their place (`recordNotes`); that is the
@@ -7574,7 +7578,8 @@ test('a switch to Codex takes the Agents and Context sections out as fragments, 
   assert.deepEqual(p.present, ['quota', 'agents', 'context', 'summary'])
   // Drawn whole, heading, fold and gear, the tree in it.
   const agents = p.bodies.agents.innerHTML
-  assert.ok(agents.startsWith('<section data-sec="agents"><details open><summary data-act="section" data-key="agents"><h2>Agents</h2>'
+  // 2.1.3 R3-3 (pinned and changed): the summary named by its heading.
+  assert.ok(agents.startsWith('<section data-sec="agents"><details open><summary data-act="section" data-key="agents" aria-labelledby="sh-agents"><h2 id="sh-agents">Agents</h2>'
     + '<button class="gear" data-act="sectionSettings" data-key="agents"'), agents)
   assert.ok(agents.indexOf('</summary><div data-body="agents">') >= 0, agents)
   assert.ok(agents.indexOf('role="tree"') >= 0, agents)
@@ -13873,4 +13878,19 @@ test('2.1.3 R6-4: a calendar period with unpriced usage carries the totals rows\
   assert.ok(h.includes('month projection ~$9' + mark + ' · so far'), h)
   const plain = render('sTokens()', vm(false))
   assert.equal(plain.includes('⚠'), false, plain)
+})
+
+test('2.1.3 R3-3: a section\'s fold is named by its heading alone — the twisty is decoration with an empty alternative, the gear keeps its own name', () => {
+  const css = STYLE.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(css, /summary h2::before \{ content: "▾" \/ ""; /)
+  assert.match(css, /details:not\(\[open\]\) summary h2::before \{ content: var\(--tp-closed\) \/ ""; \}/)
+  // Every generated twisty or arrow of a heading carries an alternative: none is read as a word.
+  assert.equal(/summary h2::before \{ content: "▾";/.test(css), false)
+  const page = renderPage({ sections: ['quota', 'summary', 'kpis'] })
+  for (const key of ['quota', 'summary', 'kpis']) {
+    assert.ok(page.indexOf('<summary data-act="section" data-key="' + key + '" aria-labelledby="sh-' + key + '"><h2 id="sh-' + key + '">') >= 0, key)
+  }
+  // An id is one per page: each section once.
+  const ids = [...page.matchAll(/ id="(sh-[^"]+)"/g)].map((m) => m[1])
+  assert.equal(new Set(ids).size, ids.length, ids.join(' '))
 })

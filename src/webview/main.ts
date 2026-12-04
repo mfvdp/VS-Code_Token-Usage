@@ -4329,8 +4329,11 @@ function collapsed(key: string): boolean {
  * — a section update writes into it whether the reader has it open or not.
  */
 function sectionHtml(key: string, render: () => string): string {
+  // 2.1.3 R3-3: the summary is named by its heading — from its whole content Chrome read the gear's label into the fold's
+  // name ("QUOTA Settings for this section"); the twisty is the stylesheet's, with an empty alternative.
   return '<section data-sec="' + esc(key) + '"><details' + (collapsed(key) ? '' : ' open') + '>'
-    + '<summary data-act="section" data-key="' + esc(key) + '"><h2>' + esc(titleOf(key))
+    + '<summary data-act="section" data-key="' + esc(key) + '" aria-labelledby="sh-' + esc(key) + '"><h2 id="sh-' + esc(key) + '">'
+    + esc(titleOf(key))
     + '</h2>' + gear(key) + '</summary>'
     + '<div data-body="' + esc(key) + '">' + bodyHtml(key, render) + '</div></details></section>';
 }

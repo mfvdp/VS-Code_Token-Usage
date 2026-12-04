@@ -745,8 +745,8 @@ details[open] summary { margin-bottom: 8px; }
    points to the inline end — ▸ left to right, ◂ right to left (--tp-closed, the one [dir="rtl"] rule below the tree's
    rows turns it for the three closed disclosures of the page), as Chromium's own disclosure-closed marker turns. */
 :root { --tp-closed: "▸"; }
-summary h2::before { content: "▾"; font-size: 9px; line-height: 1; opacity: .7; }
-details:not([open]) summary h2::before { content: var(--tp-closed); }
+summary h2::before { content: "▾" / ""; font-size: 9px; line-height: 1; opacity: .7; }
+details:not([open]) summary h2::before { content: var(--tp-closed) / ""; }
 summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 /* The gear at the end of a section header: quiet until it is wanted, and never a reason for
    the header to grow. 24 x 24 of target around the 16 px icon, because the whole summary row

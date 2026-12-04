@@ -117,6 +117,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   either mode now.
 * With `tokenPace.overflowDisplay: clamp`, the Summary said *The fullest quota window is … at 112 %* while the card and
   the status bar showed 100 %. It follows the setting now.
+* A screen reader announced every section head of the dashboard as *▾ QUOTA Settings for this section* — the fold's
+  twisty and the gear's label read into its name. The fold is named by its heading alone now; the gear keeps its own.
 
 ### Security
 
@@ -365,6 +367,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   compared by code units) instead of twice per comparison of its sort and once more per row; on 71,500 buckets
   (Europe/Berlin), three alternating runs: `toCsv` median 312–355 ms → 258–285 ms, `toJson` 351–375 ms → 271–301 ms,
   the files byte-identical. test/exporter.test.ts holds the order around a local midnight and a month.
+* Review round 3 (F2, R3-3): the section's `<summary>` is named by its heading (`aria-labelledby="sh-<key>"`, the
+  `<h2>`'s id), and the twisty's generated content carries an empty alternative (`content: "▾" / ""`,
+  `var(--tp-closed) / ""`); test/dashboard.test.ts holds both (four pins changed with the markup); docs/dashboard.md
+  says so. The harness's pictures of the page are pixel-identical before and after the accessibility items.
 
 
 ## 2.1.2 — <date set at publish>

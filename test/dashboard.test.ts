@@ -9089,6 +9089,42 @@ test('2.1.2 C2 (audit A5-6): a toggle the render queued for a section it created
   assert.match(SOURCE, /function applyFits\(\): void \{[^}]*fitGuides\(\);\s*noteFittedOpen\(\);\s*\}/)
 })
 
+// 2.1.3 FP (review B-5): a fragment's fit noted every section's open state as fitted — a reader's opening of another
+// section whose toggle event was still queued when the fragment arrived then ran no fit (the robustness rule of 1.8 L-6,
+// for an engine that lays out nothing of a closed section).
+test('2.1.3 FP (review B-5): a fragment notes only its own section\'s open state as fitted — a reader\'s toggle of another section, still queued when the fragment arrives, runs every fit', () => {
+  const a = agentCtx()
+  const c = a.c as Record<string, unknown>
+  const doc = c.document as Record<string, unknown>
+  const x = { open: false }
+  const y = { open: true }
+  doc.querySelectorAll = (q: string) => (q === 'section > details' ? [x, y] : [])
+  let fits = 0
+  const realChart = c.fitChart as () => void
+  c.fitChart = () => { fits++; realChart() }
+  nodeVm.runInContext('vm = { sections: [] }', a.c)
+  nodeVm.runInContext('applyFits()', a.c)
+  assert.equal(fits, 1)
+  // The reader opens X; the browser queues its toggle event. A fragment of Y is applied first — its body holds no
+  // target of a fit, so none runs.
+  x.open = true
+  c.bodyY = { querySelectorAll: () => [], closest: (q: string) => (q === 'section > details' ? y : null) }
+  nodeVm.runInContext('applyStylesIn(bodyY, pageWidth())', a.c)
+  assert.equal(fits, 1)
+  // Y as its fragment's fit saw it: none.
+  a.fire('document:toggle', { target: y })
+  assert.equal(fits, 1)
+  // X's queued toggle: X opened since the last fit that saw it — every fit.
+  a.fire('document:toggle', { target: x })
+  assert.equal(fits, 2, 'the reader\'s opening ran no fit — the fragment had noted X as fitted')
+  // A Y the reader closes later runs them too.
+  y.open = false
+  a.fire('document:toggle', { target: y })
+  assert.equal(fits, 3)
+  c.fitChart = realChart
+  assert.match(SOURCE, /noteFittedOpen\(body\);\s*\}/)
+})
+
 // 2.1.3 F3 (R3-1): a fragment rewrote one section's body and then styled and fitted the whole page — a footer fragment
 // re-measured every agent row, the chart and every table; one reply of a running session pushes ten fragments.
 test('2.1.3 F3 (R3-1): a fragment styles its own body and runs only the fits whose targets that body holds — a footer none, the chart its two, the heat map its one, the agents their three; every fit when the page\'s width moved across the rewrite', () => {

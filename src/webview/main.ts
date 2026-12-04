@@ -4919,7 +4919,7 @@ function applyStylesIn(body: Element, width: number): void {
     fitAgentFigures();
     fitGuides();
   }
-  noteFittedOpen();
+  noteFittedOpen(body);
 }
 
 /**
@@ -4955,8 +4955,15 @@ function applyFits(): void {
  */
 let fittedOpen = new WeakMap<object, boolean>();
 
-function noteFittedOpen(): void {
+function noteFittedOpen(within?: Element): void {
   if (typeof document.querySelectorAll !== 'function') return;
+  // 2.1.3 FP (review B-5): after a fragment, only its own section's state — the others are as their last fit saw them,
+  // and a reader's toggle of one still queued runs every fit.
+  const own = within && typeof within.closest === 'function' ? within.closest('section > details') as Payload : null;
+  if (own && typeof own === 'object') {
+    fittedOpen.set(own, own.open === true);
+    return;
+  }
   fittedOpen = new WeakMap<object, boolean>();
   const all = document.querySelectorAll('section > details');
   for (let i = 0; i < all.length; i++) {

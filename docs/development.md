@@ -703,7 +703,8 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   pin (`.heat`), the agent rows' three (`.ag-fig`, `.ag-model`). Each fit's targets live in one section, and the
   others' widths move only with the page's: when the rewrite brought a vertical scroll bar or took one away, every
   fit runs. A whole render, a section put back by the provider switch, a resize and a section opened keep the
-  whole-page path. Measured in headless Chrome at 300 px on a synthetic world (400 days, 100 projects), the ten
+  whole-page path. A fragment notes only its own section's state as fitted (`noteFittedOpen(body)`): a reader's toggle
+  of another section still queued when the fragment arrives runs every fit. Measured in headless Chrome at 300 px on a synthetic world (400 days, 100 projects), the ten
   fragments of one reply, median of seven: the default sections 103 → 64 ms, all eighteen 140 → 68 ms, the default
   sections with a 1,698-row agent tree 486 → 56 ms; the page after a whole push and the fragments of 5 and 60 seconds
   later is pixel for pixel the same at 300 and 600 px, both themes.

@@ -887,13 +887,15 @@ test('the status line mirror reaches the context entry and the text view', async
   // The cold scan is awaited so this test leaves nothing running behind it.
   await waitOwnColdStart(state, 'the cold scan')
 
-  assert.equal(state.textOf(CONTEXT_ITEM), 'ctx 64%')
+  // 2.1.3 F1 (review R5-4, pinned and changed: 64 → 60 — the input's share, 120,000 of 200,000; the payload's
+  // used_percentage is not read).
+  assert.equal(state.textOf(CONTEXT_ITEM), 'ctx 60%')
   // One session's window, said once, and the same figure in the text view — not a second
   // derivation from the same file.
   await state.execute('tokenPace.showUsageMarkdown')
   const md = lastMarkdown()
   assert.equal(md.split('## Context window').length, 2, md)
-  assert.ok(md.includes('128,000 / 200,000 · 64 % — current session, via the status line'), md)
+  assert.ok(md.includes('128,000 / 200,000 · 60 % — current session, via the status line'), md)
   // The prompt cache from the same mirror, under the Claude windows, with its parts.
   assert.match(md, /\nprompt cache warm · expires in \d+ (h|m) \d+ (m|s) \(1 h TTL\) · hit ratio 82 % — current session, via the status line · updated [^\n]+\n/)
 
@@ -913,14 +915,16 @@ test('a status-line payload\'s session name, paths, workspace and free text reac
   for (const secret of LEAK_STATUS_SECRETS) assert.equal(narrowed.includes(secret), false, `activation left ${secret} in the mirror`)
   assert.match(state.logText(), /Status line bridge: the mirror was narrowed to the fields Token Pace reads\./)
   await waitOwnColdStart(state, 'the cold scan')
-  await waitFor('the context entry', () => state.textOf(CONTEXT_ITEM) === 'ctx 64%')
+  // 2.1.3 F1 (review R5-4, pinned and changed: 64 → 60, the input's share).
+  await waitFor('the context entry', () => state.textOf(CONTEXT_ITEM) === 'ctx 60%')
 
   // An older bridge that still runs writes the whole payload again: the reader takes its fields
   // and nothing else. Its context share tells this reading from the one before.
   const payload = leakyStatusPayload(Date.now())
   fs.writeFileSync(mirror, JSON.stringify({
     schema_version: 1, written_at: Date.now() - 1_000,
-    payload: { ...payload, context_window: { ...(payload.context_window as Record<string, unknown>), used_percentage: 71 } },
+    // 2.1.3 F1 (review R5-4, pinned and changed: the share is the input's, so the input tells the readings apart).
+    payload: { ...payload, context_window: { ...(payload.context_window as Record<string, unknown>), total_input_tokens: 142_000 } },
   }))
   await waitFor('the whole payload to be read', () => state.textOf(CONTEXT_ITEM) === 'ctx 71%')
   assert.ok(fs.readFileSync(mirror, 'utf8').includes('SL-CWD-7c1f'), 'the fixture lost its payload')

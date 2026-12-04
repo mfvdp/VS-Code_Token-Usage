@@ -356,6 +356,13 @@ prompt cache's `recache_tokens_if_cold` — is listed in [Prompt cache](prompt-c
 and [Privacy](privacy.md); everything else of the JSON never reaches the file (1.3 to 1.7 mirrored
 it whole, and 1.8 narrows such a mirror on its first activation).
 
+**The context share** (2.1.3). The `context` entry, its tooltip and the dashboard's context card show the session's
+input tokens — `total_input_tokens` — as a share of the window, `context_window_size`, as Claude Code's status-line
+documentation says to track the full window; the token figure beside it is input and output. The payload's own
+`used_percentage` is no longer read (and no longer kept in the mirror): since Claude Code 2.1.336 it is the share of
+the auto-compact window — 400K by default on a model with a 1M window —, so printed beside the full window it said
+75 % of a window 30 % full. A payload without an input figure or a window size shows the tokens without a share.
+
 **Where the script lives.** The command names the copy in the extension's storage, not the script
 inside the extension's own folder: that folder carries the version in its name, and every update
 replaces it — a command naming it would run a script that is gone. An install of 1.3 to 1.7 named

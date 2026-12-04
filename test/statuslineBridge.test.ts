@@ -273,7 +273,8 @@ test('the mirror keeps only what the extension reads: no session name, path, wor
       five_hour: { used_percentage: 44, resets_at: (payload.rate_limits as { five_hour: { resets_at: number } }).five_hour.resets_at },
       seven_day: (payload.rate_limits as { seven_day: unknown }).seven_day,
     },
-    context_window: { total_input_tokens: 120_000, total_output_tokens: 8_000, context_window_size: 200_000, used_percentage: 64 },
+    // 2.1.3 F1 (review R5-4, pinned and changed: the context window's `used_percentage` is no longer read, so no longer kept).
+    context_window: { total_input_tokens: 120_000, total_output_tokens: 8_000, context_window_size: 200_000 },
     cost: { total_cost_usd: 1.25 },
     prompt_cache: {
       warm: true, ttl: '1h', expires_at: (payload.prompt_cache as { expires_at: number }).expires_at, hit_ratio: 0.82,

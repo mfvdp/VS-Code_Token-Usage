@@ -469,6 +469,10 @@ test('the privacy and prompt-cache pages name the mirror\'s fields, what is neve
     assert.ok(doc.quotaSources.includes(`\`${field}\``), `docs/quota-sources.md does not name ${field}`)
   }
   assert.ok(doc.quotaSources.includes('[Prompt cache](prompt-cache.md#what-is-read)'), 'docs/quota-sources.md does not point at the page')
+  // 2.1.3 F1 (review R5-4): which figure the context share is, and that the payload's own percentage is not read.
+  assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('show the session\'s input tokens — `total_input_tokens` — as a share of the window, `context_window_size`'), 'docs/quota-sources.md does not say which figure the context share is')
+  assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('`used_percentage` is no longer read (and no longer kept in the mirror): since Claude Code 2.1.336 it is the share of the auto-compact window'), 'docs/quota-sources.md does not say why used_percentage is not read')
+  assert.equal(mirrorRows.some((row) => row.what.includes('context') && row.fields.includes('used_percentage')), false, 'the context row still reads used_percentage')
   for (const never of ['session_name', 'prompt_id', 'transcript_path', 'cwd', 'workspace', 'pr', 'worktree', 'agent', 'version',
     'output_style', 'vim', 'effort', 'thinking', 'fast_mode', 'exceeds_200k_tokens', 'caching_observed', 'requests', 'misses',
     'expected_rebuilds', 'cache_write_tokens', 'miss_recache_tokens', 'last_miss_at', 'last_miss_cause', 'miss_causes']) {

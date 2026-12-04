@@ -488,7 +488,8 @@ test('the read contract holds for the shipped sources: every reader names exactl
     ['the status line\'s spend limit', 'picks', ['used_percentage', 'usedPercentage']],
     ['the status line\'s plan', 'picks', ['name', 'display_name', 'displayName', 'type']],
     ['the status line\'s context window', 'picks', ['total_input_tokens', 'totalInputTokens', 'total_output_tokens', 'totalOutputTokens',
-      'context_window_size', 'contextWindowSize', 'used_percentage', 'usedPercentage']],
+      // 2.1.3 F1 (review R5-4, pinned and changed: `used_percentage` no longer read).
+      'context_window_size', 'contextWindowSize']],
     ['the status line\'s cost', 'picks', ['total_cost_usd', 'totalCostUsd']],
     ['the status line\'s model', 'picks', ['display_name', 'displayName']],
     ['the status line\'s model id', 'fields', ['id']],

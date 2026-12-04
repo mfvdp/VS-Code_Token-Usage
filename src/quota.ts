@@ -919,7 +919,6 @@ export function claudeStateFromStatusline(payload: any, fetchedAt: number | null
   const sizeRaw = num(pick(cw, 'context_window_size', 'contextWindowSize'))
   const size = sizeRaw !== null && sizeRaw > 0 ? sizeRaw : null
   const used = inTok === null && outTok === null ? null : (inTok ?? 0) + (outTok ?? 0)
-  const reported = num(pick(cw, 'used_percentage', 'usedPercentage'))
   // A variable of its own, so the read contract sees which keys of `cost` are taken (1.8 §0a.1).
   const cost = pick(payload, 'cost') as any
   const totalUsd = num(pick(cost, 'total_cost_usd', 'totalCostUsd'))
@@ -931,15 +930,15 @@ export function claudeStateFromStatusline(payload: any, fetchedAt: number | null
     context: used === null
       ? null
       // No denominator, no percentage: a share with nothing to be a share of cannot be
-      // checked and would print without a "of what". A reported percentage is preferred
-      // over the quotient, but only if it is plausible — the same gate every rate-limit
-      // window passes through.
+      // checked and would print without a "of what". 2.1.3 F1 (review R5-4): the share is the input's —
+      // `total_input_tokens * 100 / context_window_size`, as Claude Code's documentation says to track the full
+      // window —, never the payload's `used_percentage`: since Claude Code 2.1.336 that is the share of the
+      // auto-compact window (400K by default on a 1M model), and printed beside `used / size` it said 75 % of a
+      // window 30 % full. No input figure, no share.
       : {
         used,
         size,
-        usedPct: size === null
-          ? null
-          : reported !== null && plausiblePercent(reported) ? reported : (used / size) * 100,
+        usedPct: size === null || inTok === null ? null : (inTok / size) * 100,
       },
     cost: totalUsd === null ? null : { totalUsd },
     promptCache: promptCacheOf(pick(payload, 'prompt_cache', 'promptCache')),

@@ -29,6 +29,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   70,000 instead of 130,000 and, on GPT-5.6 Terra, an API cost of $0.278 instead of $0.248. The stored history shows the
   corrected usage at once; a day before 4 December 2026 keeps its writes at the input rate. The cache economy's Codex
   row subtracts what the writes cost, as Claude Code's does, and says so.
+* With Claude Code 2.1.336 or later, the `context` entry and the context card showed the share of the auto-compact
+  window beside the whole window's size — `300,000 / 1,000,000 · 75 %` for a window 30 % full. The share is the
+  session's input tokens of the whole window now, as Claude Code's documentation says to compute it
+  (docs/quota-sources.md); the status-line payload's `used_percentage` is no longer read nor kept in the mirror.
 * Usage of a pricing tier this version does not know — recorded by a later version before a downgrade, or in an edited
   state file — was priced at the standard rates without a mark (a long-context US request at the short-context price,
   without the US surcharge). Its tokens are counted as before and reported as unpriced, so the cost is marked a lower
@@ -121,6 +125,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F1, R6-6): `TIERS` in src/prices.ts, a record over the `Tier` union (a tier added to the type fails
   the build until it has a place there); `tierUnknown` answers `no price` for a tier outside it, and the aggregator's
   cost reports such a bucket among the unpriced models. The snapshot restore keeps the bucket.
+* Review round 3 (F1, R5-4): `claudeStateFromStatusline` computes the context share from `total_input_tokens` and
+  `context_window_size` alone; the bridge's `MIRROR_KEEP` and the read contract (scripts/check-privacy.mjs) drop the
+  context window's `used_percentage`. A bridge copy refreshes itself at the next activation, as after every change.
 
 ## 2.1.2 — <date set at publish>
 

@@ -324,8 +324,9 @@ export const READ_CONTRACT = [
   { what: 'the status line\'s plan', source: 'statusline-mirror.json', file: 'src/quota.ts', kind: 'picks', body: 'function planLabel(', variable: 'v',
     fields: ['name', 'display_name', 'displayName', 'type'], pages: MIRROR_PAGES },
   { what: 'the status line\'s context window', source: 'statusline-mirror.json', file: 'src/quota.ts', kind: 'picks', body: 'export function claudeStateFromStatusline(', variable: 'cw',
+    // 2.1.3 F1 (review R5-4): `used_percentage` no longer — since Claude Code 2.1.336 the share of the auto-compact window.
     fields: ['total_input_tokens', 'totalInputTokens', 'total_output_tokens', 'totalOutputTokens', 'context_window_size',
-      'contextWindowSize', 'used_percentage', 'usedPercentage'], pages: MIRROR_PAGES },
+      'contextWindowSize'], pages: MIRROR_PAGES },
   { what: 'the status line\'s cost', source: 'statusline-mirror.json', file: 'src/quota.ts', kind: 'picks', body: 'export function claudeStateFromStatusline(', variable: 'cost',
     fields: ['total_cost_usd', 'totalCostUsd'], pages: MIRROR_PAGES },
   { what: 'the status line\'s model', source: 'statusline-mirror.json', file: 'src/quota.ts', kind: 'picks', body: 'export function claudeStateFromStatusline(', variable: 'model',

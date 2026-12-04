@@ -214,8 +214,10 @@ test('the context reading comes from the status line even when another source wi
   // The cache file is fresher, so it decides the quota — and only the quota.
   assert.equal(r.state.origin, 'cache')
   assert.equal(r.state.windows[0].percent, 20)
+  // 2.1.3 F1 (review R5-4, pinned and changed: 64 → 60 — the input's share, 120,000 of 200,000; the payload's
+  // used_percentage is not read).
   assert.deepEqual(r.extras?.context,
-    { used: 128_000, size: 200_000, usedPct: 64, fetchedAt: (BASE - 12 * MIN) / 1000 })
+    { used: 128_000, size: 200_000, usedPct: 60, fetchedAt: (BASE - 12 * MIN) / 1000 })
   assert.deepEqual(r.extras?.cost, { totalUsd: 1.5 })
   // The extras keep their own age: the mirror is eleven minutes older than the winner.
   assert.notEqual(r.extras?.context?.fetchedAt, r.state.fetchedAt)

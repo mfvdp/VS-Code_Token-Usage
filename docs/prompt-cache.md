@@ -441,8 +441,8 @@ else is dropped before the file is written (1.3 to 1.7 kept the payload whole; s
 * `plan` or `subscription`: a name, or the `name`, `display_name` or `type` of an object;
 * `rate_limits`: of `five_hour`, `seven_day` and `spend_limit` the `used_percentage` (or
   `utilization`) and the `resets_at`;
-* `context_window`: `total_input_tokens`, `total_output_tokens`, `context_window_size` and
-  `used_percentage`;
+* `context_window`: `total_input_tokens`, `total_output_tokens` and `context_window_size` (its
+  `used_percentage` no longer since 2.1.3 — see [Quota sources](quota-sources.md#claude-status-line-bridge-opt-in));
 * `cost`: its `total_cost_usd` and nothing else of it;
 * `prompt_cache`: `warm`, `ttl`, `expires_at`, `hit_ratio` and — 1.8 — `recache_tokens_if_cold`, the
   size a cold start would re-write: a whole count from 0 to 10 000 000, anything else counts as no

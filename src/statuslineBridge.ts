@@ -58,9 +58,10 @@ const KEEP_RATE_LIMITS = {
   five_hour: KEEP_WINDOW, fiveHour: KEEP_WINDOW, seven_day: KEEP_WINDOW, sevenDay: KEEP_WINDOW,
   spend_limit: KEEP_SPEND, spendLimit: KEEP_SPEND,
 }
+/** 2.1.3 F1 (review R5-4): the context window's figures, without its `used_percentage` — no longer read. */
 const KEEP_CONTEXT = {
   total_input_tokens: V, totalInputTokens: V, total_output_tokens: V, totalOutputTokens: V,
-  context_window_size: V, contextWindowSize: V, used_percentage: V, usedPercentage: V,
+  context_window_size: V, contextWindowSize: V,
 }
 /** `promptCacheOf` (quota.ts), with 1.8's `recache_tokens_if_cold`. */
 const KEEP_PROMPT_CACHE = {

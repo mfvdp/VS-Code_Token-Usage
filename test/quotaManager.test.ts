@@ -718,7 +718,9 @@ test('the context reading is the status line\'s, kept beside the state and clear
   const ctx = h.mgr.contextReading()
   assert.equal(ctx?.used, 120_000)
   assert.equal(ctx?.size, 200_000)
-  assert.equal(ctx?.usedPct, 60)
+  // 2.1.3 F1 (review R5-4, pinned and changed: 60 → 50 — the input's share, 100,000 of 200,000; the figure beside it
+  // stays input and output).
+  assert.equal(ctx?.usedPct, 50)
   assert.equal(ctx?.fetchedAt, (BASE - 8 * MIN) / 1000)
 
   h.mgr.clearPolled()

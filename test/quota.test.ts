@@ -365,7 +365,9 @@ test('the status line mirror yields windows, context, cost and prompt cache', ()
   assert.equal(r.state.windows[0].percent, 44)
   assert.equal(r.state.windows[0].resetsAt, (1_700_000_000 + 6400) * 1000)
   assert.equal(r.state.extra?.utilization, 10)
-  assert.deepEqual(r.context, { used: 128_000, size: 200_000, usedPct: 64 })
+  // 2.1.3 F1 (review R5-4, pinned and changed: 64 → 60 — the input's share, 120,000 of 200,000, not the payload's
+  // used_percentage 64; the figure beside it stays input and output).
+  assert.deepEqual(r.context, { used: 128_000, size: 200_000, usedPct: 60 })
   assert.deepEqual(r.cost, { totalUsd: 1.2345 })
   assert.equal(r.promptCache?.warm, true)
   assert.equal(r.promptCache?.ttl, '5m')
@@ -404,12 +406,28 @@ test('the context window is a percentage only when it has a denominator to be on
   )
   assert.deepEqual(wild.context, { used: 40_000, size: 200_000, usedPct: 20 })
 
-  // A plausible reported percentage still wins over the quotient — the provider counts
-  // things we do not see in the two token fields.
+  // 2.1.3 F1 (review R5-4, pinned and changed: "a plausible reported percentage still wins over the quotient" → it is
+  // not read at all). Since Claude Code 2.1.336 `used_percentage` is the share of the auto-compact window; the share
+  // of the window the card names is the input's, `total_input_tokens * 100 / context_window_size`.
   const reported = claudeStateFromStatusline(
     { context_window: { total_input_tokens: 40_000, context_window_size: 200_000, used_percentage: 33 } }, at,
   )
-  assert.deepEqual(reported.context, { used: 40_000, size: 200_000, usedPct: 33 })
+  assert.deepEqual(reported.context, { used: 40_000, size: 200_000, usedPct: 20 })
+})
+
+test('2.1.3 F1 (review R5-4): the context share is the input\'s share of the whole window — never the auto-compact share Claude Code 2.1.336 reports', () => {
+  const at = 1_700_000_000
+  // The review's case: 300,000 input tokens of a 1M window, auto-compact at 400K — the payload says 75.
+  const big = claudeStateFromStatusline({ context_window: {
+    total_input_tokens: 300_000, total_output_tokens: 5_000, context_window_size: 1_000_000, used_percentage: 75, remaining_percentage: 25,
+  } }, at)
+  assert.deepEqual(big.context, { used: 305_000, size: 1_000_000, usedPct: 30 })
+  // camelCase the same.
+  const camel = claudeStateFromStatusline({ contextWindow: { totalInputTokens: 300_000, contextWindowSize: 1_000_000, usedPercentage: 75 } }, at)
+  assert.deepEqual(camel.context, { used: 300_000, size: 1_000_000, usedPct: 30 })
+  // Output alone is no input figure: tokens, no share.
+  const outOnly = claudeStateFromStatusline({ context_window: { total_output_tokens: 8_000, context_window_size: 200_000, used_percentage: 4 } }, at)
+  assert.deepEqual(outOnly.context, { used: 8_000, size: 200_000, usedPct: null })
 })
 
 test('a mirror file of an unknown schema is refused', () => {

@@ -1050,7 +1050,7 @@ test('the CLI fails on a broken read contract and passes on a kept one', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 1.14 P4 (§0a.1–§0a.6): the attribution readers' leak test, on the aggregator itself — beside extension.test.ts's run
+// 1.14 P4 (§0a.1–§0a.6): the attribution readers' leak test, on the aggregator itself — beside the wiring test's run
 // through the host (log, diagnostics, bar, exports, page), which the restore's allow-list alone would already keep
 // clean: here nothing between the reader and the outputs checks the key again.
 // ---------------------------------------------------------------------------
@@ -1209,7 +1209,7 @@ test('1.15 leak test (§0a.1): the label mode is a setting\'s value — the snap
 })
 
 // ---------------------------------------------------------------------------
-// 2.0 P5 (§0a.1–§0a.4, §0a.8): Gemini CLI's chat recordings — the aggregator's half of the leak test (test/extension.test.ts
+// 2.0 P5 (§0a.1–§0a.4, §0a.8): Gemini CLI's chat recordings — the aggregator's half of the leak test (test/extension*.test.ts
 // has the host's: the log, the diagnostics report, the bar, the page, the state file).
 // ---------------------------------------------------------------------------
 
@@ -1258,7 +1258,7 @@ test('2.0 leak test (§0a.1–§0a.4): no store, view or export of the aggregato
 
 // ---------------------------------------------------------------------------
 // 2.1 P4 (§0a.2): the re-key's one more read of a Codex rollout's session_meta — the aggregator's half of the leak test
-// (test/extension.test.ts has the host's: the log, the diagnostics report, the state file, the memento).
+// (test/extension*.test.ts has the host's: the log, the diagnostics report, the state file, the memento).
 // ---------------------------------------------------------------------------
 
 test('2.1 leak test (§0a.2): after the re-key no store, view or export of the aggregator, no map and no log line holds the rollout\'s cwd, its instructions or any other field of its session_meta — the map holds keys only', async () => {

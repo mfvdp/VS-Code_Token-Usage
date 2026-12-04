@@ -6669,3 +6669,22 @@ test('2.1.3 review round 3 R9-4: `npm test` builds the four bundles before the t
   assert.ok(readDoc('docs/development.md').includes('npm test               # builds the four bundles and the tests, then node --test "out-test/*.test.js"'),
     'docs/development.md does not say that npm test builds the bundles')
 })
+
+test('2.1.3 review round 3 R9-2: the wiring test is four files that each set up their own environment first, the two files of generated histories cover seeds 1–100 between them, and development.md names the split', () => {
+  const parts = ['extension.test.ts', 'extension.part2.test.ts', 'extension.part3.test.ts', 'extension.part4.test.ts']
+  for (const part of parts) {
+    const code = readFileSync(join(ROOT, 'test', part), 'utf8')
+    assert.match(code, /\n\} from '\.\/helpers\/extHost'\n\nwiringEnvironment\(\)\n/, `${part} does not call wiringEnvironment() before its tests`)
+    assert.equal(/^(let|var) /m.test(code), false, `${part} keeps a module variable a test could leave behind for another`)
+  }
+  assert.deepEqual(readdirSync(join(ROOT, 'test')).filter((f) => /^extension.*\.test\.ts$/.test(f)).sort(), [...parts].sort())
+  const first = readFileSync(join(ROOT, 'test', 'carryScenario.test.ts'), 'utf8')
+  const second = readFileSync(join(ROOT, 'test', 'carryScenario.part2.test.ts'), 'utf8')
+  assert.ok(first.includes(": [1, 65]\n"), 'carryScenario.test.ts does not run seeds 1–65')
+  assert.ok(second.includes('const SECOND: [number, number] = [66, 35]'), 'carryScenario.part2.test.ts does not run seeds 66–100')
+  const dev = flatText(readDoc('docs/development.md'))
+  for (const claim of ['its parts `extension.part2.test.ts` to `part4`, which share the fake host and the helpers of `test/helpers/extHost.ts`',
+    'so the suite takes about as long as its slowest file', 'into seeds 1–65 and, in `carryScenario.part2.test.ts`, seeds 66–100 with the longer batch and the pinned seeds']) {
+    assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
+  }
+})

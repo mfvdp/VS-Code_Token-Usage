@@ -287,7 +287,7 @@ test('the mirror is appended to, and over 256 KB cut to its newest 1000 lines th
   assert.equal(kept.every((l) => JSON.parse(l).v === 1), true)
 })
 
-/** dist/agent-hook.js — built once when a bare `node --test` finds none, as test/extension.test.ts does for the worker. */
+/** dist/agent-hook.js — built once when a bare `node --test` finds none, as the wiring test does for the worker. */
 function bundle(): string {
   const file = path.join(ROOT, 'dist', HOOK_SCRIPT_NAME)
   if (!fs.existsSync(file)) execFileSync(process.execPath, ['build.mjs'], { cwd: ROOT, stdio: 'ignore' })

@@ -438,7 +438,7 @@ test('the journal key never leaves the comparison', async () => {
     [[a1, 1], [a2, 2], [a3, 1]], 'the export does not carry the run\'s agents')
   outputs.push(['json export', toJson(agg, range, cfg, utc, NOW)], ['csv export', toCsv(agg, range, cfg, utc)],
     ['tools export', toolsCsv(agg, range)], ['agents export', agentsCsv(agg, range, cfg, utc, NOW)])
-  // (The log and the diagnostics report are the host's, and test/extension.test.ts holds them to
+  // (The log and the diagnostics report are the host's, and test/extension*.test.ts holds them to
   // the same rule.)
   // None of the keys, nor any 16-hex run of one of them; nor a label, a phase or a result.
   const runs = keys.flatMap((k) => {

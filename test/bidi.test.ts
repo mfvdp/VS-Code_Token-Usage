@@ -13,8 +13,8 @@
  *  • the isolate test (A3 rule 9): (a) the bar under the pseudo-RTL bundle in ar, he and fa — every ItemSpec kind,
  *    the preview, both tooltip modes —, (b) every t() key of the bundle through the three helpers (balanced, depth
  *    ≤ 3, idempotent, lossless), (d) English and German byte for byte; (c), the fake vscode in Arabic, is
- *    test/extension.test.ts's (the activation's fixture lives there — a test file imported by another would run its
- *    tests twice) and test/keepWarmHost.test.ts's (the countdown item);
+ *    the wiring test's, test/extension*.test.ts (the activation's fixture lives there, in test/helpers/extHost.ts —
+ *    a test file imported by another would run its tests twice) and test/keepWarmHost.test.ts's (the countdown item);
  *  • the door's own functions over a fake window;
  *  • the leak test of §0a.3: the diagnostics, the exports, the markdown document, the clipboard summary, a
  *    notification's JSON data fields, the view model and every accessible name carry no control.

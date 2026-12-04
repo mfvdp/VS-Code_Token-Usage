@@ -11,7 +11,7 @@
  * and after *Send anyway*, the two writes (the text, then the Enter alone PROMPT_ENTER_DELAY_MS later), the
  * text read at the send, one flow at a time and the gap, keep-warm yielding first, the terminal shown, the
  * flash, the target line's facts, and the static count of every `sendText` in src/. The host-side leak test
- * through a real activation is in test/extension.test.ts, where the fake host lives.
+ * through a real activation is in the wiring test (test/extension*.test.ts; the fake host is test/helpers/extHost.ts).
  */
 
 import { strict as assert } from 'node:assert'

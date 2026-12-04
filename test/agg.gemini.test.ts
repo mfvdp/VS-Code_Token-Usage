@@ -10,7 +10,7 @@
  * (`packages/core/src/services/chatRecordingService.ts` and `chatRecordingTypes.ts` at
  * c6bccb7ecbf6d8368d995455dd725ed34466faad, 2026-09-30): `test/fixtures/gemini/gemini-dir/` is a `.gemini` directory —
  * a copy of it is read from each test's own temporary directory, removed when the process ends. Every field the
- * reader never reads holds a `TP-LEAK-` marker (the leak tests in test/privacy.test.ts and test/extension.test.ts
+ * reader never reads holds a `TP-LEAK-` marker (the leak tests in test/privacy.test.ts and test/extension*.test.ts
  * look for them). The size test builds its lines in memory; its bound is in its title.
  */
 

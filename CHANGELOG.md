@@ -17,6 +17,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F0, R9-4): `npm test` builds the four bundles before the tests (`node build.mjs && node build.mjs
   --tests && …`). It built the tests only, so the wiring, hook and bridge tests ran whatever `dist/` held — a change to
   the scan worker passed against the last bundle. A bare `node --test` still builds a missing bundle once.
+* Review round 3 (F0, R9-2): the two slowest test files are split, so `node --test` runs their parts beside each other
+  — the wiring test into `test/extension.test.ts` and `extension.part2.test.ts` to `part4` (the fake host and the helpers
+  in `test/helpers/extHost.ts`, every test's body unchanged), the generated histories into `test/carryScenario.test.ts`
+  (seeds 1–65) and `carryScenario.part2.test.ts` (seeds 66–100, the longer batch, the pinned seeds; the generator in
+  `test/helpers/carry.ts`). On a 12-core machine the suite took 112 to 114 s and takes 50 to 57 s.
 
 ## 2.1.2 — <date set at publish>
 

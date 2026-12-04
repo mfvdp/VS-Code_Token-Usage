@@ -30,7 +30,8 @@ script and the agent hook's script (`dist/agent-hook.js`, which the *Set Up the 
 command copies into the extension's storage and Claude Code runs; built on Node's `fs` and `path`
 alone, which `check:privacy` enforces).
 
-The wiring test (`test/extension.test.ts`) runs the real `activate()` against a fake extension
+The wiring test (`test/extension.test.ts` and, since 2.1.3, its parts `extension.part2.test.ts` to `part4`, which share
+the fake host and the helpers of `test/helpers/extHost.ts`) runs the real `activate()` against a fake extension
 host (`test/helpers/fakeVscode.ts`) that behaves like VS Code where the order of events matters:
 once an activation's subscriptions are disposed, a settings change or a change of the window's
 focus no longer reaches it. Each test waits for its own activation's cold start — the `Σ` of the
@@ -47,6 +48,14 @@ Since 2.1.3 `test/clockAhead.test.ts` runs every wiring test that copies a dated
 days ahead (the preload `test/helpers/dateShift.cjs`, used by that test alone): a test whose result depends on today's
 date fails there at once, not on the day its records age past a retention. A test that needs such a fixture in the
 recent past moves the copy's dates to its own clock.
+
+`node --test` runs the test files beside each other, each in a process of its own, so the suite takes about as long as
+its slowest file. Since 2.1.3 the two slowest are split: the wiring test into four files — each with its own fake host
+and its own activations, none waiting on another's — and the generated histories of the history carry
+(`test/carryScenario.test.ts`, the generator in `test/helpers/carry.ts`) into seeds 1–65 and, in
+`carryScenario.part2.test.ts`, seeds 66–100 with the longer batch and the pinned seeds. `TP_CARRY_SEEDS=<first>:<count>`
+runs a fresh batch in the first file, and the second then skips its tests. A test that needs what an earlier one left
+behind is a test that fails alone; each makes its own.
 
 The version probe behind the quota fetch's user agent (`test/poller.test.ts`) has every edge
 injected — the platform, the `PATH`, the file check and the start of the process —, so its Windows

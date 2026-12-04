@@ -34,14 +34,9 @@ const PRELOAD = path.join(REPO, 'test', 'helpers', 'dateShift.cjs')
 
 /** The bundles of the tests that copy the Gemini fixture, and a pattern that names each of those tests. */
 const COPYING: Array<{ bundle: string, names: RegExp[] }> = [
-  {
-    bundle: 'extension.test.js',
-    names: [
-      /Gemini CLI's recordings: none of their content, thoughts, tool arguments or results/,
-      /2\.0 §0a\.5: a follower restores a snapshot a 1\.15 build saved over a 2\.0 one/,
-      /2\.1 §3 A3 rules 4, 6, 7 \(§0a\.1, §0a\.2\): with the fold on \(as on win32\)/,
-    ],
-  },
+  { bundle: 'extension.test.js', names: [/Gemini CLI's recordings: none of their content, thoughts, tool arguments or results/] },
+  { bundle: 'extension.part3.test.js', names: [/2\.0 §0a\.5: a follower restores a snapshot a 1\.15 build saved over a 2\.0 one/] },
+  { bundle: 'extension.part4.test.js', names: [/2\.1 §3 A3 rules 4, 6, 7 \(§0a\.1, §0a\.2\): with the fold on \(as on win32\)/] },
 ]
 
 /** A child `node` with the clock 400 days ahead, in a home of its own, never inside this runner's test context. */

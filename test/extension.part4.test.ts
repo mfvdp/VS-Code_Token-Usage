@@ -1070,3 +1070,41 @@ test('2.1.3 review round 3 R9-8: when the main-thread fallback scan fails too, t
     proto.isGoneFile = real
   }
 })
+
+test('2.1.3 R8-1: in Restricted Mode a poll writes no external quota cache file, although the setting asks for it and the write was allowed; once the workspace is trusted, the next poll writes it', async () => {
+  // No request leaves the test: the provider's answer is a stand-in.
+  const g = globalThis as unknown as { fetch: typeof fetch }
+  const savedFetch = g.fetch
+  let fetches = 0
+  g.fetch = (async () => {
+    fetches++
+    return new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: null }, seven_day: { utilization: 20, resets_at: null } }),
+      { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  try {
+    const cache = path.join(tmpDir('tp-r81-cache'), 'claude-usage.json')
+    await activateHost(makeFixture(), REPO, {
+      settings: {
+        'tokenPace.quotaSource': 'poll', 'tokenPace.writeQuotaCache': true, 'tokenPace.claudeQuotaFile': cache,
+        'tokenPace.codexQuotaSources': ['cacheFile', 'transcript'],
+      },
+      globalState: new Map<string, unknown>([['networkConsent', 'granted'], ['writeConsent.writeQuotaCache', 'granted']]),
+      trusted: false,
+    })
+    await waitOwnColdStart(state, 'the cold scan')
+    await waitFor('the activation\'s fetch', () => fetches >= 1 && state.logText().includes('claude: quota fetched'))
+    await settle()
+    assert.equal(fs.existsSync(cache), false, 'the cache file was written in Restricted Mode')
+
+    // The reader trusts the workspace: the write is the setting's and the consent's again.
+    state.setTrusted(true)
+    const before = fetches
+    await state.execute('tokenPace.refreshQuota')
+    await waitFor('the fetch after the trust', () => fetches > before)
+    await waitFor('the cache file', () => fs.existsSync(cache))
+    assert.equal(JSON.parse(fs.readFileSync(cache, 'utf8')).body?.five_hour?.utilization, 42)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    g.fetch = savedFetch
+  }
+})

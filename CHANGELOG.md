@@ -102,6 +102,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * With the Codex quota fetch on, the lookup of `codex` searched relative `PATH` entries too (`.`, `bin`), resolved
   against the folder VS Code was started in: a repository opened with `code .` that holds an executable named `codex`
   could have had it started. Only the absolute directories of `PATH` are searched now, as for `claude.exe`.
+* With `tokenPace.writeQuotaCache` on and its write allowed, a fetch in a window in Restricted Mode still wrote the
+  shared quota cache file, although what VS Code shows for Token Pace in Restricted Mode and the documentation say
+  both writes outside the extension's storage are disabled there. Nothing is written in Restricted Mode now; once you
+  trust the workspace, the next fetch writes it.
 
 ### Changed
 
@@ -272,6 +276,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   files no longer wait for the held sweep —, and checks every pass's line for five listed files of one active session
   instead of one exact "4 of 5" line, as a pass already under way when the files are written can log a part of them.
   Under load (parts 2 and 3 beside it) the old test passed 6 of 6 runs, so F0's two timeouts were not reproduced here.
+* Review round 3 (F4, R8-1): `quotaOptions` gates `writeQuotaCache` by `vscode.workspace.isTrusted` as well, and
+  `onDidGrantWorkspaceTrust` gives the quota manager its options again; test/extension.part4.test.ts fetches against a
+  stand-in in an untrusted window (no cache file), then trusts it and finds the file written by the next fetch.
 
 ## 2.1.2 — <date set at publish>
 

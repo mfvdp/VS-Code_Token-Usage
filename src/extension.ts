@@ -633,8 +633,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       order: quotaOrdersOf(c),
       keychain: c.credentials.keychain,
       userAgent: c.userAgent,
-      // Two gates: the setting asks for it and the user has agreed to that specific write.
-      writeQuotaCache: c.writeQuotaCache && writeConsent.granted(),
+      // Two gates: the setting asks for it and the user has agreed to that specific write. 2.1.3 R8-1: and a third, as
+      // the manifest says — never in Restricted Mode; a workspace trusted later gives it back (onDidGrantWorkspaceTrust).
+      writeQuotaCache: c.writeQuotaCache && writeConsent.granted() && vscode.workspace.isTrusted,
       appServerMode: c.codexAppServer.mode,
       pollOnlyWhenFocused: c.pollOnlyWhenFocused,
       // 1.12 B1–B3: the cascade's platform, the window's gate and the Keychain consent, read at every poll.
@@ -2627,6 +2628,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     // watch listens for it (keep-warm's frame asks for itself); the page's target line follows.
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       if (disposed) return
+      // 2.1.3 R8-1: the quota cache file may be written again.
+      quotaMgr.setOptions(quotaOptions(cfg))
       wantPromptTerminals(Date.now())
       render(true)
     }),

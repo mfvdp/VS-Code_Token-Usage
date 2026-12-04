@@ -1550,7 +1550,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           // The manager may replay a reading for a few seconds; one of the files it
           // read has just changed, so that answer is now the older one.
           quotaMgr.invalidate()
-          render(true)
+          // 2.1.3 F3 (review R7-1): the tick's frame — the bar with the fresh reading at once, the whole view model at most
+          // every VM_MIN_INTERVAL_MS. The bridge rewrites the mirror at every status-line run (every ~300 ms while a session
+          // streams), and an event's frame rebuilt the whole model for each write, in every window. A finished fetch, a
+          // message and a setting still rebuild it at once.
+          render()
           logQuotaSources()
         }, QUOTA_FILE_DEBOUNCE_MS)
       },

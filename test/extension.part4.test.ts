@@ -21,7 +21,7 @@ import { disposeAll } from './helpers/fakeVscode'
 import { Snapshot } from '../src/types'
 import {
   activateHost, addSyntheticProject, coldStartLines, EXPECTED_BILLABLE, holdIntervals, HOUR, lazy, LIVE, makeFixture,
-  redateGeminiFixture, REPO, seedSnapshot, settle, sleep, state, T, TIMED_SAVE_MS, TOKENS_ITEM, waitColdStartLine,
+  redateGeminiFixture, REPO, seedSnapshot, settle, sleep, spyMethod, state, T, TIMED_SAVE_MS, TOKENS_ITEM, waitColdStartLine,
   waitFor, waitOwnColdStart, wiringEnvironment, writeLines,
 } from './helpers/extHost'
 
@@ -1128,5 +1128,53 @@ test('2.1.3 F4 (R5-6\'s leftover): with no CLAUDE_CONFIG_DIR of VS Code\'s own, 
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
   } finally {
     credentials.configureKeychainConfigDir(null)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 2.1.3 review round 3, F3 (performance)
+// ---------------------------------------------------------------------------
+
+test('2.1.3 F3 (R7-1): a write of the status-line mirror draws the bar at once and rebuilds the view model at the tick\'s cadence — five writes in two seconds make at most one whole build, not five', async () => {
+  const { DashboardProvider } = require('../src/dashboard') as typeof import('../src/dashboard')
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  const mirror = path.join(fx.storage, 'statusline-mirror.json')
+  const write = (input: number): void => {
+    const tmp = `${mirror}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify({
+      schema_version: 1,
+      written_at: Date.now(),
+      payload: {
+        rate_limits: { five_hour: { used_percentage: 44 } },
+        context_window: { total_input_tokens: input, total_output_tokens: 1_000, context_window_size: 200_000 },
+      },
+    }))
+    fs.renameSync(tmp, mirror)
+  }
+  write(100_000)
+  const builds = spyMethod(DashboardProvider.prototype as unknown as Record<string, unknown>, 'update')
+  try {
+    await activateHost(fx, REPO, { settings: { 'tokenPace.statusBar.show': ['claudeQuota', 'context', 'tokens'] } })
+    await waitOwnColdStart(state, 'the cold scan')
+    await waitFor('the context entry', () => state.textOf('tokenPace.context') === 'ctx 50%')
+    await sleep(600)
+    const before = builds.count()
+    const started = Date.now()
+    // The bridge rewrites the mirror at every status-line run — here every 400 ms, past the watcher's 300 ms debounce.
+    for (let i = 1; i <= 5; i++) {
+      write(100_000 + i * 10_000)
+      await sleep(400)
+    }
+    // The bar follows the newest reading at once — the watcher's frame draws it, not the next whole build.
+    await waitFor('the context entry after the last write', () => state.textOf('tokenPace.context') === 'ctx 75%', 2_000)
+    const span = Date.now() - started
+    const whole = builds.count() - before
+    // The one-second tick builds the whole model at most every VM_MIN_INTERVAL_MS (5 s): within this span at most one.
+    assert.ok(span < 5_000, `the writes took ${span} ms`)
+    assert.ok(whole <= 1, `${whole} whole view-model builds for five mirror writes in ${span} ms`)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    builds.restore()
   }
 })

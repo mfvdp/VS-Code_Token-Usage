@@ -181,6 +181,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   `.vscode/settings.json` could delete up to 90 days of quota readings or make the fetch six times as frequent. A value
   you set in a workspace's settings stops applying; set it in your user settings.
 
+* While a Claude Code session runs with the status-line bridge set up, each VS Code window builds the dashboard's figures
+  at most every five seconds, as at any other time; every write of the status line (about every 300 ms while a reply
+  streams) built them again at once, in every window — on a synthetic history, 44 builds in 20 seconds instead of 4,
+  about a tenth of a processor core. The status bar still follows the status line at once; the dashboard's context,
+  prompt-cache and quota cards follow it up to five seconds later.
+
 ### Internal
 
 * Review round 3 (F0, R9-1): the test suite was red on every machine since 14 November 2026 — a test of the 2.1

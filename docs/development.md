@@ -678,6 +678,14 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   it runs none (`toggleChangedFit`); the reader's click still runs every fit at once, before the event reaches the
   section. Measured in headless Chrome on the harness's default page, both themes, at 420 and 600 px: 17 runs of every
   fit per whole render before (the render's own and 16 toggles), 1 after.
+* **A quota file's write is the tick's frame (2.1.3).** A change of the status-line mirror, of `~/.claude.json` or of a
+  configured quota cache file draws the status bar with the new reading at once and leaves the view model to the
+  one-second tick, which builds it at most every five seconds (`VM_MIN_INTERVAL_MS`); it built the whole model at once
+  for every write. The bridge writes the mirror at every status-line run — about every 300 ms while a session streams —,
+  so every window built the model two or three times a second. Measured in the fake host on a synthetic store of 3,240
+  buckets, a write every 300 ms for 20 s: 44 view-model builds and 2.4–2.8 s of CPU before, 4 builds and 1.0 s after. The
+  dashboard's context, prompt-cache and quota cards follow such a write up to five seconds later; a finished fetch, a
+  message of the page and a setting still rebuild the model at once.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

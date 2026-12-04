@@ -361,6 +361,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   53–70 ms; the whole view model's JSON is byte-identical before and after on that store rolled up at 120 days (30 days
   and all time, All and Codex) and on the test fixture with and without costs. test/stats.test.ts compares every day
   row and sparkline with the aggregator's own sums on a world with a month, hours, an unpriced and a fast bucket.
+* Review round 3 (F2, R6-10): the export works out each bucket's day once (`rowsOf` returns the bucket with its day,
+  compared by code units) instead of twice per comparison of its sort and once more per row; on 71,500 buckets
+  (Europe/Berlin), three alternating runs: `toCsv` median 312–355 ms → 258–285 ms, `toJson` 351–375 ms → 271–301 ms,
+  the files byte-identical. test/exporter.test.ts holds the order around a local midnight and a month.
 
 
 ## 2.1.2 — <date set at publish>

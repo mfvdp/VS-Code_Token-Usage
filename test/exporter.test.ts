@@ -1153,3 +1153,37 @@ test('2.1.3 R4-4: a quota card\'s reason naming a path in the home directory rea
   }
   assert.ok(toMarkdownSummary(vm).includes(`> ⚠ No quota file at ${tilde}`), toMarkdownSummary(vm))
 })
+
+test('2.1.3 R6-10: the rows sort by the local day (an hour after midnight in the zone is the next day\'s), then hour, source, model, tier — and a month on its first day', () => {
+  const berlin = timeConfig(makeConfig({ 'tokenPace.timezone': 'Europe/Berlin' }))
+  const hourOf = (iso: string): number => Math.floor(Date.parse(iso) / 3_600_000)
+  const b = (source: 'claude' | 'codex', model: string, res: Bucket['res'], hour: number | null, day: string): Bucket => ({
+    ...emptyBucket(source, model, false, 'standard', res, hour, day), input: 10, output: 5, requests: 1, outputFinal: 1,
+  })
+  // 22:30 UTC on 1 September is 00:30 on 2 September in Berlin: stored under the UTC day, exported under the local one.
+  const buckets: Bucket[] = [
+    b('codex', 'gpt-5.3-codex', 'h', hourOf('2026-09-01T22:00:00Z'), '2026-09-01'),
+    b('claude', 'claude-opus-4-6', 'd', null, '2026-09-02'),
+    b('claude', 'claude-opus-4-6', 'h', hourOf('2026-09-01T21:00:00Z'), '2026-09-01'),
+    b('claude', 'claude-sonnet-4-6', 'h', hourOf('2026-09-01T22:00:00Z'), '2026-09-01'),
+    b('claude', 'claude-opus-4-6', 'h', hourOf('2026-09-01T22:00:00Z'), '2026-09-01'),
+    b('claude', 'claude-opus-4-6', 'm', null, '2026-07'),
+    b('claude', 'claude-opus-4-6', 'd', null, '2026-08-31'),
+  ]
+  const agg = Aggregator.fromSnapshot({
+    version: 5, buckets, cursors: {}, pending: {}, sessions: {}, attribution: 'none',
+    rollup: { lastRun: 0, hourRetentionDays: 0, retentionDays: 0 }, firstIngest: NOW - 86_400_000,
+  }, 'none')
+  const rows = csvRows(toCsv(agg, { from: '2026-07-01', to: '2026-09-03', label: 'x', preset: 'custom' }, cfg, berlin)).slice(1, -1)
+  assert.deepEqual(rows.map((r) => [r[0], r[1], r[2], r[3], r[6]]), [
+    ['2026-07-01', '', 'claude', 'claude-opus-4-6', 'm'],
+    ['2026-08-31', '', 'claude', 'claude-opus-4-6', 'd'],
+    ['2026-09-01', String(hourOf('2026-09-01T21:00:00Z')), 'claude', 'claude-opus-4-6', 'h'],
+    ['2026-09-02', '', 'claude', 'claude-opus-4-6', 'd'],
+    ['2026-09-02', String(hourOf('2026-09-01T22:00:00Z')), 'claude', 'claude-opus-4-6', 'h'],
+    ['2026-09-02', String(hourOf('2026-09-01T22:00:00Z')), 'claude', 'claude-sonnet-4-6', 'h'],
+    ['2026-09-02', String(hourOf('2026-09-01T22:00:00Z')), 'codex', 'gpt-5.3-codex', 'h'],
+  ])
+  const json = JSON.parse(toJson(agg, { from: '2026-07-01', to: '2026-09-03', label: 'x', preset: 'custom' }, cfg, berlin, NOW)) as { buckets: { day: string }[] }
+  assert.deepEqual(json.buckets.map((x) => x.day), rows.map((r) => r[0]))
+})

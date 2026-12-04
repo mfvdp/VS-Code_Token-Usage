@@ -158,19 +158,25 @@ function monthLast(month: string): string {
   return `${month}-${String(days).padStart(2, '0')}`
 }
 
-/** Same placement rules as the aggregator: a month bucket counts only when it fits whole. */
-function inRange(b: Bucket, from: string, to: string, tcfg: TimeConfig): boolean {
-  if (b.res === 'm') return `${b.day}-01` >= from && monthLast(b.day) <= to
-  const day = dayOf(b, tcfg)
-  return day >= from && day <= to
-}
-
-function rowsOf(agg: Aggregator, from: string, to: string, tcfg: TimeConfig): Bucket[] {
-  return agg.all()
-    .filter((b) => inRange(b, from, to, tcfg))
-    .sort((a, b) => {
-      const d = dayOf(a, tcfg).localeCompare(dayOf(b, tcfg))
-      if (d !== 0) return d
+/**
+ * The range's buckets in the export's order, each with its day. 2.1.3 R6-10: the day is worked out once per bucket and
+ * compared by code units (a YYYY-MM-DD key sorts the same either way) — the sort worked it out twice per comparison and
+ * the row once more.
+ */
+function rowsOf(agg: Aggregator, from: string, to: string, tcfg: TimeConfig): { b: Bucket; day: string }[] {
+  const rows: { b: Bucket; day: string }[] = []
+  for (const b of agg.all()) {
+    // Same placement rules as the aggregator: a month bucket counts only when it fits whole.
+    if (b.res === 'm') {
+      if (`${b.day}-01` >= from && monthLast(b.day) <= to) rows.push({ b, day: `${b.day}-01` })
+      continue
+    }
+    const day = dayOf(b, tcfg)
+    if (day >= from && day <= to) rows.push({ b, day })
+  }
+  return rows
+    .sort(({ b: a, day: da }, { b, day: db }) => {
+      if (da !== db) return da < db ? -1 : 1
       const h = (a.hour ?? -1) - (b.hour ?? -1)
       if (h !== 0) return h
       const s = a.source.localeCompare(b.source)
@@ -218,8 +224,7 @@ export function toCsv(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: Ti
     input: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 0, reasoning: 0,
     requests: 0, outputFinal: 0, webSearch: 0, cost: 0, listCost: 0, unpriced: false,
   }
-  for (const b of rowsOf(agg, range.from, range.to, tcfg)) {
-    const day = dayOf(b, tcfg)
+  for (const { b, day } of rowsOf(agg, range.from, range.to, tcfg)) {
     const c = costOfBucket(day === b.day ? b : { ...b, day }, pricing)
     const priced = !c ? 'none' : c.unpriced ? 'none' : c.confidence
     const facts = priceFacts(c)
@@ -469,8 +474,7 @@ export function toJson(agg: Aggregator, range: ExportRange, cfg: Config, tcfg: T
     unpricedTokens: 0,
   }
   let lowerBound = false
-  for (const b of rowsOf(agg, range.from, range.to, tcfg)) {
-    const day = dayOf(b, tcfg)
+  for (const { b, day } of rowsOf(agg, range.from, range.to, tcfg)) {
     const c = costOfBucket(day === b.day ? b : { ...b, day }, pricing)
     const facts = priceFacts(c)
     const write5m = Math.max(0, b.cacheWrite - b.cacheWrite1h)

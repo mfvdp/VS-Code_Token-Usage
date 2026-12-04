@@ -53,6 +53,33 @@ function initializeParams(): unknown {
   }
 }
 
+/** 1.7 W3 (§0a.2): a `PATH` entry longer than this is skipped, not cut. */
+const PATH_ENTRY_MAX_CHARS = 1024
+
+/**
+ * 1.7 W3 (§0a.2): an absolute Windows directory of a `PATH` entry, or null. Quotes are stripped
+ * (Windows ignores them there too), and only a directory that names its drive (`C:\…`) or a share
+ * (`\\server\share\…`) counts: a relative entry — `.`, `.\bin`, `bin` — would make the current
+ * directory choose what runs, and a rooted one without a drive (`\bin`) the current drive. (Moved here from
+ * src/poller.ts in 2.1.3, R4-7: the `codex` lookup applies it too.)
+ */
+export function windowsPathDir(entry: string): string | null {
+  if (entry.length > PATH_ENTRY_MAX_CHARS) return null
+  const dir = entry.replace(/"/g, '').trim()
+  if (dir === '' || !path.win32.isAbsolute(dir)) return null
+  return /^[A-Za-z]:[\\/]/.test(dir) || /^[\\/]{2}[^\\/]/.test(dir) ? dir : null
+}
+
+/**
+ * 2.1.3 R4-7: the directory of a `PATH` entry the `codex` lookup may search — an absolute one only (on Windows by
+ * `windowsPathDir`). A relative entry (`.`, `bin`) resolved against the extension host's current directory, so a
+ * repository opened with `code .` could choose the `codex` that is started.
+ */
+export function absolutePathDir(entry: string, platform: NodeJS.Platform = process.platform): string | null {
+  if (platform === 'win32') return windowsPathDir(entry)
+  return entry !== '' && path.posix.isAbsolute(entry) ? entry : null
+}
+
 /** Locate the codex binary: setting/env, PATH, then the bundled IDE extension. */
 export function findCodexBinary(override?: string): string | null {
   const candidates: string[] = []
@@ -60,8 +87,9 @@ export function findCodexBinary(override?: string): string | null {
   if (process.env.CODEX_CLI_PATH?.trim()) candidates.push(process.env.CODEX_CLI_PATH.trim())
 
   const exe = process.platform === 'win32' ? 'codex.exe' : 'codex'
-  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
-    if (dir) candidates.push(path.join(dir, exe))
+  for (const entry of (process.env.PATH ?? '').split(path.delimiter)) {
+    const dir = absolutePathDir(entry)
+    if (dir !== null) candidates.push(path.join(dir, exe))
   }
   // The official IDE extension ships the binary, often without putting it on PATH.
   for (const root of [

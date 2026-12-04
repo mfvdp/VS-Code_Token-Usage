@@ -16,7 +16,9 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
 import { budget, timeoutOf } from './helpers/budget'
-import { APP_SERVER_ARGS, APP_SERVER_METHODS, AppServerTimer, findCodexBinary, PersistentAppServer, readRateLimitsOnce } from '../src/appServer'
+import {
+  absolutePathDir, APP_SERVER_ARGS, APP_SERVER_METHODS, AppServerTimer, findCodexBinary, PersistentAppServer, readRateLimitsOnce,
+} from '../src/appServer'
 import { buildDiagnostics, codexConnectionDiag, DiagnosticsInput } from '../src/diagnostics'
 import { pollCodex, PollResult } from '../src/poller'
 import { QuotaManager, QuotaOptions, Scheduled } from '../src/quotaManager'
@@ -669,5 +671,42 @@ test('2.1.1 audit A2-11: an app-server that writes a line past 8 MiB without a n
   } finally {
     srv.stop()
     for (const c of children) { try { c.kill('SIGKILL') } catch { /* gone */ } }
+  }
+})
+
+test('2.1.3 R4-7: the codex lookup searches the absolute PATH entries only — an executable codex in the current directory is not taken for `.` or `bin`', (t) => {
+  // The rule, on either platform.
+  assert.equal(absolutePathDir('/usr/local/bin', 'linux'), '/usr/local/bin')
+  for (const rel of ['.', 'bin', './tools', '', '~/bin']) assert.equal(absolutePathDir(rel, 'linux'), null, rel)
+  assert.equal(absolutePathDir('C:\\Tools\\codex', 'win32'), 'C:\\Tools\\codex')
+  assert.equal(absolutePathDir('"C:\\Program Files\\codex"', 'win32'), 'C:\\Program Files\\codex')
+  assert.equal(absolutePathDir('\\\\server\\share\\bin', 'win32'), '\\\\server\\share\\bin')
+  for (const rel of ['.', '.\\bin', 'bin', '\\bin', 'C:bin']) assert.equal(absolutePathDir(rel, 'win32'), null, rel)
+  if (process.platform === 'win32') {
+    t.diagnostic('the lookup itself runs on POSIX; the win32 rule is held above')
+    return
+  }
+  // The lookup: a working directory holding an executable codex, PATH '.:bin:<absolute>'.
+  const dir = scratchDir('codex-relpath')
+  const cwd = path.join(dir, 'repo')
+  const abs = path.join(dir, 'abs')
+  for (const d of [cwd, path.join(cwd, 'bin'), abs]) fs.mkdirSync(d, { recursive: true })
+  for (const f of [path.join(cwd, 'codex'), path.join(cwd, 'bin', 'codex'), path.join(abs, 'codex')]) {
+    fs.writeFileSync(f, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  }
+  const saved = { PATH: process.env.PATH, CODEX_CLI_PATH: process.env.CODEX_CLI_PATH, cwd: process.cwd() }
+  delete process.env.CODEX_CLI_PATH
+  try {
+    process.chdir(cwd)
+    process.env.PATH = ['.', 'bin', abs].join(path.delimiter)
+    assert.equal(findCodexBinary(), path.join(abs, 'codex'))
+    // Only relative entries: none is taken (the IDE extension's folder under this test's HOME holds none).
+    process.env.PATH = ['.', 'bin'].join(path.delimiter)
+    assert.equal(findCodexBinary(), null)
+  } finally {
+    process.chdir(saved.cwd)
+    process.env.PATH = saved.PATH
+    if (saved.CODEX_CLI_PATH === undefined) delete process.env.CODEX_CLI_PATH
+    else process.env.CODEX_CLI_PATH = saved.CODEX_CLI_PATH
   }
 })

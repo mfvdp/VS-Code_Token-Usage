@@ -20,7 +20,7 @@
 import { execFile as nodeExecFile } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import { CodexConnection, findCodexBinary, readRateLimitsOnce } from './appServer'
+import { CodexConnection, findCodexBinary, readRateLimitsOnce, windowsPathDir } from './appServer'
 import {
   ClaudeCredentials, HelperRun, isCredentialsError, KeychainConsentState, KeychainGate, KeychainOccasion, loadCredentials,
 } from './credentials'
@@ -141,21 +141,7 @@ export interface VersionProbeDeps {
 const WINDOWS_CANDIDATES: readonly string[] = ['claude.exe']
 /** 1.7 W3 (§0a.2): at most this many `PATH` entries are looked at, … */
 const PATH_MAX_ENTRIES = 64
-/** … and an entry longer than this is skipped, not cut. */
-const PATH_ENTRY_MAX_CHARS = 1024
-
-/**
- * 1.7 W3 (§0a.2): an absolute Windows directory of a `PATH` entry, or null. Quotes are stripped
- * (Windows ignores them there too), and only a directory that names its drive (`C:\…`) or a share
- * (`\\server\share\…`) counts: a relative entry — `.`, `.\bin`, `bin` — would make the current
- * directory choose what runs, and a rooted one without a drive (`\bin`) the current drive.
- */
-function windowsPathDir(entry: string): string | null {
-  if (entry.length > PATH_ENTRY_MAX_CHARS) return null
-  const dir = entry.replace(/"/g, '').trim()
-  if (dir === '' || !path.win32.isAbsolute(dir)) return null
-  return /^[A-Za-z]:[\\/]/.test(dir) || /^[\\/]{2}[^\\/]/.test(dir) ? dir : null
-}
+/** … and an entry longer than this is skipped, not cut (`windowsPathDir`, src/appServer.ts since 2.1.3). */
 
 /**
  * 1.7 W3 (§0a.2): the first `claude.exe` in a directory of `PATH` — existence only, through

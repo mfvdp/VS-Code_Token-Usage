@@ -122,7 +122,9 @@ Decision** puts the question back.
   configurable.
 * **Codex** — `codex app-server --stdio` is started and asked for `account/rateLimits/read` over
   JSON-RPC. The executable is looked up via `tokenPace.codexBinary`, then `CODEX_CLI_PATH`, then
-  `PATH`, and finally inside the binary bundled with the official IDE extension. By default it is
+  `PATH` — since 2.1.3 its absolute directories only, as for `claude.exe`: a relative entry such as `.` let the
+  folder VS Code was started in choose the `codex` that runs —, and finally inside the binary bundled with the
+  official IDE extension. By default it is
   started once and kept running, and every fetch asks it over that one connection
   ([The Codex app-server](#the-codex-app-server)).
 

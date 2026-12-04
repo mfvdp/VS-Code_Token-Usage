@@ -74,6 +74,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   because its `env` block holds a key, and wrote each backup of it the same way — one more full copy beside it with
   every connect, never removed. The rewritten file keeps its own permissions now (a new one is created 0600), the
   backup is readable by you alone, and only the newest backup of the file is kept.
+* With the Codex quota fetch on, the lookup of `codex` searched relative `PATH` entries too (`.`, `bin`), resolved
+  against the folder VS Code was started in: a repository opened with `code .` that holds an executable named `codex`
+  could have had it started. Only the absolute directories of `PATH` are searched now, as for `claude.exe`.
 
 ### Changed
 
@@ -209,6 +212,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R4-6): scripts/uninstall.js also removes `User/profiles/*/globalStorage/frederik.token-pace`
   (the ownership check widened to that shape; the profile, its globalStorage and our folder real directories, none
   a link); test/storage.test.ts runs the hook over two profiles, another extension's storage and a linked profile.
+* Review round 3 (F4, R4-7): `findCodexBinary` takes a `PATH` entry through `absolutePathDir` (src/appServer.ts; on
+  win32 `windowsPathDir`, moved there from src/poller.ts, which imports it); test/appServer.test.ts holds the rule on
+  both platforms and a lookup from a working directory with an executable `codex` under `PATH='.:bin:<absolute>'`.
 
 ## 2.1.2 — <date set at publish>
 

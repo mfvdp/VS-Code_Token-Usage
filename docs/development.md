@@ -623,7 +623,8 @@ and the page takes in. The host therefore sends the page what it draws, and noth
 * **One section at a time.** After the first whole page, a push carries the fields of one section — of
   a section whose fields changed and that the page shows (`SECTION_FIELDS`, `shownSections` in
   `src/dashboard.ts`); the Agents section at most every two seconds (`SECTION_MIN_INTERVAL_MS`), a
-  reader's own click on it at once. The rule: a section names among its fields everything its renderer
+  reader's own click on it at once; since 2.1.3 the heatmap at most once a minute, a switch of its metric, the provider
+  or a chip at once. The rule: a section names among its fields everything its renderer
   reads, so its fragment carries what it was built from whatever order the fragments arrive in — the quota,
   cost-column and Projects sections learned it in 2.0's real-window acceptance (`provider`, `pricing`,
   `projectFilter`). Since 2.1 a unit test (`test/sectionFields.test.ts`) derives what each section renderer
@@ -735,6 +736,12 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   it was asked with, and reads again when one of them moved; the bridge's own connect and disconnect forget it
   (`forgetState`). The mirror's age is still the clock's. In the fake host while a session writes, a minute: 36 reads
   of the settings files before, none after (36 stats).
+* **The heatmap once a minute (2.1.3).** While a session writes, every build moved today's heatmap cell, and the
+  whole fragment — 53 weeks of cells, 28 KB — went every five seconds, 40 % of what the page was sent. The section
+  now waits a minute between pushes (`SECTION_MIN_INTERVAL_MS`), and lists the reader's switches that redraw it —
+  `ui.heatmapMetric`, `provider`, `ui.models`, `ui.projects` — so `holdFor` answers those at once. In the fake host, a
+  minute of a session writing a line every two seconds: 12 heatmap pushes of 335 KB and 845 KB to the page in all
+  before, one of 28 KB and 538 KB after.
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

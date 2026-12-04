@@ -7012,7 +7012,8 @@ function flushTree(n: number): Record<string, unknown> {
 
 test('the agent tree is pushed at most every two seconds, and no other section waits for it', () => {
   const { SECTION_MIN_INTERVAL_MS } = loadDashboard()
-  assert.deepEqual({ ...SECTION_MIN_INTERVAL_MS }, { agents: 2000 })
+  // 2.1.3 (pinned and changed, F3 R2-7): `{ agents: 2000 }` — and the heatmap at most once a minute (the test below).
+  assert.deepEqual({ ...SECTION_MIN_INTERVAL_MS }, { agents: 2000, heatmap: 60_000 })
   const r = throttleRig()
   r.p.update(flushVm({ agents: flushTree(1) }))
   r.p.resolveWebviewView(r.view)
@@ -7049,6 +7050,47 @@ test('the agent tree is pushed at most every two seconds, and no other section w
   r.p.update(flushVm({ agents: flushTree(3), digest: ['newest'] }))
   assert.deepEqual(r.sections(), ['summary', 'summary'])
   assert.deepEqual(r.live(), [])
+})
+
+// 2.1.3 F3 (R2-7): while a session writes, every build moved today's heatmap cell, and the whole 53-week fragment (28 KB)
+// went every five seconds — 40 % of what the page was sent.
+test('2.1.3 F3 (R2-7): the heatmap is pushed at most once a minute while its figures move; the reader\'s own switches that redraw it — its metric, the provider, a model or a project chip — at once', () => {
+  const heat = (n: number, metric = 'usage'): Record<string, unknown> => ({ weeks: [{ days: [{ level: n % 4, text: String(n) }] }], metric })
+  const vmOf = (n: number, over: Record<string, unknown> = {}, ui: Record<string, unknown> = {}): any => flushVm({
+    sections: ['heatmap', 'summary'], provider: 'all', heatmap: heat(n), digest: [String(n)], ui: agentUi({ heatmapMetric: 'usage', projects: [], ...ui }), ...over,
+  })
+  const r = throttleRig()
+  r.p.update(vmOf(0))
+  r.p.resolveWebviewView(r.view)
+  assert.deepEqual(r.posted.map((m) => m.type), ['data'])
+  // A build every five seconds, today's cell moving each time: the summary goes at once, the heatmap waits for the minute
+  // since the whole page carried it.
+  r.posted.length = 0
+  for (let k = 1; k <= 11; k++) {
+    r.advance(AG_NOW + k * 5_000)
+    r.p.update(vmOf(k))
+  }
+  assert.deepEqual(r.sections().filter((x) => x === 'heatmap'), [], 'the heatmap went before its minute was up')
+  assert.equal(r.sections().filter((x) => x === 'summary').length, 11)
+  assert.deepEqual(r.live().map((x) => x.at), [AG_NOW + 60_000])
+  r.posted.length = 0
+  r.advance(AG_NOW + 60_000)
+  assert.deepEqual(r.sections(), ['heatmap'])
+  assert.deepEqual(r.posted[0].payload.heatmap, heat(11), 'the newest heatmap, not the one held first')
+  // The reader's own switches, each a moment after the last push: answered at once.
+  const switches: Array<[string, any]> = [
+    ['metric', vmOf(13, { heatmap: heat(13, 'cost') }, { heatmapMetric: 'cost' })],
+    ['provider', vmOf(14, { provider: 'codex' }, { heatmapMetric: 'cost' })],
+    ['model chip', vmOf(15, { provider: 'codex' }, { heatmapMetric: 'cost', models: ['opus'] })],
+    ['project chip', vmOf(16, { provider: 'codex' }, { heatmapMetric: 'cost', models: ['opus'], projects: ['p1'] })],
+  ]
+  let at = AG_NOW + 60_000
+  for (const [what, vm] of switches) {
+    r.posted.length = 0
+    r.advance(at += 1_000)
+    r.p.update(vm)
+    assert.ok(r.sections().includes('heatmap'), `${what}: the heatmap waited for its minute`)
+  }
 })
 
 test('an unchanged tree is not sent again: two builds five seconds apart from the same records are one payload', () => {

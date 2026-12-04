@@ -71,7 +71,9 @@ export const SECTION_FIELDS: Readonly<Record<string, SectionField[]>> = {
   tokens: ['totals', 'composition', 'cacheEconomy', 'calendar', 'planFactor', 'ui.compositionCache', 'projectFilterIgnoredBy', 'pricing'],
   chart: ['chart'],
   models: ['models', 'pricing'],
-  heatmap: ['heatmap'],
+  // 2.1.3 F3 (review R2-7): the heatmap waits a minute between pushes (SECTION_MIN_INTERVAL_MS); the reader's own switches
+  // that redraw it — its metric, the provider, the model and project chips — are listed so that one is answered at once.
+  heatmap: ['heatmap', 'ui.heatmapMetric', 'provider', 'ui.models', 'ui.projects'],
   hours: ['hours'],
   records: ['records', 'pricing'],
   tools: ['tools', 'projectFilterIgnoredBy'],
@@ -321,10 +323,12 @@ function inline(v: unknown): string {
  * The least time between two pushes of one section, for the sections that need one. A running
  * agent writes a line into its transcript every 0.6 s at the median, and every push rewrites
  * the whole tree; two seconds keeps it live without redrawing it under the reader's pointer
- * twice a second. A section not listed here is pushed the moment it changes, and a section held
- * back holds back nothing else.
+ * twice a second. 2.1.3 F3 (review R2-7): the heatmap draws days, and while a session writes
+ * every build moved today's cell and sent all 53 weeks (28 KB) every five seconds; a minute.
+ * A section not listed here is pushed the moment it changes, a section held back holds back
+ * nothing else, and the reader's own switches it lists are answered at once (`holdFor`).
  */
-export const SECTION_MIN_INTERVAL_MS: Readonly<Partial<Record<string, number>>> = { agents: 2000 }
+export const SECTION_MIN_INTERVAL_MS: Readonly<Partial<Record<string, number>>> = { agents: 2000, heatmap: 60_000 }
 
 /** A section's own interval, or 0 for one that is pushed as soon as it changes. */
 function minIntervalOf(key: string): number {

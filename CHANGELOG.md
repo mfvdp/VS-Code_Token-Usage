@@ -186,6 +186,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   streams) built them again at once, in every window — on a synthetic history, 44 builds in 20 seconds instead of 4,
   about a tenth of a processor core. The status bar still follows the status line at once; the dashboard's context,
   prompt-cache and quota cards follow it up to five seconds later.
+* While a session writes, the dashboard's heatmap is sent to the page at most once a minute — today's cell follows a
+  running session up to a minute late —; its whole year of cells went every five seconds, 40 % of what the page was
+  sent (335 KB a minute of 845 KB, now 28 KB of 538 KB). A switch of its metric, of the provider or of a model or project
+  chip redraws it at once, as before.
 
 ### Internal
 

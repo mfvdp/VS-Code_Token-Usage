@@ -658,8 +658,13 @@ test('docs/agents.md names a run\'s collector as the tree builder writes it: bot
 
 test('docs/agents.md states the limits the tree, the push and the sanitisers work to', () => {
   const agg = readDoc('src/agg.ts')
-  const throttle = /SECTION_MIN_INTERVAL_MS[^=]*=\s*\{\s*agents:\s*(\d+)\s*\}/.exec(readDoc('src/dashboard.ts'))
+  // 2.1.3 (pinned and changed, F3 R2-7): `\{\s*agents:\s*(\d+)\s*\}` — the heatmap has an interval of its own beside it
+  // (stated in docs/dashboard.md, the test below this one's claims).
+  const throttle = /SECTION_MIN_INTERVAL_MS[^=]*=\s*\{\s*agents:\s*(\d+),\s*heatmap:\s*([\d_]+)\s*\}/.exec(readDoc('src/dashboard.ts'))
   assert.ok(throttle, 'src/dashboard.ts no longer states the push interval of the agents section')
+  const heatEvery = Number(throttle[2].replace(/_/g, '')) / 60_000
+  assert.ok(flatText(doc.dashboard).includes(`is pushed at most once ${heatEvery === 1 ? 'a minute' : `every ${heatEvery} minutes`} while its figures move`),
+    'docs/dashboard.md does not state the heatmap\'s push interval')
   const name = /const NAME_ALPHABET = \/\^(\[[^\]]+\])\+\$\//.exec(agg)
   const id = /const ID_ALPHABET = \/\^(\[[^\]]+\])\+\$\//.exec(agg)
   const depth = /const MAX_SPAWN_DEPTH = (\d+)/.exec(agg)

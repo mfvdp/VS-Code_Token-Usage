@@ -756,12 +756,13 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
       .map((r) => (n(r) <= 3 ? `${r.model} (${r.checked})` : `${n(r)} ${NAME[r.source]} models (${r.checked})`)).join(', ')
   }
   const hosts = (sources: Source[]): string => sources.flatMap((x) => PRICE_SOURCE_PAGES[x]).join(', ')
-  assert.equal(later(['claude']), 'claude-opus-5-5 (2026-09-24)')
+  // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on 2026-12-04 — three, so named one by one).
+  assert.equal(later(['claude']), 'claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24)')
   // 2.0 P6 (pinned and changed: the summary scope `both` sums every provider since 2.0 P3, so its line names the three
   // providers' later rows and pages — Gemini's eleven rows of GEMINI_CHECKED and ai.google.dev, 2.0 §3 B3 rule 5).
   const ALL: Source[] = ['claude', 'codex', 'gemini']
   // 2.1.3 F1 (review round 3, pinned and changed: the Codex rows read again on 2026-12-04, folded).
-  assert.ok(line3().includes('checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
+  assert.ok(line3().includes('checked later: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
   function line3(): string { return line(ALL, false) }
   function line(sources: Source[], custom: boolean): string {
     const l = later(sources)
@@ -806,7 +807,8 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
   try {
     setBundle(bundle)
     const tip = quotaTooltip(state(), makeContext(input()))
-    assert.ok(tip.includes(`_Preise mit Stand ${PRICES_AS_OF}; später geprüft: claude-opus-5-5 (2026-09-24). Preisquellen: docs.claude.com, platform.claude.com._`), tip)
+    // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on 2026-12-04 beside Opus 5.5).
+    assert.ok(tip.includes(`_Preise mit Stand ${PRICES_AS_OF}; später geprüft: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24). Preisquellen: docs.claude.com, platform.claude.com._`), tip)
     const mine = tokenTooltip(makeContext(input({ cfg: cfg({ 'tokenPace.pricing.multiplier': 0.8, 'tokenPace.summary.scope': 'codex' }) })), 'cost')
     // 2.1.3 F1 (pinned and changed: the Codex rows read again on 2026-12-04 are named — folded, in German words).
     assert.ok(mine.includes(`_Preise mit Stand ${PRICES_AS_OF}; später geprüft: 12 Codex-Modelle (2026-12-04) · Ihre konfigurierten Sätze. Preisquellen: developers.openai.com._`), mine)

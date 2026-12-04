@@ -3949,6 +3949,9 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   assert.ok(cost.includes(`prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **${longDay(PRICES_RECHECKED)}** (2.1.3)`), 'docs/cost.md does not date the second read of the pages')
   assert.ok(cost.includes(`**Gemini 4 Argon** is deprecated: $4 / $0.20 / $20 until ${longDay(GEMINI_4_ARGON_ROUTED)}`), 'docs/cost.md does not name the Gemini 4 rows')
   assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
+  // 2.1.3 F1 (review R5-1): the three Anthropic rows of PRICES_RECHECKED and why Claude Haiku 5.5 has none.
+  assert.ok(cost.includes('**Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5** (2.1.3), read from Anthropic\'s pricing page on 4 December 2026'), 'docs/cost.md does not name the 2.1.3 Anthropic rows')
+  assert.ok(cost.includes('**Claude Haiku 5.5** has no row: Anthropic prices it by the length of each request\'s prompt'), 'docs/cost.md does not say why Claude Haiku 5.5 is unpriced')
   // 2.1.3 F1 (review R6-6): a tier this build does not know is unpriced, never priced at the standard rates.
   assert.ok(cost.includes('is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no price on file*)'), 'docs/cost.md does not say what happens to a tier this version does not know')
   assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')
@@ -6312,7 +6315,7 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   assert.ok(settingsRow('chart.modelStyle').includes('Claude blue, Codex purple, Gemini CLI cyan'))
   assert.ok(settingsRow('retentionDays').includes('Claude Code and Gemini CLI delete their own transcripts after about 30 days by default'))
   // 2.1.3 (pinned and changed): the footnote names the Codex rows read again on PRICES_RECHECKED, folded as well.
-  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
+  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
   const trouble = flatText(doc.troubleshooting)
   for (const claim of ['## Gemini CLI\'s usage does not appear', '`GEMINI_CLI_HOME` names — only when that variable was set when **VS Code started**',
     'Set `tokenPace.geminiDir` to the `.gemini` directory (several are allowed) and run **Reload Window**; the setting wins over the variable',

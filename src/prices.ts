@@ -86,7 +86,7 @@ export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = O
 
 /** Human-readable provenance of the table (`priceTableSummary`). */
 export const PRICE_SOURCES = [
-  `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com)`,
+  `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com; Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 rows ${PRICES_RECHECKED}, platform.claude.com)`,
   `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF}, read again ${PRICES_RECHECKED})`,
   `Anthropic web search — $10 per 1,000 searches, docs.claude.com (checked ${PRICES_AS_OF})`,
   `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED})`,
@@ -229,6 +229,16 @@ function googlePromo(): PriceRule[] {
  */
 export const PRICES: Record<string, PriceRule[]> = {
   // ---- Anthropic, current table ----
+  // 2.1.3 F1 (review R5-1): platform.claude.com/docs/en/about-claude/pricing as it reads on PRICES_RECHECKED —
+  // Claude Fable 5.2 and Claude Mythos 5.2: "$8 / MTok", "$10 / MTok" (5-minute write), "$16 / MTok" (1-hour write),
+  // "$0.20 / MTok" (cache hit, "priced at 0.025x the base input price"), "$40 / MTok"; fast mode "$16 USD / MTok" /
+  // "$80 USD / MTok". Claude Sonnet 5.5: "$2 / MTok", "$2.50 / MTok", "$4 / MTok", "$0.10 / MTok" (0.05x), "$10 / MTok".
+  // Claude Haiku 5.5 has no row: the page prices it by prompt length ("for prompts up to 100,000 tokens" $0.10 / $0.50,
+  // "over 100,000 tokens" $0.50 / $2.50, the prompt counting "all of its input tokens, including cache reads and cache
+  // writes"), a tier a Claude Code transcript is not filed by yet — its tokens stay unpriced rather than priced wrong.
+  'claude-fable-5-2': [anthropicRule(PRICES_RECHECKED, { ...anthropic(8, 40, 0.2), fast: { input: 16, output: 80 } }, 'platform.claude.com')],
+  'claude-mythos-5-2': [anthropicRule(PRICES_RECHECKED, { ...anthropic(8, 40, 0.2), fast: { input: 16, output: 80 } }, 'platform.claude.com')],
+  'claude-sonnet-5-5': [anthropicRule(PRICES_RECHECKED, anthropic(2, 10, 0.1), 'platform.claude.com')],
   // Claude Opus 5.5, as platform.claude.com/docs/en/about-claude/pricing states it on 2026-09-24
   // (OPUS_5_5_CHECKED): $4 input, $5 5-minute write, $8 1-hour write, $0.20 cache hit ("Cache hits and
   // refreshes on Claude Opus 5.5 are priced at 0.05x the base input price"), $20 output; fast mode

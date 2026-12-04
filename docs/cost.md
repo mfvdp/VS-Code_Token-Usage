@@ -28,7 +28,7 @@ so a rate never applies retroactively without saying so: a bucket from a day no 
 priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
 single figure — that mark would stand on most of the history before a row's first check — but names the days the
 prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where
+days — `Prices as of 2026-09-06; checked later: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where
 more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
 and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
 view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
@@ -46,6 +46,17 @@ named. Since 1.8 it is priced everywhere the page shows a cost, and its usage fr
 24 September 2026 is priced from this row, and the exports mark it (`priceApproximate`). It also changes the
 family fallback (*Unknown models*, below): an Opus model the table does not know now borrows
 Opus 5.5's rates, the newest priced Opus.
+
+**Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5** (2.1.3), read from Anthropic's pricing page on 4 December 2026:
+Fable 5.2 and Mythos 5.2 cost $8 per million input tokens, $10 for a 5-minute cache write, $16 for a 1-hour cache
+write, $0.20 for a cache hit and $40 for output, fast mode $16 in and $80 out; Sonnet 5.5 costs $2, $2.50, $4, $0.10
+and $10. Until 2.1.3 they had no row, so their usage was reported as unpriced; a day before the check is priced from
+these rows and marked in the exports (`priceApproximate`). Under the family fallback a Fable, Mythos or Sonnet model
+the table does not know now borrows these rates. **Claude Haiku 5.5** has no row: Anthropic prices it by the length of
+each request's prompt — $0.10 in and $0.50 out up to 100,000 tokens, $0.50 and $2.50 above, the prompt counting its
+cache reads and writes — and Token Pace does not yet file a Claude Code reply by its prompt length, so its usage stays
+unpriced (`–`, a lower bound) rather than priced at one of the two rates. Under `tokenPace.unknownModelPricing: family`
+it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrowed — well above both of its own.
 
 * **Anthropic cache rates** are fixed multiples of the input rate — 5-minute write 1.25×,
   1-hour write 2×, read 0.1× — and the two write TTLs are counted separately. The read multiple

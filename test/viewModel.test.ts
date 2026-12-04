@@ -310,8 +310,9 @@ test('the price date is stated once, in the footnote that needs it', () => {
   // 2.0 P7 (pinned and changed: the lead's fold — the eleven Gemini rows of one day are one item, see below).
   // 2.1.3 F1 (review round 3, pinned and changed: the five Codex rows read again on PRICES_RECHECKED, folded).
   // 2.1.3 F1 (review R5-8, pinned and changed: the four Gemini 4 rows read on PRICES_RECHECKED, folded before the eleven).
-  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  assert.equal(PRICES_CHECKED_LATER.length, 28)
+  // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on PRICES_RECHECKED lead, named one by one).
+  assert.equal(vm.pricing.later, `claude-fable-5-2 (${PRICES_RECHECKED}), claude-mythos-5-2 (${PRICES_RECHECKED}), claude-sonnet-5-5 (${PRICES_RECHECKED}), claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
+  assert.equal(PRICES_CHECKED_LATER.length, 31)
   // Under the Codex view no Claude row is named (1.7 F1): the sentence names the Codex rows alone (2.1.3, pinned and
   // changed: it ended on the table's day while no Codex row was read later).
   const codex = buildViewModel(makeInput({ ui: { providers: ['codex'] } }))
@@ -327,7 +328,9 @@ test('the price date is stated once, in the footnote that needs it', () => {
   assert.equal(gemini.length, 11)
   assert.ok(dated[0].endsWith(`Prices as of ${vm.pricing.asOf}; checked later: ${vm.pricing.later}.`), dated[0])
   assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, `4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  assert.equal(buildViewModel(makeInput({ ui: { providers: ['claude'] } })).pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED})`)
+  // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on PRICES_RECHECKED, named one by one).
+  assert.equal(buildViewModel(makeInput({ ui: { providers: ['claude'] } })).pricing.later,
+    `claude-fable-5-2 (${PRICES_RECHECKED}), claude-mythos-5-2 (${PRICES_RECHECKED}), claude-sonnet-5-5 (${PRICES_RECHECKED}), claude-opus-5-5 (${OPUS_5_5_CHECKED})`)
   // Configured rates are a separate statement and stay beside it.
   const custom = buildViewModel(makeInput({
     cfg: makeConfig({ 'tokenPace.customPrices': { 'claude-opus-4-6': { input: 1, output: 2 } } }),

@@ -183,7 +183,8 @@ test('the models with published fast rates are Opus 5.5, Opus 5, Opus 4.8, Opus 
     .filter(([, rules]) => rules.some((r) => r.fast))
     .map(([model]) => model)
     .sort()
-  assert.deepEqual(withFast, ['claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'gpt-6-astra'])
+  // 2.1.3 F1 (review R5-1, pinned and changed: Fable 5.2 and Mythos 5.2 join the list, $16 / $80).
+  assert.deepEqual(withFast, ['claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'gpt-6-astra'])
 })
 
 test('GPT-6 Astra is priced from the OpenAI page: 10 / 1 cached / 50, fast exactly double', () => {
@@ -285,7 +286,8 @@ test('family fallback is opt-in, named and marked', () => {
   assert.equal(fam.approximate, true)
   assert.equal(priceOf('claude-opus-4-9', OPUS_5_5_CHECKED, { unknownModel: 'family' })?.approximate, false)
 
-  assert.equal(priceOf('claude-sonnet-4-9', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'claude-sonnet-5')
+  // 2.1.3 F1 (review R5-1, pinned and changed: the newest priced Sonnet is Sonnet 5.5 since its row came).
+  assert.equal(priceOf('claude-sonnet-4-9', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'claude-sonnet-5-5')
   assert.equal(priceOf('gpt-5.7', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.5')
   assert.equal(priceOf('gpt-5.7-mini', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.4-mini')
   assert.equal(priceOf('gpt-5.7-codex', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.3-codex')
@@ -440,9 +442,10 @@ test('Claude Opus 5.5 is priced as the pricing page states it on its check day: 
   const b = bucket({ model: 'claude-opus-5-5', day: OPUS_5_5_CHECKED, input: M, cacheWrite: M, cacheWrite1h: 0.75 * M, cacheRead: M, output: M })
   close(costOf(b).usd, 4 + 0.25 * 5 + 0.75 * 8 + 0.2 + 20)
   close(costOf({ ...b, tier: 'fast' }).usd, 8 + 2 * (0.25 * 5 + 0.75 * 8 + 0.2) + 40)
-  // The other Anthropic rows keep the table's check date.
+  // The other Anthropic rows keep the table's check date — 2.1.3 F1 (review R5-1, pinned and changed): but for the three
+  // rows read from the pricing page on PRICES_RECHECKED, held by their own test.
   for (const [model, rules] of Object.entries(PRICES)) {
-    if (model === 'claude-opus-5-5' || !model.startsWith('claude-')) continue
+    if (model === 'claude-opus-5-5' || !model.startsWith('claude-') || rules[0].from === PRICES_RECHECKED) continue
     // 1.11 P5 (rewritten: LEGACY_CHECKED, exported since, in place of its literal).
     for (const r of rules) assert.ok(r.from === PRICES_AS_OF || r.from === LEGACY_CHECKED, `${model} moved: ${r.from}`)
   }
@@ -963,8 +966,11 @@ test('1.11 C5: a source naming another host, a host inside a longer name or a UR
   for (const { model, r } of rules) assert.equal(providerOfSource(r.source), providerOfModel(model), `${model}: ${r.source}`)
   // §7a Q9: the Opus 5.5 row names the page it was read from, platform.claude.com; every other Claude row the model table.
   assert.equal(PRICES['claude-opus-5-5'][0].source, `platform.claude.com model table (checked ${OPUS_5_5_CHECKED})`)
+  // 2.1.3 F1 (review R5-1, pinned and changed): so do the three rows read from the pricing page on PRICES_RECHECKED.
   for (const { model, r } of rules) {
-    if (model.startsWith('claude-') && model !== 'claude-opus-5-5') assert.ok(r.source.startsWith('docs.claude.com '), `${model}: ${r.source}`)
+    if (!model.startsWith('claude-') || model === 'claude-opus-5-5') continue
+    if (r.from === PRICES_RECHECKED) assert.equal(r.source, `platform.claude.com model table (checked ${PRICES_RECHECKED})`, model)
+    else assert.ok(r.source.startsWith('docs.claude.com '), `${model}: ${r.source}`)
   }
   // The later-checked rows take their provider from the page their source names.
   for (const later of PRICES_CHECKED_LATER) assert.equal(later.source, providerOfSource(PRICES[later.model][0].source))
@@ -1172,4 +1178,37 @@ test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unp
   const c = back.cost('2026-09-10', '2026-09-10', utc, {})
   close(c.usd, costOf(known).usd)
   assert.deepEqual([c.unpricedModels, c.unpricedTokens, c.fastUnpricedTokens, c.longUnpricedTokens], [['claude-sonnet-5'], billable(odd), 0, 0])
+})
+
+test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold the rates Anthropic\'s page states on the day it was read; Claude Haiku 5.5, priced by prompt length, has no row', () => {
+  // platform.claude.com/docs/en/about-claude/pricing on PRICES_RECHECKED: base input, 5 m write, 1 h write, cache hit,
+  // output; fast mode input and output.
+  const PAGE: Record<string, { row: [number, number, number, number, number]; fast?: [number, number] }> = {
+    'claude-fable-5-2': { row: [8, 10, 16, 0.2, 40], fast: [16, 80] },
+    'claude-mythos-5-2': { row: [8, 10, 16, 0.2, 40], fast: [16, 80] },
+    'claude-sonnet-5-5': { row: [2, 2.5, 4, 0.1, 10] },
+  }
+  for (const [model, page] of Object.entries(PAGE)) {
+    assert.equal(PRICES[model].length, 1, model)
+    const r = PRICES[model][0]
+    for (const [got, want] of [[r.input, page.row[0]], [r.cacheWrite5m, page.row[1]], [r.cacheWrite1h, page.row[2]], [r.cacheRead, page.row[3]], [r.output, page.row[4]]]) close(got, want, model)
+    assert.deepEqual(r.fast ? [r.fast.input, r.fast.output] : undefined, page.fast, model)
+    assert.deepEqual([r.from, r.until, r.checked, r.long], [PRICES_RECHECKED, undefined, undefined, undefined], model)
+    assert.equal(r.source, `platform.claude.com model table (checked ${PRICES_RECHECKED})`, model)
+    assert.equal(providerOfSource(r.source), 'claude')
+  }
+  // 1M input and 1M output on the check day; fast twice the rate; US inference 1.1x.
+  close(costOf(bucket({ model: 'claude-sonnet-5-5', input: M, output: M, day: PRICES_RECHECKED })).usd, 12)
+  close(costOf(bucket({ model: 'claude-fable-5-2', input: M, output: M, day: PRICES_RECHECKED })).usd, 48)
+  close(costOf(bucket({ model: 'claude-mythos-5-2', tier: 'fast', input: M, output: M, day: PRICES_RECHECKED })).usd, 96)
+  close(costOf(bucket({ model: 'claude-sonnet-5-5', tier: 'us', input: M, day: PRICES_RECHECKED })).usd, 2 * US_INFERENCE_MULTIPLIER)
+  // A cache hit at the page's flat rate, not 0.1x.
+  close(costOf(bucket({ model: 'claude-fable-5-2', cacheRead: M, day: PRICES_RECHECKED })).usd, 0.2)
+  // Claude Haiku 5.5: unpriced under the strict rule; borrowed, and marked so, under the family fallback.
+  assert.equal(PRICES['claude-haiku-5-5'], undefined)
+  assert.equal(costOfBucket(bucket({ model: 'claude-haiku-5-5', input: M, day: PRICES_RECHECKED })), null)
+  assert.equal(priceOf('claude-haiku-5-5', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-haiku-4-5')
+  // The family fallback of an unknown Sonnet or Fable now borrows the newest rows.
+  assert.equal(priceOf('claude-sonnet-5-6', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-sonnet-5-5')
+  assert.equal(priceOf('claude-fable-5-3', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-fable-5-2')
 })

@@ -64,6 +64,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   at their 30-minute write rate. New rows: GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Sol, GPT-6 Luna
   and GPT-6 Cyber, which were unpriced (GPT-6.2 Astra, under `tokenPace.unknownModelPricing: family`, at GPT-6 Astra's
   $10 / $50 instead of its own $8 / $40). The dashboard's footnote names these rows with that day.
+* Prices: Anthropic's pricing page was read on 4 December 2026 for three models that were unpriced: Claude Fable 5.2
+  and Claude Mythos 5.2 cost $8 per million input tokens, $0.20 for a cache hit and $40 output (fast mode $16 / $80),
+  Claude Sonnet 5.5 $2 / $0.10 / $10. Claude Haiku 5.5, which Anthropic prices by each request's prompt length, stays
+  unpriced (docs/cost.md).
 * Prices: Google's page was read again on 4 December 2026 for Gemini CLI's new models, which were unpriced: Gemini 4
   Carbon $4 per million input tokens, $0.20 cached and $20 output, Gemini 4 Neon $3 / $0.15 / $15, Gemini 4 Hydrogen
   $1.50 / $0.075 / $7.50, and the deprecated Gemini 4 Argon at $4 / $0.20 / $20, which from 15 December 2026 routes to
@@ -148,6 +152,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F1, R5-7): `codexPushBody` wraps a push of one limit's snapshot in the fetch's shape and
   `mergeCodexPush` merges its state into the last one (src/quota.ts); the fake app-server of test/helpers and the
   push tests of test/quotaManager.test.ts send Codex's own shape (pinned and changed).
+* Review round 3 (F1, R5-1): three Anthropic rows dated `PRICES_RECHECKED`, sourced from platform.claude.com; the
+  family fallback's newest Sonnet is Sonnet 5.5 (pinned and changed in test/prices.test.ts). Claude Haiku 5.5's
+  prompt-length tier is not built: it needs a tier the open messages' restore does not take yet.
 
 ## 2.1.2 — <date set at publish>
 

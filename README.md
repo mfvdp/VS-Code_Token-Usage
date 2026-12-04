@@ -38,8 +38,8 @@ trademarks of their respective owners and are used here only to name the tools w
 
 ## What you see
 
-* **A status bar entry per quota window**, model-scoped ones included: a pace-coloured bar with the elapsed marker, the percentage and the countdown to the reset.
-  `windowSelect` decides how many appear, `statusBar.show` which kinds exist and in which order, `density` how much text each one gets. → [Status bar](docs/status-bar.md), [every state it can show](docs/status-bar-states.md)
+* **A status bar entry per tool by default — the quota window that needs attention — and one per window if you like**, model-scoped ones included: a pace-coloured bar with the elapsed marker, the percentage and the countdown to the reset.
+  `windowSelect` decides how many appear (`all` shows every window), `statusBar.show` which kinds exist and in which order, `density` how much text each one gets. → [Status bar](docs/status-bar.md), [every state it can show](docs/status-bar-states.md)
 * **A tooltip with the whole picture**: the window table with used, elapsed, pace and reset, a forecast line per window, the token tables for today / 7 days / 30 days, the freshness
   line and a provenance line that names what was measured and what was estimated. When a fetch of Token Pace's own fails — a `429` and its backoff — the old figure stays and says so: *Last attempt
   at 14:20 failed: HTTP 429 … · next attempt in 1h12m* in the tooltip and on the card, and

@@ -368,6 +368,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   `tokenPace.hourRetentionDays` is folded under the zone of the fold that reaches it, and nothing tells it was a day.
   docs/counting.md says so; test/carryScenario.part2.test.ts pins seed 9458 at 80 steps. A batch of 80 fresh seeds
   (9401–9480, 80 steps) passes whole.
+* Review round 3 (FP, L-1): test/rollup.test.ts changes the zone before the first roll-up over a snapshot without day
+  labels and pins the figures: the roll-up moves none, and a carry under either rule counts twice only the formed day's
+  replies the new zone puts on another day — the documented limit of days formed before a 2.1.1 save; ending the record
+  where the old zone ended that day (an experiment) gives the same figures, so no change of `formedDaysEnd` would help.
 * Review round 3 (F4, R7-3): `startPoll`'s `finally` drops the forced and user-action marks a `forcePoll` left while the
   source was in flight — unless a user's fetch met a background one (1.12 B2 rule 2, its test unchanged); two tests of
   test/quotaManager.test.ts count the requests after a reading and after a 429.

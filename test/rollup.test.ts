@@ -1137,6 +1137,49 @@ test('2.1.3 FP (review R-1): a snapshot without day labels that holds a stray ho
   }
 })
 
+// 2.1.3 FP (review L-1): the zone changed BEFORE the first roll-up over a 2.1.1 snapshot — the record's first entry names
+// the zone of now for days the old zone formed, and its end is computed under the zone of now (formedDaysEnd). The
+// figure that moves is the documented limit (docs/counting.md, "What a re-read keeps": days formed before a 2.1.1 save are
+// compared under the zone of the first roll-up after it): a carry under either rule counts the newest formed day's
+// replies that the new zone puts on the next day twice. Ending the record at the hour the old zone ended that day (an experiment,
+// not a build) gives the same figures — nothing but the zone the snapshot does not hold would; this test pins them.
+test('2.1.3 FP (review L-1): a change of zone before the first roll-up over a snapshot without day labels — the roll-up moves no figure, and a carry under either rule counts twice only the formed day\'s replies the new zone puts on another day (the documented limit)', () => {
+  const HOUR = 3_600_000
+  const now0 = Date.UTC(2026, 11, 4, 12)
+  for (const [label, zone, twice] of [['Asia/Tokyo', tokyo, 2960], ['America/New_York', newYork, 0]] as Array<[string, TimeConfig, number]>) {
+    for (const rule of ['before', 'max'] as const) {
+      const first = new Aggregator()
+      first.timeConfig = utc
+      // Three days, replies at 16:30 and 22:30 UTC — the next day in Tokyo, the same day in New York.
+      const lines: string[] = []
+      for (const d of [46, 45, 44]) {
+        for (const o of [16.5, 22.5]) lines.push(r2Line(`msg_rfpl1_${d}_${o}`, now0 - d * DAY - 12 * HOUR + o * HOUR, 1000 + 10 * d + Math.round(o)))
+      }
+      for (const l of lines) first.addClaudeLine(l, CTX)
+      first.rollup(now0, 45, 400, utc)
+      const old = snapOf(first)
+      delete old.dayLabels
+      delete old.goneFiles
+      delete old.claudeSeen
+      const expected = inputOf(first)
+      assert.deepEqual(first.all().filter((b) => b.res === 'd').map((b) => b.day), ['2026-10-19'], 'one formed day, the rest hours')
+      // 2.1.3's first roll-up, the zone changed since the 2.1.1 window's save.
+      const stored = Aggregator.fromSnapshot(old)
+      stored.timeConfig = zone
+      stored.rollup(now0 + 1000, 45, 400, zone)
+      assert.equal(inputOf(stored), expected, `${label}: the first roll-up`)
+      assert.equal(snapOf(stored).dayLabels[0].zone, label)
+      const reread = new Aggregator()
+      reread.timeConfig = zone
+      for (const l of lines) reread.addClaudeLine(l, CTX)
+      reread.carryHistory(Aggregator.carryFrom(snapOf(stored)), now0 + 2000, rule)
+      reread.rollup(now0 + 2000, 45, 400, zone)
+      // 2960: 2026-10-19's two replies (1477 + 1483), both on 2026-10-20 in Tokyo.
+      assert.equal(inputOf(reread) - expected, twice, `${label} ${rule}: the carry`)
+    }
+  }
+})
+
 test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read neither holds nor counted — under project a carried one grows the unattributed key; one the re-read counted and has let go (more than 4000 replies read after it) is not taken, so its growth is never counted twice; the newest Codex turn is the newer of the two', () => {
   const stored = new Aggregator()
   stored.timeConfig = utc

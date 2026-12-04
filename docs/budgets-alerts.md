@@ -91,4 +91,5 @@ Hygiene that applies to all of them:
 * The state is persisted *before* the alert is shown, so a window closed while the popup
   is open does not produce the popup again.
 * Every alert offers **Open Dashboard** and **Not today**; the latter silences everything
-  until the next local midnight.
+  until the next local midnight — the one after your click (since 2.1.3: an alert of 23:50 answered the next morning
+  snoozed until a midnight already past).

@@ -81,6 +81,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * A lowered `tokenPace.pollIntervalMinutes` took effect only once the old interval had run out — from 1440 to 5
   minutes, the next fetch still came a day after the last one, and the card announced that time. The next fetch is due
   the new interval after the last reading now; a backoff after a failure stays as it was.
+* *Not today* on an alert snoozed until the midnight after the alert was raised, not after your click: an alert of
+  23:50 answered the next morning snoozed until a midnight already past, and the next alert of that day came all the
+  same. It snoozes until the midnight after the click now.
 
 ### Security
 
@@ -247,6 +250,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   fetch succeeded to its reading's time plus the new interval (`restore`'s rule); test/quotaManager.test.ts lowers,
   raises and lowers again over a backoff, and test/adapters.test.ts's list of the manager's provider loops names
   `setOptions` (pinned and changed).
+* Review round 3 (F4, R7-5): `Alerts` takes a `clock` (default `Date.now`) and snoozes until `nextLocalMidnight` of the
+  later of the evaluation and the answer; test/alerts.test.ts's harness passes its fixed clock, and one test answers a
+  23:50 alert at 08:00.
 
 ## 2.1.2 — <date set at publish>
 

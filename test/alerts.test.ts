@@ -111,7 +111,7 @@ interface Harness {
   messages: string[]
 }
 
-function harness(c: AlertCfg, answer: string | undefined = undefined): Harness {
+function harness(c: AlertCfg, answer: string | undefined = undefined, clock: () => number = () => NOW): Harness {
   const memento = new FakeMemento()
   const order: string[] = []
   const messages: string[] = []
@@ -119,7 +119,7 @@ function harness(c: AlertCfg, answer: string | undefined = undefined): Harness {
     order.push('notify')
     messages.push(msg)
     return Promise.resolve(answer)
-  }, { staleAfterMs: 20 * 60_000 })
+  }, { staleAfterMs: 20 * 60_000, clock })
   const originalUpdate = memento.update.bind(memento)
   memento.update = (key: string, value: unknown) => {
     order.push('update')
@@ -735,4 +735,17 @@ test('2.1.1 audit A3-7: "Not today" ends at the next local midnight on the two d
     if (saved === undefined) delete process.env.TZ
     else process.env.TZ = saved
   }
+})
+
+test('2.1.3 R7-5: "Not today" answered the next morning snoozes until the midnight after the answer, not after the toast', async () => {
+  // A toast raised at 23:50 local time, answered at 08:00 the next day.
+  const raised = new Date(2026, 11, 4, 23, 50).getTime()
+  const answered = new Date(2026, 11, 5, 8, 0).getTime()
+  const h = harness(cfg({ thresholds: [50, 80] }), ACTION_SNOOZE, () => answered)
+  const out = await h.alerts.evaluate([quotaAt(raised, [win({ percent: 55, resetsAt: raised + 40 * HOUR })])], noVerdicts, noForecasts, raised)
+  assert.equal(out[0].snoozedUntil, new Date(2026, 11, 6, 0, 0).getTime())
+  // Five minutes after the answer the next threshold says nothing that day.
+  const later = answered + 5 * 60_000
+  const during = await h.alerts.evaluate([quotaAt(later, [win({ percent: 85, resetsAt: raised + 40 * HOUR })])], noVerdicts, noForecasts, later)
+  assert.equal(during.length, 0)
 })

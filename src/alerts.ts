@@ -267,15 +267,18 @@ function collect(bySource: Map<Source, Grouped>, c: Candidate, part: string): vo
 
 export class Alerts {
   private staleAfterMs: number
+  /** 2.1.3 R7-5: the clock read when the reader answers a toast — injected by the tests. */
+  private clock: () => number
 
   constructor(
     private memento: MementoLike,
     private cfg: AlertCfg,
     private log: (msg: string) => void,
     private notify: Notify = defaultNotify,
-    opts: { staleAfterMs?: number } = {},
+    opts: { staleAfterMs?: number; clock?: () => number } = {},
   ) {
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_STALE_MS
+    this.clock = opts.clock ?? Date.now
   }
 
   setConfig(cfg: AlertCfg): void {
@@ -378,7 +381,9 @@ export class Alerts {
       const choice = await this.notify(decision.message, [openDashboard, notToday], decision.level)
       if (choice === openDashboard) decision.command = DASHBOARD_COMMAND
       if (choice === notToday) {
-        const until = nextLocalMidnight(now)
+        // 2.1.3 R7-5: the midnight after the answer — a toast raised at 23:50 and answered the next morning snoozed
+        // until a midnight already past.
+        const until = nextLocalMidnight(Math.max(now, this.clock()))
         decision.snoozedUntil = until
         const fresh = this.load()
         fresh.snoozedUntil = until

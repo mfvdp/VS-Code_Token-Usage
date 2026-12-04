@@ -57,7 +57,7 @@ setting cannot carry a Linux path onto a Windows machine.
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `schema_version` | integer | recommended | `1` for this contract. A missing field means `0` — see [Legacy](#legacy-schema_version-0). |
-| `source` | `"claude"` \| `"codex"` | recommended | Which provider the body belongs to. A reader that finds the wrong one should ignore the file rather than guess. |
+| `source` | `"claude"` \| `"codex"` | recommended | Which provider the body belongs to. Token Pace does not check it: it takes the provider from the setting that names the file (`tokenPace.claudeQuotaFile` or `tokenPace.codexQuotaFile`), so a file of the other provider shows as empty (*Response contained no quota windows*), and its `blocked_until` still pauses that card. Another reader that finds the wrong one should ignore the file rather than guess. |
 | `fetched_at` | number, **Unix seconds** | **yes** | When the body was obtained from the provider — not when the file was written. This is the number every "3 min old" label and every staleness rule is built on. Seconds, not milliseconds. |
 | `fail_count` | integer | optional | Consecutive failed attempts since the last success. Shown in the "empty response" message, so a reader can distinguish "never worked" from "worked an hour ago". |
 | `blocked_until` | number, Unix seconds | optional | The writer has paused itself until this time (rate limit, backoff). While it is in the future, Token Pace shows the state `$(clock) CC paused` (tooltip: *poller paused until …*) instead of pretending the old number is current. `0` or absent means "not paused". Honoured for Claude Code and Codex alike. |

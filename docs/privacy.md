@@ -23,7 +23,10 @@ and the platform's managed-settings file (to report whether the status-line brid
 and whether something shadows it) and — only in `quotaSource: poll`, only after consent —
 `~/.claude/.credentials.json` or, on macOS, the Keychain item that holds the same document, for the
 access token that the poll sends to `https://api.anthropic.com/api/oauth/usage` and nowhere else
-(the next paragraphs).
+(the next paragraphs). To find the `codex` executable for the Codex fetch you allowed, the names in
+`~/.vscode/extensions/` and `~/.vscode-server/extensions/` are listed, and of each `openai.chatgpt*` folder there
+the names in its `bin` folder; each candidate (those, `tokenPace.codexBinary`, `CODEX_CLI_PATH` and the absolute
+directories of `PATH`) is only checked for being an executable file — none of these files is read.
 
 **The access token.** Claude Code's access token is taken from the first place that holds a current
 one, in an order that depends on the platform (1.12): on **macOS** the variable
@@ -50,7 +53,10 @@ read holds them back until the next fetch by hand.
 Of the credentials document — ~/.claude/.credentials.json or the Keychain item Claude Code-credentials
 (the same JSON in both places, and in the Secret Service's entry too) — only `claudeAiOauth`, of it
 the `accessToken` and its `expiresAt` are read: never `refreshToken`, `scopes`, `subscriptionType` or
-any other field — the read contract below holds the parser to those three. The helpers are
+any other field — the read contract below holds the parser to those three. A document without `claudeAiOauth` is read
+for the same two fields at its top level, and an entry that is no JSON but a single word of at least 20 letters,
+digits, dots, dashes or underscores — what a hand-made Keychain or Secret Service entry usually holds — is taken as
+the token itself, without an expiry. The helpers are
 `security find-generic-password -s <item> -w` and `secret-tool lookup service Claude Code-credentials`,
 started without a shell; their output is parsed and dropped. The token is used for the one request
 and dropped — never refreshed, never written anywhere, not to the Keychain, the Secret Service or the
@@ -410,6 +416,13 @@ terminal you send one to, and they never reach the log, the diagnostics report, 
 the usage document or Quick Pick or the status bar. The file is not synced by VS Code's Settings Sync;
 *Clear Stored Data…* deletes it.
 
+**The debug log file** is a write outside the extension's storage that you set up yourself, without a dialog: with
+`tokenPace.debugLogFile` set to a path you choose (empty by default; a machine
+setting, so no workspace can set it) every line of the Token Pace log is appended to that file as well — the same
+lines the log shows, full paths of your transcripts and folders among them, never a token — and at 5 MB the file is
+renamed to `<file>.1`, replacing an older one, and begun again. Token Pace never deletes it, *Clear Stored Data…*
+included; for an issue *Copy Diagnostics* is the better copy: it writes your home directory as `~`.
+
 One further write exists and is not an opt-in setting: the *Run Token Pace locally* button of
 the remote hint puts `remote.extensionKind` into your user `settings.json` — see
 [Windows, WSL and remote development](windows-wsl-remote.md). It happens only on
@@ -587,5 +600,6 @@ carries a project and there is no `sessions[]`. The files follow no project filt
 from what the dashboard shows, follows it and names it in its heading, and carries the Projects table with
 attribution on ([Export and diagnostics](export.md)).
 
-The webview loads no external resource at all, no telemetry of any kind is collected, and there
-is no endpoint setting to point somewhere else.
+The webview loads no external resource at all, no telemetry of any kind is collected, and the quota
+fetch has no endpoint setting to point it somewhere else — the only hosts you type are a notification channel's
+(above).

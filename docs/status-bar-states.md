@@ -153,8 +153,8 @@ their problem card. The table below is that mapping — `PROBLEM_ACTION` in
 | `$(key) CC sign in` | `unauthorized` | the provider rejected the credentials (401) | Show log | Sign in again in the CLI. The token is only read, never refreshed. |
 | `$(circle-slash) CDX no codex` | `noBinary` | the Codex CLI was not found | Open settings | `tokenPace.codexBinary`, or install the CLI. |
 | `$(circle-slash) CC quota off` | `quotaOff` | no quota source is enabled for this provider | Open settings | `claudeQuotaSources` / `codexQuotaSources`. |
-| `CC –` | `noFile` | the configured cache file does not exist | Re-read history | `claudeQuotaFile` / `codexQuotaFile`, or enable another source. The re-read also picks up a file that has appeared since. |
-| `CC –` | `empty` | the source answered but carried no readable window | Re-read history | Unknown window kinds are reported in the log and the data-quality section, not dropped. |
+| `CC –` | `noFile` | the configured cache file does not exist | Re-read history | `claudeQuotaFile` / `codexQuotaFile`, or enable another source. The re-read never reads a quota file: a file that appears is read within about five seconds by itself. |
+| `CC –` | `empty` | the source answered but carried no readable window | Re-read history | Unknown window kinds are reported in the log and the data-quality section, not dropped. The re-read never reads a quota file: the file is read again within about five seconds of a change, by itself. |
 | `$(clock) CC paused` | `paused` | the external quota writer paused itself: `blocked_until` in the cache file is still in the future | Fetch quota now | Nothing here is broken — the figure returns when the writer resumes. The time it named is on the tooltip's *Reported* line. In `quotaSource: cache` a fetch of our own is refused, and the link says so instead of pretending. |
 | `CC –` | `follower` | another VS Code window holds the lease and polls | Open dashboard | Nothing to do. `leaderElection: false` makes every window poll on its own. |
 | `CC –` | `unknown` | no reading, no named cause | Show log | The log holds the raw reason. |

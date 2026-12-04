@@ -458,6 +458,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F6, R10-4): docs/agents.md names Gemini CLI beside Codex where the switch leaves the section out, and
   says the tree reads Claude Code's agent transcripts only: Codex's subagent threads and Gemini CLI's subagent
   recordings are counted in the totals, not drawn.
+* Review round 3 (F6, R4-10): docs/privacy.md lists the debug log file among the writes, the `codex` lookup's directory
+  listings among the reads and the credentials parser's top-level and bare-token fallback, and says the quota fetch,
+  not Token Pace as a whole, has no endpoint setting.
+* Review round 3 (F6, R8b-10): docs/quota-cache-format.md says Token Pace takes the provider from the setting that names
+  the file and does not check `source`.
+* Review round 3 (F6, R8b-1, the docs only): docs/troubleshooting.md and docs/status-bar-states.md no longer say that
+  *Re-read history* picks up a quota cache file that appeared — it never reads one; the file is read again within about
+  five seconds by itself. The card's click for these two states is unchanged in 2.1.3.
 
 ## 2.1.2 — <date set at publish>
 

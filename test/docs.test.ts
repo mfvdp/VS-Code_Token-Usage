@@ -6787,3 +6787,39 @@ test('2.1.3 review round 3 (F6, R1-7, R10-4): counting.md names the interim days
   assert.equal(agents.includes('Codex records no agent identity'), false)
   assert.equal(agents.includes('Codex writes no agent identity'), false)
 })
+
+test('2.1.3 review round 3 (F6, R4-10, R8b-10, R8b-1): privacy.md\'s read and write lists, the cache file\'s `source`, and the quota file a re-read never reads', () => {
+  // R4-10: privacy.md — the debug log file (machine-scoped, rotated at 5 MB to `<file>.1`), the codex lookup's listings,
+  // the credentials parser's top-level and bare-token fallback, and the endpoint sentence scoped to the quota fetch.
+  const privacy = flatText(doc.privacy)
+  const ext = readDoc('src/extension.ts')
+  assert.ok(ext.includes('const LOG_ROTATE_BYTES = 5 * 1024 * 1024') && ext.includes('fs.renameSync(file, `${file}.1`)'), 'the debug log file no longer rotates at 5 MB to <file>.1')
+  assert.ok(/"tokenPace\.debugLogFile": \{[^}]*"scope": "machine"/.test(readDoc('package.json')), 'tokenPace.debugLogFile is no longer machine-scoped')
+  const app = readDoc('src/appServer.ts')
+  assert.ok(app.includes("path.join(os.homedir(), '.vscode', 'extensions')") && app.includes("path.join(os.homedir(), '.vscode-server', 'extensions')") && app.includes("n.startsWith('openai.chatgpt')"))
+  const cred = readDoc('src/credentials.ts')
+  assert.ok(cred.includes('const oauth = d?.claudeAiOauth ?? d') && cred.includes('/^[\\w.\\-]{20,}$/.test(text)'), 'the credentials parser changed its fallback: say so in privacy.md')
+  for (const claim of ['**The debug log file** is a write outside the extension\'s storage that you set up yourself, without a dialog',
+    'a machine setting, so no workspace can set it', 'at 5 MB the file is renamed to `<file>.1`', 'Token Pace never deletes it, *Clear Stored Data…* included',
+    'To find the `codex` executable for the Codex fetch you allowed, the names in `~/.vscode/extensions/` and `~/.vscode-server/extensions/` are listed',
+    'A document without `claudeAiOauth` is read for the same two fields at its top level', 'is taken as the token itself, without an expiry',
+    'the quota fetch has no endpoint setting to point it somewhere else — the only hosts you type are a notification channel\'s']) {
+    assert.ok(privacy.includes(claim), `docs/privacy.md does not say: ${claim}`)
+  }
+  assert.equal(privacy.includes('and there is no endpoint setting to point somewhere else'), false, 'docs/privacy.md still says there is no endpoint setting at all')
+  // R8b-10: quota-cache-format.md — Token Pace does not check `source`; the reader is chosen by the setting.
+  const quotaSrc = readDoc('src/quota.ts')
+  assert.equal(/outer\??\.source\b/.test(quotaSrc), false, 'the cache reader checks `source` now: say so in quota-cache-format.md')
+  assert.ok(flatText(readDoc('docs/quota-cache-format.md')).includes('Token Pace does not check it: it takes the provider from the setting that names the file'))
+  // R8b-1 (docs only, the lead's decision): the noFile and empty rows say a re-read never reads a quota file and that the
+  // file is read again within about five seconds (the one-second tick, the manager's MEMO_MS of five seconds).
+  assert.ok(readDoc('src/quotaManager.ts').includes('const MEMO_MS = 5_000'), 'the quota manager replays a reading longer: say so in the noFile/empty rows')
+  const trouble = rowsByKind(doc.troubleshooting, '# If the bar says')
+  const states = rowsByKind(STATES, '## Problem states', '\n## ')
+  for (const kind of ['noFile', 'empty']) {
+    assert.ok(trouble.get(kind)?.includes('never reads a quota file') || trouble.get(kind)?.includes('never a quota file'), `docs/troubleshooting.md's ${kind} row`)
+    assert.ok(states.get(kind)?.includes('The re-read never reads a quota file'), `docs/status-bar-states.md's ${kind} row`)
+    assert.ok(/within about five seconds/.test(trouble.get(kind) ?? '') && /within about five seconds/.test(states.get(kind) ?? ''))
+  }
+  assert.equal(/appeared since/.test(doc.troubleshooting + STATES), false, 'a page still says the re-read picks up a quota file')
+})

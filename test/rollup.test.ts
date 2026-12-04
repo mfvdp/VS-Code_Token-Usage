@@ -114,6 +114,29 @@ test('a late Claude line for a message whose hour was rolled up lands in the day
   assert.deepEqual(agg.rollup(NOW, 45, 400, utc), { hoursMerged: 0, daysMerged: 0 })
 })
 
+test('2.1.3 F5 (review R1-6): after a raised hourRetentionDays, a late line for an hour already folded joins the day formed for it — never an hour bucket beside it under the zone of now', () => {
+  const tokyo: TimeConfig = { ...utc, zone: 'Asia/Tokyo' }
+  const agg = new Aggregator()
+  // 20:30 UTC, 60 days ago: the next day in Tokyo.
+  const ts = NOW - 60 * DAY + 8.5 * 3_600_000
+  const id = add(agg, ts)
+  add(agg, NOW - 1000)
+  agg.rollup(NOW, 45, 400, tokyo)
+  const tokyoDay = dayOfHour(hourIndex(ts), tokyo)
+  assert.notEqual(tokyoDay, dayOfHour(hourIndex(ts), utc))
+  // The horizon moves back to 90 days, the zone to UTC: the hour 60 days ago lies above the setting's horizon, but it was
+  // folded into Tokyo's day.
+  agg.rollup(NOW + 60_000, 90, 400, utc)
+  const late = claudeLine({
+    id, ts: ts + 2000,
+    usage: { input: 100, cacheWrite: 40, cacheWrite1h: 15, cacheRead: 900, output: 25, thinking: 3, webSearch: 1 },
+    final: true,
+  })
+  assert.equal(agg.addClaudeLine(late, CTX), true)
+  const old = agg.all().filter((b) => b.res !== 'h' || b.hour! < hourIndex(NOW - DAY))
+  assert.deepEqual(old.map((b) => [b.res, b.day, b.output, b.requests]), [['d', tokyoDay, 25, 1]], 'an hour bucket beside the formed day')
+})
+
 test('a late line for a message beyond the day horizon lands in the month bucket', () => {
   const agg = new Aggregator()
   const ts = NOW - 10 * DAY

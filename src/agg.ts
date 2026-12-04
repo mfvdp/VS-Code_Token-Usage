@@ -2258,11 +2258,13 @@ export class Aggregator {
    * that the roll-up has already folded away must land in the day (or month) bucket that
    * now holds that hour — otherwise the roll-up would silently resurrect hour buckets and
    * the next roll-up would fold them again, double-shifting nothing but confusing sums.
+   * 2.1.3 F5 (review R1-6): "folded" is `foldedHourBoundary` — after a raised `tokenPace.hourRetentionDays` the setting's
+   * horizon lies before hours already folded, and a late line for one of them opened an hour bucket beside its day.
    */
   bucketFor(source: Source, hour: number, day: string, model: string, isSub: boolean, tier: Tier, project?: string): Bucket {
     // Asked for by the counting alone — every ingest that adds to a bucket gets it here (1.6 L5).
     this.changes.buckets = true
-    const hh = this.hourHorizon()
+    const hh = this.foldedHourBoundary()
     if (hh === null || hour >= hh) return this.get(source, 'h', hour, day, model, isSub, tier, project)
     // 2.1.2 C3 (audit R-2): the day the roll-up that folded the hour gave it, whatever the configuration is now.
     const rolledDay = this.labelledDayOf(hour, this.timeConfig)

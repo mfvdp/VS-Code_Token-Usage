@@ -46,6 +46,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   strings.
 * Review round 3 (F5, R1-5): a Codex read position taken over by the rollout's new path (archived or unarchived) drops
   the gone mark a sweep set on the old path; a roll-up before the next sweep could have pruned it.
+* Review round 3 (F5, R1-6): a late line for an hour already folded into a day finds that day also after
+  `tokenPace.hourRetentionDays` was raised (`bucketFor` asks `foldedHourBoundary`, as the carry has since 2.1.2); it
+  opened an hour bucket beside the day, which the roll-up folded into the same day later — nothing was lost or doubled.
 
 ## 2.1.2 — <date set at publish>
 

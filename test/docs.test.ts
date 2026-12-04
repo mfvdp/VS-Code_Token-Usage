@@ -469,6 +469,9 @@ test('the privacy and prompt-cache pages name the mirror\'s fields, what is neve
     assert.ok(doc.quotaSources.includes(`\`${field}\``), `docs/quota-sources.md does not name ${field}`)
   }
   assert.ok(doc.quotaSources.includes('[Prompt cache](prompt-cache.md#what-is-read)'), 'docs/quota-sources.md does not point at the page')
+  // 2.1.3 F1 (review R5-6): the Claude Code extension's CLAUDE_CONFIG_DIR, in the settings table and in troubleshooting.
+  assert.ok(doc.settings.includes('else (2.1.3) the `CLAUDE_CONFIG_DIR` entry of the Claude Code extension\'s `claudeCode.environmentVariables` when it is an absolute path'), 'docs/settings.md does not name claudeCode.environmentVariables')
+  assert.ok(doc.troubleshooting.replace(/\s+/g, ' ').includes('since 2.1.3 the `CLAUDE_CONFIG_DIR` entry of the Claude Code extension\'s setting `claudeCode.environmentVariables`, when it is an absolute path'), 'docs/troubleshooting.md does not name claudeCode.environmentVariables')
   // 2.1.3 F1 (review R5-5): where .claude.json is read.
   assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('`~/.claude.json` in the home directory while Claude Code\'s directory is the default `~/.claude`, and `.claude.json` inside that directory once `CLAUDE_CONFIG_DIR` or `tokenPace.claudeDir` (its first entry) names another one'), 'docs/quota-sources.md does not say where .claude.json is read')
   // 2.1.3 F1 (review R5-4): which figure the context share is, and that the payload's own percentage is not read.

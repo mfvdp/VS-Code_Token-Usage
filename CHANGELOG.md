@@ -36,6 +36,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * With `CLAUDE_CONFIG_DIR` set (or `tokenPace.claudeDir` naming another Claude Code directory), the Claude quota was
   read from `~/.claude.json` in the home directory, which Claude Code does not write then. Token Pace reads, and
   watches, the `.claude.json` inside that directory, as Claude Code keeps it (docs/quota-sources.md).
+* A `CLAUDE_CONFIG_DIR` set in the Claude Code extension's setting `claudeCode.environmentVariables` was not seen, so
+  Token Pace read an empty `~/.claude` and showed no Claude Code usage. With `tokenPace.claudeDir` empty and no
+  `CLAUDE_CONFIG_DIR` in VS Code's own environment, that entry (an absolute path) now names Claude Code's directory;
+  the log's roots line says where it came from (docs/troubleshooting.md).
 * Usage of a pricing tier this version does not know — recorded by a later version before a downgrade, or in an edited
   state file — was priced at the standard rates without a mark (a long-context US request at the short-context price,
   without the US surcharge). Its tokens are counted as before and reported as unpriced, so the cost is marked a lower
@@ -133,6 +137,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   context window's `used_percentage`. A bridge copy refreshes itself at the next activation, as after every change.
 * Review round 3 (F1, R5-5): `claudeJsonPathOf(claudeDir, home)` in src/discover.ts, the one derivation of the quota
   reader's and the watcher's `.claude.json`; test/discover.test.ts holds it with `CLAUDE_CONFIG_DIR` set and unset.
+* Review round 3 (F1, R5-6): `claudeConfigDirOfEnvSetting` and `claudeDirsOf` in src/discover.ts read the Claude Code
+  extension's setting (a list of `{ name, value }`, or an object) field by field; the extension passes the directory
+  to the roots, the scan worker and the credentials as `tokenPace.claudeDir` would be.
 
 ## 2.1.2 — <date set at publish>
 

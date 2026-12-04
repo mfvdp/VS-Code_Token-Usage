@@ -160,6 +160,52 @@ test('2.1.3 F1 (review R5-5): .claude.json lives beside the default ~/.claude in
   }
 })
 
+test('2.1.3 F1 (review R5-6): the CLAUDE_CONFIG_DIR of the Claude Code extension\'s claudeCode.environmentVariables names Claude\'s directory when tokenPace.claudeDir and VS Code\'s own environment name none — an absolute path only, every field checked', () => {
+  const abs = path.join(path.sep, 'srv', 'cc-work')
+  const entry = (name: unknown, value: unknown): unknown => ({ name, value })
+  // The setting's two shapes: a list of { name, value } (its documented default is []), an object of names to values.
+  assert.equal(discover.claudeConfigDirOfEnvSetting([entry('FOO', 'x'), entry('CLAUDE_CONFIG_DIR', abs)]), abs)
+  assert.equal(discover.claudeConfigDirOfEnvSetting({ CLAUDE_CONFIG_DIR: abs, FOO: 'x' }), abs)
+  assert.equal(discover.claudeConfigDirOfEnvSetting([entry('CLAUDE_CONFIG_DIR', `  ${abs}${path.sep}  `)]), abs, 'trimmed and resolved')
+  // Of several, the last.
+  const other = path.join(path.sep, 'srv', 'cc-home')
+  assert.equal(discover.claudeConfigDirOfEnvSetting([entry('CLAUDE_CONFIG_DIR', abs), entry('CLAUDE_CONFIG_DIR', other)]), other)
+  // Nothing else counts: no setting, the default [], a relative path or ~ (the Claude Code extension ignores them),
+  // a wrong type anywhere, another name's case, a prototype key.
+  for (const bad of [undefined, null, [], {}, 'CLAUDE_CONFIG_DIR', 42, [null], [[abs]], [entry('claude_config_dir', abs)],
+    [entry('CLAUDE_CONFIG_DIR', 'relative/dir')], [entry('CLAUDE_CONFIG_DIR', '~/.claude-work')], [entry('CLAUDE_CONFIG_DIR', '')],
+    [entry('CLAUDE_CONFIG_DIR', 42)], [entry('CLAUDE_CONFIG_DIR', [abs])], [entry('CLAUDE_CONFIG_DIR', { path: abs })],
+    [{ name: 'CLAUDE_CONFIG_DIR' }], [entry('CLAUDE_CONFIG_DIR', `${abs}\0x`)], { CLAUDE_CONFIG_DIR: 'rel' }, { CLAUDE_CONFIG_DIR: null },
+    Object.create({ CLAUDE_CONFIG_DIR: abs }),
+    [entry('CLAUDE_CONFIG_DIR', abs), entry('CLAUDE_CONFIG_DIR', 'relative')]]) {
+    assert.equal(discover.claudeConfigDirOfEnvSetting(bad), null, JSON.stringify(bad))
+  }
+  // A getter that throws is no entry, not an exception.
+  const hostile = [Object.defineProperty({}, 'name', { get() { throw new Error('boom') } })]
+  assert.equal(discover.claudeConfigDirOfEnvSetting(hostile), null)
+
+  // The order: tokenPace.claudeDir, VS Code's own CLAUDE_CONFIG_DIR (the registry reads it), the setting's entry, none.
+  const fake = [entry('CLAUDE_CONFIG_DIR', abs)]
+  assert.deepEqual(discover.claudeDirsOf(['/set'], abs, fake), { dirs: ['/set'], from: 'setting' })
+  assert.deepEqual(discover.claudeDirsOf([], other, fake), { dirs: [], from: 'env' })
+  assert.deepEqual(discover.claudeDirsOf(['  '], '  ', fake), { dirs: [abs], from: 'claudeCode.environmentVariables' })
+  assert.deepEqual(discover.claudeDirsOf([], undefined, fake), { dirs: [abs], from: 'claudeCode.environmentVariables' })
+  assert.deepEqual(discover.claudeDirsOf([], undefined, []), { dirs: [], from: 'default' })
+  // Passed as the variable would be: the roots, and .claude.json with them (R5-5).
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  try {
+    delete process.env.CLAUDE_CONFIG_DIR
+    const r = discover.claudeDirsOf([], process.env.CLAUDE_CONFIG_DIR, fake)
+    const roots = configureRoots({ claude: r.dirs })
+    assert.equal(roots.claude[0], path.join(abs, 'projects'))
+    assert.equal(discover.claudeJsonPathOf(path.dirname(roots.claude[0]), require('os').homedir()), path.join(abs, '.claude.json'))
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = saved
+    configureRoots()
+  }
+})
+
 test('findTranscripts walks recursively, matches by name, and never follows symlinks', async (t) => {
   const dir = tmpDir('disc')
   const root = path.join(dir, 'projects')

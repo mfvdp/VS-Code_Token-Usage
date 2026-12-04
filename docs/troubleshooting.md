@@ -308,6 +308,17 @@ of the dashboard sets (see [Languages](languages.md)). When it does not do what 
   as `auto`; or the installed build carries no translation file for it, or the file could not be
   read, and the texts are English. The log says which.
 
+## Claude Code keeps its files in another directory
+
+Claude Code moves its directory — transcripts, `settings.json`, `.credentials.json` and `.claude.json` — to the path in
+`CLAUDE_CONFIG_DIR`. Token Pace takes that directory from, in this order: `tokenPace.claudeDir`; `CLAUDE_CONFIG_DIR` in
+VS Code's own environment (VS Code started from a shell that sets it); since 2.1.3 the `CLAUDE_CONFIG_DIR` entry of the
+Claude Code extension's setting `claudeCode.environmentVariables`, when it is an absolute path — the extension ignores
+a relative one and does not expand `~`, and so does Token Pace —; else `~/.claude`. The log's *Claude Code roots:* line
+names the directory in use and, when it came from the Claude Code extension's setting, says so. A `CLAUDE_CONFIG_DIR`
+set anywhere else (a shell profile VS Code was not started from, Claude Code's own `settings.json`) is not seen: name
+the directory in `tokenPace.claudeDir`. Either change needs a **Reload Window**.
+
 ## Gemini CLI's usage does not appear
 
 Gemini CLI writes its chat recordings itself, and Token Pace reads them where Gemini CLI keeps them

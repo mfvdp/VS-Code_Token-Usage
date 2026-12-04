@@ -55,6 +55,50 @@ export function claudeJsonPathOf(claudeDir: string, home: string): string {
     : path.join(path.resolve(claudeDir), '.claude.json')
 }
 
+/**
+ * 2.1.3 F1 (review R5-6): the `CLAUDE_CONFIG_DIR` entry of the Claude Code extension's VS Code setting
+ * `claudeCode.environmentVariables` — the environment that extension starts Claude Code with. The setting is a list
+ * (its documented default is `[]`) of `{ name, value }` entries; an object of names to values is taken as well. Of
+ * several entries of that name the last counts. Only an absolute path counts, as the Claude Code extension applies it:
+ * "A CLAUDE_CONFIG_DIR entry applies only when its value is an absolute path; the extension doesn't expand ~ and
+ * ignores a relative value." Null for anything else; never throws.
+ */
+export function claudeConfigDirOfEnvSetting(setting: unknown): string | null {
+  let value: unknown
+  try {
+    if (Array.isArray(setting)) {
+      for (const entry of setting) {
+        if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
+        const e = entry as { name?: unknown; value?: unknown }
+        if (e.name === 'CLAUDE_CONFIG_DIR') value = e.value
+      }
+    } else if (setting !== null && typeof setting === 'object' && Object.prototype.hasOwnProperty.call(setting, 'CLAUDE_CONFIG_DIR')) {
+      value = (setting as Record<string, unknown>).CLAUDE_CONFIG_DIR
+    }
+  } catch {
+    return null
+  }
+  if (typeof value !== 'string') return null
+  const dir = value.trim()
+  if (dir === '' || dir.includes('\0') || !path.isAbsolute(dir)) return null
+  return path.resolve(dir)
+}
+
+/**
+ * 2.1.3 F1 (review R5-6): Claude Code's directories and where they come from — `tokenPace.claudeDir` when it names one;
+ * else VS Code's own `CLAUDE_CONFIG_DIR` (no directory given: the registry reads the variable, `homesOf`); else the
+ * `CLAUDE_CONFIG_DIR` entry of `claudeCode.environmentVariables` (`claudeConfigDirOfEnvSetting`), passed as the
+ * variable would be; else none, and the registry's default `~/.claude` applies. Pure: the three inputs are given.
+ */
+export function claudeDirsOf(
+  setting: readonly string[], env: string | undefined, claudeCodeEnv: unknown,
+): { dirs: string[]; from: 'setting' | 'env' | 'claudeCode.environmentVariables' | 'default' } {
+  if (setting.some((d) => d.trim() !== '')) return { dirs: [...setting], from: 'setting' }
+  if (env !== undefined && env.trim() !== '') return { dirs: [], from: 'env' }
+  const dir = claudeConfigDirOfEnvSetting(claudeCodeEnv)
+  return dir === null ? { dirs: [], from: 'default' } : { dirs: [dir], from: 'claudeCode.environmentVariables' }
+}
+
 /** The configured roots of one provider, for callers that iterate the registry. */
 export function rootsFor(source: Source): string[] {
   return ROOTS[source]

@@ -107,7 +107,7 @@ power-user settings sit at the end of their group.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `claudeDir` | `""` | Claude Code's directory, or an array of several; empty = `~/.claude` or `CLAUDE_CONFIG_DIR`. Needs a **Reload Window** |
+| `claudeDir` | `""` | Claude Code's directory, or an array of several; empty = `CLAUDE_CONFIG_DIR` from VS Code's environment, else (2.1.3) the `CLAUDE_CONFIG_DIR` entry of the Claude Code extension's `claudeCode.environmentVariables` when it is an absolute path, else `~/.claude`. Needs a **Reload Window** |
 | `codexDir` | `""` | The same for Codex; empty = `~/.codex` or `CODEX_HOME` |
 | `geminiDir` | `""` | Gemini CLI's `.gemini` directory, or an array of several; empty = `~/.gemini`, or `.gemini` in `GEMINI_CLI_HOME` — plus `.cache/.gemini` in that home when it exists (Gemini CLI's macOS sandbox). Only the chat recordings below its `tmp/` are read ([What Token Pace reads](privacy.md)). Needs a **Reload Window** |
 

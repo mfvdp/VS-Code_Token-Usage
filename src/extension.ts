@@ -65,7 +65,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, allRoots, claudeJsonPathOf, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
+import { CLAUDE_ROOTS, allRoots, claudeDirsOf, claudeJsonPathOf, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -284,7 +284,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
   }
 
-  configureRoots(transcriptDirsOf(cfg))
+  // 2.1.3 F1 (review R5-6): with tokenPace.claudeDir empty and no CLAUDE_CONFIG_DIR in VS Code's own environment, the
+  // CLAUDE_CONFIG_DIR the Claude Code extension starts Claude Code with (`claudeCode.environmentVariables`, an absolute
+  // path) names Claude's directory, as the variable would. Read once, as tokenPace.claudeDir is (a change needs a
+  // reload); every field of the foreign setting is checked (`claudeConfigDirOfEnvSetting`).
+  let claudeCodeEnvSetting: unknown
+  try {
+    claudeCodeEnvSetting = vscode.workspace.getConfiguration('claudeCode').get<unknown>('environmentVariables')
+  } catch {
+    claudeCodeEnvSetting = undefined
+  }
+  const claudeCodeConfigDir = (() => {
+    const r = claudeDirsOf([], process.env.CLAUDE_CONFIG_DIR, claudeCodeEnvSetting)
+    return r.from === 'claudeCode.environmentVariables' ? r.dirs[0] : null
+  })()
+  /** The transcript directories of `c` — Claude's from the Claude Code extension's setting where `c` names none. */
+  const transcriptDirs = (c: Config): ReturnType<typeof transcriptDirsOf> => {
+    const dirs = transcriptDirsOf(c)
+    const claude = claudeDirsOf(c.claudeDir, process.env.CLAUDE_CONFIG_DIR, claudeCodeEnvSetting)
+    return claude.from === 'claudeCode.environmentVariables' ? { ...dirs, claude: claude.dirs } : dirs
+  }
+  /** Claude's first configured directory, for the credentials (`tokenPace.claudeDir`, else the setting's entry). */
+  const claudeDirSetting = (c: Config): string | undefined => c.claudeDir[0] || claudeCodeConfigDir || undefined
+  configureRoots(transcriptDirs(cfg))
   configureQuotaFiles(quotaFilesOf(cfg))
 
   const storage = context.globalStorageUri.fsPath
@@ -337,7 +359,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   // 2.0 §3 A3 rule 7: one line per provider, from the registry — English data, the labels aligned.
   const rootsLabel = (name: string): string => `${name} roots:`
   const labelWidth = Math.max(...ADAPTERS.map((a) => rootsLabel(a.name).length)) + 1
-  for (const a of ADAPTERS) log.info(`${rootsLabel(a.name).padEnd(labelWidth)}${rootsFor(a.id).join(' · ') || 'none'}`)
+  // 2.1.3 F1 (review R5-6): a Claude directory taken from the Claude Code extension's setting says so.
+  const rootsFrom: Partial<Record<Source, string>> =
+    claudeDirsOf(cfg.claudeDir, process.env.CLAUDE_CONFIG_DIR, claudeCodeEnvSetting).from === 'claudeCode.environmentVariables'
+      ? { claude: ' (CLAUDE_CONFIG_DIR from claudeCode.environmentVariables)' }
+      : {}
+  for (const a of ADAPTERS) log.info(`${rootsLabel(a.name).padEnd(labelWidth)}${rootsFor(a.id).join(' · ') || 'none'}${rootsFrom[a.id] ?? ''}`)
   log.info(`Quota files:  ${quotaFilesLine()}`)
 
   /**
@@ -588,7 +615,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     return {
       mode: c.quotaSource,
       intervalMinutes: c.pollIntervalMinutes,
-      claudeDir: c.claudeDir[0] || undefined,
+      claudeDir: claudeDirSetting(c),
       codexBinary: c.codexBinary || undefined,
       order: quotaOrdersOf(c),
       keychain: c.credentials.keychain,
@@ -1038,7 +1065,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
           snapshot,
           ctx: scanContext(),
           timeConfig: readTimeConfig(cfg),
-          dirs: transcriptDirsOf(cfg),
+          dirs: transcriptDirs(cfg),
         },
       })
       // Kept until it is done, whichever way that happens: `dispose` terminates what is still here, and so does a
@@ -1539,7 +1566,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       quotaMgr.forcePoll(onQuotaUpdate)
     }
     if (wanted && !credentialsWatcher) {
-      credentialsWatcher = watchCredentials(cfg.claudeDir[0] || undefined, recheck)
+      credentialsWatcher = watchCredentials(claudeDirSetting(cfg), recheck)
     } else if (!wanted && credentialsWatcher) {
       credentialsWatcher.dispose()
       credentialsWatcher = null

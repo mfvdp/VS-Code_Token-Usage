@@ -1851,10 +1851,13 @@ function sChart(): string {
         + '" title="' + title
         + '"' + pageDir() + '></div>';
     }).join('');
+    // 2.1.3 R3-4: named by its day and total, the title's words — from its content it was named by the value label alone
+    // ("629.5K", no day) where one is drawn and by the title where fitChart thinned it away; the label is decoration.
+    const name = esc(d + ': ' + fullNum(totals[i]));
     return '<div class="col" data-act="drill" data-day="' + esc(d) + '" tabindex="0" role="button" '
-      + 'title="' + esc(d + ': ' + fullNum(totals[i])) + '">'
+      + 'aria-label="' + name + '" title="' + name + '">'
       + (showValues && totals[i] > 0
-         ? '<span class="vlabel" data-i="' + i + '"><i>' + esc(short(totals[i]))
+         ? '<span class="vlabel" data-i="' + i + '" aria-hidden="true"><i>' + esc(short(totals[i]))
             + '</i></span>' : '')
       + segs + '</div>';
   }).join('');

@@ -119,6 +119,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   the status bar showed 100 %. It follows the setting now.
 * A screen reader announced every section head of the dashboard as *▾ QUOTA Settings for this section* — the fold's
   twisty and the gear's label read into its name. The fold is named by its heading alone now; the gear keeps its own.
+* A screen reader moving through the chart's columns heard some of them by their value label alone (*629.5K*, without
+  the day the column opens) and the ones whose label the chart had thinned away by day and total. Every column is
+  named by its day and total now.
 
 ### Security
 
@@ -371,6 +374,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   `<h2>`'s id), and the twisty's generated content carries an empty alternative (`content: "▾" / ""`,
   `var(--tp-closed) / ""`); test/dashboard.test.ts holds both (four pins changed with the markup); docs/dashboard.md
   says so. The harness's pictures of the page are pixel-identical before and after the accessibility items.
+* Review round 3 (F2, R3-4): a chart column carries `aria-label` with its title's words, and its value label
+  `aria-hidden="true"`; test/dashboard.test.ts holds both (one pin changed); docs/dashboard.md says so.
 
 
 ## 2.1.2 — <date set at publish>

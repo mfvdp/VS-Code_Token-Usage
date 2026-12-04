@@ -2173,7 +2173,22 @@ test('every axis label carries its text and index, so the browser can thin them'
   const h = render('sChart()')
   assert.match(h, /<span data-i="0" data-l="09-01"><i>09-01<\/i><\/span>/)
   assert.match(h, /<span data-i="2" data-l="09-03"><i>09-03<\/i><\/span>/)
-  assert.match(h, /<span class="vlabel" data-i="0"><i>/)
+  // 2.1.3 R3-4 (pinned and changed): the value label is hidden from a screen reader — the column's name says it with the day.
+  assert.match(h, /<span class="vlabel" data-i="0" aria-hidden="true"><i>/)
+})
+
+test('2.1.3 R3-4: a chart column is named by its day and its total, whether its value label is drawn or thinned away', () => {
+  const h = render('sChart()')
+  const cols = [...h.matchAll(/<div class="col" data-act="drill" data-day="([^"]+)" tabindex="0" role="button" aria-label="([^"]*)" title="([^"]*)">/g)]
+  assert.ok(cols.length >= 3, h)
+  for (const [, day, label, title] of cols) {
+    assert.equal(label, title, day)
+    assert.ok(label.startsWith(day + ': '), label)
+  }
+  // Every value label is decoration beside that name.
+  const labels = [...h.matchAll(/<span class="vlabel"[^>]*>/g)].map((m) => m[0])
+  assert.ok(labels.length > 0)
+  for (const l of labels) assert.ok(l.includes('aria-hidden="true"'), l)
 })
 
 test('the hour strip has an axis of its own and marks its empty hours', () => {

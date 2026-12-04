@@ -55,8 +55,8 @@ recent past moves the copy's dates to its own clock.
 `node --test` runs the test files beside each other, each in a process of its own, so the suite takes about as long as
 its slowest file. Since 2.1.3 the two slowest are split: the wiring test into four files — each with its own fake host
 and its own activations, none waiting on another's — and the generated histories of the history carry
-(`test/carryScenario.test.ts`, the generator in `test/helpers/carry.ts`) into seeds 1–65 and, in
-`carryScenario.part2.test.ts`, seeds 66–100 with the longer batch and the pinned seeds. `TP_CARRY_SEEDS=<first>:<count>`
+(`test/carryScenario.test.ts`, the generator in `test/helpers/carry.ts`) into seeds 1–53 and, in
+`carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds. `TP_CARRY_SEEDS=<first>:<count>`
 runs a fresh batch in the first file, and the second then skips its tests. A test that needs what an earlier one left
 behind is a test that fails alone; each makes its own.
 

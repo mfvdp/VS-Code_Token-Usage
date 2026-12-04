@@ -3,8 +3,9 @@
 
 /**
  * The generated histories of the history carry — the generator, its truth and its invariants, which
- * test/carryScenario.test.ts describes (2.1.2 C4, audit L-5; C5, audit T-1). Moved here in 2.1.3 (review round 3 R9-2) so
- * that the 100 seeds run as two test files beside each other: test/carryScenario.test.ts and carryScenario.part2.test.ts.
+ * test/carryScenario.test.ts describes (2.1.2 C4, audit L-5; C5, audit T-1). Moved here in 2.1.3 (review round 3
+ * R9-2) so that the 100 seeds run as two test files beside each other: test/carryScenario.test.ts and
+ * carryScenario.part2.test.ts.
  */
 
 import * as fs from 'fs'
@@ -14,8 +15,8 @@ import { configureRoots, transcriptMayBeThere } from '../../src/discover'
 import { scan, ScanContext } from '../../src/scan'
 import { Source } from '../../src/types'
 import { OTHER_PROJECTS } from '../../src/project'
-import { TimeConfig } from '../../src/time'
-import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, iso, tmpDir } from '../fixtures/helpers'
+import { dayOfHour, hourIndex, TimeConfig } from '../../src/time'
+import { claudeLine, codexMeta, codexTaskStarted, codexTokenCount, codexTurnContext, iso, tmpDir } from '../fixtures/helpers'
 
 const MIN = 60_000
 const HOUR = 3_600_000
@@ -44,7 +45,7 @@ const zero = (): Figures => ({ input: 0, output: 0, requests: 0 })
 const addTo = (a: Figures, b: Figures, sign = 1): void => { a.input += sign * b.input; a.output += sign * b.output; a.requests += sign * b.requests }
 
 /** `at`: when it was written (the clock of the scenario); `cont`: a later line of a Claude reply. */
-interface Line { text: string; delta: Figures; seen: boolean; at?: number; cont?: boolean }
+interface Line { text: string; delta: Figures; seen: boolean; at?: number; cont?: boolean; hour?: number }
 interface FileState {
   provider: Source
   path: string
@@ -66,11 +67,18 @@ interface FileState {
   archivedPath: string
   /** A Claude transcript a fork copied another one into. */
   forkCopy?: boolean
+  /** 2.1.3 (review round 3 R1-8): a Claude Code subagent's transcript — the project directory above its session's. */
+  upDir?: string
 }
 
 export class CarryFailure extends Error {}
 
-export interface ScenarioOpts { faults: boolean }
+export /**
+ * `faults`: files and directories made unreadable. `more` (2.1.3, review round 3 R1-8): the steps added in 2.1.3 — a Codex
+ * rollout forked from another and a Claude Code subagent's transcript; left out for the pinned seeds, which keep the
+ * histories they were pinned with.
+ */
+interface ScenarioOpts { faults: boolean; more?: boolean }
 
 export async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Promise<void> {
   const rnd = prng(seed)
@@ -145,6 +153,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
   }
   /** (c) after a full scan. */
   const checkExact = (where: string): void => {
+    checkDays(where)
     const r = totalsOf(agg)
     const out = outOf()
     for (const p of PROVIDERS) {
@@ -236,19 +245,133 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     for (const p of PROVIDERS) if (!eq(r[p], before[p])) fail(`${where}: ${p} ${show(before[p])} → ${show(r[p])}`)
   }
 
-  const readable = (f: FileState): boolean => !f.deleted && !f.locked && !lockedDirs.has(f.dir)
+  const readable = (f: FileState): boolean =>
+    !f.deleted && !f.locked && !lockedDirs.has(f.dir) && !(f.upDir !== undefined && lockedDirs.has(f.upDir))
   const withWritable = (f: FileState, write: () => void): void => {
+    // A subagent's transcript lies below its project directory: that one first, then its own.
+    const upLocked = f.upDir !== undefined && lockedDirs.has(f.upDir)
+    if (upLocked) fs.chmodSync(f.upDir!, 0o755)
     const dirLocked = lockedDirs.has(f.dir)
     if (dirLocked) fs.chmodSync(f.dir, 0o755)
     if (f.locked) fs.chmodSync(f.path, 0o644)
     try { write() } finally {
       if (f.locked) fs.chmodSync(f.path, 0o000)
       if (dirLocked) fs.chmodSync(f.dir, 0o000)
+      if (upLocked) fs.chmodSync(f.upDir!, 0o000)
+    }
+  }
+  /** 2.1.3 (review round 3 R1-8): the hour a line's usage is booked to — a Claude reply's first line's hour, else the line's own time. */
+  const hourOfText = (text: string): number => {
+    const j = JSON.parse(text)
+    const id = j.message?.id
+    const ts = (id !== undefined ? msgFirst.get(id) : undefined) ?? Date.parse(j.timestamp)
+    return Number.isFinite(ts) ? hourIndex(ts) : NaN
+  }
+  const hourOf = (l: Line): number => { if (l.hour === undefined) l.hour = hourOfText(l.text); return l.hour }
+  /** 2.1.3 (R1-8): the roll-ups so far — the first whose horizon passed an hour formed it (or files a late line of it) under its config. */
+  const rollups: Array<{ horizon: number; cfg: TimeConfig }> = []
+  const trackRollup = (atNow: number, hourRetention: number, cfg: TimeConfig): void => {
+    rollups.push({ horizon: hourIndex(atNow) - Math.max(0, Math.floor(hourRetention)) * 24, cfg: { ...cfg } })
+  }
+  /** An hour the table still holds as an hour shows under the configuration of now (a re-read with a raised retention
+   *  brings a formed day back as hours — review round 3 R1-7); a folded one keeps the day of the first roll-up to pass it. */
+  let hourBuckets = new Set<string>()
+  /** `dayOfHour` goes through Intl; the check asks it for every line after every scan — memoised per hour and config. */
+  const dayMemo = new Map<string, string>()
+  const dayAt = (h: number, cfg: TimeConfig): string => {
+    const k = `${h}|${cfg.zone}|${cfg.dayBoundaryHour}`
+    let d = dayMemo.get(k)
+    if (d === undefined) { d = dayOfHour(h, cfg); dayMemo.set(k, d) }
+    return d
+  }
+  const truthDay = (p: Source, h: number): string => {
+    if (hourBuckets.has(`${p}|${h}`)) return dayAt(h, tcfg)
+    return foldedDay(h)
+  }
+  const foldedDay = (h: number): string => {
+    for (const r of rollups) if (h < r.horizon) return dayAt(h, r.cfg)
+    return dayAt(h, tcfg)
+  }
+  /**
+   * 2.1.3 (review round 3 R1-8) (h): where nothing was lost, each day holds the truth of the replies formed into it —
+   * months left aside. Totals and months alone let a day formed under the wrong configuration pass, where three of the
+   * 2.1.2 fixes live (R-2, B-1, F-5). An hour the table still holds as an hour shows under the configuration of now — a
+   * re-read with a raised hour retention brings a formed day back as hours (review round 3 R1-7); a folded hour keeps
+   * the day of the first roll-up whose horizon passed it.
+   */
+  const checkDays = (where: string): void => {
+    hourBuckets = new Set(agg.all().filter((b) => b.res === 'h').map((b) => `${b.source}|${b.hour}`))
+    for (const p of PROVIDERS) {
+      if (!eq(lag[p], zero())) continue
+      const months = new Set<string>()
+      const got = new Map<string, Figures>()
+      for (const b of agg.all()) {
+        if (b.source !== p) continue
+        if (b.res === 'm') { months.add(b.day); continue }
+        const day = b.res === 'h' ? dayAt(b.hour!, tcfg) : b.day
+        if (!got.has(day)) got.set(day, zero())
+        addTo(got.get(day)!, { input: b.input, output: b.output, requests: b.requests })
+      }
+      const want = new Map<string, Figures>()
+      // An hour held as an hour beside the day a roll-up folded it into: a re-read brought the readable files' replies
+      // of that hour back as an hour while a file it could not read kept its share in the stored day (review round 3,
+      // seed 3100014 at 120 steps; R1-7's behaviour). Which of the two days a reply of such an hour lies on is not known
+      // per reply, so the two days are compared as one.
+      const group = new Map<string, string>()
+      const rootOf = (d: string): string => { let r = d; while (group.has(r) && group.get(r) !== r) r = group.get(r)!; return r }
+      const join = (a: string, b: string): void => { const ra = rootOf(a), rb = rootOf(b); if (ra !== rb) group.set(ra < rb ? rb : ra, ra < rb ? ra : rb) }
+      for (const f of files) {
+        if (f.provider !== p) continue
+        for (const l of f.lines) {
+          if (!l.seen || eq(l.delta, zero())) continue
+          const h = hourOf(l)
+          const day = truthDay(p, h)
+          if (hourBuckets.has(`${p}|${h}`) && foldedDay(h) !== day) join(day, foldedDay(h))
+          if (!want.has(day)) want.set(day, zero())
+          addTo(want.get(day)!, l.delta)
+        }
+      }
+      const byGroup = (m: Map<string, Figures>): Map<string, Figures> => {
+        const out = new Map<string, Figures>()
+        for (const [d, v] of m) { const r = rootOf(d); if (!out.has(r)) out.set(r, zero()); addTo(out.get(r)!, v) }
+        return out
+      }
+      const wantG = byGroup(want), gotG = byGroup(got)
+      const membersOf = new Map<string, string[]>()
+      for (const x of new Set([...want.keys(), ...got.keys()])) {
+        const r = rootOf(x)
+        if (!membersOf.has(r)) membersOf.set(r, [])
+        membersOf.get(r)!.push(x)
+      }
+      for (const [d, members] of membersOf) {
+        if (members.some((x) => months.has(x.slice(0, 7)))) continue
+        const a = wantG.get(d) ?? zero(), b = gotG.get(d) ?? zero()
+        if (!eq(a, b)) {
+          const dump: string[] = []
+          dump.push(`rollups: ${rollups.map((r) => `${new Date(r.horizon * HOUR).toISOString().slice(0, 13)}@${r.cfg.zone}+${r.cfg.dayBoundaryHour}`).join(' ')}`)
+          const snap = agg.toSnapshot()
+          dump.push(`dayLabels: ${JSON.stringify((snap.dayLabels ?? []).map((l) => ({ ...l, before: new Date(l.before * HOUR).toISOString().slice(0, 13) })))} rollup ${JSON.stringify(snap.rollup)}`)
+          for (const b of agg.all()) {
+            if (b.source !== p || b.res === 'm') continue
+            const day = b.res === 'h' ? dayAt(b.hour!, tcfg) : b.day
+            if (Math.abs(Date.parse(day) - Date.parse(d)) <= 2 * DAY) dump.push(`  bucket ${b.res} ${b.res === 'h' ? new Date(b.hour! * HOUR).toISOString().slice(0, 13) : b.day} → ${day} ${b.model} ${b.input}/${b.output}/${b.requests}`)
+          }
+          for (const f of files) {
+            if (f.provider !== p) continue
+            for (const l of f.lines) {
+              if (!l.seen || eq(l.delta, zero())) continue
+              const h = hourOf(l); const day = truthDay(p, h)
+              if (Math.abs(Date.parse(day) - Date.parse(d)) <= 2 * DAY) dump.push(`  line ${path.basename(f.path)}${f.deleted ? ' (deleted)' : ''}${f.locked ? ' (locked)' : ''} hour ${new Date(h * HOUR).toISOString().slice(0, 13)} → ${day} ${show(l.delta)}${l.cont ? ' cont' : ''}`)
+            }
+          }
+          fail(`${where}: ${p} day ${members.join(' + ')}: result ${show(b)} ≠ truth ${show(a)} (zone ${tcfg.zone}+${tcfg.dayBoundaryHour})\n${dump.join('\n')}`)
+        }
+      }
     }
   }
   const writeLine = (f: FileState, text: string, delta: Figures, cont = false): void => {
     withWritable(f, () => fs.appendFileSync(f.path, `${text}\n`))
-    f.lines.push({ text, delta, seen: false, at: now, cont })
+    f.lines.push({ text, delta, seen: false, at: now, cont, hour: hourOfText(text) })
     addTo(truth[f.provider], delta)
   }
 
@@ -303,12 +426,16 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     f.newest = Math.max(f.newest, ts)
     f.oldest = Math.min(f.oldest, ts)
   }
-  const newFile = (provider: Source, ts: number): FileState => {
+  /** 2.1.3 (R1-8): `forkedFrom`, a Codex rollout's parent thread; `under`, the session a Claude subagent's transcript is of. */
+  const newFile = (provider: Source, ts: number, extra: { forkedFrom?: string; under?: FileState } = {}): FileState => {
     const k = ++n
     let p: string
     let d: string
     let archivedPath = ''
-    if (provider === 'claude') {
+    if (provider === 'claude' && extra.under !== undefined) {
+      d = path.join(extra.under.path.slice(0, -'.jsonl'.length), 'subagents')
+      p = path.join(d, `agent-${seed}-${k}.jsonl`)
+    } else if (provider === 'claude') {
       d = path.join(claudeHome, 'projects', `-home-u-p${k % 3}`)
       p = path.join(d, `sess-${seed}-${k}.jsonl`)
     } else if (provider === 'codex') {
@@ -326,9 +453,11 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     fs.writeFileSync(p, '')
     if (lockedDirs.has(d)) fs.chmodSync(d, 0o000)
     const f: FileState = { provider, path: p, dir: d, lines: [], deleted: false, locked: false, codexTotal: 0, open: [], openAt: new Map(), newest: ts, oldest: ts, archived: false, livePath: p, archivedPath }
+    if (extra.under !== undefined) f.upDir = extra.under.dir
     files.push(f)
     if (provider === 'codex') {
-      writeLine(f, codexMeta({ ts, id: `thread-${seed}-${k}`, cwd: `/home/u/c${k % 2}` }), zero())
+      const forkedFrom = extra.forkedFrom !== undefined ? { forkedFrom: extra.forkedFrom } : {}
+      writeLine(f, codexMeta({ ts, id: `thread-${seed}-${k}`, cwd: `/home/u/c${k % 2}`, ...forkedFrom }), zero())
       writeLine(f, codexTurnContext(ts, 'gpt-5.4'), zero())
     } else if (provider === 'gemini') {
       writeLine(f, JSON.stringify({ sessionId: `00000000-0000-4000-8000-${String(k).padStart(12, '0')}`, projectHash: 'synthetic', startTime: iso(ts), lastUpdated: iso(ts), kind: 'main' }), zero())
@@ -367,6 +496,40 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
       const f = candidates.length === 0 || rnd() < 0.15 ? newFile(provider, now - int(0, 50) * MIN) : pick(candidates)
       reply(f, now - int(0, 50) * MIN)
     }
+  }
+
+  /**
+   * 2.1.3 (review round 3 R1-8): a Codex rollout forked from another — its session_meta names the parent
+   * (`forked_from_id`), the parent's turns are copied in at the fork's own time and never counted, half the time ended by
+   * the `task_started` marker newer builds write and otherwise told by the 2-second rule; then a turn of its own.
+   */
+  const codexFork = (): void => {
+    const parents = live('codex').filter((x) => x.lines.some((l) => !eq(l.delta, zero())))
+    if (parents.length === 0) return
+    const f = pick(parents)
+    const at = now - 2 * MIN
+    const parentId = (JSON.parse(f.lines[0].text) as { payload: { id: string } }).payload.id
+    const g = newFile('codex', at, { forkedFrom: parentId })
+    for (const l of f.lines) {
+      if (eq(l.delta, zero())) continue
+      const copied = JSON.parse(l.text) as { timestamp: string }
+      copied.timestamp = iso(at)
+      writeLine(g, JSON.stringify(copied), zero())
+    }
+    const marker = rnd() < 0.5
+    if (marker) writeLine(g, codexTaskStarted(at), zero())
+    g.codexTotal = f.codexTotal
+    codexTurn(g, at + MIN)
+    log.push(`codex fork ${path.basename(f.path)} → ${path.basename(g.path)}${marker ? '' : ' (no marker)'}`)
+  }
+  /** 2.1.3 (R1-8): a Claude Code subagent's transcript, `<session>/subagents/agent-….jsonl` beside a main transcript. */
+  const claudeSubagent = (): void => {
+    const mains = live('claude').filter((x) => x.upDir === undefined && !lockedDirs.has(x.dir))
+    if (mains.length === 0) return
+    const parent = pick(mains)
+    const g = newFile('claude', now, { under: parent })
+    for (let i = int(1, 3); i > 0; i--) claudeReply(g, now - int(0, 50) * MIN, true)
+    log.push(`subagent ${path.relative(dir, g.path)}`)
   }
 
   // ------------------------------------------------------------------- the carry
@@ -457,8 +620,10 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     }
     agg = re
     const before = totalsOf(agg)
+    trackRollup(now, hourRet, tcfg)
     agg.rollup(now, hourRet, ret, tcfg)
     unchanged(before, `the roll-up after the carry (${rule})`)
+    checkDays(`the roll-up after the carry (${rule})`)
   }
 
   // ------------------------------------------------------------------- the history
@@ -476,6 +641,12 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     checkExact('the first scan')
 
     for (let step = 0; step < steps; step++) {
+      if (opts.more === true && rnd() < 0.06) {
+        if (rnd() < 0.5) codexFork()
+        else claudeSubagent()
+        checkNoDouble(`after step ${step}`)
+        continue
+      }
       const r = rnd()
       const before = totalsOf(agg)
       if (r < 0.2) {
@@ -518,9 +689,11 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
         log.push(`advance ${Math.round(d / HOUR)}h`)
       } else if (r < 0.52) {
         log.push(`rollup ${hourRet}/${ret} ${tcfg.zone}+${tcfg.dayBoundaryHour}`)
+        trackRollup(now, hourRet, tcfg)
         agg.rollup(now, hourRet, ret, tcfg)
         legacyNoZoneUntilRollup = false
         unchanged(before, 'a roll-up')
+        checkDays('a roll-up')
       } else if (r < 0.56) {
         if (rnd() < 0.5) hourRet = pick(HOUR_RETENTION)
         else ret = pick(RETENTION)
@@ -563,7 +736,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
         // Excluded too (2.1.2 C5, found at seed 2000644): a fork of a reply still being written, in a history with the
         // 4100-reply burst — a re-read more than seven days later may read the copy, then the burst, then the original,
         // whose later lines are then passed over ("A reply copied into a fork while it was still being written …").
-        const f = live('claude').find((x) => readable(x) && x.lines.every((l) => l.seen) && now - x.oldest < 40 * DAY)
+        const f = live('claude').find((x) => readable(x) && x.upDir === undefined && x.lines.every((l) => l.seen) && now - x.oldest < 40 * DAY)
         if (!f || (legacySaved && fillerUsed) || (fillerUsed && f.open.length > 0)) continue
         if (f.open.length > 0) forkOfOpen = true
         const g = newFile('claude', now)
@@ -600,6 +773,8 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
           const dirs = [...new Set(files.filter((f) => f.provider !== 'codex').map((f) => f.dir))]
           if (dirs.length === 0) continue
           const d = pick(dirs)
+          // A subagent's directory below a project directory that is locked cannot be reached (2.1.3, R1-8).
+          if (files.some((f) => f.dir === d && f.upDir !== undefined && lockedDirs.has(f.upDir))) continue
           if (lockedDirs.has(d)) { fs.chmodSync(d, 0o755); lockedDirs.delete(d) } else { fs.chmodSync(d, 0o000); lockedDirs.add(d) }
           log.push(`${lockedDirs.has(d) ? 'lock' : 'unlock'} dir ${path.relative(dir, d)}`)
         }
@@ -648,7 +823,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
       checkNoDouble(`after step ${step}`)
     }
     // The end: every fault lifted, every file read — every invariant once more.
-    for (const d of lockedDirs) fs.chmodSync(d, 0o755)
+    for (const d of [...lockedDirs].reverse()) fs.chmodSync(d, 0o755)
     lockedDirs.clear()
     for (const f of files) if (f.locked && !f.deleted) { fs.chmodSync(f.path, 0o644); f.locked = false }
     log.push('unlock all, scan')
@@ -662,7 +837,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     checkExact('the end, lines after it')
   } finally {
     Date.now = realNow
-    for (const d of lockedDirs) { try { fs.chmodSync(d, 0o755) } catch { /* gone */ } }
+    for (const d of [...lockedDirs].reverse()) { try { fs.chmodSync(d, 0o755) } catch { /* gone */ } }
     for (const f of files) if (f.locked && !f.deleted) { try { fs.chmodSync(f.path, 0o644) } catch { /* gone */ } }
   }
 }
@@ -691,7 +866,7 @@ export async function runSeeds(first: number, count: number, steps: number, faul
   const failures: string[] = []
   for (let seed = first; seed < first + count; seed++) {
     try {
-      await runScenario(seed, { faults }, steps)
+      await runScenario(seed, { faults, more: true }, steps)
     } catch (e) {
       if (!(e instanceof CarryFailure)) throw e
       failures.push(e.message)

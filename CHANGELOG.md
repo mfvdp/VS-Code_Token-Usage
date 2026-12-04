@@ -20,7 +20,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F0, R9-2): the two slowest test files are split, so `node --test` runs their parts beside each other
   — the wiring test into `test/extension.test.ts` and `extension.part2.test.ts` to `part4` (the fake host and the helpers
   in `test/helpers/extHost.ts`, every test's body unchanged), the generated histories into `test/carryScenario.test.ts`
-  (seeds 1–65) and `carryScenario.part2.test.ts` (seeds 66–100, the longer batch, the pinned seeds; the generator in
+  (seeds 1–53) and `carryScenario.part2.test.ts` (seeds 54–100, the longer batch, the pinned seeds; the generator in
   `test/helpers/carry.ts`). On a 12-core machine the suite took 112 to 114 s and takes 50 to 57 s.
 * Review round 3 (F0, R9-6): every wall-clock bound in the tests goes through `test/helpers/budget.ts` (×10 on a hosted
   CI runner), the tests' own timeouts with it — two SMTP bounds had stayed at one second, and three widened bounds sat
@@ -31,6 +31,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   a change to the code. The line is moved on purpose (docs/development.md, docs/release.md).
 * Review round 3 (F0, R9-8): wiring tests for what the suite never ran — *Cycle Status Bar Windows*, *Show Dashboard*
   under its three modes, and a window whose fallback scan fails too (the log line, the bar, a command, a re-read).
+* Review round 3 (F0, R1-8): the generated histories check the day each reply's usage lies on (invariant (h), after
+  every full scan and every roll-up, per provider that lost nothing), not only the totals and the months, and write two
+  more kinds of transcript — a Codex rollout forked from another (`forked_from_id`, with and without `task_started`) and
+  a Claude Code subagent's transcript. The pinned seeds keep the histories they were pinned with.
 
 ## 2.1.2 — <date set at publish>
 

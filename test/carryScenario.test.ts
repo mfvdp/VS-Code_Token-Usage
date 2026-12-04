@@ -11,7 +11,9 @@
  * and a restore (also as a 2.1.1 window leaves it), roll-ups with the retention settings raised and lowered, the zone and
  * the day boundary changed, a late line for a folded hour, a Claude transcript copied into a new file (a fork), and at
  * random points a switch (the `max` rule) or *Re-read Token History* (the `before` rule), also twice in a row and over a
- * 2.1.1-shaped snapshot.
+ * 2.1.1-shaped snapshot. Since 2.1.3 (review round 3 R1-8) also a Codex rollout forked from another (`forked_from_id`,
+ * the parent's turns copied in before its own, with and without the `task_started` marker) and a Claude Code subagent's
+ * transcript beside its session — not for the pinned seeds, which keep the histories they were pinned with.
  *
  * The generator knows the truth: every reply counted once, at its final figures. Per provider it keeps what the
  * transcripts hold that no scan could read yet (`out`: lines of a file that is unreadable, or written since the last
@@ -31,7 +33,14 @@
  *  (c') after every full scan, per provider whose lag is 0, each month holds the truth of the replies of that month;
  *  (f)  with attribution on, per provider whose lag is 0, that never lost a transcript and whose files a carry always
  *       read, each project holds exactly the truth of its transcripts, and no figure lies under no project;
- *  (g)  a session record never holds more than its transcript gave.
+ *  (g)  a session record never holds more than its transcript gave;
+ *  (h)  (2.1.3, review round 3 R1-8) after every full scan and every roll-up, per provider whose lag is 0, each day holds
+ *       the truth of the replies formed into it: a folded hour on the day the first roll-up whose horizon passed it
+ *       gave it, under that roll-up's zone and boundary, an hour still held as an hour under the configuration of now;
+ *       the days of a month already folded into a month are left aside, and where one hour is held both as an hour and
+ *       in the day a roll-up folded it into (a re-read with a raised hour retention read the hour again from the files it
+ *       could read, while a file it could not read kept its share in the stored day — review round 3 R1-7) the two
+ *       days are compared as one.
  *
  * Excluded by design, each with the sentence of docs/counting.md that says so:
  *  - a 2.1.1-shaped snapshot after a change of zone or day boundary, and a zone change before the first roll-up after it
@@ -65,7 +74,7 @@
  * this file — carryScenario.part2.test.ts skips its tests then —, TP_CARRY_STEPS another number of steps.
  *
  * 2.1.3 (review round 3 R9-2): the generator lives in test/helpers/carry.ts, and the 100 seeds run as two files beside
- * each other — seeds 1–65 here, seeds 66–100 with the longer batch and the pinned seeds in carryScenario.part2.test.ts.
+ * each other — seeds 1–53 here, seeds 54–100 with the longer batch and the pinned seeds in carryScenario.part2.test.ts.
  */
 
 import { strict as assert } from 'node:assert'
@@ -76,8 +85,8 @@ import { faultsPossible, runSeeds } from './helpers/carry'
 after(() => { configureRoots() })
 
 const range = process.env.TP_CARRY_SEEDS
-/** Without TP_CARRY_SEEDS: seeds 1–65 here, 66–100 in carryScenario.part2.test.ts (2.1.3 R9-2). */
-const [FIRST, COUNT] = range && /^\d+:\d+$/.test(range) ? range.split(':').map(Number) : [1, 65]
+/** Without TP_CARRY_SEEDS: seeds 1–53 here, 54–100 in carryScenario.part2.test.ts (2.1.3 R9-2). */
+const [FIRST, COUNT] = range && /^\d+:\d+$/.test(range) ? range.split(':').map(Number) : [1, 53]
 const STEPS = Number(process.env.TP_CARRY_STEPS ?? 40)
 
 test(`2.1.2 C4 (audit L-5): ${COUNT} generated histories (seeds ${FIRST}–${FIRST + COUNT - 1}, ${STEPS} steps each) over the three providers — the carry's invariants hold after every step`, async (t) => {

@@ -6680,11 +6680,11 @@ test('2.1.3 review round 3 R9-2: the wiring test is four files that each set up 
   assert.deepEqual(readdirSync(join(ROOT, 'test')).filter((f) => /^extension.*\.test\.ts$/.test(f)).sort(), [...parts].sort())
   const first = readFileSync(join(ROOT, 'test', 'carryScenario.test.ts'), 'utf8')
   const second = readFileSync(join(ROOT, 'test', 'carryScenario.part2.test.ts'), 'utf8')
-  assert.ok(first.includes(": [1, 65]\n"), 'carryScenario.test.ts does not run seeds 1–65')
-  assert.ok(second.includes('const SECOND: [number, number] = [66, 35]'), 'carryScenario.part2.test.ts does not run seeds 66–100')
+  assert.ok(first.includes(": [1, 53]\n"), 'carryScenario.test.ts does not run seeds 1–53')
+  assert.ok(second.includes('const SECOND: [number, number] = [54, 47]'), 'carryScenario.part2.test.ts does not run seeds 54–100')
   const dev = flatText(readDoc('docs/development.md'))
   for (const claim of ['its parts `extension.part2.test.ts` to `part4`, which share the fake host and the helpers of `test/helpers/extHost.ts`',
-    'so the suite takes about as long as its slowest file', 'into seeds 1–65 and, in `carryScenario.part2.test.ts`, seeds 66–100 with the longer batch and the pinned seeds']) {
+    'so the suite takes about as long as its slowest file', 'into seeds 1–53 and, in `carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   }
 })

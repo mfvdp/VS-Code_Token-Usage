@@ -3,8 +3,8 @@
 
 /**
  * The generated histories of the history carry, part 2 (2.1.3 review round 3 R9-2; test/carryScenario.test.ts says what
- * they are and what they hold): seeds 66–100 of the suite's batch, the longer batch and the pinned seeds — a process of
- * its own beside part 1 (seeds 1–65). All three are skipped while TP_CARRY_SEEDS runs another batch in part 1.
+ * they are and what they hold): seeds 54–100 of the suite's batch, the longer batch and the pinned seeds — a process of
+ * its own beside part 1 (seeds 1–53). All three are skipped while TP_CARRY_SEEDS runs another batch in part 1.
  */
 
 import { strict as assert } from 'node:assert'
@@ -16,8 +16,8 @@ after(() => { configureRoots() })
 
 const range = process.env.TP_CARRY_SEEDS
 const STEPS = Number(process.env.TP_CARRY_STEPS ?? 40)
-/** The second part of the suite's batch: seeds 66–100. */
-const SECOND: [number, number] = [66, 35]
+/** The second part of the suite's batch: seeds 54–100. */
+const SECOND: [number, number] = [54, 47]
 
 test(`2.1.2 C4 (audit L-5): ${SECOND[1]} generated histories (seeds ${SECOND[0]}–${SECOND[0] + SECOND[1] - 1}, ${STEPS} steps each) over the three providers — the carry's invariants hold after every step`, { skip: range !== undefined }, async (t) => {
   const faults = faultsPossible()

@@ -24,7 +24,8 @@ import { Source } from './types'
  */
 export interface DigestInput {
   kpis: Array<{ key: string; label: string; value: string; spark: number[] }>
-  models: { rows: Array<{ model: string; cost: number; costShare: string; usage: number; share: string }> }
+  /** 2.1.3 R6-2: per model (main session and subagents, every tier together), uncapped — not the table's rows. */
+  models: { byModel: Array<{ model: string; cost: number; costShare: string; usage: number; share: string }> }
   cacheEconomy: Array<{ source: Source; hitRate: string; hitValue: number | null; savedUsd: string }>
   quotas: Array<{
     title: string
@@ -71,7 +72,7 @@ function todayVsWeek(spark: number[]): string | null {
 }
 
 function topModel(d: DigestInput): string | null {
-  const rows = d.models.rows
+  const rows = d.models.byModel
   if (rows.length === 0) return null
   if (d.showCost) {
     const byCost = [...rows].sort((a, b) => b.cost - a.cost)[0]

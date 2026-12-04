@@ -218,6 +218,19 @@ export interface SessionRow {
   cacheState: string | null
 }
 
+/**
+ * 2.1.3 R6-2: one model's figures in a range — its main-session and subagent rows and every tier together, uncapped and
+ * unsorted by the reader: what the Summary's model sentence names. The Models table's rows split a model by those.
+ */
+export interface ModelTotal {
+  model: string
+  source: Source
+  usage: number
+  cost: number
+  share: string
+  costShare: string
+}
+
 /** One calendar period of the calendar section. */
 export interface PeriodRow {
   label: string
@@ -1782,7 +1795,7 @@ export function modelTable(
   sort: ModelSort,
   limit: number,
   showListPrice = false,
-): { rows: ModelRow[]; total: number; hidden: number; sort: ModelSort } {
+): { rows: ModelRow[]; total: number; hidden: number; sort: ModelSort; byModel: ModelTotal[] } {
   const list = bucketsIn(ctx, range.from, range.to)
   // 1.14: the turn figures of the project filter's sessions, as the buckets are the filter's.
   const sessions = sessionsIn(ctx)
@@ -1792,9 +1805,14 @@ export function modelTable(
     output: number; reasoning: number; requests: number; cost: number; listUsd: number
     hit: { num: number; den: number }; unpriced: boolean; unpricedReason: UnpricedReason | null
   }>()
+  // 2.1.3 R6-2: each model's figures over its rows (main and subagent, every tier), before the sort and the cap.
+  const perModel = new Map<string, { model: string; source: Source; usage: number; cost: number }>()
   let totalUsage = 0
   let totalCost = 0
   for (const b of list) {
+    const mk = `${b.source}|${b.model}`
+    let pm = perModel.get(mk)
+    if (!pm) perModel.set(mk, pm = { model: b.model, source: b.source, usage: 0, cost: 0 })
     const key = `${b.source}|${b.model}|${b.isSub ? 1 : 0}|${b.tier}`
     let g = groups.get(key)
     if (!g) {
@@ -1828,7 +1846,9 @@ export function modelTable(
     if (c && !c.unpriced) {
       g.cost += c.usd
       g.listUsd += c.listUsd
+      pm.cost += c.usd
     }
+    pm.usage += billable(b)
     totalUsage += billable(b)
     totalCost += c && !c.unpriced ? c.usd : 0
   }
@@ -1884,11 +1904,21 @@ export function modelTable(
 
   const sorted = sortRows(rows, sort)
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : sorted.length
+  // In the buckets' order, which `digest.ts` breaks ties by — never the reader's sort of the table.
+  const byModel: ModelTotal[] = [...perModel.values()].map((m) => ({
+    model: m.model,
+    source: m.source,
+    usage: m.usage,
+    cost: m.cost,
+    share: percentOf(m.usage, totalUsage),
+    costShare: ctx.showCost ? percentOf(m.cost, totalCost) : '–',
+  }))
   return {
     rows: sorted.slice(0, cap),
     total: sorted.length,
     hidden: Math.max(0, sorted.length - cap),
     sort,
+    byModel,
   }
 }
 

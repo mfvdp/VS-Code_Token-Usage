@@ -59,7 +59,7 @@ import type { AgentKind } from './terminalWatch'
 import {
   CHART_SPLITS, CacheEconomyRow, CacheHourRecord, CalendarRows, ChartData, ChartSeries, ChartSplit,
   CompositionEntry, CostDayRecord, DrillData, HeatmapData, HourSums, HoursData, Kpi, KpiExplain, LocalBlockRow, ModelRow,
-  ModelSort, ModelSortKey, MODEL_SORT_KEYS, PeriodRow, PlanFactorRow, ProjectRow, RecordEntry, RecordsData,
+  ModelSort, ModelSortKey, ModelTotal, MODEL_SORT_KEYS, PeriodRow, PlanFactorRow, ProjectRow, RecordEntry, RecordsData,
   SOURCE_TITLE, SessionRecord, SessionRow, StatsCtx, TotalRow, TotalsWindow,
   cacheEconomy, cacheStates, calendar, chart, composition,
   drill as drillStats, filterFor, heatmap, hours, kpis, localBlock, modelTable, planFactors,
@@ -76,7 +76,7 @@ import {
 
 export type {
   CacheEconomyRow, CacheHourRecord, CalendarRows, ChartData, ChartSeries, ChartSplit, CompositionEntry, CostDayRecord,
-  DrillData, HeatmapData, HoursData, Kpi, KpiExplain, LocalBlockRow, ModelRow, ModelSort, ModelSortKey, PeriodRow,
+  DrillData, HeatmapData, HoursData, Kpi, KpiExplain, LocalBlockRow, ModelRow, ModelSort, ModelSortKey, ModelTotal, PeriodRow,
   PlanFactorRow, ProjectRow, RecordEntry, RecordsData, SessionRecord, SessionRow, TotalRow,
 }
 
@@ -1200,7 +1200,11 @@ export interface ViewModel {
   calendar: CalendarRows
   planFactor: PlanFactorRow[]
   chart: ChartData
-  models: { rows: ModelRow[]; total: number; hidden: number; sort: ModelSort }
+  /**
+   * The Models table — its rows split by main session and subagent and by tier, sorted and capped by the reader — and, since
+   * 2.1.3 (R6-2), `byModel`: each model's figures over all its rows, uncapped, which the Summary's model sentence names.
+   */
+  models: { rows: ModelRow[]; total: number; hidden: number; sort: ModelSort; byModel: ModelTotal[] }
   /**
    * 2.1.1 audit A5-1: the filter bar's model chips — the Models table's model names in its order, each once (a main and a
    * sub-agent row share one), at most twelve. The bar is built from these alone (SECTION_FIELDS.controls), so a row's

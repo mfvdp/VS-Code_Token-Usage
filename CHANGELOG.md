@@ -98,6 +98,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   selected range, not today: under *Yesterday*, *Last month* or a custom range ending before today it printed another
   day's usage as today's beside the *Today* tile with the real figure, also in the markdown document and *Copy Usage
   Summary*. It compares today with the seven days before it whatever range is selected.
+* The Summary's *Busiest model* and *Most expensive model* sentence named the largest single row of the Models table,
+  where one model's main-session and subagent usage (and its standard and fast or US usage) are separate rows, and only
+  among the rows `tokenPace.dashboard.modelRows` left in the table's sort order: with a model used by the main session
+  and its subagents it could name another model, and the share it gave was one row's. It sums each model's rows over
+  the whole range now, as the records' *Top models* do.
 
 ### Security
 
@@ -306,6 +311,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F2, R6-1): `digest()` reads the spark of the `today` KPI (it ends today) instead of the `usage`
   KPI's (it ends at the range's last day); test/digest.test.ts builds the view model under `30d`, `yesterday` and
   `lastMonth` and finds the sentence's first figure equal to the Today tile's.
+* Review round 3 (F2, R6-2): `modelTable()` also returns `byModel`, each model's usage and priced cost grouped by
+  source and model before the sort and the cap (`ModelTotal`), and the digest's model sentence reads it
+  (`DigestInput.models.byModel`); test/digest.test.ts holds a model with a main-session and a subagent row, and a cap of
+  one row under a sort by name.
 
 
 ## 2.1.2 — <date set at publish>

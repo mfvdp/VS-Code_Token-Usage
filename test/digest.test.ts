@@ -11,13 +11,15 @@ import { ROOT } from './helpers/nls'
 import { buildViewModel } from '../src/viewModel'
 import { NOW, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput, state, timeConfig, win } from './fixtures/viewFixtures'
 import { rangeFor } from '../src/time'
+import { Aggregator } from '../src/agg'
+import { CLAUDE_MAIN, CLAUDE_SUB, claudeLine, ctxFor } from './fixtures/helpers'
 import { SOURCES } from '../src/adapters'
 
 function input(over: Partial<DigestInput> = {}): DigestInput {
   return {
     kpis: [{ key: 'today', label: 'Today', value: '200', spark: [100, 100, 100, 100, 100, 100, 100, 200] }],
     models: {
-      rows: [
+      byModel: [
         { model: 'claude-opus-4-6', cost: 12.5, costShare: '62 %', usage: 900, share: '60 %' },
         { model: 'gpt-5.3-codex', cost: 3.1, costShare: '15 %', usage: 600, share: '40 %' },
       ],
@@ -220,7 +222,7 @@ test('without cost the digest falls back to the busiest model', () => {
 test('an empty world produces no invented sentences', () => {
   const s = digest(input({
     kpis: [{ key: 'today', label: 'Today', value: '–', spark: [] }],
-    models: { rows: [] },
+    models: { byModel: [] },
     cacheEconomy: [],
     quotas: [],
     unpricedModels: [],
@@ -260,4 +262,46 @@ test('2.1.3 R6-1: the sentence reads the Today tile\'s spark, not the usage KPI\
     ],
   }))
   assert.match(s[0], /\(200 vs 100 tokens per day\)/)
+})
+
+/** 2.1.3 R6-2: one model used by the main session and a subagent, beside a second model larger than either row alone. */
+function mainAndSubWorld(): Aggregator {
+  const agg = new Aggregator()
+  agg.cursors.set(CLAUDE_MAIN, { offset: 0, size: 0, ino: 1, dev: 1 })
+  agg.cursors.set(CLAUDE_SUB, { offset: 0, size: 0, ino: 2, dev: 1 })
+  let n = 0
+  const add = (model: string, output: number, isSub: boolean): void => {
+    agg.addClaudeLine(claudeLine({
+      id: `r62-${++n}`, ts: NOW - 3600_000, model, final: true,
+      usage: { input: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, output, thinking: 0 },
+    }), ctxFor({ isSub, file: isSub ? CLAUDE_SUB : CLAUDE_MAIN }))
+  }
+  add('claude-opus-4-6', 40_000, false)
+  add('claude-opus-4-6', 35_000, true)
+  add('claude-sonnet-4-6', 45_000, false)
+  return agg
+}
+
+test('2.1.3 R6-2: the busiest model sums its main-session and subagent rows', () => {
+  const cfg = makeConfig({ 'tokenPace.showCost': false })
+  const range = rangeFor('7d', NOW, timeConfig(cfg))
+  const vm = buildViewModel(makeInput({ cfg, agg: mainAndSubWorld(), range }))
+  assert.equal(vm.models.rows.length, 3, 'the table keeps its three rows')
+  const line = vm.digest.find((x) => x.startsWith('Busiest model'))
+  assert.equal(line, 'Busiest model in this range: claude-opus-4-6 with 75K tokens, 63 % of the total.')
+})
+
+test('2.1.3 R6-2: the model sentence ignores the table\'s cap and sort (tokenPace.dashboard.modelRows below the count)', () => {
+  const cfg = makeConfig({ 'tokenPace.dashboard.modelRows': 1 })
+  const range = rangeFor('7d', NOW, timeConfig(cfg))
+  const agg = mainAndSubWorld()
+  const vm = buildViewModel(makeInput({ cfg, agg, range, ui: { sort: { key: 'model', dir: 'asc' } } as never }))
+  assert.deepEqual(vm.models.rows.map((r) => r.model), ['claude-opus-4-6'], 'the table shows one row')
+  const line = String(vm.digest.find((x) => /model in this range/.test(x)))
+  // Opus's two rows together; the main row alone was ~$1.00, 39 %.
+  assert.match(line, /^Most expensive model in this range: claude-opus-4-6 at ~\$1\.88, \d+ % of the API equivalent\.$/, line)
+  const whole = vm.models.byModel.find((m) => m.model === 'claude-opus-4-6')
+  assert.ok(whole)
+  assert.ok(line.includes(`, ${whole.costShare} of the API equivalent`), line)
+  assert.notEqual(whole.costShare, '39 %')
 })

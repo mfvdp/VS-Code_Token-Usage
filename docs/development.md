@@ -8,7 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 Part of the [Token Pace documentation](../README.md#documentation).
 
 No runtime dependencies; the bundles are built with esbuild. Building, testing and packaging need Node 22 or later —
-`@vscode/vsce` 4 (since 2.1.2) requires it, and CI and the release run 22.
+`@vscode/vsce` 4 (since 2.1.2) requires it, and CI and the release run 22. Since 2.1.3 they run a pinned patch line,
+22.23.x (`check-latest: false` in `.github/workflows/ci.yml` and `release.yml`): `Intl` prints dates from the runtime's
+CLDR, and the tests that hold CLDR 48's forms would turn red on a Node 22 with another CLDR without a change to the
+code — in September 2026 ICU 77 (CLDR 47) did. The line is moved on purpose, after the suite ran green on the new one.
 
 ```bash
 npm install

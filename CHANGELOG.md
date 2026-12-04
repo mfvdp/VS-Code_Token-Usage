@@ -26,6 +26,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   CI runner), the tests' own timeouts with it — two SMTP bounds had stayed at one second, and three widened bounds sat
   in tests whose 5 s or 10 s timeout was not widened. `test/wallClock.test.ts` holds the rule.
 * Review round 3 (F0, R9-7): CI's privacy check runs also when the tests failed (`if: ${{ !cancelled() }}`).
+* Review round 3 (F0, R9-5): CI and the release run a pinned Node patch line, 22.23.x, instead of the newest Node 22:
+  four tests hold CLDR 48's date forms, and a Node 22 with a newer CLDR would turn CI and a tag's publish red without
+  a change to the code. The line is moved on purpose (docs/development.md, docs/release.md).
 
 ## 2.1.2 — <date set at publish>
 

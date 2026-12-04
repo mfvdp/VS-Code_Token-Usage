@@ -32,7 +32,9 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
 6. **Tag.** `git tag v<x.y.z> && git push origin v<x.y.z>`. The tag push is what triggers
    `.github/workflows/release.yml`; a push of the branch alone publishes nothing.
 7. **Watch the run.** The workflow type-checks, builds, tests, runs the privacy check,
-   packages, creates the GitHub release, then publishes to the Marketplace and to Open VSX.
+   packages, creates the GitHub release, then publishes to the Marketplace and to Open VSX. It runs the Node patch line
+   `release.yml` pins (22.23.x since 2.1.3); a new line goes into `ci.yml` and `release.yml` together, after the suite
+   ran green on it — the date tests depend on the runtime's CLDR.
    Each publish step is `if: env.<TOKEN> != ''`, so a missing secret **skips** the step
    instead of failing the job — a green run is not by itself proof that anything was
    published. Read the step list.

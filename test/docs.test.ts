@@ -6696,3 +6696,14 @@ test('2.1.3 review round 3 R9-7: CI runs the privacy check also when the tests f
   assert.ok(ci.slice(at).startsWith('      - name: Privacy check (http literals against the allow-list)\n        if: ${{ !cancelled() }}\n        run: npm run check:privacy\n'),
     'the privacy step runs only after a green suite')
 })
+
+test('2.1.3 review round 3 R9-5: CI and the release run the pinned Node patch line, never the newest Node 22, and development.md and release.md say the line is moved on purpose', () => {
+  for (const wf of ['.github/workflows/ci.yml', '.github/workflows/release.yml']) {
+    const text = readDoc(wf)
+    assert.ok(text.includes("          node-version: '22.23.x'\n          cache: npm\n          check-latest: false\n"), `${wf} does not pin Node 22.23.x`)
+    assert.equal(/check-latest: true|node-version: '22'\n/.test(text), false, `${wf} still takes the newest Node 22`)
+  }
+  assert.ok(flatText(readDoc('docs/development.md')).includes('Since 2.1.3 they run a pinned patch line, 22.23.x (`check-latest: false` in `.github/workflows/ci.yml` and `release.yml`)'))
+  assert.ok(flatText(readDoc('docs/development.md')).includes('The line is moved on purpose, after the suite ran green on the new one.'))
+  assert.ok(flatText(readDoc('docs/release.md')).includes('a new line goes into `ci.yml` and `release.yml` together, after the suite ran green on it'))
+})

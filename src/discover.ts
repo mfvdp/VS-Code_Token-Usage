@@ -42,6 +42,19 @@ export let CODEX_ROOTS: string[] = []
 export let CLAUDE_ROOT = ''
 export let CODEX_ROOT = ''
 
+/**
+ * 2.1.3 F1 (review R5-5): where Claude Code keeps its `.claude.json` for the Claude Code directory `claudeDir` — in the
+ * home directory (`~/.claude.json`) while that directory is the default `~/.claude`, inside it once CLAUDE_CONFIG_DIR
+ * (or `tokenPace.claudeDir`) moves it: Claude Code's documentation of the `.claude` directory, "If you set
+ * CLAUDE_CONFIG_DIR, every ~/.claude path on this page lives under that directory instead. The same applies to
+ * .claude.json, which otherwise sits at ~/.claude.json." Pure: the two directories are given.
+ */
+export function claudeJsonPathOf(claudeDir: string, home: string): string {
+  return path.resolve(claudeDir) === path.resolve(home, '.claude')
+    ? path.join(home, '.claude.json')
+    : path.join(path.resolve(claudeDir), '.claude.json')
+}
+
 /** The configured roots of one provider, for callers that iterate the registry. */
 export function rootsFor(source: Source): string[] {
   return ROOTS[source]

@@ -65,7 +65,7 @@ import {
   buildDiagnostics, codexConnectionDiag, collectHttpSettings, collectProxyEnv, collectSettings, credentialsDiag, DiagnosticsInput,
   HttpSetting, QuotaDiag, tildify,
 } from './diagnostics'
-import { CLAUDE_ROOTS, allRoots, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
+import { CLAUDE_ROOTS, allRoots, claudeJsonPathOf, configureRoots, rootOf, rootsFor, transcriptMayBeThere, transcriptSourceOf } from './discover'
 import { DEFAULT_FORECAST_CONFIG, ForecastConfig } from './forecast'
 import { hostUi, showMessage, showPick, showPickMany, showProgress } from './hostUi'
 import { dir, listOf, locale, setBundle, setDir, setLang, setLocale, t } from './i18n'
@@ -326,12 +326,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   } catch (err) {
     log.warn(`Status line bridge: the mirror could not be narrowed (${errorKind(err)}).`)
   }
-  // `~/.claude.json` lives in the home directory even when CLAUDE_CONFIG_DIR moves the rest
-  // of Claude Code's state; deriving it from the config dir would read the wrong file.
-  const claudeJsonFile = path.join(os.homedir(), '.claude.json')
   // Same derivation discover.ts uses, so credentials and settings.json follow the roots:
   // CLAUDE_ROOTS[0] is `<claudeDir>/projects`.
   const claudeDir = CLAUDE_ROOTS[0] ? path.dirname(CLAUDE_ROOTS[0]) : path.join(os.homedir(), '.claude')
+  // 2.1.3 F1 (review R5-5): `.claude.json` follows the config directory — `~/.claude.json` beside the default
+  // `~/.claude`, `<CLAUDE_CONFIG_DIR>/.claude.json` once CLAUDE_CONFIG_DIR (or tokenPace.claudeDir) moves it, as Claude
+  // Code's documentation says. The quota reader and its watcher read this one file.
+  const claudeJsonFile = claudeJsonPathOf(claudeDir, os.homedir())
 
   // 2.0 §3 A3 rule 7: one line per provider, from the registry — English data, the labels aligned.
   const rootsLabel = (name: string): string => `${name} roots:`

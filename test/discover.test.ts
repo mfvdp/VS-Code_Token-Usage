@@ -134,6 +134,32 @@ test('environment overrides and tilde expansion drive the default roots', () => 
   }
 })
 
+test('2.1.3 F1 (review R5-5): .claude.json lives beside the default ~/.claude in the home directory, and inside the Claude Code directory once CLAUDE_CONFIG_DIR or tokenPace.claudeDir moves it', () => {
+  const home = path.join(path.sep, 'h', 'u')
+  // The default directory, however it is spelled: the home directory's file.
+  for (const dir of [path.join(home, '.claude'), path.join(home, '.claude') + path.sep, path.join(home, 'x', '..', '.claude')]) {
+    assert.equal(discover.claudeJsonPathOf(dir, home), path.join(home, '.claude.json'), dir)
+  }
+  // A moved directory carries its own.
+  assert.equal(discover.claudeJsonPathOf(path.join(path.sep, 'srv', 'cc-work'), home), path.join(path.sep, 'srv', 'cc-work', '.claude.json'))
+  assert.equal(discover.claudeJsonPathOf(path.join(home, '.claude-work'), home), path.join(home, '.claude-work', '.claude.json'))
+  // The extension's derivation: the first Claude root's directory, from CLAUDE_CONFIG_DIR when no setting names one.
+  const dir = tmpDir('disc')
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  try {
+    process.env.CLAUDE_CONFIG_DIR = path.join(dir, 'cc')
+    const claudeDir = path.dirname(configureRoots().claude[0])
+    assert.equal(discover.claudeJsonPathOf(claudeDir, require('os').homedir()), path.join(dir, 'cc', '.claude.json'))
+    delete process.env.CLAUDE_CONFIG_DIR
+    const plain = path.dirname(configureRoots().claude[0])
+    assert.equal(discover.claudeJsonPathOf(plain, require('os').homedir()), path.join(require('os').homedir(), '.claude.json'))
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = saved
+    configureRoots()
+  }
+})
+
 test('findTranscripts walks recursively, matches by name, and never follows symlinks', async (t) => {
   const dir = tmpDir('disc')
   const root = path.join(dir, 'projects')

@@ -72,6 +72,12 @@ anywhere. The data-quality section lists every candidate with its age or its rea
 Gemini CLI has none to ask, so no line names it — no *Sources gemini: no source answered* on the page, no *Quota
 sources gemini: …* in the Quick Pick and the markdown document —; its card says why it shows no quota.
 
+**Claude Code's `.claude.json`** — of which only `cachedUsageUtilization` is read — is looked for where Claude Code
+keeps it (2.1.3): `~/.claude.json` in the home directory while Claude Code's directory is the default `~/.claude`, and
+`.claude.json` inside that directory once `CLAUDE_CONFIG_DIR` or `tokenPace.claudeDir` (its first entry) names another
+one, as Claude Code's documentation of the `.claude` directory says. Before 2.1.3 Token Pace always read the one in the
+home directory, which with a moved directory is not Claude Code's (or not there).
+
 ## The cache file
 
 The reading travels, not the credential: whoever holds the access token makes the request, and

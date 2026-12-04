@@ -469,6 +469,8 @@ test('the privacy and prompt-cache pages name the mirror\'s fields, what is neve
     assert.ok(doc.quotaSources.includes(`\`${field}\``), `docs/quota-sources.md does not name ${field}`)
   }
   assert.ok(doc.quotaSources.includes('[Prompt cache](prompt-cache.md#what-is-read)'), 'docs/quota-sources.md does not point at the page')
+  // 2.1.3 F1 (review R5-5): where .claude.json is read.
+  assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('`~/.claude.json` in the home directory while Claude Code\'s directory is the default `~/.claude`, and `.claude.json` inside that directory once `CLAUDE_CONFIG_DIR` or `tokenPace.claudeDir` (its first entry) names another one'), 'docs/quota-sources.md does not say where .claude.json is read')
   // 2.1.3 F1 (review R5-4): which figure the context share is, and that the payload's own percentage is not read.
   assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('show the session\'s input tokens — `total_input_tokens` — as a share of the window, `context_window_size`'), 'docs/quota-sources.md does not say which figure the context share is')
   assert.ok(doc.quotaSources.replace(/\s+/g, ' ').includes('`used_percentage` is no longer read (and no longer kept in the mirror): since Claude Code 2.1.336 it is the share of the auto-compact window'), 'docs/quota-sources.md does not say why used_percentage is not read')

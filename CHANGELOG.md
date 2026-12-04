@@ -78,6 +78,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * *Fetch Quota Now* pressed a second time while its fetch was under way — or a network consent's *Allow*, a changed
   credentials file or a window reset meeting a fetch under way — sent one more request at the next 30-second tick,
   past the interval and past a server's `Retry-After`. The fetch under way answers it now.
+* A lowered `tokenPace.pollIntervalMinutes` took effect only once the old interval had run out — from 1440 to 5
+  minutes, the next fetch still came a day after the last one, and the card announced that time. The next fetch is due
+  the new interval after the last reading now; a backoff after a failure stays as it was.
 
 ### Security
 
@@ -240,6 +243,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R7-3): `startPoll`'s `finally` drops the forced and user-action marks a `forcePoll` left while the
   source was in flight — unless a user's fetch met a background one (1.12 B2 rule 2, its test unchanged); two tests of
   test/quotaManager.test.ts count the requests after a reading and after a 429.
+* Review round 3 (F4, R7-4): `QuotaManager.setOptions` with a changed interval sets a source's `nextPollAt` whose last
+  fetch succeeded to its reading's time plus the new interval (`restore`'s rule); test/quotaManager.test.ts lowers,
+  raises and lowers again over a backoff, and test/adapters.test.ts's list of the manager's provider loops names
+  `setOptions` (pinned and changed).
 
 ## 2.1.2 — <date set at publish>
 

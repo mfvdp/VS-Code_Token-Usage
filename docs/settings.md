@@ -90,7 +90,7 @@ power-user settings sit at the end of their group.
 | Setting | Default | Meaning |
 |---|---|---|
 | `quotaSource` | `auto` | `auto` (local sources only, offers once; since 1.15 a stale reading says on the card that Token Pace makes no fetch of its own, and *Fetch Quota Now* asks whether to switch to `poll`), `poll` (fetch, after consent), `cache` (local only, never asks). Machine-scoped, so a workspace cannot switch fetching on |
-| `pollIntervalMinutes` | `30` | Interval between our own fetches (5–1440). The consent dialog names the value you set. Machine-scoped since 2.1.3, so a workspace cannot make the fetch you allowed more frequent |
+| `pollIntervalMinutes` | `30` | Interval between our own fetches (5–1440). The consent dialog names the value you set. A change applies to the next fetch at once — due the new interval after the last reading (since 2.1.3; before, a lowered value waited for the end of the old interval); a backoff after a failure stays. Machine-scoped since 2.1.3, so a workspace cannot make the fetch you allowed more frequent |
 | `claudeQuotaSources` | `["cacheFile","statusline","claudeJson","poll"]` | Which Claude sources may be used; the order breaks ties, the freshest wins. Machine-scoped since 2.1.3, so a workspace cannot switch the fetch off for every window, or on |
 | `codexQuotaSources` | `["cacheFile","transcript","poll"]` | Which Codex sources may be used. Machine-scoped since 2.1.3, as `claudeQuotaSources` |
 | `claudeQuotaFile` | `""` | JSON file with the Claude quota state; empty = `~/.cache/claude-usage/state.json` |

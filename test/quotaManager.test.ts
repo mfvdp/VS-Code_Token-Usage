@@ -2269,3 +2269,43 @@ test('2.1.3 R7-3: a background re-ask (a credentials change, a reset) met by a b
   assert.deepEqual(occasions, ['background'])
   h.mgr.dispose()
 })
+
+test('2.1.3 R7-4: a lowered tokenPace.pollIntervalMinutes applies to the next fetch at once — a raised one defers it; a backoff after a failure is kept', async () => {
+  const fetches: number[] = []
+  let answer: PollResult = { state: claudeState(BASE / 1000), retryAfterSeconds: null, raw: { limits: [] } }
+  const h = harness({ order: { claude: ['poll'], codex: ['cacheFile'] }, intervalMinutes: 1440, pollOnlyWhenFocused: false }, {
+    poll: async () => {
+      fetches.push(h.now())
+      return answer
+    },
+  })
+  const tickAt = async (at: number): Promise<void> => {
+    h.setNow(at)
+    h.mgr.tick(() => { /* nothing */ })
+    await flush()
+  }
+  await tickAt(BASE)
+  assert.deepEqual(fetches, [BASE])
+  // From a day to five minutes: due five minutes after the reading, not a day after.
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: ['poll'], codex: ['cacheFile'] }, intervalMinutes: 5, pollOnlyWhenFocused: false })
+  await tickAt(BASE + 4 * MIN)
+  assert.deepEqual(fetches, [BASE])
+  await tickAt(BASE + 5 * MIN)
+  assert.deepEqual(fetches, [BASE, BASE + 5 * MIN])
+  assert.equal(h.mgr.current(BASE + 5 * MIN)[0].nextAttemptAt, BASE + 10 * MIN)
+  // Raised to an hour: the next fetch an hour after the last reading.
+  answer = { state: claudeState((BASE + 5 * MIN) / 1000), retryAfterSeconds: null, raw: { limits: [] } }
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: ['poll'], codex: ['cacheFile'] }, intervalMinutes: 60, pollOnlyWhenFocused: false })
+  await tickAt(BASE + 30 * MIN)
+  assert.equal(fetches.length, 2)
+  // A failure's two-hour wait stays when the interval is lowered again.
+  answer = { state: null, retryAfterSeconds: 7200, problem: 'HTTP 429 — backing off before the next attempt', problemKind: 'retry' }
+  await tickAt(BASE + 65 * MIN)
+  assert.equal(fetches.length, 3)
+  h.mgr.setOptions({ ...OPTIONS, order: { claude: ['poll'], codex: ['cacheFile'] }, intervalMinutes: 5, pollOnlyWhenFocused: false })
+  await tickAt(BASE + 75 * MIN)
+  assert.equal(fetches.length, 3, 'the backoff was shortened by the interval')
+  await tickAt(BASE + 65 * MIN + 7200_000)
+  assert.equal(fetches.length, 4)
+  h.mgr.dispose()
+})

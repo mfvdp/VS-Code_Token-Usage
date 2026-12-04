@@ -337,6 +337,17 @@ export class QuotaManager {
   setOptions(opts: QuotaOptions): void {
     const before = this.opts
     this.opts = opts
+    // 2.1.3 R7-4: a changed interval applies to the next fetch at once — a source whose last fetch succeeded is due at
+    // its reading's time plus the new interval (the rule `restore` applies at a start), not at the end of the old one
+    // (up to 24 hours later). A failed source keeps its backoff or Retry-After.
+    if (before.intervalMinutes !== opts.intervalMinutes) {
+      for (const src of QUOTA_SOURCES) {
+        const own = this.polled[src]
+        const at = own?.fetchedAt
+        if (this.failCount[src] !== 0 || !own?.ok || typeof at !== 'number' || !Number.isFinite(at)) continue
+        this.nextPollAt[src] = at * 1000 + this.intervalMs()
+      }
+    }
     // The mode, the order and the paths all decide what `current()` answers.
     this.invalidate()
     // 2.1.1 audit A2-2: a changed list is logged anew; `poll` gone from the Codex list ends the standing child.

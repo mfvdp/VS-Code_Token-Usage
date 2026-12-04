@@ -1783,3 +1783,63 @@ test('2.1.3 R6-4: a calendar period with unpriced usage is marked a lower bound,
   const off = calendar(ctxOf(fromBuckets([day(TODAY, 'claude-r64-unpriced')]), { showCost: false }))
   assert.equal(off.thisWeek.costPartial, false, 'no cost shown, no mark')
 })
+
+test('2.1.3 R6-9: the totals rows and the KPI sparklines, each from one walk, are the aggregator\'s own sums and costs — months, hours, unpriced and fast buckets, filters', () => {
+  // A world with every kind of bucket a row meets: a rolled-up month (inside "All time", outside the 30 days), days, hours
+  // around midnight in Berlin, an unknown model (no price), a fast bucket of a model with no fast rate, two providers.
+  const b = (source: Source, model: string, tier: Bucket['tier'], res: Bucket['res'], hour: number | null, day: string, n: number): Bucket => ({
+    ...emptyBucket(source, model, false, tier, res, hour, day),
+    input: 1_000 * n + 7, cacheWrite: 300 * n, cacheWrite1h: 100 * n, cacheRead: 2_000 * n, output: 500 * n + 3, reasoning: 50 * n,
+    requests: n, outputFinal: n,
+  })
+  const hourOf = (iso: string): number => Math.floor(Date.parse(iso) / 3_600_000)
+  const buckets: Bucket[] = [
+    b('claude', 'claude-opus-4-6', 'standard', 'm', null, '2026-05', 31),
+    b('claude', 'claude-opus-4-6', 'standard', 'd', null, '2026-08-20', 3),
+    b('claude', 'claude-r69-unpriced', 'standard', 'd', null, '2026-08-21', 2),
+    b('claude', 'claude-sonnet-4-6', 'fast', 'd', null, '2026-08-30', 1),
+    b('claude', 'claude-opus-4-6', 'standard', 'h', hourOf('2026-09-02T22:00:00Z'), '2026-09-02', 4),
+    b('claude', 'claude-opus-4-6', 'standard', 'h', hourOf('2026-09-03T09:00:00Z'), '2026-09-03', 5),
+    b('codex', 'gpt-5.3-codex', 'standard', 'h', hourOf('2026-09-03T10:00:00Z'), '2026-09-03', 6),
+    b('codex', 'gpt-5.3-codex', 'standard', 'd', null, '2026-07-15', 9),
+  ]
+  const agg = fromBuckets(buckets)
+  const berlin: TimeConfig = { ...tcfg, zone: 'Europe/Berlin' }
+  for (const over of [{}, { tcfg: berlin }, { models: ['claude-opus-4-6'] }, { showCost: false }] as Partial<StatsCtx>[]) {
+    const ctx = ctxOf(agg, { ...over, buckets: agg.all() })
+    for (const source of ['claude', 'codex'] as Source[]) {
+      const range = rangeFor('30d', NOW, ctx.tcfg)
+      for (const row of totalsFor(ctx, source, range, previousRange(range), '2026-01-01', true, [])) {
+        // The 5 h and 7 d window rows are hour spans (hourSpanRow), not day ranges: not this walk's.
+        if (/^(Last 5 h|Last 7 d|Current 5 h window|Current 7 d window)$/.test(row.label)) continue
+        const f = filterFor(ctx, source)
+        const sum = agg.sum(row.from, row.to, ctx.tcfg, f)
+        const cost = agg.cost(row.from, row.to, ctx.tcfg, ctx.pricing, f)
+        const want = [tokens(billable({ ...sum, source })), tokens(sum.cacheRead), tokens(sum.output), tokens(sum.requests),
+          ctx.showCost ? costText(cost.usd) : '–', ctx.showCost && cost.listUsd > 0 ? costText(cost.listUsd) : null,
+          cost.unpricedTokens > 0 || cost.fastUnpricedTokens > 0 || cost.longUnpricedTokens > 0,
+          sum.requests > 0 && sum.outputFinal < sum.requests]
+        assert.deepEqual([row.usage, row.cacheRead, row.output, row.requests, row.cost, row.listCost, row.costPartial, row.incomplete],
+          want, `${source} ${row.label} ${JSON.stringify(over)}`)
+      }
+    }
+    // The sparklines: each provider's Aggregator.series, added in the providers' order.
+    const range = rangeFor('7d', NOW, ctx.tcfg)
+    const days = daysBetween(addDays(range.to, -13), range.to)
+    const series = (metric: 'usage' | 'cost' | 'requests' | 'cacheRead'): number[] => {
+      const out = new Array<number>(days.length).fill(0)
+      for (const s of ctx.sources) {
+        const v = agg.series(days, ctx.tcfg, filterFor(ctx, s), metric, ctx.pricing)
+        for (let i = 0; i < out.length; i++) out[i] += v[i]
+      }
+      return out
+    }
+    const k = kpis(ctx, range, null)
+    const spark = (key: string): number[] | undefined => k.find((x) => x.key === key)?.spark
+    assert.deepEqual(spark('usage'), series('usage'))
+    // Without costs the cost tile is not built at all.
+    assert.deepEqual(spark('cost'), ctx.showCost ? series('cost') : undefined)
+    assert.deepEqual(spark('cacheHit'), series('cacheRead'))
+    assert.deepEqual(spark('requests'), series('requests'))
+  }
+})

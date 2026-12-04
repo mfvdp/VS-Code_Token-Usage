@@ -843,6 +843,38 @@ function ratePerM(usdTotal: number, tokenCount: number): string {
 // Totals
 // ---------------------------------------------------------------------------
 
+/**
+ * 2.1.3 R6-9: one provider's buckets under the context's model and project filters, each with the local days it covers —
+ * an hour's day in the configured zone, a day's own, a month's first and last (a month counts only inside a range that
+ * holds all of it, as `Aggregator.sum` has it) — and its cost, worked out once on first use. The rows of one totals table
+ * walk this list, each once, instead of the aggregator's whole map twice (`sum`, then `cost`). Same order as the map's,
+ * so every sum adds the same figures in the same order.
+ */
+interface SpannedBucket {
+  b: Bucket
+  first: string
+  last: string
+  /** Undefined until a row asks for it. */
+  c?: CostBreakdown | null
+}
+
+function spannedBucketsOf(ctx: StatsCtx, source: Source): SpannedBucket[] {
+  const out: SpannedBucket[] = []
+  const models = ctx.models.length > 0 ? new Set(ctx.models) : null
+  const projects = projectSet(ctx)
+  for (const b of ctx.buckets ?? ctx.agg.all()) {
+    if (b.source !== source) continue
+    if (models && !models.has(b.model)) continue
+    if (!inProjects(projects, b.project)) continue
+    if (b.res === 'm') out.push({ b, first: `${b.day}-01`, last: monthLast(b.day) })
+    else {
+      const day = dayOfBucket(b, ctx.tcfg)
+      out.push({ b, first: day, last: day })
+    }
+  }
+  return out
+}
+
 export function totalRow(
   ctx: StatsCtx,
   label: string,
@@ -850,9 +882,33 @@ export function totalRow(
   to: string,
   source: Source,
   showListPrice = false,
+  spanned: SpannedBucket[] = spannedBucketsOf(ctx, source),
 ): TotalRow {
-  const b = ctx.agg.sum(from, to, ctx.tcfg, filterFor(ctx, source))
-  const c = ctx.agg.cost(from, to, ctx.tcfg, ctx.pricing, filterFor(ctx, source))
+  // 2.1.3 R6-9: the sum and the cost in one pass — `Aggregator.sum` and `Aggregator.cost` by their own rules.
+  const b = emptyBucket(source, '*', false, 'standard', 'd', null, from)
+  const c = { usd: 0, listUsd: 0, unpricedTokens: 0, fastUnpricedTokens: 0, longUnpricedTokens: 0 }
+  for (const s of spanned) {
+    if (s.first < from || s.last > to) continue
+    const one = s.b
+    b.input += one.input
+    b.cacheWrite += one.cacheWrite
+    b.cacheWrite1h += one.cacheWrite1h
+    b.cacheRead += one.cacheRead
+    b.output += one.output
+    b.reasoning += one.reasoning
+    b.requests += one.requests
+    b.outputFinal += one.outputFinal
+    if (s.c === undefined) s.c = costOfBucketOn(one, ctx)
+    const cost = s.c
+    if (cost === null || cost.unpriced) {
+      if (cost !== null && cost.reason === 'long-context rate unknown') c.longUnpricedTokens += billable(one)
+      else if (cost !== null && cost.reason === 'fast rate unknown') c.fastUnpricedTokens += billable(one)
+      else c.unpricedTokens += billable(one)
+      continue
+    }
+    c.usd += cost.usd
+    c.listUsd += cost.listUsd
+  }
   const use = billable(b)
   const hit = cacheHitParts({ ...b, source })
   const fresh = freshInput({ ...b, source })
@@ -1060,19 +1116,21 @@ export function totalsFor(
   const twin = range ? fixed.find((f) => f.label === range.label) : undefined
   const same = range !== null && twin !== undefined && twin.from === range.from && twin.to === range.to
   const rows: TotalRow[] = []
+  // 2.1.3 R6-9: the provider's buckets taken once for every row of the table.
+  const spanned = spannedBucketsOf(ctx, source)
   if (range) {
     const label = twin !== undefined && !same ? t('Selected range ({0})', range.label) : range.label
-    rows.push(totalRow(ctx, label, range.from, range.to, source, showListPrice))
+    rows.push(totalRow(ctx, label, range.from, range.to, source, showListPrice, spanned))
   }
   if (range && previous) {
-    rows.push(totalRow(ctx, previous.label, previous.from, previous.to, source, showListPrice))
+    rows.push(totalRow(ctx, previous.label, previous.from, previous.to, source, showListPrice, spanned))
   }
   // The two running windows lead the fixed rows: they are the spans a reader checks against
   // the quota cards above them, and 'Today' is a calendar day, not a window.
   rows.push(...windowRows(ctx, source, windows, showListPrice))
   for (const f of fixed) {
     if (same && f.label === (range as DayRange).label) continue
-    rows.push(totalRow(ctx, f.label, f.from, f.to, source, showListPrice))
+    rows.push(totalRow(ctx, f.label, f.from, f.to, source, showListPrice, spanned))
   }
   return rows
 }
@@ -1086,6 +1144,60 @@ function seriesOf(ctx: StatsCtx, days: string[], metric: Metric, source?: Source
   for (const s of source ? [source] : ctx.sources) {
     const v = ctx.agg.series(days, ctx.tcfg, filterFor(ctx, s), metric, ctx.pricing)
     for (let i = 0; i < out.length; i++) out[i] += v[i]
+  }
+  return out
+}
+
+type SparkMetric = 'usage' | 'cost' | 'requests' | 'cacheRead'
+
+/**
+ * 2.1.3 R6-9: `seriesOf` for several metrics in one walk of the buckets — the KPI sparklines' four figures of every shown
+ * provider took twelve walks of the aggregator's map. By `Aggregator.series`'s rules (a month only when the whole month
+ * lies inside the days, on its first day), each provider summed in the map's order and the providers then added in their
+ * order, as `seriesOf` adds them: the same figures to the last bit.
+ */
+function seriesMany(ctx: StatsCtx, days: string[], metrics: readonly SparkMetric[]): Record<SparkMetric, number[]> {
+  const out = {} as Record<SparkMetric, number[]>
+  for (const m of metrics) out[m] = new Array<number>(days.length).fill(0)
+  if (days.length === 0) return out
+  const idx = new Map(days.map((d, i) => [d, i]))
+  const from = days[0]
+  const to = days[days.length - 1]
+  const sources = ctx.sources
+  const per = sources.map(() => metrics.map(() => new Array<number>(days.length).fill(0)))
+  const models = ctx.models.length > 0 ? new Set(ctx.models) : null
+  const projects = projectSet(ctx)
+  for (const b of ctx.buckets ?? ctx.agg.all()) {
+    const si = sources.indexOf(b.source)
+    if (si < 0) continue
+    if (models && !models.has(b.model)) continue
+    if (!inProjects(projects, b.project)) continue
+    let day: string
+    if (b.res === 'm') {
+      if (`${b.day}-01` < from || monthLast(b.day) > to) continue
+      day = `${b.day}-01`
+    } else day = dayOfBucket(b, ctx.tcfg)
+    const i = idx.get(day)
+    if (i === undefined) continue
+    for (let k = 0; k < metrics.length; k++) {
+      const m = metrics[k]
+      let v: number
+      if (m === 'usage') v = billable(b)
+      else if (m === 'requests') v = b.requests
+      else if (m === 'cacheRead') v = b.cacheRead
+      else {
+        const c = costOfBucketOn(b, ctx)
+        v = c && !c.unpriced ? c.usd : 0
+      }
+      per[si][k][i] += v
+    }
+  }
+  for (let k = 0; k < metrics.length; k++) {
+    const o = out[metrics[k]]
+    for (let s = 0; s < sources.length; s++) {
+      const v = per[s][k]
+      for (let i = 0; i < o.length; i++) o[i] += v[i]
+    }
   }
   return out
 }
@@ -1243,9 +1355,11 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
   const cur = factsFor(ctx, range.from, range.to)
   const prev = previous ? factsFor(ctx, previous.from, previous.to) : null
   const sparkDays = lastDaysEndingAt(range.to, SPARK_POINTS)
-  const usageSpark = seriesOf(ctx, sparkDays, 'usage')
-  const costSpark = ctx.showCost ? seriesOf(ctx, sparkDays, 'cost') : usageSpark.map(() => 0)
-  const reqSpark = seriesOf(ctx, sparkDays, 'requests')
+  // 2.1.3 R6-9: the four sparklines in one walk (twelve with three providers before).
+  const sparks = seriesMany(ctx, sparkDays, ctx.showCost ? ['usage', 'cost', 'requests', 'cacheRead'] : ['usage', 'requests', 'cacheRead'])
+  const usageSpark = sparks.usage
+  const costSpark = ctx.showCost ? sparks.cost : usageSpark.map(() => 0)
+  const reqSpark = sparks.requests
   const len = dayCount(range.from, range.to)
 
   const delta = (c: number, p: number | null): ReturnType<typeof deltaBadge> => deltaBadge(c, p)
@@ -1320,7 +1434,7 @@ export function kpis(ctx: StatsCtx, range: DayRange, previous: DayRange | null):
       provenance: 'derived',
       delta: hitRate === null ? null : prevHit === null ? { glyph: '', text: t('new') } : delta(hitRate, prevHit),
       polarity: 'upGood',
-      spark: seriesOf(ctx, sparkDays, 'cacheRead'),
+      spark: sparks.cacheRead,
       note: t('cache reads ÷ input'),
       explain: explainOf(
         t('Share of input served from the prompt cache'),

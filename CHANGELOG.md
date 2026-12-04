@@ -351,6 +351,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   `localBlock.text`, the export's `lowerBound` is its own (exporter.ts), and the harness reads `lowerBound` on agent
   rows only. test/records.test.ts, test/stats.test.ts and test/invariants.test.ts (pinned and changed) hold the shapes
   and the one walk left.
+* Review round 3 (F2, R6-9): a totals table takes its provider's buckets once (`spannedBucketsOf`: the filters, each
+  bucket's local days, its cost worked out on first use) and each row sums and prices them in one pass by
+  `Aggregator.sum`'s and `Aggregator.cost`'s rules, instead of two walks of the whole map per row; the KPI sparklines'
+  four series of every shown provider come from one walk (`seriesMany`, each provider summed in the map's order and the
+  providers added in theirs, as before) instead of twelve. On the reviewer's synthetic store of 71,500 buckets (400
+  days × 20 models × 5 of 100 projects a day, 45 days of hours, Europe/Berlin), three alternating runs of 15 builds:
+  `buildViewModel` median 488–570 ms → 400–419 ms, the three totals tables 116–142 ms → 78–83 ms, the KPIs 77–84 ms →
+  53–70 ms; the whole view model's JSON is byte-identical before and after on that store rolled up at 120 days (30 days
+  and all time, All and Codex) and on the test fixture with and without costs. test/stats.test.ts compares every day
+  row and sparkline with the aggregator's own sums on a world with a month, hours, an unpriced and a fast bucket.
 
 
 ## 2.1.2 — <date set at publish>

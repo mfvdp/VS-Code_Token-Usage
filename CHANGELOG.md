@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+* A `~/.claude.json` written again at the same size within the same instant of the file system's clock, under an inode
+  the file system handed straight back, was answered from the extension's memo of the last read: a second account's
+  marker in it went unnoticed until the file changed again, and its readings could join the first account's history.
+  A file modified within the last two seconds is read again now, whatever its stamp says (git's rule for a racily
+  clean file); an older file with an unchanged stamp is still answered from the memo. Found by the release run on the
+  GitHub runner's ext4, where a freed inode is reused at once — the local gates ran on tmpfs, which never reuses one.
 * A reply could be counted twice after two changes of the time zone or the day boundary with a re-read in between:
   when *Re-read Token History* or an attribution or names switch could not read a transcript, it kept that
   transcript's usage of the hours not yet folded as the local day they fell on under the new zone, and a later

@@ -804,18 +804,30 @@ export interface ClaudeJsonReading {
 /** 2.1.1 audit A6-5: the last read of `~/.claude.json` — the file, its stamp, and the one block taken from it. */
 let claudeJsonMemo: { file: string; stamp: string; valid: boolean; cached: unknown } | null = null
 
+/**
+ * 2.1.3 (the release run on ext4): a file modified this recently is read again whatever its stamp says — git's
+ * "racily clean" rule. The kernel stamps files from a coarse clock (a few milliseconds), ext4 hands the inode a delete
+ * just freed to the next file created, and a rewrite at the same size inside that tick leaves ino, size and mtime as
+ * they were: a second account's marker in a rewritten claude.json went unnoticed until the next change. Two seconds
+ * cover every file system's granularity; the cost is one more parse after a write, never a parse per call.
+ */
+export const CLAUDE_JSON_RACY_MS = 2_000
+
 export function readClaudeJsonUtilization(file: string, now = Date.now()): ClaudeJsonReading {
   // 2.1.1 audit A6-5: the file grows with Claude Code's project history to many MB, and the quota manager asks every few
-  // seconds in every window: it is read and parsed again only when its inode, size or modification time moved. What
+  // seconds in every window: it is read and parsed again only when its inode, size or modification time moved —
+  // or when it was modified within CLAUDE_JSON_RACY_MS of the wall clock (not `now`, which a test may hold still). What
   // depends on `now` — the 24 h staleness — is decided on every call.
   let stamp: string
+  let racy: boolean
   try {
     const st = fs.statSync(file)
     stamp = `${st.ino}:${st.size}:${st.mtimeMs}`
+    racy = Date.now() - st.mtimeMs < CLAUDE_JSON_RACY_MS
   } catch {
     return { state: problemState('claude', 'noFile', t('No {0}', file)), identityHint: null }
   }
-  let memo = claudeJsonMemo !== null && claudeJsonMemo.file === file && claudeJsonMemo.stamp === stamp ? claudeJsonMemo : null
+  let memo = !racy && claudeJsonMemo !== null && claudeJsonMemo.file === file && claudeJsonMemo.stamp === stamp ? claudeJsonMemo : null
   if (memo === null) {
     let txt: string
     try { txt = fs.readFileSync(file, 'utf8') } catch {

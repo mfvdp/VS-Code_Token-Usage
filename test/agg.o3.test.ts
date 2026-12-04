@@ -688,10 +688,11 @@ test('2.1.3 F5 (review R10-2): a transcript read again from its first byte (the 
   assert.deepEqual(first.slice(0, 4), [3, 2, 1, 1])
   assert.equal(first[6], 1)
   const counted = counting(agg)
-  // A backup restored over the transcripts, a sync tool's atomic replace: the same bytes, a new inode.
+  // A backup restored over the transcripts, a sync tool's atomic replace: the same bytes, a new inode. The copy is
+  // written while the old file still exists, so its inode differs on every file system — ext4 hands a freed inode
+  // straight to the next file created (the GitHub runner), tmpfs never does (the lead's gates).
   for (const file of [w.agent, w.main]) {
     const bytes = fs.readFileSync(file)
-    fs.rmSync(file)
     fs.writeFileSync(`${file}.tmp`, bytes)
     fs.renameSync(`${file}.tmp`, file)
   }

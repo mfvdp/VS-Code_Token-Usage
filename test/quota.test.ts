@@ -8,7 +8,7 @@ import * as path from 'node:path'
 import { test } from 'node:test'
 import {
   claudeStateFromBody, claudeStateFromStatusline, codexStateFromBody, codexStateFromTranscript,
-  readClaudeJsonUtilization, readClaudeQuota, readCodexQuota, readStatuslineMirror, RECACHE_MAX,
+  CLAUDE_JSON_RACY_MS, readClaudeJsonUtilization, readClaudeQuota, readCodexQuota, readStatuslineMirror, RECACHE_MAX,
   STATUSLINE_SESSION_RE, writeQuotaCacheFile,
 } from '../src/quota'
 import { configureKeychainConfigDir, credentialsPath, isCredentialsError, keychainService, loadCredentials } from '../src/credentials'
@@ -694,6 +694,10 @@ test('2.1.1 audit A6-5: claude.json is read again only when its stamp moved — 
     utilization: { limits: [{ kind: 'session', group: 'session', percent, resets_at: null, scope: null }] },
   } })
   fs.writeFileSync(file, body(7))
+  // 2.1.3: a file modified within CLAUDE_JSON_RACY_MS of the wall clock is read again whatever its stamp says, so the
+  // memo's own proof needs a file older than that — Claude Code's file is, between its writes.
+  const settled = new Date(Date.now() - 2 * CLAUDE_JSON_RACY_MS)
+  fs.utimesSync(file, settled, settled)
   const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
   const real = nodeFs.readFileSync
   let reads = 0
@@ -722,6 +726,55 @@ test('2.1.1 audit A6-5: claude.json is read again only when its stamp moved — 
     // Gone: no file, whatever was read before.
     fs.unlinkSync(file)
     assert.equal(readClaudeJsonUtilization(file, BASE).state.problemKind, 'noFile')
+  } finally {
+    nodeFs.readFileSync = real
+  }
+})
+
+
+// 2.1.3 (the release run on ext4): the kernel stamps files from a coarse clock and ext4 reuses a freed inode at once, so
+// a claude.json deleted and written again at the same size inside one tick keeps ino, size and mtime — and the memo
+// answered with the account it held before. git's "racily clean" rule: a file modified within CLAUDE_JSON_RACY_MS is read
+// again whatever its stamp says; one aged past the window with the very same stamp is the memo's to answer.
+test('2.1.3: a claude.json rewritten at the same size with the same inode and time inside the racy window is read again, and its new account marker adopted; aged past the window, the same stamp is answered from the memo', () => {
+  const file = path.join(scratchDir('tp-claudejson-racy'), '.claude.json')
+  const body = (uuid: string): string => JSON.stringify({ cachedUsageUtilization: {
+    fetchedAtMs: BASE - 60_000, accountUuid: uuid,
+    utilization: { limits: [{ kind: 'session', group: 'session', percent: 7, resets_at: null, scope: null }] },
+  } })
+  const A = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', B = '11111111-2222-3333-4444-555555555555'
+  assert.equal(body(A).length, body(B).length, 'the two bodies must have one size')
+  // One instant for both files, at the millisecond (utimes keeps no finer part), half a second ago: inside the window.
+  const tick = new Date(Date.now() - 500)
+  fs.writeFileSync(file, body(A))
+  fs.utimesSync(file, tick, tick)
+  const first = fs.statSync(file)
+  const hintA = readClaudeJsonUtilization(file, BASE).identityHint
+  assert.ok(hintA, 'no marker read from the first file')
+  // Written over in place (the same inode on every file system), the same size, and the same mtime —
+  // the stamp as it was, inside the racy window.
+  fs.writeFileSync(file, body(B))
+  fs.utimesSync(file, tick, tick)
+  const again = fs.statSync(file)
+  assert.equal(again.ino, first.ino)
+  assert.equal(again.size, first.size)
+  assert.equal(again.mtimeMs, first.mtimeMs)
+  const hintB = readClaudeJsonUtilization(file, BASE + 1_000).identityHint
+  assert.ok(hintB && hintB !== hintA, 'the second account was answered from the memo')
+  // Aged past the window: the same stamp is the memo's — no read.
+  const settled = new Date(Date.now() - 2 * CLAUDE_JSON_RACY_MS)
+  fs.utimesSync(file, settled, settled)
+  readClaudeJsonUtilization(file, BASE + 2_000)
+  const nodeFs = require('fs') as { readFileSync: typeof fs.readFileSync }
+  const real = nodeFs.readFileSync
+  let reads = 0
+  nodeFs.readFileSync = function (this: unknown, ...args: unknown[]) {
+    if (args[0] === file) reads++
+    return (real as (...a: unknown[]) => unknown).apply(this, args)
+  } as typeof fs.readFileSync
+  try {
+    assert.equal(readClaudeJsonUtilization(file, BASE + 3_000).identityHint, hintB)
+    assert.equal(reads, 0, 'a settled file with an unchanged stamp was read again')
   } finally {
     nodeFs.readFileSync = real
   }

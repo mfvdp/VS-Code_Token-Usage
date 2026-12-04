@@ -9,12 +9,13 @@ import { DigestInput, digest } from '../src/digest'
 import { setBundle } from '../src/i18n'
 import { ROOT } from './helpers/nls'
 import { buildViewModel } from '../src/viewModel'
-import { NOW, addGeminiResponse, buildAgg, fillHistory, makeHistory, makeInput, state, win } from './fixtures/viewFixtures'
+import { NOW, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput, state, timeConfig, win } from './fixtures/viewFixtures'
+import { rangeFor } from '../src/time'
 import { SOURCES } from '../src/adapters'
 
 function input(over: Partial<DigestInput> = {}): DigestInput {
   return {
-    kpis: [{ key: 'usage', label: 'Usage', value: '10K', spark: [100, 100, 100, 100, 100, 100, 100, 200] }],
+    kpis: [{ key: 'today', label: 'Today', value: '200', spark: [100, 100, 100, 100, 100, 100, 100, 200] }],
     models: {
       rows: [
         { model: 'claude-opus-4-6', cost: 12.5, costShare: '62 %', usage: 900, share: '60 %' },
@@ -58,7 +59,7 @@ test('today is compared against the days before it, with the direction named', (
   const up = digest(input())[0]
   assert.match(up, /Today's usage is 100 % above the 7-day average \(200 vs 100 tokens per day\)\./)
   const down = digest(input({
-    kpis: [{ key: 'usage', label: 'Usage', value: '1', spark: [100, 100, 100, 100, 100, 100, 100, 50] }],
+    kpis: [{ key: 'today', label: 'Today', value: '50', spark: [100, 100, 100, 100, 100, 100, 100, 50] }],
   }))[0]
   assert.match(down, /50 % below/)
 })
@@ -218,7 +219,7 @@ test('without cost the digest falls back to the busiest model', () => {
 
 test('an empty world produces no invented sentences', () => {
   const s = digest(input({
-    kpis: [{ key: 'usage', label: 'Usage', value: '–', spark: [] }],
+    kpis: [{ key: 'today', label: 'Today', value: '–', spark: [] }],
     models: { rows: [] },
     cacheEconomy: [],
     quotas: [],
@@ -233,4 +234,30 @@ test('the digest of a real view model is the view model’s own summary', () => 
   const vm = buildViewModel(makeInput({ history }))
   assert.deepEqual(vm.digest, digest(vm))
   assert.ok(vm.digest.length >= 3)
+})
+
+test('2.1.3 R6-1: the Summary\'s "Today" sentence is about today whatever range is selected — its first figure is the Today tile\'s', () => {
+  const cfg = makeConfig()
+  const tcfg = timeConfig(cfg)
+  for (const preset of ['30d', 'yesterday', 'lastMonth'] as const) {
+    const range = rangeFor(preset, NOW, tcfg, '2026-07-01')
+    const vm = buildViewModel(makeInput({ cfg, range }))
+    const tile = vm.kpis.find((k) => k.key === 'today')
+    assert.ok(tile, 'the Today tile')
+    const todayTokens = tile.value.split(' · ')[0]
+    const line = vm.digest[0]
+    assert.match(line, /^Today's usage is \d+ % (above|below) the 7-day average \(/, `${preset}: ${line}`)
+    assert.ok(line.includes(`(${todayTokens} vs `), `${preset}: the sentence's first figure is the Today tile's ${todayTokens}: ${line}`)
+    assert.deepEqual(vm.digest, digest(vm))
+  }
+})
+
+test('2.1.3 R6-1: the sentence reads the Today tile\'s spark, not the usage KPI\'s (which ends at the range\'s end)', () => {
+  const s = digest(input({
+    kpis: [
+      { key: 'usage', label: 'Usage', value: '9', spark: [1, 1, 1, 1, 1, 1, 1, 9] },
+      { key: 'today', label: 'Today', value: '200', spark: [100, 100, 100, 100, 100, 100, 100, 200] },
+    ],
+  }))
+  assert.match(s[0], /\(200 vs 100 tokens per day\)/)
 })

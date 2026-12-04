@@ -149,9 +149,12 @@ function criticalWindow(d: DigestInput): string | null {
  * so an empty install gets a short digest instead of a confident one.
  */
 export function digest(d: DigestInput): string[] {
-  const usage = d.kpis.find((k) => k.key === 'usage')
+  // 2.1.3 R6-1: the Today tile's spark, which ends today whatever range is selected — the usage
+  // KPI's ends at the range's last day, and under 'yesterday' or 'lastMonth' the sentence called
+  // another day's usage today's beside a Today tile showing the real figure.
+  const today = d.kpis.find((k) => k.key === 'today')
   const out: (string | null)[] = [
-    usage ? todayVsWeek(usage.spark) : null,
+    today ? todayVsWeek(today.spark) : null,
     topModel(d),
     cacheSentence(d),
     unpricedSentence(d),

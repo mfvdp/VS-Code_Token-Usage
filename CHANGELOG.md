@@ -94,6 +94,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 * On macOS, with `CLAUDE_CONFIG_DIR` set only in the Claude Code extension's `claudeCode.environmentVariables` (not in
   VS Code's own environment), Token Pace read the Keychain item of the default configuration, not the one Claude
   Code keeps its token in for that directory. The item's name now carries that directory's hash, as Claude Code's does.
+* The Summary's first sentence — *Today's usage is … % above the 7-day average* — described the last day of the
+  selected range, not today: under *Yesterday*, *Last month* or a custom range ending before today it printed another
+  day's usage as today's beside the *Today* tile with the real figure, also in the markdown document and *Copy Usage
+  Summary*. It compares today with the seven days before it whatever range is selected.
 
 ### Security
 
@@ -299,6 +303,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   brought vsce 3.9.2 with keytar's native download into every `npm ci`), and release.yml's `npx --yes ovsx@1.4.0`
   names it. `npm audit`: 6 (3 high) → 3 moderate, all the one minimatch advisory under vsce. The vsix lists the same
   103 files. test/docs.test.ts holds the npx call, package.json and the lock to one ovsx version.
+* Review round 3 (F2, R6-1): `digest()` reads the spark of the `today` KPI (it ends today) instead of the `usage`
+  KPI's (it ends at the range's last day); test/digest.test.ts builds the view model under `30d`, `yesterday` and
+  `lastMonth` and finds the sentence's first figure equal to the Today tile's.
+
 
 ## 2.1.2 — <date set at publish>
 

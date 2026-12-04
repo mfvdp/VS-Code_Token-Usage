@@ -81,7 +81,7 @@ test('trailing punctuation is not part of the URL, and the line number is report
 test('the scan covers the shipped string files, not just the code bundles', () => {
   // VS Code reads the l10n bundle and the manifest strings at runtime, so a host introduced
   // in a translated sentence ships as surely as one in dist/. dist/ itself is not asserted
-  // on: `npm test` does not build it.
+  // on: a bare `node --test` may run without it (`npm test` builds it since 2.1.3, review round 3 R9-4).
   const files = filesToScan()
   assert.ok(files.some((f) => /l10n[\\/]bundle\.l10n\..+\.json$/.test(f)), files.join(' '))
   assert.ok(files.some((f) => /l10n[\\/]parts[\\/].+\.de\.json$/.test(f)), files.join(' '))

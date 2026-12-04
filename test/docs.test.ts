@@ -6662,3 +6662,10 @@ test('2.1.1 audit A2-9: quota-sources.md says what the connect message and Copy 
   assert.equal('shadowingSources' in bridge, false)
   assert.equal(typeof bridge.detectShadowing, 'function')
 })
+
+test('2.1.3 review round 3 R9-4: `npm test` builds the four bundles before the tests — the wiring, hook and bridge tests run dist/ as built from src/, never a bundle left over — and development.md says so', () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+  assert.equal(manifest.scripts.test, 'node build.mjs && node build.mjs --tests && node --test "out-test/*.test.js"')
+  assert.ok(readDoc('docs/development.md').includes('npm test               # builds the four bundles and the tests, then node --test "out-test/*.test.js"'),
+    'docs/development.md does not say that npm test builds the bundles')
+})

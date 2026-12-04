@@ -15,7 +15,7 @@ npm install
 npm run build          # dist/extension.js, dist/scanWorker.js, dist/statusline-bridge.js, dist/agent-hook.js
 npm run watch          # the same, rebuilt on change
 npm run typecheck      # tsc --noEmit
-npm test               # builds the tests, then node --test "out-test/*.test.js"
+npm test               # builds the four bundles and the tests, then node --test "out-test/*.test.js"
 npm run test:e2e       # the extension-host smoke test in a real window (needs a display)
 npm run check:privacy  # http(s) literals in dist/ against the allow-list, the read contract, src/'s network call sites against NETWORK_SITES, and the hook bundle's fs/path-only rule
 npm run package        # build + privacy check + vsce package

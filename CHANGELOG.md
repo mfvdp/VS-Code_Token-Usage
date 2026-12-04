@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   once more with the clock and the file times 400 days ahead (the preload test/helpers/dateShift.cjs).
 * Review round 3 (F0, R9-3): the wiring test's main-thread fallback test makes its own worker run to compare against;
   it read a fingerprint the first test left in a module variable and failed when run alone.
+* Review round 3 (F0, R9-4): `npm test` builds the four bundles before the tests (`node build.mjs && node build.mjs
+  --tests && …`). It built the tests only, so the wiring, hook and bridge tests ran whatever `dist/` held — a change to
+  the scan worker passed against the last bundle. A bare `node --test` still builds a missing bundle once.
 
 ## 2.1.2 — <date set at publish>
 

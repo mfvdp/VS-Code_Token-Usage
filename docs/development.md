@@ -713,6 +713,14 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   goes at once. Measured in headless Chrome at 300 px on a synthetic tree of 1,698 opened rows: the fragment is
   1.03 MB and its push costs the page 334 ms (build 16, `innerHTML` 76, glue 29, layout 214) — every 2 s 17 % of a
   core, every 5.2 s now 6.5 %; the default page's tree (44 KB) still goes every two seconds.
+* **The page's script without its comments (2.1.3).** The page's script is inlined into every dashboard document
+  (`buildWebviewText` in `build.mjs`), and it went with its comments and indentation. It is now built with esbuild's
+  `minifyWhitespace` — whitespace and comments only, every name as written; the section-fields guard
+  (`test/sectionFields.test.ts`) scans the source, never this text. 168,361 → 138,784 bytes, 29.6 KB less in every
+  document and in `dist/extension.js` (1,478,960 → 1,450,058 bytes). Eight pictures of synthetic pages in headless
+  Chrome (English in both themes and with every section, Arabic; 300 and 600 px) after a whole push and the fragments
+  of 5 and 60 seconds later are pixel for pixel the same. Minifying the host bundle as well (−540 KB in the `.vsix`, about 8 ms of
+  activation) would leave its stack traces unreadable without a source map the package does not ship — not done.
 * **A quota file's write is the tick's frame (2.1.3).** A change of the status-line mirror, of `~/.claude.json` or of a
   configured quota cache file draws the status bar with the new reading at once and leaves the view model to the
   one-second tick, which builds it at most every five seconds (`VM_MIN_INTERVAL_MS`); it built the whole model at once

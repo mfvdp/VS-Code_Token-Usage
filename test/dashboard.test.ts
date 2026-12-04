@@ -654,7 +654,8 @@ test('the page ships the built webview module, not a template string', () => {
   assert.match(SCRIPT, /^\n\/\*\* The provider titles[^\n]*\nconst SRC_TITLE = \{"claude":"Claude Code"/)
   // 2.0 P5 (pinned and changed: the registry's three ids).
   assert.match(SCRIPT, /\nconst SRC_IDS = \["claude","codex","gemini"\];\n/)
-  assert.ok(SCRIPT.indexOf('const vscode = acquireVsCodeApi();') >= 0, 'the module is missing')
+  // 2.1.3 (pinned and changed, F3 R2-9): 'const vscode = acquireVsCodeApi();' — the module ships whitespace-minified.
+  assert.ok(SCRIPT.indexOf('const vscode=acquireVsCodeApi();') >= 0, 'the module is missing')
   assert.ok(SOURCE.indexOf('const vscode = acquireVsCodeApi();') >= 0, 'the source is missing')
   // A webview has no module loader: nothing may be left for one to resolve.
   assert.equal(/^\s*(?:import|export)\b/m.test(SCRIPT), false, 'the script is not self-contained')
@@ -662,6 +663,25 @@ test('the page ships the built webview module, not a template string', () => {
   const dashboard = readFileSync(join(__dirname, '..', 'src', 'dashboard.ts'), 'utf8')
   assert.ok(dashboard.indexOf("import script from 'webview:script'") >= 0)
   assert.equal(dashboard.indexOf('acquireVsCodeApi'), -1)
+})
+
+// 2.1.3 F3 (R2-9): the page's script went into every dashboard document with its comments and its indentation — 29 KB of
+// 167 KB that no reader of the page needs. The guard's static scan (test/sectionFields.test.ts) reads the source, never
+// the built text.
+test('2.1.3 F3 (R2-9): the page\'s script is shipped without its comments and indentation, every name as written — whitespace minified, nothing renamed', () => {
+  // The module as the build inlines it: the page's script after the constants the shell writes in front of it.
+  const at = SCRIPT.indexOf('const vscode=acquireVsCodeApi();')
+  assert.ok(at > 0, 'the module is missing, or kept its spaces')
+  const module = SCRIPT.slice(at)
+  assert.equal(module.includes('/**'), false, 'a doc comment was shipped')
+  assert.equal(/\n[ \t]+\S/.test(module), false, 'an indented line was shipped')
+  assert.ok(module.split('\n').length < 20, `${module.split('\n').length} lines`)
+  // Every top-level function of the source is there by its name.
+  const names = [...SOURCE.matchAll(/^function (\w+)\(/gm)].map((m) => m[1])
+  assert.ok(names.length > 200, String(names.length))
+  for (const name of names) assert.ok(module.includes('function ' + name + '('), `${name} renamed or gone`)
+  // Smaller than the text written out: the source's own size bounds it.
+  assert.ok(module.length < SOURCE.length * 0.7, `${module.length} of ${SOURCE.length}`)
 })
 
 // ---------------------------------------------------------------------------
@@ -4766,7 +4786,9 @@ test('the details open inside the entry of the row that was clicked, after its l
   // --ag-step, 16 px, which the guide lines measure their places by.
   assert.match(STYLE, /\.agtree ul ul \{ padding-inline-start: var\(--ag-step\); \}/)
   assert.match(STYLE, /\.agtree \{ --ag-step: 16px;/)
-  assert.match(SCRIPT, /querySelectorAll\("\[data-ind\]"\)\.forEach\(\(el\) => \{\s*el\.style\.setProperty\("--ag-ind", el\.dataset\.ind\);/)
+  // 2.1.3 (pinned and changed, F3 R2-9): `.forEach\(\(el\) => \{\s*el\.style\.setProperty\("--ag-ind", el\.dataset\.ind\);` — the
+  // module ships whitespace-minified.
+  assert.match(SCRIPT, /querySelectorAll\("\[data-ind\]"\)\.forEach\(el=>\{el\.style\.setProperty\("--ag-ind",el\.dataset\.ind\)/)
   // In the running list the panel is an item's second line, the whole width of the list.
   assert.match(STYLE, /\.ag-now li \{ display: flex; flex-wrap: wrap; \}/)
   assert.match(STYLE, /\.ag-now li > \.ag-details \{ flex: 1 1 100%; min-width: 0; \}/)
@@ -4985,7 +5007,8 @@ test('an agent\'s details: the line under its state, and its token mix as one ba
     + '<span class="ag-mixtext"><span class="nobr">fresh 2 %</span> · <span class="nobr">cache write 18 %</span> · '
     + '<span class="nobr">cache read 76 %</span> · <span class="nobr">output 4 %</span></span></dd><dt>Type</dt>') >= 0, panel)
   assert.equal(/\sstyle=/.test(panel), false, panel)
-  assert.match(SCRIPT, /querySelectorAll\("\[data-w\]"\)\.forEach\(\(el\) => \{\s*el\.style\.width = el\.dataset\.w \+ "%";/)
+  // 2.1.3 (pinned and changed, F3 R2-9): `\(\(el\) => \{\s*el\.style\.width = el\.dataset\.w \+ "%";` — whitespace-minified.
+  assert.match(SCRIPT, /querySelectorAll\("\[data-w\]"\)\.forEach\(el=>\{el\.style\.width=el\.dataset\.w\+"%"/)
   // A part this page cannot draw is left out: a share that is no number, outside 0…1, a kind it
   // does not know; a bar with no part left is its words alone, still across the width.
   const odd = agentsHtml(a, {
@@ -5094,10 +5117,11 @@ test('no line under the tree speaks of the lower bound, and the running list\'s 
  * `true`, exactly once.
  */
 function unmarkedScript(): string {
-  const on = 'const ROW_LOWER_BOUND_MARK = true;'
+  // 2.1.3 (pinned and changed, F3 R2-9): 'const ROW_LOWER_BOUND_MARK = true;' — the module ships whitespace-minified.
+  const on = 'const ROW_LOWER_BOUND_MARK=true;'
   assert.equal(SCRIPT.split(on).length - 1, 1, 'the shipped page decides the row mark in one line, and ships it on')
   assert.equal(SOURCE.split('const ROW_LOWER_BOUND_MARK: boolean = true;').length - 1, 1)
-  return SCRIPT.replace(on, 'const ROW_LOWER_BOUND_MARK = false;')
+  return SCRIPT.replace(on, 'const ROW_LOWER_BOUND_MARK=false;')
 }
 
 // 1.6 P7 (pinned and changed): P6 pinned this with the mark turned on by hand and the shipped page

@@ -23,7 +23,8 @@ const WEBVIEW_ENTRY = 'src/webview/main.ts'
 
 /**
  * The dashboard's script is the one module in this repository that runs in a browser: its own
- * tsconfig (lib DOM, strict, no Node types), no imports, no externals, nothing minified. It is
+ * tsconfig (lib DOM, strict, no Node types), no imports, no externals, nothing minified but its
+ * whitespace and comments (2.1.3: every name stays as written). It is
  * built to text here rather than to a file, because the page carries it inline under the CSP
  * nonce and the dashboard's HTML must stay a pure string.
  *
@@ -40,6 +41,9 @@ async function buildWebviewText() {
     write: false,
     bundle: false,
     minify: false,
+    // 2.1.3 F3 (review R2-9): without its comments and indentation — 29 KB less in every dashboard document. Whitespace
+    // only: every name stays as written, and the section-fields guard scans the source, never this text.
+    minifyWhitespace: true,
     platform: 'browser',
     target: 'es2022',
     tsconfig: 'tsconfig.webview.json',

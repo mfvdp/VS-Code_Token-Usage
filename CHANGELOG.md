@@ -444,6 +444,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F3, R2-10): the timed save of the token snapshot looks at every one-second tick of the status bar;
   its own five-second timer woke every window twelve times a minute (90 timer wakeups a minute in a leading window,
   now 78). The save cadence is unchanged.
+* Review round 3 (F3, R2-9): the dashboard page's script is inlined without its comments and indentation
+  (esbuild's `minifyWhitespace`, every name kept): 29.6 KB less in every dashboard document and in the extension's
+  bundle.
 
 ## 2.1.2 — <date set at publish>
 

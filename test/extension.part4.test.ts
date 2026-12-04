@@ -567,6 +567,21 @@ test('2.1.3 R7-2: a version-9 snapshot whose lists are no lists starts the windo
   assert.ok(state.registered.has('tokenPace.copyDiagnostics'), 'the window did not register its commands')
   assert.ok((state.textOf(TOKENS_ITEM) ?? '').includes('Σ'), state.textOf(TOKENS_ITEM) ?? '')
   assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  // 2.1.3 FP (review B-4): beside valid buckets, a `tools` that is no list and a `toolsTruncated` that is an object — the
+  // buckets are restored and kept, nothing is set aside: the wrong lists are read as none, not thrown on.
+  const { emptyBucket } = require('../src/types') as typeof import('../src/types')
+  const fxb = makeFixture()
+  fs.mkdirSync(fxb.storage, { recursive: true })
+  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+  const kept = { ...emptyBucket('claude', 'claude-opus-4-6', false, 'standard', 'd', null, day), input: 77_777, requests: 1, outputFinal: 1 }
+  fs.writeFileSync(fxb.stateFile, JSON.stringify({ version: 9, buckets: [kept], cursors: {}, attribution: 'none', tools: 5, toolsTruncated: {} }))
+  await activateHost(fxb, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(fs.readdirSync(fxb.storage).filter((n) => n.startsWith('state.json.unreadable-')), [], 'the snapshot was set aside')
+  assert.doesNotMatch(state.logText(), /cannot be used/)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  const saved = JSON.parse(fs.readFileSync(fxb.stateFile, 'utf8')) as Snapshot
+  assert.ok(saved.buckets.some((b) => b.res === 'd' && b.day === day && b.input === 77_777), 'the stored bucket was lost')
 
   // (b) A restore that throws all the same: the copy, the log line, an empty table and a cold scan.
   const { Aggregator } = require('../src/agg') as typeof import('../src/agg')

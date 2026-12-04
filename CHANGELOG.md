@@ -345,6 +345,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   takeover — a throw keeps the copy (`keepUnreadableSnapshot`'s new `restoreFailed`, the error's name only), logs one
   line and goes on with an empty aggregator. test/extension.part4.test.ts holds the three cases; a fuzz of every
   snapshot field with ten wrong values found 15 throws before and none after.
+* Review round 3 (FP, B-4): part (a) of the R7-2 test of test/extension.part4.test.ts restores valid buckets beside
+  `tools: 5` and `toolsTruncated: {}` and finds nothing set aside and the stored bucket kept — with `listOf` reverted the
+  restore threw, the catch kept the file aside and the window started empty, and the test still passed.
 * Review round 3 (F4, R7-3): `startPoll`'s `finally` drops the forced and user-action marks a `forcePoll` left while the
   source was in flight — unless a user's fetch met a background one (1.12 B2 rule 2, its test unchanged); two tests of
   test/quotaManager.test.ts count the requests after a reading and after a 429.

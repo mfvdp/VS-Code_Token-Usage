@@ -958,7 +958,8 @@ anew, and its run's agents with it.
 * **Saved at most every 30 seconds while a session writes.** Since 2.1.1 the state is saved at most
   once every **30 seconds** while lines arrive — agents running or not; until then every 5 seconds,
   and every 10 while agents ran —, the first change after a quiet spell at once, and closing the
-  window saves what is left. Each save writes the whole snapshot and makes every other window read
+  window saves what is left. Since 2.1.3 the timed save looks at every tick of the status bar, once every
+  **1 second**; a timer of its own woke the window every five seconds. Each save writes the whole snapshot and makes every other window read
   it again. With several windows open the ones that follow the leading window read its saved state,
   so they see a change up to about 31 seconds late; a write of the quota files alone no longer makes
   them read the token snapshot again. A window that takes over the lead reads on from the last save:

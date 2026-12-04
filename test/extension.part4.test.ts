@@ -1248,3 +1248,27 @@ test('2.1.3 F3 (R7-1): a write of the status-line mirror draws the bar at once a
     builds.restore()
   }
 })
+
+// 2.1.3 F3 (R2-10): the timed save had a five-second timer of its own that woke every window twelve times a minute to find
+// nothing to save; the one-second tick looks instead.
+test('2.1.3 F3 (R2-10): the timed save rides the one-second tick — no five-second timer of its own beside the agent poll\'s; the tick after a change saves it', async () => {
+  const ROLLUP_MS = 6 * 60 * 60_000
+  const fx = makeFixture()
+  const intervals = holdIntervals()
+  try {
+    await activateHost(fx, REPO)
+    await waitOwnColdStart(state)
+    // One five-second timer is left: the agent poll's — the fixture's transcripts were just written, so its agents run.
+    assert.match(state.logText(), /Agent poll: on, every 5 s/)
+    assert.equal(intervals.periods().filter((ms) => ms === 5000).length, 1, `the window's timers: ${intervals.periods().join(', ')} ms`)
+    const ino = (): number => fs.statSync(fx.stateFile).ino
+    const first = ino()
+    // A roll-up marks the table changed; the next tick saves it.
+    assert.ok(intervals.fire(ROLLUP_MS) > 0)
+    assert.ok(intervals.fire(1000) > 0)
+    await waitFor('the timed save', () => ino() !== first)
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    intervals.restore()
+  }
+})

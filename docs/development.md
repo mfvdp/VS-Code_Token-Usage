@@ -742,6 +742,12 @@ and the page takes in. The host therefore sends the page what it draws, and noth
   `ui.heatmapMetric`, `provider`, `ui.models`, `ui.projects` — so `holdFor` answers those at once. In the fake host, a
   minute of a session writing a line every two seconds: 12 heatmap pushes of 335 KB and 845 KB to the page in all
   before, one of 28 KB and 538 KB after.
+* **The timed save rides the tick (2.1.3).** The timed save had a five-second timer of its own (`SAVE_MS`) that woke
+  every window twelve times a minute to find, nearly always, nothing to save; the one-second tick (`TICK_MS`) looks
+  instead, with `timedSaveDue`'s slack half of the tick. The cadence is as before — at most every 30 seconds while a
+  session writes —, and a first change after a quiet spell is saved within a second instead of five. In the fake host,
+  a leading window for a minute with an agent running: 90 timer wakeups before (60 of the tick, 24 of five-second
+  timers), 78 after (12 of the agent poll).
 
 Building the view model — at most every five seconds (`VM_MIN_INTERVAL_MS`), from every bucket the
 store holds, table after table — asks the same few questions thousands of times: the local day and

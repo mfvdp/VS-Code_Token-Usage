@@ -2074,16 +2074,18 @@ test('a whole rebuild that failed leaves the bucket change stale and is tried ag
 // 2.1.1 audit A6-4 (pinned and changed: every 10 s while the agent poll was on and every 5 s while it was off): each save
 // writes the whole snapshot and makes every other window parse it again, so the timer saves at most every 30 s while any
 // session writes; a first change after a quiet spell is saved at the next tick.
+// 2.1.3 (pinned and changed, F3 R2-10): `ext.SAVE_MS` 5000, and two minutes of its 24 ticks — the save rides the one-second
+// tick now (TICK_MS), its slack half of that period: two minutes are 120 ticks, and the cadence is still every 30 s.
 test('the timed save runs at most every 30 s while a session writes, the agent poll on or off; the first tick after a quiet spell saves (1.6 L5, 2.1.1 audit A6-4)', () => {
   const { ext } = lazy()
-  assert.equal(ext.SAVE_MS, 5000)
+  assert.equal(ext.TICK_MS, 1000)
   assert.equal(ext.AGENT_SAVE_MS, 30_000)
   const saves = (): number[] => {
     const out: number[] = []
     let last: number | null = null
-    // A minute of the save timer's ticks, a few milliseconds early or late each, with something to save at every one.
-    for (let i = 1; i <= 24; i++) {
-      const at = i * ext.SAVE_MS + (i % 2 === 0 ? 7 : -7)
+    // Two minutes of the tick, a few milliseconds early or late each, with something to save at every one.
+    for (let i = 1; i <= 120; i++) {
+      const at = i * ext.TICK_MS + (i % 2 === 0 ? 7 : -7)
       if (ext.timedSaveDue(at, last)) { out.push(at); last = at }
     }
     return out
@@ -2195,7 +2197,8 @@ test('while a session writes the state is saved at most every 30 s, the agent po
           await waitFor('a roll-up past the ingest it met', () => { intervals.fire(ROLLUP_MS); return rollups() > rolled })
         }
         const before = saved()
-        assert.ok(intervals.fire(5000) > 0, 'no save interval is armed')
+        // 2.1.3 (pinned and changed, F3 R2-10): `intervals.fire(5000)` — the save rides the one-second tick.
+        assert.ok(intervals.fire(1000) > 0, 'no save interval is armed')
         await waitFor('the save to end', ended)
         if (saved() > before) timed.push(tick)
       }

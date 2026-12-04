@@ -105,15 +105,17 @@ import {
 } from './viewModel'
 
 /** Status bar cadence: countdowns and ages have to move, so this cannot be slower. */
-const TICK_MS = 1000
+/**
+ * The status bar's tick — and, since 2.1.3 (F3, review R2-10), the timed save's: the tick looks whether there is something to
+ * save, where a five-second timer of its own (`SAVE_MS`) woke every window twelve times a minute to find nothing.
+ */
+export const TICK_MS = 1000
 /**
  * The dashboard model is rebuilt on events and otherwise at most this often — and, since 1.6 (L5),
  * after an ingest that changed the buckets at most this often too: the agent tree follows every
  * ingest at once, the rest of the page the next whole rebuild.
  */
 export const VM_MIN_INTERVAL_MS = 5000
-/** The timed save's period: how often the timer looks whether there is something to save. */
-export const SAVE_MS = 5000
 /**
  * 1.6 L5: while the agent poll is on — agents at work, their lines arriving every few seconds —
  * the timed save runs at most this often. The replay's save, the exit save and a lost lease are
@@ -2679,7 +2681,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     timers.push(t)
   }
 
-  every(TICK_MS, () => render())
+  every(TICK_MS, () => {
+    try {
+      render()
+    } finally {
+      timedSave()
+    }
+  })
   every(QUOTA_TICK_MS, () => {
     cfg = readConfig()
     quotaMgr.setOptions(quotaOptions(cfg))
@@ -2690,18 +2698,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   })
   every(LEASE_RENEW_MS, updateRole)
   every(ALERT_MS, () => runAlerts(Date.now()))
-  every(SAVE_MS, () => {
+  /** The timed save, at every tick (2.1.3 F3, review R2-10: it had a five-second timer of its own). */
+  function timedSave(): void {
     // A replay saves when it is done; half of one is not worth a write. A save still under way
     // keeps the state dirty for the next tick: it would refuse this one and lose the change.
     if (!dirty || scanning || ingesting || replayRun !== null || saving) return
     // 1.6 L5: while agents run, every few seconds brings a line, and the state file is rewritten
-    // at most every AGENT_SAVE_MS instead of at every tick of this timer — 2.1.1 audit A6-4: while any session writes.
+    // at most every AGENT_SAVE_MS instead of at every tick — 2.1.1 audit A6-4: while any session writes.
     const now = Date.now()
     if (!timedSaveDue(now, lastTimedSave)) return
     lastTimedSave = now
     dirty = false
     void saveState()
-  })
+  }
   every(HISTORY_SAVE_MS, () => {
     if (role === 'follower') return
     history.prune(Date.now())
@@ -3032,13 +3041,13 @@ export class LiveCadence {
 
 /**
  * Whether a tick of the timed save may write the state: once AGENT_SAVE_MS have passed since the last timed save (2.1.1
- * audit A6-4: whether the agent poll is on or not — the poll's flag no longer decides it). The timer ticks every SAVE_MS and a
- * tick comes a little early or late: half a period of slack keeps the cadence at every sixth tick rather than every
- * seventh.
+ * audit A6-4: whether the agent poll is on or not — the poll's flag no longer decides it). The save rides the tick, every
+ * TICK_MS (2.1.3 R2-10; every SAVE_MS, 5 s, before), and a tick comes a little early or late: half a period of slack keeps
+ * the cadence at every thirtieth tick rather than every thirty-first.
  */
 export function timedSaveDue(now: number, lastSave: number | null): boolean {
   if (lastSave === null || now < lastSave) return true
-  return now - lastSave >= AGENT_SAVE_MS - SAVE_MS / 2
+  return now - lastSave >= AGENT_SAVE_MS - TICK_MS / 2
 }
 
 // ---------------------------------------------------------------------------

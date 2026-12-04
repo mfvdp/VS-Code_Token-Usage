@@ -671,7 +671,8 @@ test('docs/agents.md states the limits the tree, the push and the sanitisers wor
   assert.ok(name && id && depth, 'src/agg.ts no longer states its agent alphabets and depth cap')
   const host = readDoc('src/extension.ts').replace(/_/g, '')
   const wholeEvery = /export const VMMININTERVALMS = (\d+)/.exec(host)
-  const saveEvery = /export const SAVEMS = (\d+)/.exec(host)
+  // 2.1.3 (pinned and changed, F3 R2-10): `SAVEMS` — the timed save rides the tick (TICK_MS) since.
+  const saveEvery = /export const TICKMS = (\d+)/.exec(host)
   const agentSave = /export const AGENTSAVEMS = (\d+)/.exec(host)
   assert.ok(wholeEvery && saveEvery && agentSave, 'src/extension.ts no longer states its rebuild and save intervals')
   const claims: Array<[string, string]> = [
@@ -709,7 +710,10 @@ test('docs/agents.md states the limits the tree, the push and the sanitisers wor
     [`at most once every **${Number(wholeEvery[1]) / 1000} seconds**, the tree and the status bar at every read`, 'the whole rebuild\'s interval'],
     // 2.1.1 audit (pinned and changed: "… seconds** instead of every 5" while agents ran): A6-4 — the cadence whenever a
     // session writes, and what it was.
-    [`the state is saved at most once every **${Number(agentSave[1]) / 1000} seconds** while lines arrive — agents running or not; until then every ${Number(saveEvery[1]) / 1000} seconds`, 'the save cadence while a session writes'],
+    // 2.1.3 (pinned and changed, F3 R2-10): "until then every ${SAVE_MS / 1000} seconds" — the cadence before 2.1.1, a fact
+    // of the past now that SAVE_MS is gone; and the tick the save looks at.
+    [`the state is saved at most once every **${Number(agentSave[1]) / 1000} seconds** while lines arrive — agents running or not; until then every 5 seconds`, 'the save cadence while a session writes'],
+    [`the timed save looks at every tick of the status bar, once every **${Number(saveEvery[1]) / 1000} second**`, 'the tick the timed save rides'],
     [`**The ${TOP_AGENTS} largest agents** by usage`, 'the largest agents the 7-day block names'],
     [`at most ${AGENT_META_MAX_BYTES / 1024} KB`, 'the sidecar size cap'],
     [`at most ${AGENT_NAME_MAX_CHARS} characters of \`${name[1]}\``, 'the type and alias cap'],

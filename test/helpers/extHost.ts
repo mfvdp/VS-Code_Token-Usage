@@ -720,7 +720,7 @@ export interface HeldInterval { fn: () => void; ms: number }
  * fires the ones of one period itself and can count what is still armed. Timeouts stay real —
  * the ingest's debounce is one of them.
  */
-export function holdIntervals(): { fire(ms: number): number; armed(): number; restore(): void } {
+export function holdIntervals(): { fire(ms: number): number; armed(): number; periods(): number[]; restore(): void } {
   const g = globalThis as unknown as { setInterval: unknown; clearInterval: unknown }
   const realSet = g.setInterval
   const realClear = g.clearInterval as (handle: unknown) => void
@@ -740,6 +740,8 @@ export function holdIntervals(): { fire(ms: number): number; armed(): number; re
       return due.length
     },
     armed: () => held.size,
+    // 2.1.3 F3 (R2-10): the periods of the intervals armed, sorted — what wakes the window how often.
+    periods: () => [...held].map((h) => h.ms).sort((a, b) => a - b),
     restore: () => {
       g.setInterval = realSet
       g.clearInterval = realClear
@@ -1094,8 +1096,8 @@ export async function progressFollowsTheNewestScan(language: 'en' | 'ar'): Promi
 
 // 2.1.2 C3 (audit R-3): the carry branches no test held — the timed save while a carry waits, a follower's dropped
 // carry, and the worker-failure fallback's carry.
-/** extension.ts's SAVE_MS — the interval of the timed save. */
-export const TIMED_SAVE_MS = 5000
+/** extension.ts's TICK_MS — the interval of the timed save (2.1.3 F3 R2-10, pinned and changed: SAVE_MS, 5000). */
+export const TIMED_SAVE_MS = 1000
 
 /**
  * The environment every part of the wiring test runs in — each part calls this once at its top: the fixture of the

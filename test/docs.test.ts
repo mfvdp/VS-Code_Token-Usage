@@ -6260,7 +6260,9 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
     'purple under `Codex` (until 2.0 the Codex view drew them blue), cyan under `Gemini CLI`',
     'measured against the page\'s background 6.35:1 in Dark Modern and 3.18:1 in Light Modern',
     'a recording in `chats/<parent>/` for Gemini CLI', 'under the Codex or the Gemini CLI view the line *Claude Code only* stands in for both',
-    '(Codex bills no cache write, and neither does Gemini). Since 2.1.3 Codex bills them', // 2.1.3 (pinned and changed), review R5-2
+    // 2.1.3 (pinned and changed, F6 sweep: "(Codex bills no cache write, and neither does Gemini)" stood before the sentence
+    // that says Codex bills them since 2.1.3).
+    '(Gemini bills no cache write; until 2.1.3 Token Pace counted none for Codex either). Since 2.1.3 Codex bills them', // 2.1.3 (pinned and changed), review R5-2
     'so a Codex row with cache writes subtracts what they cost, as Claude Code\'s does, and says so; a Codex row without a write keeps its own sentence',
     'a row that counted nothing stays a row of dashes without it',
     'While the switch shows Codex or Gemini CLI, neither view has an agents part or a context line']) {
@@ -6843,4 +6845,14 @@ test('2.1.3 review round 3 (F6, R8-4, R8b-2, R8b-9, R8b-8): the status-bar pictu
     '(the 2.1 ledger\'s n=5)', '(n=6)', '**In 2.1.3** no text was added or changed in any language']) {
     assert.ok(languages.includes(claim), `docs/languages.md does not say: ${claim}`)
   }
+})
+
+test('2.1.3 review round 3 (F6, the sweep): Codex\'s fresh input without its writes, the `.claude.json` inside Claude Code\'s directory and the read of `claudeCode.environmentVariables`, the debug log file in the README', () => {
+  assert.ok(readDoc('src/adapters/read.ts').includes('const writes = rule.cacheWritesInInput ? b.cacheWrite : 0'), 'freshInput no longer leaves the writes out')
+  assert.ok(flatText(doc.numbers).includes('their fresh input is input less cache read — Codex\'s, since 2.1.3, less its cache writes as well'))
+  assert.ok(readDoc('src/discover.ts').includes("if (e.name === 'CLAUDE_CONFIG_DIR') value = e.value"))
+  const privacy = flatText(doc.privacy)
+  assert.ok(privacy.includes('the Claude Code extension\'s `claudeCode.environmentVariables` — only the value of its `CLAUDE_CONFIG_DIR` entry, since 2.1.3 —'))
+  assert.ok(privacy.includes('since 2.1.3 in the `.claude.json` inside Claude Code\'s directory when `CLAUDE_CONFIG_DIR` or `tokenPace.claudeDir` names another'))
+  assert.ok(flatText(README).includes('with `tokenPace.debugLogFile` set, the log also goes into the file you name'))
 })

@@ -473,6 +473,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   repository, and its gate sentence names release.yml's `env.HAS_<TOKEN> == 'true'`.
 * Review round 3 (F6, R8b-8): docs/languages.md records 2.1.1 and 2.1.3 (no text changed) and 2.1.2's two sentences in
   the twenty-seven languages (the ledger's n=5 and n=6, 54 values).
+* Review round 3 (F6, the sweep of the pages against this entry): docs/numbers.md says Codex's fresh input leaves its
+  cache writes out as well; docs/dashboard.md's cache economy no longer says Codex bills no cache write before it says
+  that Codex bills them; docs/privacy.md names the `.claude.json` inside Claude Code's directory and the read of
+  `claudeCode.environmentVariables`; the README's privacy part names the debug log file.
 
 ## 2.1.2 — <date set at publish>
 

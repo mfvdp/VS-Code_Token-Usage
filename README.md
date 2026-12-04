@@ -141,7 +141,7 @@ status-line bridge — which keeps only the fields Token Pace reads —, and not
 keep-warm line — three opt-ins, each behind its own consent dialog, all three off by default and off in Restricted
 Mode — and a prompt of the dashboard's Prompts section, typed only when you double-click it and never in Restricted
 Mode; a language you pick in the dashboard goes into your user settings, and a notification channel's secrets into VS
-Code's secret storage. The agent tree reads identifiers, names, counts and allow-listed words only — an agent's type,
+Code's secret storage; with `tokenPace.debugLogFile` set, the log also goes into the file you name. The agent tree reads identifiers, names, counts and allow-listed words only — an agent's type,
 model, ids and outcome, its effort, a rejected request's status, error kind and limit, its last tool's name, its tool
 errors, cache misses, Claude Code version, permission mode and compactions, the seven fields of a run record, and,
 with the opt-in hook, four keys of a hook call — each field named in [Privacy](docs/privacy.md); never a prompt, a

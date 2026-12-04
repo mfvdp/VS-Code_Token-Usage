@@ -10,7 +10,10 @@ Part of the [Token Pace documentation](../README.md#documentation).
 Only these are read: `~/.claude/projects/` (plus `~/.config/claude/projects/`, where some Claude
 Code builds keep it), `~/.codex/sessions/` and `~/.codex/archived_sessions/`, since 2.0 Gemini CLI's chat recordings
 below `~/.gemini/tmp/` (below), the two quota cache
-files, the `cachedUsageUtilization` object in `~/.claude.json`, the extension's own status-line
+files, the `cachedUsageUtilization` object in `~/.claude.json` (since 2.1.3 in the `.claude.json` inside Claude Code's
+directory when `CLAUDE_CONFIG_DIR` or `tokenPace.claudeDir` names another, as Claude Code keeps it there), of VS Code's
+settings the Claude Code extension's `claudeCode.environmentVariables` — only the value of its `CLAUDE_CONFIG_DIR`
+entry, since 2.1.3 —, the extension's own status-line
 mirror `statusline-mirror.json` inside its `globalStorage` (below) and the agent hook's mirror
 `agent-hook.jsonl` beside it —
 whenever that file exists: only the hook script you install writes it, and a line older than 30

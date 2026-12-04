@@ -68,7 +68,7 @@ they would otherwise dominate the total by a factor of ~1000.
 **Cache hit rate** is cache reads over all the input a request read, and what *all the input* is depends on how the
 provider reports it: Claude Code counts cache reads beside fresh input, so its rate is cache read ÷ (input + cache
 read); Codex and Gemini CLI report them inside their input, so theirs is cache read ÷ input, and their fresh input is
-input less cache read. The Cache hit card's explanation says which applies to the providers it shows (*cache reads ÷
+input less cache read — Codex's, since 2.1.3, less its cache writes as well, which it reports inside its input too. The Cache hit card's explanation says which applies to the providers it shows (*cache reads ÷
 all input — …*), and since 2.0 the rule is the provider's own in one place, so the card, the tables, the bar's
 tooltip and the API cost cannot disagree.
 

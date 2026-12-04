@@ -235,7 +235,7 @@ rather than being counted — VS Code is not running all day, and a cycle seen t
 readings would understate its peak.
 
 **Cache economy.** A counterfactual, and labelled as one: what the cache reads would have cost
-at the input rate, minus what the writes cost (Codex bills no cache write, and neither does Gemini). Since 2.1.3 Codex
+at the input rate, minus what the writes cost (Gemini bills no cache write; until 2.1.3 Token Pace counted none for Codex either). Since 2.1.3 Codex
 bills them — they are a part of its input, priced at the model's write rate ([The “API cost” column](cost.md)) —, so a
 Codex row with cache writes subtracts what they cost, as Claude Code's does, and says so; a Codex row without a write
 keeps its own sentence. Plus the hit rate and a blended $/1M.

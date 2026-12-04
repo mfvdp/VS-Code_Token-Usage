@@ -775,7 +775,13 @@ test('2.1.1 audit A3-3: the settings that rewrite the shared snapshot or its wri
     'tokenPace.leaderElection', 'tokenPace.quotaHistoryDays', 'tokenPace.pollIntervalMinutes',
     'tokenPace.claudeQuotaSources', 'tokenPace.codexQuotaSources', 'tokenPace.timezone', 'tokenPace.dayBoundaryHour',
   ]
-  for (const key of shared) assert.equal(properties[key].scope, 'machine', `${key} must be machine-scoped`)
+  // 2.1.3 FP (review B-3, pinned and changed): the time zone and the day boundary are a person's display preference —
+  // application-scoped: no workspace sets them either, but Settings Sync carries them and a remote window reads them.
+  const application = ['tokenPace.timezone', 'tokenPace.dayBoundaryHour']
+  for (const key of shared) {
+    const scope = application.includes(key) ? 'application' : 'machine'
+    assert.equal(properties[key].scope, scope, `${key} must be ${scope}-scoped`)
+  }
   const caps = (readManifest<{ capabilities: { untrustedWorkspaces: { supported: unknown; restrictedConfigurations?: string[]; description?: string } } }>()).capabilities
   // `restrictedConfigurations` is read by VS Code only under `limited` support — the description says what Restricted Mode turns off.
   assert.equal(caps.untrustedWorkspaces.supported, 'limited')

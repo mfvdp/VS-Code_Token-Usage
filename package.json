@@ -532,7 +532,7 @@
             "order": 8,
             "default": "system",
             "markdownDescription": "%config.timezone.description%",
-            "scope": "machine"
+            "scope": "application"
           },
           "tokenPace.dayBoundaryHour": {
             "type": "number",
@@ -541,7 +541,7 @@
             "minimum": 0,
             "maximum": 23,
             "markdownDescription": "%config.dayBoundaryHour.description%",
-            "scope": "machine"
+            "scope": "application"
           },
           "tokenPace.planName": {
             "type": "object",

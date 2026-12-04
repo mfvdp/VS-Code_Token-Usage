@@ -161,12 +161,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   $1.50 / $0.075 / $7.50, and the deprecated Gemini 4 Argon at $4 / $0.20 / $20, which from 15 December 2026 routes to
   Gemini 4 Carbon at Carbon's rates.
 * **A workspace can no longer change six more settings that act on what every window shares.**
-  `tokenPace.quotaHistoryDays` (it cuts the shared quota history), `tokenPace.timezone` and `tokenPace.dayBoundaryHour`
-  (the leading window folds the shared history's hours into the days they give), `tokenPace.pollIntervalMinutes`,
+  `tokenPace.quotaHistoryDays` (it cuts the shared quota history), `tokenPace.pollIntervalMinutes`,
   `tokenPace.claudeQuotaSources` and `tokenPace.codexQuotaSources` (how often, and whether, the fetch you allowed is
-  made) are machine-scoped, and in Restricted Mode no workspace value of them applies: a cloned repository's
-  `.vscode/settings.json` could delete up to 90 days of quota readings or make the fetch six times as frequent. A value
-  you set in a workspace's settings stops applying; set it in your user settings.
+  made) are machine-scoped, `tokenPace.timezone` and `tokenPace.dayBoundaryHour` (the leading window folds the shared
+  history's hours into the days they give) application-scoped, and in Restricted Mode no workspace value of them
+  applies: a cloned repository's `.vscode/settings.json` could delete up to 90 days of quota readings or make the fetch
+  six times as frequent. A value you set in a workspace's settings stops applying. Set the four machine-scoped ones in
+  your user settings — in a remote window (WSL, SSH, a container) in its Remote settings; Settings Sync does not carry
+  them, so set them on each machine. Set the time zone and the day boundary in your user settings: Settings Sync carries
+  them, and a remote window reads them too.
 * While a Claude Code session runs with the status-line bridge set up, each VS Code window builds the dashboard's figures
   at most every five seconds, as at any other time; every write of the status line (about every 300 ms while a reply
   streams) built them again at once, in every window — on a synthetic history, 44 builds in 20 seconds instead of 4,
@@ -308,8 +311,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   (`max(backoff, min(header, RETRY_AFTER_MAX_S))`); test/poller.test.ts holds a 1-s, a 0.001-s, a 30-s and a 120-s
   header to the first backoff (the A2-8 test's short case pinned and changed to 5400 s), and test/quotaManager.test.ts
   an hour of 30-s ticks against a stand-in 429 to at most six requests.
-* Review round 3 (F4, R4-2, R4-9, R7-7): the six settings carry `"scope": "machine"` and stand in
-  `restrictedConfigurations`; the A3-3 test of test/config.test.ts lists them (pinned and changed). The teardown's
+* Review round 3 (F4, R4-2, R4-9, R7-7; FP, B-3): the six settings stand in `restrictedConfigurations`; four carry
+  `"scope": "machine"`, `tokenPace.timezone` and `tokenPace.dayBoundaryHour` `"scope": "application"` (machine scope
+  kept them out of Settings Sync and, in a remote window, out of the local user settings); the A3-3 test of
+  test/config.test.ts lists them (pinned and changed).
+  The teardown's
   quota-history prune and save run only when the window is no follower, as the five-minute save; test/extension.test.ts
   holds a follower with a one-day retention that cuts nothing and one whose file the leader deleted that writes
   nothing back.

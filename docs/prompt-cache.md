@@ -212,8 +212,8 @@ Codex prompt cache · last request at 14:22 · OpenAI keeps a cached prompt pref
 OpenAI documents that minimum for its API — "A cached prefix remains eligible for reuse for 30
 minutes after its most recent write or reuse, though OpenAI may retain it longer" —; whether it
 holds for Codex on a ChatGPT plan is not documented, hence the `~`. It is a minimum, not an expiry:
-the line has no countdown, no cooling and no cold, and no cost — a cold Codex prompt costs the plain
-input rate, and OpenAI charges no cache write. Earlier models (GPT-5.5 and before) state no such
+the line has no countdown, no cooling and no cold, and no cost — what a cold Codex prompt costs, its write
+included, is in the *API cost* column ([The “API cost” column](cost.md)). Earlier models (GPT-5.5 and before) state no such
 minimum and get no line; a forked rollout's turns are its parent's history and move nothing, and a
 turn dated more than ten seconds after now — written by a clock ahead of this one — gives no line
 either. Nothing is said per Codex session, nothing appears in the status bar, and the markdown view

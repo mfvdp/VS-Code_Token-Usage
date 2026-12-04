@@ -167,6 +167,54 @@ function oldCost(b: Bucket, opts?: PricingOptions): { usd: number; listUsd: numb
 
 const CONTRACT: PricingOptions = { overrides: {}, multiplier: 0.8, unknownModel: 'strict' }
 
+// ---------------------------------------------------------------------------
+// 2.1.3 F1 (review R5-2): Codex's rule as it stands since — its cache writes inside the input as well, and billed
+// ---------------------------------------------------------------------------
+
+/**
+ * Fresh input of a Codex bucket since 2.1.3: OpenAI's `cache_write_tokens` is a part of `input_tokens` ("1,000 input
+ * tokens are ordinary input: 12000 - 4000 - 7000"), so the writes come out of the input with the reads.
+ */
+function codexFresh213(b: Bucket): number {
+  return Math.max(0, b.input - b.cacheRead - b.cacheWrite)
+}
+
+/** The 2.0 one-formula `costWith` read for Codex since 2.1.3: the writes priced at the rule's write rates. */
+function codexCostWith213(b: Bucket, price: ModelPrice, multiplier: number, baseInput: number): number {
+  const p = isFast(b) ? fastRates(price, baseInput) : price
+  const geo = b.tier === 'us' || b.tier === 'fast-us' ? US_INFERENCE_MULTIPLIER : 1
+  let sum = codexFresh213(b) * p.input
+  sum += Math.max(0, b.cacheWrite - b.cacheWrite1h) * p.cacheWrite5m
+  sum += b.cacheWrite1h * p.cacheWrite1h
+  sum += b.cacheRead * p.cacheRead
+  sum += b.output * p.output
+  return (sum / 1e6) * geo * multiplier
+}
+
+/** The composition line drawn for Codex since 2.1.3. */
+function codexCompositionLine213(b: Bucket): string {
+  const w1h = b.cacheWrite1h > 0 ? ` (1 h ${compact(b.cacheWrite1h)})` : ''
+  return t('today: fresh {0} · cache write {1}{2} · cache read {3} · output {4} · reasoning {5} · cache hit {6}',
+    tokenText(codexFresh213(b)), tokenText(b.cacheWrite), w1h, tokenText(b.cacheRead), tokenText(b.output),
+    tokenText(b.reasoning), percentOf(b.cacheRead, b.input))
+}
+
+/** The reference price of a bucket: the 2.0 copies for Claude and Gemini CLI, the 2.1.3 reading for Codex. */
+function refCost(b: Bucket, opts?: PricingOptions): { usd: number; listUsd: number } | 'unpriced' | null {
+  if (b.source !== 'codex') return oldCost(asOld(b), opts)
+  const lookup = priceOf(b.model, b.day, opts)
+  if (!lookup) return null
+  if (isFast(b) && !lookup.price.fast) return 'unpriced'
+  const baseInput = lookup.rule ? lookup.rule.input : lookup.price.input
+  const usd = codexCostWith213(b, lookup.price, opts?.multiplier ?? 1, baseInput)
+  let listUsd = codexCostWith213(b, lookup.price, 1, baseInput)
+  if (opts?.overrides) {
+    const list = priceOf(b.model, b.day)
+    listUsd = list ? codexCostWith213(b, list.price, 1, list.rule ? list.rule.input : list.price.input) : usd
+  }
+  return { usd, listUsd }
+}
+
 /**
  * 2.0 P5 (pinned and changed: Gemini CLI is a provider now, and its cache rule is Codex's — cache reads inside the input,
  * no cache write billed, no server tool priced. At 4e243b2 the id was unknown and every old copy gave it the plain
@@ -177,6 +225,8 @@ function asOld<T extends { source: Source }>(b: T): T {
 }
 const oldIdOf = (source: Source): Source => (source === 'gemini' ? 'codex' : source)
 
+// 2.1.3 F1 (review R5-2, pinned and changed: a Codex bucket is held to Codex's reading since 2.1.3 — its cache writes a
+// part of its input and billed —, a Claude or a Gemini CLI bucket to the four old copies, to the last bit as before).
 test('the cache rule moved into the registry and no figure moved: billable, fresh input, the hit parts, the composition line and the price equal the four old copies on every bucket of the view fixture worlds and 288 edge buckets (2.0 §3 A1 rule 3)', () => {
   const world = worldBuckets()
   const edges = edgeBuckets()
@@ -189,15 +239,17 @@ test('the cache rule moved into the registry and no figure moved: billable, fres
   let priced = 0
   for (const b of [...world, ...edges]) {
     const at = `${b.source}/${b.model}/${b.tier}/${b.day}/${b.hour}`
-    assert.equal(billable(b), oldBillable(asOld(b)), `billable ${at}`)
-    assert.equal(freshInput(b), oldFreshInput(asOld(b)), `freshInput ${at}`)
+    const codex = b.source === 'codex'
+    assert.equal(billable(b), codex ? codexFresh213(b) + b.cacheWrite + b.output : oldBillable(asOld(b)), `billable ${at}`)
+    assert.equal(freshInput(b), codex ? codexFresh213(b) : oldFreshInput(asOld(b)), `freshInput ${at}`)
     assert.deepEqual(cacheHitParts(b), oldCacheHitParts(asOld(b)), `cacheHitParts ${at}`)
     // The bar draws the line for the provider it sums, whatever the summed bucket's own source says.
     for (const source of ['claude', 'codex', 'gemini'] as Source[]) {
-      assert.equal(compositionLine(b, source), oldCompositionLine(b, oldIdOf(source)), `compositionLine ${source} ${at}`)
+      const want = source === 'codex' ? codexCompositionLine213(b) : oldCompositionLine(b, oldIdOf(source))
+      assert.equal(compositionLine(b, source), want, `compositionLine ${source} ${at}`)
     }
     for (const opts of [undefined, CONTRACT]) {
-      const want = oldCost(asOld(b), opts)
+      const want = refCost(b, opts)
       const got = costOfBucket(b, opts)
       if (want === null) {
         assert.equal(got, null, `cost ${at}`)
@@ -214,4 +266,74 @@ test('the cache rule moved into the registry and no figure moved: billable, fres
   }
   // Enough of them carried a price for the comparison to mean something.
   assert.ok(priced > 250, `only ${priced} priced comparisons`)
+})
+
+// ---------------------------------------------------------------------------
+// 2.1.3 F1 (review R5-2): one Codex response with cache writes, through every view
+// ---------------------------------------------------------------------------
+
+/**
+ * Review R5-2: a Codex response of 100,000 input tokens — 40,000 of them cache reads and 60,000 cache writes, both a
+ * part of the input as OpenAI reports them (codex-rs `parses_cache_write_token_usage`: input 100 = cached 40 + write 60)
+ * — and 10,000 output tokens, by gpt-5.6-terra on the day its write rate was read. Its usage is 70,000 (fresh input 0,
+ * the writes once, the output; 2.1.2 said 130,000, the writes twice) and its cost $0.278 (the writes at the page's 30m
+ * write rate, $2.50 per 1M; 2.1.2 said $0.248, at the input rate). The Summary, the Models table, the export and the
+ * status bar each say so — one chain, not four copies.
+ */
+test('2.1.3 F1 (review R5-2): a Codex response with cache writes counts each written token once and prices it at the 30-minute write rate — the Summary, the Models table, the export and the status bar agree', () => {
+  const { codexMeta, codexTokenCount, codexTurnContext, ctxFor } = require('./fixtures/helpers') as typeof import('./fixtures/helpers')
+  const { buildViewModel } = require('../src/viewModel') as typeof import('../src/viewModel')
+  const { toJson } = require('../src/exporter') as typeof import('../src/exporter')
+  const { buildItems } = require('../src/statusText') as typeof import('../src/statusText')
+  const { makeConfig, makeInput, timeConfig } = require('./fixtures/viewFixtures') as typeof import('./fixtures/viewFixtures')
+  const { PRICES_RECHECKED } = require('../src/prices') as typeof import('../src/prices')
+  const { rangeFor } = require('../src/time') as typeof import('../src/time')
+
+  const now = Date.parse(`${PRICES_RECHECKED}T12:00:00Z`)
+  const at = now - 2 * 3_600_000
+  const agg = new Aggregator()
+  const cur = { offset: 0, size: 0, ino: 7, dev: 1 }
+  const ctx = ctxFor({ file: '/virtual/codex/sessions/rollout-r52.jsonl' })
+  for (const line of [
+    codexMeta({ ts: at - 60_000 }),
+    codexTurnContext(at - 60_000, 'gpt-5.6-terra'),
+    codexTokenCount({ ts: at, total: { input: 100_000, cached: 40_000, write: 60_000, output: 10_000, total: 110_000 } }),
+  ]) agg.addCodexLine(line, cur, ctx)
+  const [b] = agg.all()
+  assert.deepEqual([b.source, b.model, b.input, b.cacheRead, b.cacheWrite, b.cacheWrite1h, b.output],
+    ['codex', 'gpt-5.6-terra', 100_000, 40_000, 60_000, 0, 10_000])
+  // The chain: fresh input 0, usage 70,000, cost (0 × $2 + 60,000 × $2.50 + 40,000 × $0.20 + 10,000 × $12) / 1M.
+  assert.equal(freshInput(b), 0)
+  assert.equal(billable(b), 70_000)
+  const cost = costOfBucket(b)
+  assert.ok(cost !== null && !cost.unpriced && cost.ruleFrom === PRICES_RECHECKED)
+  assert.ok(Math.abs(cost.usd - 0.278) < 1e-12, `${cost.usd}`)
+  // A day before the write rate was read keeps the table's figures then: the writes at the input rate, $0.248.
+  const before = costOfBucket({ ...b, day: '2026-12-03' })
+  assert.ok(before !== null && Math.abs(before.usd - 0.248) < 1e-12, `${before?.usd}`)
+
+  const cfg = makeConfig({ 'tokenPace.statusBar.show': ['tokens', 'cost'], 'tokenPace.summary.scope': 'codex' })
+  const tcfg = timeConfig(cfg)
+  const day = PRICES_RECHECKED
+  // The Models table and the Summary.
+  const vm = buildViewModel({ ...makeInput({ agg, cfg, range: rangeFor('today', now, tcfg, day) }), now })
+  const row = vm.models.rows.find((r) => r.model === 'gpt-5.6-terra')
+  assert.ok(row, vm.models.rows.map((r) => r.model).join())
+  assert.equal(row.usage, 70_000)
+  assert.ok(Math.abs(row.cost - 0.278) < 1e-12, `${row.cost}`)
+  const summary = vm.digest.join('\n')
+  assert.ok(summary.includes('70K') && !summary.includes('130K'), summary)
+  assert.ok(summary.includes('$0.28') && !summary.includes('$0.25'), summary)
+  // The export: the bucket's input as Codex recorded it, its writes, and the usage and cost of the chain.
+  const j = JSON.parse(toJson(agg, { from: day, to: day }, cfg, tcfg, now)) as {
+    buckets: Array<{ input: number; cacheWrite5m: number; cacheRead: number; costUsd: number }>; totals: { usage: number; input: number; costUsd: number }
+  }
+  assert.deepEqual([j.buckets[0].input, j.buckets[0].cacheWrite5m, j.buckets[0].cacheRead, j.buckets[0].costUsd], [100_000, 60_000, 40_000, 0.278])
+  assert.equal(j.totals.usage, 70_000)
+  assert.equal(j.totals.input, 100_000)
+  // The status bar's tokens and cost items, today, Codex.
+  const items = buildItems({ quotas: [], agg, cfg, now, forecasts: new Map(), role: 'single', scanning: false, consent: 'granted' })
+  const texts = items.map((m) => m.text)
+  assert.ok(texts.includes('Σ 70K · today'), texts.join(' | '))
+  assert.ok(texts.includes('~$0.28 · today'), texts.join(' | '))
 })

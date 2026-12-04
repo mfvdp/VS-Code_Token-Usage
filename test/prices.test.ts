@@ -15,6 +15,7 @@ import {
   OPUS_5_5_CHECKED,
   PRICES,
   PRICES_AS_OF,
+  PRICES_RECHECKED,
   PRICES_CHECKED_LATER,
   PRICE_MEMO_MAX,
   PRICE_SOURCES,
@@ -334,8 +335,11 @@ test('a bare override prices an unknown model only with input and output', () =>
   })
   assert.ok(other)
   close(other.price.cacheRead, 0.2)
-  close(other.price.cacheWrite5m, 0, 'no cache-write charge outside Anthropic')
-  close(other.price.cacheWrite1h, 0)
+  // 2.1.3 F1 (review R5-2, pinned and changed: "no cache-write charge outside Anthropic" → OpenAI's shape before GPT-5.6,
+  // no ADDITIONAL charge — a write costs the input rate, as an input token does; it priced writes at nothing while Codex
+  // billed none, which since 2.1.3 it does).
+  close(other.price.cacheWrite5m, 2, 'a write at the input rate outside Anthropic')
+  close(other.price.cacheWrite1h, 2)
 
   // Half an override is no price.
   assert.equal(priceOf('zzz-model', PRICES_AS_OF, { overrides: { 'zzz-model': { input: 2 } } }), null)
@@ -485,11 +489,43 @@ test('cacheRatesOf: the rule of the day, the overrides and the multiplier, stand
 test('Codex input already contains the cached tokens', () => {
   const b = bucket({ model: 'gpt-5', source: 'codex', input: M, cacheRead: 400_000, output: 0 })
   close(costOf(b).usd, (600_000 * 1.25 + 400_000 * 0.125) / M)
-  // Cache writes and a stray web-search counter cost nothing on Codex.
-  const noisy = bucket({ model: 'gpt-5', source: 'codex', input: M, cacheRead: 400_000, cacheWrite: M, webSearch: 1000 })
+  // 2.1.3 F1 (review R5-2, pinned and changed: "cache writes cost nothing on Codex" → a write is a part of the input,
+  // and a model before GPT-5.6 bills it at the input rate — the same figure as before; a stray web-search counter still
+  // costs nothing).
+  const noisy = bucket({ model: 'gpt-5', source: 'codex', input: M, cacheRead: 400_000, cacheWrite: 300_000, webSearch: 1000 })
   close(costOf(noisy).usd, costOf(b).usd)
   // Never negative when the cached count exceeds the reported input.
   close(costOf(bucket({ model: 'gpt-5', source: 'codex', input: 100, cacheRead: 500 })).usd, (500 * 0.125) / M)
+})
+
+test('2.1.3 F1 (review R5-2): a Codex cache write is a part of the input, counted once and priced at the model\'s 30-minute write rate — 1.25× input for GPT-5.6 and later from the day it was read, the input rate before it and for the models before GPT-5.6', () => {
+  // codex-rs parses_cache_write_token_usage: input 100 = cached 40 + cache_write 60, output 10.
+  const shape = { source: 'codex' as Source, input: 100, cacheRead: 40, cacheWrite: 60, output: 10 }
+  const terra = bucket({ ...shape, model: 'gpt-5.6-terra', day: PRICES_RECHECKED })
+  // OpenAI: "multiply ordinary input tokens by the model's input price, cached_tokens by its cached-input price,
+  // ttl_30m_tokens by 1.25× its input price" — ordinary input 100 − 40 − 60 = 0.
+  close(costOf(terra).usd, (0 * 2 + 60 * 2.5 + 40 * 0.2 + 10 * 12) / M)
+  // 2.1.2 priced the 60 written tokens as fresh input: (60 × 2 + 40 × 0.2 + 10 × 12) / 1M.
+  assert.ok(costOf(terra).usd > (60 * 2 + 40 * 0.2 + 10 * 12) / M)
+  // The day before the write rate was read: the rule the table held, a write at the input rate.
+  close(costOf(bucket({ ...shape, model: 'gpt-5.6-terra', day: addDays(PRICES_RECHECKED, -1) })).usd, (60 * 2 + 40 * 0.2 + 10 * 12) / M)
+  // A model before GPT-5.6 has "no additional cache-write charge": its writes cost the input rate, every day.
+  close(costOf(bucket({ ...shape, model: 'gpt-5.5', day: PRICES_RECHECKED })).usd, (60 * 5 + 40 * 0.5 + 10 * 30) / M)
+  // Every GPT-5.6 and later row on file bills its writes at 1.25× its input rate from PRICES_RECHECKED on (a 6.x row
+  // read later in the same commit series is held with its row); the rows before GPT-5.6 at their input rate.
+  for (const [model, rules] of Object.entries(PRICES)) {
+    if (!model.startsWith('gpt-')) continue
+    const rule = rules[0]
+    const later = /^gpt-(?:5\.(?:[6-9]|[1-9]\d)|(?:[6-9]|[1-9]\d)(?:\.\d+)?)(?:-|$)/.test(model)
+    if (later) {
+      assert.equal(rule.from, PRICES_RECHECKED, `${model}: the write rate was read on ${PRICES_RECHECKED}`)
+      close(rule.cacheWrite5m, rule.input * 1.25, `${model} 30m write`)
+    } else close(rule.cacheWrite5m, rule.input, `${model}: no additional cache-write charge`)
+    assert.equal(rule.cacheWrite1h, rule.cacheWrite5m, `${model}: the rollout has no lifetime split — one write rate`)
+  }
+  // Claude's and Gemini CLI's prices of the same counters did not move: Claude's writes beside the input, Gemini's none.
+  close(costOf(bucket({ ...shape, source: 'claude', model: 'claude-sonnet-4-6' })).usd, (100 * 3 + 60 * 3.75 + 40 * 0.3 + 10 * 15) / M)
+  close(costOf(bucket({ ...shape, source: 'gemini', model: 'gemini-2.5-flash', day: '2026-10-01' })).usd, (60 * 0.3 + 40 * 0.03 + 10 * 2.5) / M)
 })
 
 /**
@@ -501,11 +537,12 @@ test('Codex input already contains the cached tokens', () => {
  */
 function asThirdProvider<T>(run: (id: Source) => T): T {
   const a = adapterFor('claude')
+  // 2.1.3 F1 (review R5-2, pinned and changed: Codex's rule counts its writes inside the input and bills them).
   const saved = {
-    cacheReadsInInput: a.cacheReadsInInput, billsCacheWrite: a.billsCacheWrite,
+    cacheReadsInInput: a.cacheReadsInInput, cacheWritesInInput: a.cacheWritesInInput, billsCacheWrite: a.billsCacheWrite,
     billsServerTools: a.billsServerTools, cacheNote: a.cacheNote,
   }
-  Object.assign(a, { cacheReadsInInput: true, billsCacheWrite: false, billsServerTools: false, cacheNote: adapterFor('codex').cacheNote })
+  Object.assign(a, { cacheReadsInInput: true, cacheWritesInInput: true, billsCacheWrite: true, billsServerTools: false, cacheNote: adapterFor('codex').cacheNote })
   try {
     return run(a.id)
   } finally {
@@ -514,10 +551,11 @@ function asThirdProvider<T>(run: (id: Source) => T): T {
 }
 
 test('one formula prices every provider, each term by the provider\'s cache rule, never by its id (2.0 §3 A1)', () => {
-  const shape = { model: 'gpt-5', input: M, cacheRead: 400_000, cacheWrite: M, cacheWrite1h: 300_000, output: 50_000, webSearch: 1000 }
+  const shape = { model: 'gpt-5', input: M, cacheRead: 400_000, cacheWrite: 500_000, cacheWrite1h: 300_000, output: 50_000, webSearch: 1000 }
   const codex = costOf(bucket({ ...shape, source: 'codex' })).usd
-  // Codex: fresh input = input − cache reads, the reads at their rate, no write, no web search.
-  close(codex, (600_000 * 1.25 + 400_000 * 0.125 + 50_000 * 10) / M)
+  // Codex: fresh input = input − cache reads − (2.1.3 F1, review R5-2, pinned and changed) cache writes, the reads and
+  // the writes at their rates — gpt-5's write rate is its input rate —, no web search.
+  close(codex, (100_000 * 1.25 + 500_000 * 1.25 + 400_000 * 0.125 + 50_000 * 10) / M)
   // Claude's rule for the same counters: every token of `input` is fresh, the writes and the searches are billed.
   const claude = costOf(bucket({ ...shape, source: 'claude' })).usd
   assert.ok(claude > codex)
@@ -564,10 +602,14 @@ test('the rows read after the table\'s check are named with their own day (1.8 P
     .map(([model, rules]) => ({ model, checked: rules[0].checked ?? rules[0].from, source: providerOfModel(model) }))
   assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })), expected)
   const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
-  assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })), [
+  // 2.1.3 F1 (review R5-2, pinned and changed: the OpenAI rows whose write rate was read on PRICES_RECHECKED).
+  const rechecked = Object.keys(PRICES).filter((m) => PRICES[m][0].from === PRICES_RECHECKED)
+  assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })).filter((r) => r.checked !== PRICES_RECHECKED), [
     { model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED, source: 'claude' },
     ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED, source: 'gemini' })),
   ])
+  assert.deepEqual(PRICES_CHECKED_LATER.filter((r) => r.checked === PRICES_RECHECKED).map((r) => r.model), rechecked)
+  assert.ok(rechecked.length > 0)
   assert.equal(PRICES_CHECKED_LATER.some((r) => r.checked === GEMINI_PROMO_UNTIL), false, 'a day the page announces is not a day it was read')
   assert.ok(Object.isFrozen(PRICES_CHECKED_LATER))
   assert.ok(PRICE_SOURCES[0].includes(`checked ${PRICES_AS_OF}`) && PRICE_SOURCES[0].includes(`Claude Opus 5.5 row ${OPUS_5_5_CHECKED}`), PRICE_SOURCES[0])
@@ -590,6 +632,10 @@ test('every rule is dated, sourced and newest first', () => {
         assert.ok(r.from === GEMINI_CHECKED || (r.from === GEMINI_PROMO_UNTIL && r.checked === GEMINI_CHECKED), `${model}: ${r.from} / ${r.checked}`)
         assert.equal(r.checked === undefined, r.from === GEMINI_CHECKED, `${model}: checked only where from is not the check day`)
         assert.ok(r.source.endsWith(`(checked ${GEMINI_CHECKED})`), `${model}: ${r.source}`)
+      } else if (r.from === PRICES_RECHECKED) {
+        // 2.1.3 F1 (review round 3, pinned and changed): a row whose figures changed, or that was added, on the day the
+        // pages were read again has a rule from that day, named with it.
+        assert.ok(r.source.endsWith(`(checked ${PRICES_RECHECKED})`), `${model}: ${r.source}`)
       } else assert.ok(r.from <= PRICES_AS_OF, `${model} is dated after the table check`)
       if (!model.startsWith('gemini-')) assert.equal(r.checked, undefined, `${model} carries a check day of its own`)
       assert.ok(r.source.length > 0, `${model} names no source`)
@@ -799,7 +845,13 @@ test('1.11 C5: the table\'s windows neither leave a gap nor overlap, and every s
   assert.deepEqual(tableProblems(PRICES), [])
   // 2.0 P6 (pinned and changed: "today no model has two rules" → the three Gemini Flash rows with the page's promotional
   // rate have two, the first ending the day the second begins — the fixture below holds the rule as well).
-  assert.deepEqual(Object.entries(PRICES).filter(([, rules]) => rules.length > 1).map(([m]) => m), ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'])
+  // 2.1.3 F1 (review R5-2, pinned and changed: the GPT-5.6 and later rows whose 30-minute write rate was read on
+  // PRICES_RECHECKED have two as well, the older ending that day).
+  const twoRules = Object.entries(PRICES).filter(([, rules]) => rules.length > 1).map(([m]) => m)
+  assert.deepEqual(twoRules.filter((m) => m.startsWith('gemini-')), ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'])
+  for (const m of twoRules.filter((m) => !m.startsWith('gemini-'))) {
+    assert.deepEqual([PRICES[m].length, PRICES[m][0].from, PRICES[m][1].until], [2, PRICES_RECHECKED, PRICES_RECHECKED], m)
+  }
   // A rule closed with no successor is allowed only with a comment in PRICES that names the model.
   const src = readFileSync(join(__dirname, '..', 'src', 'prices.ts'), 'utf8')
   const table = src.slice(src.indexOf('export const PRICES:'), src.indexOf('\n}\n', src.indexOf('export const PRICES:')))

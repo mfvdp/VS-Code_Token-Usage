@@ -142,12 +142,14 @@ test('roots come from the adapter and honour an explicit directory', () => {
  */
 function asThirdProvider<T>(run: (id: Source) => T): T {
   const a = adapterFor('claude')
+  // 2.1.3 F1 (review R5-2, pinned and changed: five fields — Codex's rule counts its writes inside the input too, and
+  // bills them).
   const saved = {
-    cacheReadsInInput: a.cacheReadsInInput, billsCacheWrite: a.billsCacheWrite,
+    cacheReadsInInput: a.cacheReadsInInput, cacheWritesInInput: a.cacheWritesInInput, billsCacheWrite: a.billsCacheWrite,
     billsServerTools: a.billsServerTools, cacheNote: a.cacheNote,
   }
   const third: typeof saved = {
-    cacheReadsInInput: true, billsCacheWrite: false, billsServerTools: false,
+    cacheReadsInInput: true, cacheWritesInInput: true, billsCacheWrite: true, billsServerTools: false,
     cacheNote: adapterFor('codex').cacheNote,
   }
   Object.assign(a, third)
@@ -170,16 +172,19 @@ test('the cache rule is the adapter\'s, so stats, pricing, the bar and the aggre
   assert.equal(freshInput, registryFreshInput)
   assert.equal(statsCacheHitParts, cacheHitParts)
   // The billing facts of the two: Claude prices cache writes and web searches, Codex neither.
+  // 2.1.3 F1 (review R5-2, pinned and changed: Codex counts its cache writes inside the input and bills them).
   const pickRule = (r: CacheRule): CacheRule => ({
-    cacheReadsInInput: r.cacheReadsInInput, billsCacheWrite: r.billsCacheWrite, billsServerTools: r.billsServerTools,
+    cacheReadsInInput: r.cacheReadsInInput, cacheWritesInInput: r.cacheWritesInInput, billsCacheWrite: r.billsCacheWrite,
+    billsServerTools: r.billsServerTools,
   })
-  assert.deepEqual(pickRule(cacheRuleOf('claude')), { cacheReadsInInput: false, billsCacheWrite: true, billsServerTools: true })
-  assert.deepEqual(pickRule(cacheRuleOf('codex')), { cacheReadsInInput: true, billsCacheWrite: false, billsServerTools: false })
+  assert.deepEqual(pickRule(cacheRuleOf('claude')), { cacheReadsInInput: false, cacheWritesInInput: false, billsCacheWrite: true, billsServerTools: true })
+  assert.deepEqual(pickRule(cacheRuleOf('codex')), { cacheReadsInInput: true, cacheWritesInInput: true, billsCacheWrite: true, billsServerTools: false })
+  assert.deepEqual(pickRule(cacheRuleOf('gemini')), { cacheReadsInInput: true, cacheWritesInInput: false, billsCacheWrite: false, billsServerTools: false })
   for (const a of ADAPTERS) assert.equal(cacheRuleOf(a.id), a)
 
-  // A Codex-shaped bucket — cache reads inside the input, a stray cache write and web-search counter
-  // the provider does not bill — and the same bucket under a provider whose rule is Codex's and whose
-  // id is not: all four call sites give it Codex's figures.
+  // A Codex-shaped bucket — cache reads and (2.1.3) cache writes inside the input, a stray web-search counter the
+  // provider does not bill — and the same bucket under a provider whose rule is Codex's and whose id is not: all four
+  // call sites give it Codex's figures.
   const shape = {
     input: 9000, cacheRead: 6000, cacheWrite: 1200, cacheWrite1h: 200, output: 3000, reasoning: 800, webSearch: 7, requests: 2,
   }
@@ -189,10 +194,11 @@ test('the cache rule is the adapter\'s, so stats, pricing, the bar and the aggre
     line: compositionLine(asCodex, 'codex'), cost: costOfBucket(asCodex),
   }
   // Codex's own figures first, so the comparison below is against known numbers.
-  assert.equal(expected.fresh, 3000)
-  assert.equal(expected.billable, 3000 + 1200 + 3000)
+  // 2.1.3 F1 (review R5-2, pinned and changed: the 1200 written tokens are a part of the input, counted once, as writes).
+  assert.equal(expected.fresh, 9000 - 6000 - 1200)
+  assert.equal(expected.billable, 1800 + 1200 + 3000)
   assert.deepEqual(expected.hit, { num: 6000, den: 9000 })
-  assert.ok(expected.line.includes('fresh 3K ') && expected.line.includes('cache hit 67 %'), expected.line)
+  assert.ok(expected.line.includes('fresh 1.8K ') && expected.line.includes('cache hit 67 %'), expected.line)
   assert.ok(expected.cost !== null && expected.cost.usd > 0)
   asThirdProvider((id) => {
     const third = { ...asCodex, source: id }

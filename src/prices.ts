@@ -48,6 +48,15 @@ export const OPUS_5_5_CHECKED = '2026-09-24'
 export const GEMINI_CHECKED = '2026-10-01'
 
 /**
+ * 2.1.3 F1 (review round 3, R5-1/R5-2/R5-3/R5-8): the day the OpenAI and Google pages were read again and the Anthropic
+ * pricing page's new rows were read — developers.openai.com/api/docs/pricing and its prompt-caching guide,
+ * ai.google.dev/gemini-api/docs/pricing, platform.claude.com/docs/en/about-claude/pricing. A row whose figures changed
+ * that day, or that the table did not have, has a rule from it; the rule before it ends on it (`until`), so a day before
+ * the check keeps the figures the table held for it.
+ */
+export const PRICES_RECHECKED = '2026-12-04'
+
+/**
  * 2.0 §3 B3 rule 1: the first day of the Gemini Flash rows' second rule — the page's "$0.75 through December 31, 2026.
  * $1.50 starting January 1, 2027." (gemini-3.8-flash, -3.7-flash, -3.6-flash): the promotional rule ends the day before
  * (`until` is exclusive), the full rate begins on it.
@@ -137,9 +146,16 @@ function anthropic(input: number, output: number, cacheRead = input * 0.1): Mode
   }
 }
 
-/** OpenAI: the cached-read rate is stated separately; cache writes are not charged. */
-function openai(input: number, cachedInput: number, output: number): ModelPrice {
-  return { input, output, cacheRead: cachedInput, cacheWrite5m: 0, cacheWrite1h: 0 }
+/**
+ * OpenAI: the cached-read rate is stated separately. 2.1.3 F1 (review R5-2): a cache write is a part of `input_tokens`
+ * billed at its own rate — "Cache-write pricing is not an additive fee: input tokens use the uncached-input,
+ * cached-input, or cache-write rate" (the prompt-caching guide). `write` is the page's *30m write* rate, which GPT-5.6
+ * and later state (1.25× input); the models before it have "no additional cache-write charge", so a write of theirs
+ * costs the input rate, the default. Codex's rollout does not split its writes by lifetime, so the 12-hour rate (2.5×)
+ * is never applied — a lower bound where a 12-hour lifetime was chosen — and both write fields hold the 30-minute rate.
+ */
+function openai(input: number, cachedInput: number, output: number, write = input): ModelPrice {
+  return { input, output, cacheRead: cachedInput, cacheWrite5m: write, cacheWrite1h: write }
 }
 
 /**
@@ -168,9 +184,11 @@ function anthropicRule(from: string, price: ModelPrice, host = 'docs.claude.com'
   return { ...price, from, source: `${host} model table (checked ${from})` }
 }
 
-/** One dated rule from the OpenAI pricing page. */
-function openaiRule(from: string, price: ModelPrice): PriceRule {
-  return { ...price, from, source: `developers.openai.com/api/docs/pricing (checked ${from})` }
+/** One dated rule from the OpenAI pricing page; `until` closes a rule its successor replaced (2.1.3 F1). */
+function openaiRule(from: string, price: ModelPrice, until?: string): PriceRule {
+  const rule: PriceRule = { ...price, from, source: `developers.openai.com/api/docs/pricing (checked ${from})` }
+  if (until !== undefined) rule.until = until
+  return rule
 }
 
 /**
@@ -248,11 +266,19 @@ export const PRICES: Record<string, PriceRule[]> = {
   // page also doubles the whole request above 272K input tokens; a bucket does not know a
   // request's context size, so that surcharge is not applied and such turns are priced at
   // the short-context rate (a lower bound, never an invented number).
-  'gpt-6-astra': [openaiRule(PRICES_AS_OF, { ...openai(10, 1, 50), fast: { input: 20, output: 100 } })],
-  'gpt-5.6-sol': [openaiRule(PRICES_AS_OF, openai(4, 0.4, 20))],
-  'gpt-5.6-terra': [openaiRule(PRICES_AS_OF, openai(2, 0.2, 12))],
-  'gpt-5.6-luna': [openaiRule(PRICES_AS_OF, openai(0.2, 0.02, 1.2))],
-  'gpt-5.6-cyber': [openaiRule(PRICES_AS_OF, openai(12.5, 1.25, 75))],
+  // 2.1.3 F1 (review R5-2): GPT-5.6 and later bill a cache write — the page's "Short context 30m write" column, 1.25×
+  // input (gpt-6-astra $12.50, gpt-5.6-sol $6.25, gpt-5.6-terra $2.50, gpt-5.6-luna $0.25, gpt-5.6-cyber $15.625 in the
+  // Trusted Access table), read on PRICES_RECHECKED; the rule before it keeps the figures the table held, a write at
+  // the input rate. gpt-5.6-sol's rates changed as well (review R5-3): "$5.00 | $30.00 | $0.50 | $6.25", where the table
+  // held $4 / $20 / $0.40.
+  'gpt-6-astra': [
+    openaiRule(PRICES_RECHECKED, { ...openai(10, 1, 50, 12.5), fast: { input: 20, output: 100 } }),
+    openaiRule(PRICES_AS_OF, { ...openai(10, 1, 50), fast: { input: 20, output: 100 } }, PRICES_RECHECKED),
+  ],
+  'gpt-5.6-sol': [openaiRule(PRICES_RECHECKED, openai(5, 0.5, 30, 6.25)), openaiRule(PRICES_AS_OF, openai(4, 0.4, 20), PRICES_RECHECKED)],
+  'gpt-5.6-terra': [openaiRule(PRICES_RECHECKED, openai(2, 0.2, 12, 2.5)), openaiRule(PRICES_AS_OF, openai(2, 0.2, 12), PRICES_RECHECKED)],
+  'gpt-5.6-luna': [openaiRule(PRICES_RECHECKED, openai(0.2, 0.02, 1.2, 0.25)), openaiRule(PRICES_AS_OF, openai(0.2, 0.02, 1.2), PRICES_RECHECKED)],
+  'gpt-5.6-cyber': [openaiRule(PRICES_RECHECKED, openai(12.5, 1.25, 75, 15.625)), openaiRule(PRICES_AS_OF, openai(12.5, 1.25, 75), PRICES_RECHECKED)],
   'gpt-5.5': [openaiRule(PRICES_AS_OF, openai(5, 0.5, 30))],
   'gpt-5.5-pro': [openaiRule(PRICES_AS_OF, openai(30, 0, 180))],
   'gpt-5.4-pro': [openaiRule(PRICES_AS_OF, openai(30, 0, 180))],
@@ -565,7 +591,8 @@ function mergeOverride(base: ModelPrice, o: Partial<ModelPrice>): ModelPrice {
  * A model the table does not know, priced solely by the user's override: input and
  * output are mandatory (without both there is no price at all). The missing cache
  * rates follow the vendor's own rule — Anthropic's fixed multiples for claude-* names,
- * and for everything else OpenAI's shape: no cache-write charge and a cached read at
+ * and for everything else OpenAI's shape: no additional cache-write charge (2.1.3: a write
+ * costs the input rate, where the provider bills writes at all) and a cached read at
  * 0.1x input. Documented here because it is an assumption, not a published rate.
  */
 function baseForOverride(key: string, o: Partial<ModelPrice>): ModelPrice | null {

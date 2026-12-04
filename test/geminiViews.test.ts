@@ -27,6 +27,8 @@ import { ROOT } from './helpers/nls'
 const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'
 const RETENTION = 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'
 const HOUR = 3_600_000
+/** 2.1.3 F1: the footnote's later rows under All, as the table stands — each later price commit of 2.1.3 moves it. */
+const LATER_ALL = 'claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01)'
 
 /** The view fixtures' Claude and Codex world, and one Gemini CLI response `ago` before NOW. */
 function geminiWorld(ago: number): Aggregator {
@@ -286,9 +288,10 @@ test('2.0 P7 (the lead\'s fold): more than three rows of one provider checked on
   // The table as it stands: Claude Opus 5.5 by name, the eleven Gemini rows of GEMINI_CHECKED by their count — in the
   // footnote, every tooltip of the scope `both` and the markdown document alike (they all print laterChecksText).
   assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 11)
+  // 2.1.3 F1 (review round 3, pinned and changed: the Codex rows read again on 2026-12-04 fold the same way).
   const vm = buildViewModel(makeInput())
-  assert.equal(vm.pricing.later, 'claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01)')
-  assert.ok(markdownDocument(vm).includes('checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).'))
+  assert.equal(vm.pricing.later, LATER_ALL)
+  assert.ok(markdownDocument(vm).includes(`checked later: ${LATER_ALL}.`))
   const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
   try {
     setBundle(de)

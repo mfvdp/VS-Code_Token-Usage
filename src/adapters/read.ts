@@ -73,12 +73,27 @@ export interface ReadAdapter {
    * price) asks them, never the provider's id.
    */
   cacheReadsInInput: boolean
-  /** 2.0 §3 A1: whether the provider bills cache writes (Claude's 5 m and 1 h rates); false: no write is priced. */
+  /**
+   * 2.1.3 F1 (review R5-2): whether the provider counts its cache writes inside `input` as well (Codex: OpenAI's
+   * `input_tokens_details.cache_write_tokens`, a part of `input_tokens` — "1,000 input tokens are ordinary input:
+   * 12000 - 4000 - 7000"); false: beside it (Claude) or no write at all (Gemini CLI). Fresh input leaves such writes
+   * out (`freshInput`), so a written token is counted once, as a write.
+   */
+  cacheWritesInInput: boolean
+  /**
+   * 2.0 §3 A1: whether the provider bills cache writes — Claude's 5 m and 1 h rates; since 2.1.3 (review R5-2) Codex's,
+   * at the model's 30-minute write rate (GPT-5.6 and later), the input rate for the models before it; false: no write is
+   * priced.
+   */
   billsCacheWrite: boolean
   /** 2.0 §3 A1: whether server-tool counters (web search, per 1,000 calls) carry a price — Claude's alone today. */
   billsServerTools: boolean
-  /** 2.0 §3 A1: the cache-economy card's counterfactual note — a sentence of the provider's own, in the reader's language. */
-  cacheNote(): string
+  /**
+   * 2.0 §3 A1: the cache-economy card's counterfactual note — a sentence of the provider's own, in the reader's language.
+   * 2.1.3 F1 (review R5-2): `written` says whether the row's buckets carry a cache write — Codex's sentence names the
+   * writes' cost where there are writes and says no write was billed where there are none.
+   */
+  cacheNote(written?: boolean): string
   /**
    * 2.0 §3 A3: whether the provider has a quota at all — sources to read, a card's windows, a bar
    * item, alerts, a history. Every loop that polls, reads, persists or alerts iterates `QUOTA_SOURCES`
@@ -232,8 +247,9 @@ export const CLAUDE_READ: ReadAdapter = {
   // the raw lines (tool errors, compactions) have no id; the scan counts them anew
   // (`resetRawGateCounts`, 2.1.3 F5, review R10-2).
   resetCursor: () => { /* nothing derived */ },
-  // Claude reports cache reads beside the input, prices cache writes (5 m and 1 h) and web searches.
+  // Claude reports cache reads and writes beside the input, prices cache writes (5 m and 1 h) and web searches.
   cacheReadsInInput: false,
+  cacheWritesInInput: false,
   billsCacheWrite: true,
   billsServerTools: true,
   cacheNote: () => t('counterfactual: cache reads at the input rate, minus what the writes cost'),
@@ -280,12 +296,20 @@ export const CODEX_READ: ReadAdapter = {
     cur.startTs = undefined
     cur.forked = false
   },
-  // Codex reports cached tokens inside `input_tokens` (Claude reports them apart), bills no cache
-  // write and reports no server-tool counter.
+  // Codex reports cached tokens inside `input_tokens` (Claude reports them apart) and reports no server-tool counter.
+  // 2.1.3 F1 (review R5-2): its cache writes (`cache_write_input_tokens`, OpenAI's `cache_write_tokens`) are inside
+  // `input_tokens` too, and billed — GPT-5.6 and later at the 30-minute write rate, 1.25× input; the models before it at
+  // the input rate ("no additional cache-write charge"). The rollout carries no split by lifetime, so every write is
+  // priced at the 30-minute rate: a lower bound where a 12-hour lifetime (2.5×) was chosen.
   cacheReadsInInput: true,
-  billsCacheWrite: false,
+  cacheWritesInInput: true,
+  billsCacheWrite: true,
   billsServerTools: false,
-  cacheNote: () => t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
+  // 2.1.3 F1 (review R5-2): with writes in the row, the counterfactual subtracts what they cost — Claude's sentence,
+  // which says just that; without, no write was billed, and the sentence of its own says so.
+  cacheNote: (written) => written
+    ? t('counterfactual: cache reads at the input rate, minus what the writes cost')
+    : t('counterfactual: cache reads at the input rate (Codex bills no cache write)'),
   quota: true,
   noQuotaNote: () => null,
   retentionNote: () => null,
@@ -316,6 +340,7 @@ export const GEMINI_READ: ReadAdapter = {
   // Gemini's `promptTokenCount` includes the cached content (Google's UsageMetadata reference), its implicit cache bills
   // no write, and no server-tool counter is priced per call.
   cacheReadsInInput: true,
+  cacheWritesInInput: false,
   billsCacheWrite: false,
   billsServerTools: false,
   cacheNote: () => t('counterfactual: cache reads at the input rate (Gemini bills no cache write)'),
@@ -361,8 +386,11 @@ export function maybeAdapterFor(source: string): ReadAdapter | undefined {
 // The cache rule (2.0 §3 A1)
 // ---------------------------------------------------------------------------
 
-/** The three facts of a provider's cache rule — what every figure of fresh input, hit rate and price reads. */
-export type CacheRule = Pick<ReadAdapter, 'cacheReadsInInput' | 'billsCacheWrite' | 'billsServerTools'>
+/**
+ * The facts of a provider's cache rule — what every figure of fresh input, hit rate and price reads (four since 2.1.3:
+ * `cacheWritesInInput`, review R5-2).
+ */
+export type CacheRule = Pick<ReadAdapter, 'cacheReadsInInput' | 'cacheWritesInInput' | 'billsCacheWrite' | 'billsServerTools'>
 
 /**
  * The rule for a source this build does not know — a bucket read back from a snapshot on disk can
@@ -370,7 +398,7 @@ export type CacheRule = Pick<ReadAdapter, 'cacheReadsInInput' | 'billsCacheWrite
  * the input, every counter priced. Exactly what the figures gave such a bucket before 2.0 (each copy
  * of the rule tested for Codex and treated everything else as the plain case), so no figure moves.
  */
-const PLAIN_CACHE_RULE: CacheRule = Object.freeze({ cacheReadsInInput: false, billsCacheWrite: true, billsServerTools: true })
+const PLAIN_CACHE_RULE: CacheRule = Object.freeze({ cacheReadsInInput: false, cacheWritesInInput: false, billsCacheWrite: true, billsServerTools: true })
 
 /** The cache rule of a source — its adapter's, or the plain reading for an id this build does not know. */
 export function cacheRuleOf(source: string): CacheRule {
@@ -378,15 +406,21 @@ export function cacheRuleOf(source: string): CacheRule {
 }
 
 /**
- * Fresh input: the input tokens that are not cache reads. The one definition — the aggregator's
- * usage figure, the bar, the page and the price all read it.
+ * Fresh input: the input tokens that are neither cache reads nor (2.1.3, review R5-2) cache writes. The one
+ * definition — the aggregator's usage figure, the bar, the page and the price all read it. A provider that counts its
+ * reads inside the input has them taken out, one that counts its writes inside it (Codex) has those taken out as well
+ * — never below 0: a bucket's counters need not add up (a snapshot edited by hand, a counter read on its own).
  *
  * Total on purpose. A bucket can come back from a snapshot on disk carrying any string as its
  * source, and every view sits behind a `try`: a throw here would blank the dashboard instead of
  * stating an absence. An unknown provider gets the plain reading (`cacheRuleOf`).
  */
 export function freshInput(b: Bucket): number {
-  return cacheRuleOf(b.source).cacheReadsInInput ? Math.max(0, b.input - b.cacheRead) : b.input
+  const rule = cacheRuleOf(b.source)
+  if (!rule.cacheReadsInInput && !rule.cacheWritesInInput) return b.input
+  const reads = rule.cacheReadsInInput ? b.cacheRead : 0
+  const writes = rule.cacheWritesInInput ? b.cacheWrite : 0
+  return Math.max(0, b.input - reads - writes)
 }
 
 /**

@@ -27,6 +27,12 @@ without data produce no row at all — a spreadsheet that fills gaps with zeros 
 `hour` is the hour's start as hours since 1970-01-01 UTC (× 3600 = Unix seconds), for hour buckets only;
 it is empty for day and month rows, whose `day` is in your configured zone.
 
+`input` is the input as the program recorded it: Claude Code's without its cache reads and writes, Codex's with its cache
+reads and — since GPT-5.6 — its cache writes inside it, Gemini CLI's with its cache reads inside it. The usage of the
+JSON's `totals.usage`, as everywhere, counts each token once: fresh input, cache write and output (2.1.3: a Codex write
+was counted twice there until 2.1.2). A Codex row holds all its writes in `cacheWrite5m`: the rollout does not say a
+write's lifetime.
+
 A text cell that a spreadsheet would run as a formula — a model id, a tool name or a folder's name that starts
 with `=`, `+`, `-`, `@`, a tab or a carriage return — is written with a leading `'` (2.1.1), which Excel,
 LibreOffice and Google Sheets read as “text”; a number written out, such as `-2`, is left as it is. The CSVs

@@ -818,6 +818,12 @@ export function codexTaskStarted(ts: number): string {
 export interface CodexUsage {
   input?: number
   cached?: number
+  /**
+   * 2.1.3 F1 (review R5-2): `cache_write_input_tokens`, a part of `input` as Codex copies it from OpenAI's
+   * `input_tokens_details.cache_write_tokens` (codex-rs `TokenUsage`); written only when given, as a rollout of a
+   * build before the field has none.
+   */
+  write?: number
   output?: number
   reasoning?: number
   total: number
@@ -827,6 +833,7 @@ function usageBlock(u: CodexUsage): Record<string, number> {
   return {
     input_tokens: u.input ?? 0,
     cached_input_tokens: u.cached ?? 0,
+    ...(u.write !== undefined ? { cache_write_input_tokens: u.write } : {}),
     output_tokens: u.output ?? 0,
     reasoning_output_tokens: u.reasoning ?? 0,
     total_tokens: u.total,

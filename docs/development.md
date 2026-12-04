@@ -163,12 +163,14 @@ the views list them —, and the rest of the code asks the entry, never the prov
 directory is a recording), reads a line (`ingest`), and states its facts as fields:
 
 * **The cache rule, in one place.** `cacheReadsInInput` (Codex and Gemini CLI report cache reads inside their input,
-  Claude Code beside it), `billsCacheWrite` (Claude only), `billsServerTools` (Claude's web search, priced per call)
-  and `cacheNote()`, the cache economy's sentence. `freshInput(b)` and `cacheHitParts(b)` are derived from them in
+  Claude Code beside it), `cacheWritesInInput` (since 2.1.3: Codex reports its cache writes inside its input too —
+  OpenAI's `cache_write_tokens`), `billsCacheWrite` (Claude, and Codex since 2.1.3), `billsServerTools` (Claude's web
+  search, priced per call) and `cacheNote()`, the cache economy's sentence. `freshInput(b)` and `cacheHitParts(b)` are derived from them in
   the registry, and the aggregator's billable figure, the bar's composition line, the statistics' hit rate and
   `costWith`'s price all read those two — where until 2.0 four of them compared the id with `'codex'`.
   `test/cacheRule.test.ts` holds the move to the four old copies on every bucket of the test worlds and a grid of edge
-  buckets, and `test/adapters.test.ts` gives a synthetic third rule to Claude's entry for one call and finds Codex's
+  buckets — a Codex bucket since 2.1.3 to Codex's reading with its writes, and one Codex response with cache writes
+  through the Summary, the Models table, the export and the status bar —, and `test/adapters.test.ts` gives a synthetic third rule to Claude's entry for one call and finds Codex's
   figures in all four places.
 * **What a provider has.** `quota` (Gemini CLI has none: `QUOTA_SOURCES`, the providers with a quota, is what every
   loop that polls, reads, persists or alerts iterates — a test pins that list of loops), `noQuotaNote()` and

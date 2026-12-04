@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setBundle, setLang, setLocale } from '../src/i18n'
 import { SOURCES, SOURCE_TITLE } from '../src/adapters'
-import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICE_SOURCE_PAGES } from '../src/prices'
+import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICES_RECHECKED, PRICE_SOURCE_PAGES } from '../src/prices'
 import { Bucket, emptyBucket } from '../src/types'
 
 const cfg = makeConfig()
@@ -707,7 +707,13 @@ test('1.11 C4: pricing names every provider\'s later-checked rows and the source
   // never the day a promotional rate ends; three hosts → four, Google's ai.google.dev — 2.0 §3 B3 rule 5).
   const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
   assert.equal(gemini.length, 11)
-  assert.deepEqual(j.pricing.checked_later, [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }, ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED }))])
+  // 2.1.3 F1 (review round 3, pinned and changed: the rows read again on PRICES_RECHECKED stand among them, in the table's
+  // order, each with that day).
+  const rechecked = Object.keys(PRICES).filter((m) => PRICES[m][0].from === PRICES_RECHECKED)
+  assert.ok(rechecked.length > 0)
+  assert.deepEqual(j.pricing.checked_later.filter((r: { checked: string }) => r.checked !== PRICES_RECHECKED),
+    [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }, ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED }))])
+  assert.deepEqual(j.pricing.checked_later.filter((r: { checked: string }) => r.checked === PRICES_RECHECKED).map((r: { model: string }) => r.model), rechecked)
   assert.deepEqual(j.pricing.sources, SOURCES.flatMap((s) => [...PRICE_SOURCE_PAGES[s]]))
   assert.deepEqual(j.pricing.sources, ['docs.claude.com', 'platform.claude.com', 'developers.openai.com', 'ai.google.dev'])
   for (const host of j.pricing.sources) assert.match(host, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'a host name, never a URL or a path')

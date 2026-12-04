@@ -131,20 +131,28 @@ test('a cache that is written and never read shows a negative saving', () => {
   assert.match(rows[0].note, /counterfactual/)
 })
 
-test('cache reads that beat their write cost show a positive saving, Codex without a write term', () => {
+// 2.1.3 F1 (review R5-2, pinned and changed: "Codex without a write term" → Codex's cache writes are a part of its input
+// and billed, so its row subtracts what they cost, as Claude's does, and says so; a Codex row without a write keeps its
+// own sentence).
+test('cache reads that beat their write cost show a positive saving, Codex\'s writes subtracted as Claude\'s are', () => {
   const claude = single({ input: 1000, cacheWrite: 1000, cacheRead: 500_000, output: 100, requests: 1 })
   const saved = cacheEconomy(ctxOf(claude, { sources: ['claude'] }), range('today'))[0]
   assert.match(saved.savedUsd, /^~\$/)
-  const codexAgg = Aggregator.fromSnapshot({
+  const codexOf = (cacheWrite: number): Aggregator => Aggregator.fromSnapshot({
     version: 5,
-    buckets: [{ ...emptyBucket('codex', 'gpt-5.3-codex', false, 'standard', 'd', null, TODAY), input: 10_000, cacheRead: 8_000, cacheWrite: 4_000, output: 500, requests: 1 }],
+    buckets: [{ ...emptyBucket('codex', 'gpt-5.3-codex', false, 'standard', 'd', null, TODAY), input: 100_000, cacheRead: 80_000, cacheWrite, output: 500, requests: 1 }],
     cursors: {}, pending: {}, sessions: {}, attribution: 'none',
     rollup: { lastRun: 0, hourRetentionDays: 0, retentionDays: 0 }, firstIngest: NOW,
   }, 'none')
-  const codex = cacheEconomy(ctxOf(codexAgg, { sources: ['codex'] }), range('today'))[0]
-  // No write term: the saving is exactly the read discount, so it cannot go negative here.
-  assert.match(codex.savedUsd, /^~\$/)
-  assert.match(codex.note, /no cache write/)
+  const codex = cacheEconomy(ctxOf(codexOf(4_000), { sources: ['codex'] }), range('today'))[0]
+  // The read discount, 80,000 × ($1.75 − $0.175), less the 4,000 written tokens at gpt-5.3-codex's write rate — its
+  // input rate: $0.126 − $0.007.
+  assert.equal(codex.savedUsd, '~$0.12')
+  assert.match(codex.note, /minus what the writes cost/)
+  // Without a write: the read discount alone, and the sentence that no write was billed.
+  const plain = cacheEconomy(ctxOf(codexOf(0), { sources: ['codex'] }), range('today'))[0]
+  assert.equal(plain.savedUsd, '~$0.13')
+  assert.match(plain.note, /no cache write/)
 })
 
 test('the cache-economy note is the provider\'s own sentence, asked of its adapter (2.0 §3 A1)', () => {

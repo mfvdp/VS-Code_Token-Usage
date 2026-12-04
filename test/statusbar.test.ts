@@ -760,7 +760,8 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
   // 2.0 P6 (pinned and changed: the summary scope `both` sums every provider since 2.0 P3, so its line names the three
   // providers' later rows and pages — Gemini's eleven rows of GEMINI_CHECKED and ai.google.dev, 2.0 §3 B3 rule 5).
   const ALL: Source[] = ['claude', 'codex', 'gemini']
-  assert.ok(line3().includes('checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
+  // 2.1.3 F1 (review round 3, pinned and changed: the Codex rows read again on 2026-12-04, folded).
+  assert.ok(line3().includes('checked later: claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01).') && line3().includes('developers.openai.com, ai.google.dev._'), line3())
   function line3(): string { return line(ALL, false) }
   function line(sources: Source[], custom: boolean): string {
     const l = later(sources)
@@ -776,10 +777,11 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
   }
   for (const explain of [false, true]) {
     const c = cfg({ 'tokenPace.tooltipExplanations': explain })
-    // The quota item: its own provider's days and pages — a Codex card names no Claude row.
+    // The quota item: its own provider's days and pages — a Codex card names no Claude row (2.1.3 F1, pinned and
+    // changed: it names its own rows read later, the Codex rows of 2026-12-04, and no other).
     once(quotaTooltip(state(), makeContext(input({ cfg: c }))), line(['claude'], false))
     once(quotaTooltip(state({ source: 'codex' }), makeContext(input({ cfg: c }))), line(['codex'], false))
-    assert.equal(quotaTooltip(state({ source: 'codex' }), makeContext(input({ cfg: c }))).includes('checked later'), false)
+    assert.equal(quotaTooltip(state({ source: 'codex' }), makeContext(input({ cfg: c }))).includes('claude-'), false)
     // The tokens and cost items: the providers of summary.scope.
     once(tokenTooltip(makeContext(input({ cfg: c })), 'cost'), line(ALL, false))
     once(tokenTooltip(makeContext(input({ cfg: cfg({ 'tokenPace.tooltipExplanations': explain, 'tokenPace.summary.scope': 'codex' }) })), 'tokens'), line(['codex'], false))
@@ -806,7 +808,8 @@ test('1.11 C2: every tooltip with a cost table says under it when the prices wer
     const tip = quotaTooltip(state(), makeContext(input()))
     assert.ok(tip.includes(`_Preise mit Stand ${PRICES_AS_OF}; später geprüft: claude-opus-5-5 (2026-09-24). Preisquellen: docs.claude.com, platform.claude.com._`), tip)
     const mine = tokenTooltip(makeContext(input({ cfg: cfg({ 'tokenPace.pricing.multiplier': 0.8, 'tokenPace.summary.scope': 'codex' }) })), 'cost')
-    assert.ok(mine.includes(`_Preise mit Stand ${PRICES_AS_OF} · Ihre konfigurierten Sätze. Preisquellen: developers.openai.com._`), mine)
+    // 2.1.3 F1 (pinned and changed: the Codex rows read again on 2026-12-04 are named — folded, in German words).
+    assert.ok(mine.includes(`_Preise mit Stand ${PRICES_AS_OF}; später geprüft: 5 Codex-Modelle (2026-12-04) · Ihre konfigurierten Sätze. Preisquellen: developers.openai.com._`), mine)
   } finally {
     setBundle(undefined)
   }

@@ -63,6 +63,29 @@ test('cumulative totals: only the positive increase counts, duplicates and drops
   assert.equal(agg.firstIngest, T0 + 10_000)
 })
 
+test('2.1.3 F1 (review R5-2): cache_write_input_tokens is read as the cache write — a part of the input, so the usage counts each written token once; a rollout without the field writes nothing; a snapshot keeps the raw figures and the usage follows the rule as read', () => {
+  const { billable } = require('../src/agg') as typeof import('../src/agg')
+  const agg = new Aggregator()
+  const cur = cursor()
+  feed(agg, cur, [
+    codexMeta({ ts: T0 }),
+    codexTurnContext(T0, 'gpt-5.6-terra'),
+    // codex-rs parses_cache_write_token_usage: input 100 = cached 40 + cache_write 60, output 10, total 110.
+    codexTokenCount({ ts: T0 + 10_000, total: { input: 100, cached: 40, write: 60, output: 10, total: 110 } }),
+    // A build before the field: no cache_write_input_tokens on the line.
+    codexTokenCount({ ts: T0 + 20_000, total: { input: 300, cached: 140, output: 30, total: 330 }, last: { input: 200, cached: 100, output: 20, total: 220 } }),
+  ])
+  const [b] = agg.all()
+  assert.deepEqual([b.input, b.cacheRead, b.cacheWrite, b.cacheWrite1h, b.output, b.requests], [300, 140, 60, 0, 30, 2])
+  // input − cached − written + written + output: (300 − 140 − 60) + 60 + 30; 2.1.2 said 250, the 60 written twice.
+  assert.equal(billable(b), 190)
+  // The snapshot holds the raw figures; a bucket a 2.1.2 snapshot stored reads with the rule of this build.
+  const back = Aggregator.fromSnapshot(JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot)
+  const [r] = back.all()
+  assert.deepEqual([r.input, r.cacheRead, r.cacheWrite, r.output], [300, 140, 60, 30])
+  assert.equal(billable(r), 190)
+})
+
 test('first real event inherits its baseline: total − last is context, not usage', () => {
   const agg = new Aggregator()
   const cur = cursor()

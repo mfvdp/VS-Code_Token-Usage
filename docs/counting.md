@@ -24,7 +24,9 @@ Three traps that make naive evaluations wrong:
   `session_meta.forked_from_id` (and `thread_source: "subagent"`); the preferred end-of-replay
   marker is the first `task_started` event, with a 2-second timestamp heuristic as the fallback
   for rollouts written by versions that do not persist that marker. `total_token_usage` is
-  cumulative, so only the positive increase over the previous event counts.
+  cumulative, so only the positive increase over the previous event counts. Its `input_tokens` holds the cache reads
+  (`cached_input_tokens`) and, since GPT-5.6, the cache writes (`cache_write_input_tokens`): fresh input is the input
+  less both, so each token is counted once — until 2.1.3 a written token was counted twice, in the input and as a write.
 * **Time zone.** Codex rollouts are UTC. Day boundaries are formed in local time, through `Intl`
   rather than a fixed offset — a fixed offset is wrong twice a year and would silently move
   usage between days. `tokenPace.timezone` and `tokenPace.dayBoundaryHour` (`4` books work

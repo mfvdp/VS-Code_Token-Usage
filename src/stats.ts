@@ -1459,7 +1459,8 @@ function cacheSavingOf(b: Bucket, ctx: StatsCtx, actualUsd: number): number {
  * The saving is counterfactual: it compares the cache reads against what the same tokens
  * would have cost as fresh input, minus what was paid to write the cache. It can be
  * negative — a cache that is written and never read is a surcharge, and that is exactly the
- * case worth seeing. Codex has no separate write rate, so it has no write term.
+ * case worth seeing. Gemini CLI bills no write, so it has no write term; since 2.1.3 (review R5-2) Codex has one —
+ * its writes are priced, and taken out of its fresh input (`cacheWritesInInput`), as Claude's are counted beside it.
  */
 export function cacheEconomy(ctx: StatsCtx, range: DayRange): CacheEconomyRow[] {
   const out: CacheEconomyRow[] = []
@@ -1470,7 +1471,9 @@ export function cacheEconomy(ctx: StatsCtx, range: DayRange): CacheEconomyRow[] 
     let cost = 0
     let priced = 0
     let unpricedTokens = 0
+    let written = false
     for (const b of list) {
+      if (b.cacheWrite > 0) written = true
       const c = costOfBucketOn(b, ctx)
       // A fast-mode bucket whose model has no published fast rate comes back `unpriced`,
       // not null. Its tokens are known and its price is not, so it belongs on the unpriced
@@ -1491,8 +1494,9 @@ export function cacheEconomy(ctx: StatsCtx, range: DayRange): CacheEconomyRow[] 
       hitValue: hit.den > 0 ? (hit.num / hit.den) * 100 : null,
       savedUsd: ctx.showCost ? savedText : '–',
       blendedPerM: ctx.showCost ? ratePerM(cost, priced) : '–',
-      // 2.0 §3 A1: the provider's own sentence — what its cache rule does and does not bill.
-      note: adapterFor(source).cacheNote(),
+      // 2.0 §3 A1: the provider's own sentence — what its cache rule does and does not bill (2.1.3 F1, review R5-2:
+      // whether the row has writes to subtract).
+      note: adapterFor(source).cacheNote(written),
       partial: unpricedTokens > 0,
     })
   }

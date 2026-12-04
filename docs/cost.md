@@ -19,14 +19,16 @@ legacy Anthropic rows (Claude 4.x and 3.x) come from an earlier check of the sam
 13 August 2026, and the **Claude Opus 5.5** row from a check of Anthropic's pricing page on
 **24 September 2026** ([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing)).
 The **Gemini** rows (2.0) come from a check of Google's Gemini Developer API pricing page on
-**1 October 2026** ([ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing)).
+**1 October 2026** ([ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing)). The **OpenAI** page and its
+prompt-caching guide were read again on **4 December 2026** (2.1.3): a row whose figures changed that day has a rule
+from it, and the rule before it ends that day, so a day before the check keeps the figures the table held for it.
 Every rule carries the day it was read and names the page it was read from — `docs.claude.com`,
 `platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
 so a rate never applies retroactively without saying so: a bucket from a day no rule covers is
 priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
 single figure — that mark would stand on most of the history before a row's first check — but names the days the
 prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01).`, where
+days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where
 more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
 and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
 view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
@@ -50,8 +52,18 @@ Opus 5.5's rates, the newest priced Opus.
   is overridden where it is not universal: Fable 5.1 and Mythos 5.1 read cache at a flat
   $0.25/MTok (0.025×), and deriving it from the multiple would overstate cache-heavy usage
   fourfold; Opus 5.5 reads it at $0.20/MTok (0.05×).
-* **OpenAI**: the cached-read rate is stated separately, cache writes are not charged, and
-  `input_tokens` already includes the cached tokens — counting both would pay for them twice.
+* **OpenAI**: the cached-read rate is stated separately, and `input_tokens` already includes the cached tokens —
+  counting both would pay for them twice. Since 2.1.3 it includes the cache writes too, as OpenAI's prompt-caching
+  guide says (*input tokens use the uncached-input, cached-input, or cache-write rate*) and Codex copies them into its
+  rollout (`cache_write_input_tokens`): a written token is counted once, as a write, and fresh input is the input less
+  the cache reads and the writes. **GPT-5.6 and later** bill a write at the page's *30m write* rate, 1.25× input;
+  the rollout does not say a write's lifetime, so a write with the 12-hour lifetime (2.5×) is priced at the 30-minute
+  rate too, and such a cost is a lower bound. The models before GPT-5.6 have *no additional cache-write charge*: a
+  write of theirs costs the input rate. Every Codex write is shown under *Write 5m* (the export's `cacheWrite5m`).
+  Until 2.1.2 a write was counted twice in the usage — once in the input, once as a write — and priced at the input
+  rate: a response of 100,000 input tokens, 40,000 of them read from the cache and 60,000 written, and 10,000 output
+  tokens showed a usage of 130,000 instead of 70,000 and, on GPT-5.6 Terra, $0.248 instead of $0.278. The write rates
+  were read on 4 December 2026; a day before it keeps the figures the table held then, a write at the input rate.
 * **Google (Gemini CLI, 2.0)**: as for OpenAI, the cached-input rate (the page's *Context caching price*) is stated
   separately, no cache write is charged per token, and a response's prompt count already includes its cached tokens.
   Output is priced *including thinking tokens*, as the page says. The rows are the page's *Standard* paid rates per

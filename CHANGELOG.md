@@ -21,6 +21,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   that had written nothing for more than seven days while its run went on, and so disagreed with the data quality's
   *Agent entries, last 7 days*. It counts only the agents active within the seven days; the tree still shows the run's
   earlier agents.
+* With GPT-5.6 and later, Codex counted every token written to the prompt cache twice — in its input and again as a
+  cache write — in the status bar's Σ, the dashboard's usage, the sessions and the exports' usage, and priced it at the
+  input rate. A written token is counted once now, as a cache write, and priced at the model's 30-minute write rate
+  (1.25× input; the rollout does not say a write's lifetime, so a 12-hour write's cost is a lower bound): a response of
+  100,000 input tokens, 40,000 of them read from the cache and 60,000 written, and 10,000 output tokens shows a usage of
+  70,000 instead of 130,000 and, on GPT-5.6 Terra, an API cost of $0.278 instead of $0.248. The stored history shows the
+  corrected usage at once; a day before 4 December 2026 keeps its writes at the input rate. The cache economy's Codex
+  row subtracts what the writes cost, as Claude Code's does, and says so.
 
 ### Changed
 
@@ -31,6 +39,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   transcript has gone on to another reply only up to the newest 256 (it kept up to 4000 of every kind). On a synthetic
   history of 6000 replies the file went from 1.8 MB to 0.36 MB, and writing it from about 8 ms to about 1 ms; after a
   first reading of 2,000 transcripts and a restart, from 3.3 MB to 2.2 MB.
+* Prices: the OpenAI table was read again on 4 December 2026. GPT-5.6 Sol costs $5 per million input tokens, $0.50
+  cached and $30 output (it was $4 / $0.40 / $20); GPT-5.6 Sol, Terra, Luna and Cyber and GPT-6 Astra bill a cache write
+  at their 30-minute write rate. The dashboard's footnote names these rows with that day.
 
 ### Internal
 
@@ -89,6 +100,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   on to another reply (`PendingTable.settled`, at most 256; per transcript the last id read, in memory only, by the
   record's key). Nothing is added to the snapshot; a restore and a carry read it in order. Five tests of the 4000 cap
   write their filler replies one per transcript (pinned and changed), so the cap is still what they hold.
+* Review round 3 (F1, R5-2): the registry's cache rule has a fourth fact, `cacheWritesInInput` (Codex), and Codex's
+  `billsCacheWrite` is true: `freshInput` leaves the writes out, and `billable`, the composition line, the blended rate
+  and the price follow from it. `openai()` takes the 30-minute write rate (the input rate where the page states none);
+  `PRICES_RECHECKED` dates the rules read on 4 December 2026. test/cacheRule.test.ts holds a Codex bucket to the new
+  reading and a Claude or Gemini CLI bucket to the old copies, and one Codex response with cache writes through the
+  Summary, the Models table, the export and the status bar.
 
 ## 2.1.2 — <date set at publish>
 

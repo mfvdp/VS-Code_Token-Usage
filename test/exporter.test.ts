@@ -19,6 +19,8 @@ import { projectKeyOf, slugOf } from '../src/project'
 import { claudeLine, codexMeta, codexTokenCount, codexTurnContext } from './fixtures/helpers'
 import { toolAgg } from './helpers/toolAgg'
 import { readFileSync } from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
 import { join } from 'node:path'
 import { setBundle, setLang, setLocale } from '../src/i18n'
 import { SOURCES, SOURCE_TITLE } from '../src/adapters'
@@ -1132,4 +1134,22 @@ test('2.1.1 audit A4-8: the CSV and the JSON agree on the lower bound — an unp
   assert.deepEqual(lower([]), ['', false])
   assert.deepEqual(lower([unknown({ cacheRead: 900_000, requests: 1 })]), ['lowerBound', true])
   assert.deepEqual(lower([unknown({ requests: 1 })]), ['', false])
+})
+
+test('2.1.3 R4-4: a quota card\'s reason naming a path in the home directory reaches the card, the clipboard summary and the markdown document as ~/… — the failed attempt\'s sentence too', () => {
+  const home = os.homedir()
+  const file = path.join(home, '.cache', 'claude-usage', 'state.json')
+  const missing = state('claude', { ok: false, windows: [], problem: `No quota file at ${file}`, problemKind: 'noFile' })
+  const failed = state('codex', {
+    fetchedAt: Math.round((NOW - 2 * 3_600_000) / 1000), nextAttemptAt: NOW + 72 * 60_000,
+    lastFailure: { at: NOW - 20 * 60_000, problem: `app-server said: cannot read ${path.join(home, '.codex', 'auth.json')}`, kind: 'unknown' },
+  })
+  const vm = buildViewModel(makeInput({ quotas: [missing, failed] }))
+  const tilde = `~${path.sep}.cache${path.sep}claude-usage${path.sep}state.json`
+  assert.equal(vm.quotas[0].problem, `No quota file at ${tilde}`)
+  assert.ok(vm.quotas[1].lastFailure?.includes(`~${path.sep}.codex`), vm.quotas[1].lastFailure ?? '')
+  for (const [what, text] of [['summary', toMarkdownSummary(vm)], ['markdown document', markdownDocument(vm)], ['view model', JSON.stringify(vm)]] as const) {
+    assert.equal(text.includes(home), false, `${what} names the home directory`)
+  }
+  assert.ok(toMarkdownSummary(vm).includes(`> ⚠ No quota file at ${tilde}`), toMarkdownSummary(vm))
 })

@@ -57,6 +57,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   history* in the leading window it put every deleted reading back, and with a shorter `tokenPace.quotaHistoryDays` in
   its workspace it cut the readings of every window to that length for good. Only the window that fetches writes the
   quota history now, on its way out as every five minutes.
+* *Copy Usage Summary* pasted a quota card's reason as it stood — before any quota source exists that is *No quota
+  file at* and the full path of the cache file, your home directory and account name in it. The card, the summary and
+  the markdown view print the home directory as `~` now, as *Copy Diagnostics* does.
 
 ### Security
 
@@ -191,6 +194,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   when there is none) set on the temp file against the umask, and its backups through `writeBackup` (0600, the older
   `<file>.token-pace-backup-*` files removed, a real file only); a failed write removes its temp file. Two tests of
   test/bridge.test.ts read the modes back under a umask of 022 (skipped on win32) and count the backups.
+* Review round 3 (F4, R4-4): the view model passes a quota card's `problem` and `lastFailure` through `scrubHome`
+  (src/diagnostics.ts) with the home directory, once, so the page, the summary and the markdown document follow;
+  test/exporter.test.ts holds a reason and a failed attempt naming files in the home directory to `~` in all three.
 
 ## 2.1.2 — <date set at publish>
 

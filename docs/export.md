@@ -178,7 +178,10 @@ line while no project chip is pressed —, and while a project chip is pressed i
 projects' and its heading ends `· project filter: p:8f31c0a4e2b1` (the folder's name with `basename`). The
 message after the copy names what the clipboard carries: *Token Pace: usage summary copied as markdown (model
 names included).*, and with attribution on *Token Pace: usage summary copied as markdown (model names and project
-labels included).* The CSV and JSON exports and *Copy Diagnostics* follow
+labels included).* A quota card's reason that names a file in your home directory — *No quota file at …*, the
+usual one before any quota source exists — is printed with `~` for the home directory (since 2.1.3; it carried the
+full path, your account name with it), on the card and in the markdown view as well, as *Copy Diagnostics* has always
+printed it. The CSV and JSON exports and *Copy Diagnostics* follow
 neither the switch nor the chips: the exports write every provider's and every project's rows of the range.
 
 **Copy Diagnostics** builds a report from a field **allow-list**, not by dumping and redacting.

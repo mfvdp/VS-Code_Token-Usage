@@ -10,8 +10,11 @@
  * opinion waiting to happen.
  *
  * Pure by contract: no vscode, no fs, no clock of its own — `now` comes in as a parameter,
- * so the whole model is reproducible in a test.
+ * so the whole model is reproducible in a test. (2.1.3 R4-4: the one thing it asks the environment is the home
+ * directory, to print it as `~` in a quota card's reason.)
  */
+
+import * as os from 'os'
 
 import { QUOTA_SOURCES, SOURCES, USAGE_PAGE, adapterFor, hasStatusLineSource } from './adapters'
 import { AGENT_RETENTION_DAYS, AgentTreeVm, HookEntry, MAX_AGENT_MORE, MAX_MORE_PAGES } from './agentTree'
@@ -26,6 +29,7 @@ import {
   Config, contextNote, DashboardSection, PlanSource, planNameOf, planText, readPaceConfig,
   readTimeConfig,
 } from './config'
+import { scrubHome } from './diagnostics'
 import { digest } from './digest'
 import { listOf, locale, t } from './i18n'
 import {
@@ -1337,6 +1341,15 @@ export interface SparkVm {
 }
 
 /** Longer than this without a reading is a hole in the coverage, not a flat line. */
+/** 2.1.3 R4-4: the home directory in a card's reason, as `~` — the rule of the diagnostics report (`scrubHome`). */
+function homeScrubbed(text: string): string {
+  return scrubHome(text, os.homedir())
+}
+
+function nullableScrubbed(text: string | null): string | null {
+  return text === null ? null : homeScrubbed(text)
+}
+
 const GAP_MIN_MS = 90 * 60_000
 /** The forecast list counts gaps over the last day — the text beside it says so. */
 const GAP_COUNT_MS = 24 * 60 * 60_000
@@ -1893,10 +1906,12 @@ function quotaCard(
     planType: plan?.name ?? null,
     planSource: plan?.from ?? null,
     planText: planText(plan),
-    problem: q.ok ? null : (q.problem ?? t('unavailable')),
+    // 2.1.3 R4-4: a reason may name a path in the home directory ('No quota file at /home/<account>/…') or carry the
+    // Codex app-server's free text; every view, the clipboard summary and the markdown document print it as `~/…`.
+    problem: q.ok ? null : homeScrubbed(q.problem ?? t('unavailable')),
     problemKind: q.ok ? null : (q.problemKind ?? 'unknown'),
     problemAction: q.ok ? null : (problemActions()[q.problemKind ?? 'unknown'] ?? null),
-    lastFailure: q.ok ? lastFailureText(q, now, tcfg) : null,
+    lastFailure: q.ok ? nullableScrubbed(lastFailureText(q, now, tcfg)) : null,
     ageText: ageText(q.fetchedAt, now),
     stale: age !== null && age > cfg.staleAfterMinutes,
     // The word for it, not the id: 'statusline' between two German fragments is the card

@@ -13856,3 +13856,22 @@ test('2.0 P8 (§3 B12 rules 4, 7): a card without a quota draws its words escape
   assert.equal(/\.(noquota|retention)\b[^{]*\{/.test(STYLE), false)
   assert.match(STYLE, /\n\.meta \{ color: var\(--dim\); font-size: 11px; \}\n/)
 })
+
+test('2.1.3 R6-4: a calendar period with unpriced usage carries the totals rows\' ⚠, and so does the month projection made from it', () => {
+  const period = { label: 'p', usage: '1K', cost: '~$1', requests: '1', activeDays: 1, avgPerDay: '1K', costPartial: false }
+  const vm = (partial: boolean): Record<string, unknown> => tokensVm({
+    showCost: true,
+    calendar: {
+      thisWeek: { ...period, label: 'w', costPartial: partial },
+      thisMonth: { ...period, label: 'm', costPartial: partial, projection: '~$9', projectionBasis: 'so far' },
+      lastMonth: period,
+      year: { ...period, label: 'y', costPartial: partial },
+    },
+  })
+  const mark = ' <span title="some models have no price on file">⚠</span>'
+  const h = render('sTokens()', vm(true))
+  assert.equal(h.split('~$1' + mark + '</td>').length - 1, 3, h)
+  assert.ok(h.includes('month projection ~$9' + mark + ' · so far'), h)
+  const plain = render('sTokens()', vm(false))
+  assert.equal(plain.includes('⚠'), false, plain)
+})

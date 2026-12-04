@@ -1741,3 +1741,45 @@ test('2.1.3 R6-3: a rolled-up month in the heatmap\'s year is no day — no peak
   assert.equal(cells.get('2026-07-15')?.text, '2026-07-15: no usage', 'a watched day of a month with no roll-up')
   assert.equal(cells.get('2026-04-30')?.text, '2026-04-30: no usage')
 })
+
+test('2.1.3 R6-4: the cost heatmap — a day used only with a model without a price reads "–", not "no usage", and stays in the streak; a partly priced day carries ⚠', () => {
+  const day = (d: string, model: string, output: number): Bucket => ({
+    ...emptyBucket('claude', model, false, 'standard', 'd', null, d), input: 5_000, output, requests: 1, outputFinal: 1,
+  })
+  const d1 = addDays(TODAY, -2)
+  const d2 = addDays(TODAY, -1)
+  const buckets = [
+    day(d1, 'claude-opus-4-6', 20_000),
+    // An unknown model under the strict rule: no price on file.
+    day(d2, 'claude-r64-unpriced', 20_000),
+    day(TODAY, 'claude-opus-4-6', 10_000),
+    day(TODAY, 'claude-r64-unpriced', 10_000),
+  ]
+  const ctx = ctxOf(fromBuckets(buckets))
+  const h = heatmap(ctx, 'cost', '2026-07-01')
+  const cells = new Map(h.weeks.flatMap((w) => w.days).map((x) => [x.day, x]))
+  assert.match(String(cells.get(d1)?.text), new RegExp(`^${d1}: ~\\$\\d+\\.\\d\\d$`))
+  assert.equal(cells.get(d2)?.text, `${d2}: –`)
+  assert.match(String(cells.get(TODAY)?.text), new RegExp(`^${TODAY}: ~\\$\\d+\\.\\d\\d ⚠$`))
+  assert.equal(h.activeDays, 3, 'every day with usage is active, priced or not')
+  assert.equal(h.streak, 3)
+  assert.equal(h.longestStreak, 3)
+  assert.equal(h.peakDay?.day, d1)
+  // The usage metric is unchanged by the prices.
+  const u = heatmap(ctx, 'usage', '2026-07-01')
+  assert.deepEqual([u.activeDays, u.streak], [3, 3])
+  assert.equal(new Map(u.weeks.flatMap((w) => w.days).map((x) => [x.day, x.text])).get(d2), `${d2}: 25K`)
+})
+
+test('2.1.3 R6-4: a calendar period with unpriced usage is marked a lower bound, as the totals rows are; a priced one is not', () => {
+  const day = (d: string, model: string): Bucket => ({
+    ...emptyBucket('claude', model, false, 'standard', 'd', null, d), input: 5_000, output: 20_000, requests: 1, outputFinal: 1,
+  })
+  const priced = calendar(ctxOf(fromBuckets([day(TODAY, 'claude-opus-4-6')])))
+  assert.deepEqual([priced.thisWeek.costPartial, priced.thisMonth.costPartial, priced.year.costPartial], [false, false, false])
+  const mixed = calendar(ctxOf(fromBuckets([day(TODAY, 'claude-opus-4-6'), day(TODAY, 'claude-r64-unpriced')])))
+  assert.deepEqual([mixed.thisWeek.costPartial, mixed.thisMonth.costPartial, mixed.year.costPartial, mixed.lastMonth.costPartial],
+    [true, true, true, false])
+  const off = calendar(ctxOf(fromBuckets([day(TODAY, 'claude-r64-unpriced')]), { showCost: false }))
+  assert.equal(off.thisWeek.costPartial, false, 'no cost shown, no mark')
+})

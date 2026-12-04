@@ -134,7 +134,9 @@ every fourth date in a 420 px sidebar, every seventh and every eighth at 260 px)
 still in its tooltip — and fitted again when the sidebar is resized and when a folded chart section is
 opened. The cost line, when switched on, runs through the column centres over a halo in the page
 background, with a dot per column, on its own axis.
-The heatmap switches between `usage` and `cost`; the hour profile between local time and UTC.
+The heatmap switches between `usage` and `cost`; the hour profile between local time and UTC. Under `cost` a day is
+active by its usage, as under `usage`: a day used only with a model without a price on file reads `–`, not *no usage*,
+and a day with such usage beside priced usage carries `⚠` — its cost is a lower bound (2.1.3).
 
 **Main sessions and subagents.** The `subagents` chip beside the metric selector splits every
 column by who wrote the tokens instead of by model: two bands per provider, `Claude Code · main
@@ -249,7 +251,9 @@ arrow therefore never has to be read twice.
 **Calendar periods and the month projection.** This week, this month, last month and this year,
 each with usage, cost, requests, active days and Avg/day. The month projection extrapolates the
 cost per *elapsed* day over the days left and shows its derivation
-(`so far $41.20 · Avg $2.06/day · 11 days left`). Below five active days it stays silent.
+(`so far $41.20 · Avg $2.06/day · 11 days left`). Below five active days it stays silent. A period with usage
+that has no price on file carries the totals rows' `⚠` beside its cost — the cost is a lower bound —, and so does the
+projection made from it (2.1.3).
 
 **Plan factor.** With `tokenPace.planPriceUsd` set (`{"claude": 100, "codex": 20}`; since 2.0 `gemini` too, for a
 Google AI plan), one line

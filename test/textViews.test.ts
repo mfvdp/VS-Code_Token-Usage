@@ -2724,3 +2724,16 @@ test('1.15 A5: the Quick Pick\'s card row and the markdown document print the qu
   // The Codex row of the same model (fresh) has no note.
   assert.equal(quickPickItems(auto).find((i) => i.label === 'Codex')?.detail, undefined)
 })
+
+test('2.1.3 R6-4: the markdown calendar marks a period with unpriced usage, and the month projection, with ⚠', () => {
+  const vm = buildViewModel(makeInput())
+  const c = vm.calendar
+  c.thisWeek = { ...c.thisWeek, cost: '~$1.00', costPartial: true }
+  c.thisMonth = { ...c.thisMonth, cost: '~$2.00', costPartial: true, projection: '~$9.00', projectionBasis: 'basis' }
+  c.lastMonth = { ...c.lastMonth, cost: '~$3.00', costPartial: false }
+  const md = markdownDocument(vm)
+  assert.ok(md.includes('| ~$1.00 ⚠ |'), md)
+  assert.ok(md.includes('| ~$2.00 ⚠ |'), md)
+  assert.ok(md.includes('| ~$3.00 |'), md)
+  assert.ok(md.includes('Month projection: ~$9.00 ⚠ — basis'), md)
+})

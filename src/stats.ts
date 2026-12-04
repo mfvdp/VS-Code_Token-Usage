@@ -241,6 +241,11 @@ export interface PeriodRow {
   requests: string
   activeDays: number
   avgPerDay: string
+  /**
+   * 2.1.3 R6-4: part of the period's usage has no price on file (the totals rows' rule, `TotalRow.costPartial`), so `cost`
+   * — and the month's projection — is a lower bound; the views mark it with ⚠.
+   */
+  costPartial: boolean
 }
 
 export interface CompositionPart {
@@ -1103,6 +1108,8 @@ interface RangeFacts {
   activeDays: number
   /** 2.1.1 audit A4-2: the usage of those days alone — the average per active day's numerator; `usage` keeps the month buckets. */
   dayUsage: number
+  /** 2.1.3 R6-4: a bucket with usage had no price (unknown model, fast or long-context rate unknown) — `cost` is a lower bound. */
+  unpriced: boolean
 }
 
 function factsFor(ctx: StatsCtx, from: string, to: string, source?: Source): RangeFacts {
@@ -1110,6 +1117,7 @@ function factsFor(ctx: StatsCtx, from: string, to: string, source?: Source): Ran
   let dayUsage = 0
   let cost = 0
   let requests = 0
+  let unpriced = false
   const active = new Set<string>()
   const list = bucketsIn(ctx, from, to, source)
   for (const b of list) {
@@ -1122,8 +1130,10 @@ function factsFor(ctx: StatsCtx, from: string, to: string, source?: Source): Ran
     requests += b.requests
     const c = costOfBucketOn(b, ctx)
     if (c && !c.unpriced) cost += c.usd
+    // The totals rows' rule (`Aggregator.cost`'s unpriced tokens): billable tokens without a price.
+    else if (n > 0) unpriced = true
   }
-  return { usage, cost, requests, hit: sumParts(list), activeDays: active.size, dayUsage }
+  return { usage, cost, requests, hit: sumParts(list), activeDays: active.size, dayUsage, unpriced }
 }
 
 /**
@@ -1531,6 +1541,7 @@ function periodRow(ctx: StatsCtx, label: string, from: string, to: string): Peri
     requests: tokens(f.requests),
     activeDays: f.activeDays,
     avgPerDay: f.activeDays > 0 ? compact(f.dayUsage / f.activeDays) : '–',
+    costPartial: ctx.showCost && f.unpriced,
   }
 }
 
@@ -2119,17 +2130,19 @@ function levelsOf(values: number[]): number[] {
 /**
  * 2.1.3 R6-3: the heatmap's figures per day, from the day and hour buckets alone — a rolled-up month bucket names no day
  * (`Aggregator.series` puts it on the month's first, which made that day the year's peak and the month's other days "no
- * usage"); the months that hold one are returned instead, with each day's usage beside the metric's value.
+ * usage"); the months that hold one are returned instead, with each day's usage beside the metric's value. 2.1.3 R6-4:
+ * and whether part of the day's usage has no price (the cost cell's ⚠).
  */
 function heatmapValues(
   ctx: StatsCtx,
   days: string[],
   metric: 'usage' | 'cost',
-): { values: number[]; usage: number[]; rolled: Set<string> } {
+): { values: number[]; usage: number[]; unpriced: boolean[]; rolled: Set<string> } {
   const values = new Array<number>(days.length).fill(0)
   const usage = new Array<number>(days.length).fill(0)
+  const unpriced = new Array<boolean>(days.length).fill(false)
   const rolled = new Set<string>()
-  if (days.length === 0) return { values, usage, rolled }
+  if (days.length === 0) return { values, usage, unpriced, rolled }
   const idx = new Map(days.map((d, i) => [d, i]))
   const from = days[0]
   const to = days[days.length - 1]
@@ -2149,8 +2162,10 @@ function heatmapValues(
     }
     const c = costOfBucketOn(b, ctx)
     if (c && !c.unpriced) values[i] += c.usd
+    // The records' rule (`unpricedDay`): a bucket with tokens and no price leaves the day's cost short.
+    else if (allTokens(b) > 0) unpriced[i] = true
   }
-  return { values, usage, rolled }
+  return { values, usage, unpriced, rolled }
 }
 
 function levelFor(value: number, thresholds: number[]): 0 | 1 | 2 | 3 | 4 {
@@ -2172,7 +2187,7 @@ export function heatmap(
   const lastStart = addDays(today, -weekdayOf(today, ctx.tcfg))
   const from = addDays(lastStart, -52 * 7)
   const days = daysBetween(from, addDays(lastStart, 6))
-  const { values, usage, rolled } = heatmapValues(ctx, days, metric)
+  const { values, usage, unpriced, rolled } = heatmapValues(ctx, days, metric)
   const thresholds = levelsOf(values.filter((_, i) => days[i] <= today))
 
   const weeks: { days: HeatmapDay[] }[] = []
@@ -2197,6 +2212,9 @@ export function heatmap(
     // month's bucket, which names no day (docs/counting.md), so the day is not watched any more.
     const outside = firstDay === null || day < firstDay || day > today || (used === 0 && rolled.has(day.slice(0, 7)))
     const level: HeatmapDay['level'] = outside ? null : levelFor(value, thresholds)
+    // 2.1.3 R6-4: a cost cell of a day with usage but no priced cost is a dash, not "no usage"; a day with an unpriced
+    // part carries the lower-bound mark the records' cost days carry.
+    const figure = metric === 'cost' ? costText(value) + (unpriced[i] ? ' ⚠' : '') : compact(value)
     weeks[weeks.length - 1].days.push({
       day,
       level,
@@ -2205,21 +2223,25 @@ export function heatmap(
         ? t('outside coverage')
         : value > 0
           // A date and a figure with a colon between them: no word to translate.
-          ? `${day}: ${metric === 'cost' ? costText(value) : compact(value)}`
-          : t('{0}: no usage', day),
+          ? `${day}: ${figure}`
+          : used > 0 ? `${day}: –` : t('{0}: no usage', day),
     })
     if (outside) continue
-    if (value > 0) {
+    // 2.1.3 R6-4: a day is active by its usage in both metrics — a day used only with a model without a price is still a
+    // day of the streak. The peak and the variability stay the metric's.
+    if (used > 0) {
       active++
-      activeValues.push(value)
       run++
       if (run > longest) longest = run
-      if (value > peakValue) {
-        peakValue = value
-        peak = { day, text: metric === 'cost' ? costText(value) : compact(value) }
-      }
     } else {
       run = 0
+    }
+    if (value > 0) {
+      activeValues.push(value)
+      if (value > peakValue) {
+        peakValue = value
+        peak = { day, text: figure }
+      }
     }
     if (day === today) runToday = run
     else if (day === yesterday) runYesterday = run

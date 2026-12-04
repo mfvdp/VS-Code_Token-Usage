@@ -1201,7 +1201,8 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
   L.push(t('| Period | Usage | API cost | Requests | Active days | Avg per active day |'))
   L.push('|---|---|---|---|---|---|')
   for (const p of [vm.calendar.thisWeek, vm.calendar.thisMonth, vm.calendar.lastMonth, vm.calendar.year]) {
-    L.push(`| ${cell(p.label)} | ${cell(p.usage)} | ${cell(p.cost)} | ${cell(p.requests)} | `
+    // 2.1.3 R6-4: the totals rows' lower-bound mark on a period with usage that has no price on file.
+    L.push(`| ${cell(p.label)} | ${cell(p.usage)} | ${cell(p.cost)}${p.costPartial ? ' ⚠' : ''} | ${cell(p.requests)} | `
       + `${p.activeDays} | ${cell(p.avgPerDay)} |`)
   }
   if (vm.calendar.thisMonth.projection) {
@@ -1209,7 +1210,7 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
     // The basis is typed nullable; interpolated the way the line always did it, so a payload
     // without one renders exactly as before rather than losing the column.
     L.push(t('Month projection: {0} — {1}',
-      vm.calendar.thisMonth.projection, `${vm.calendar.thisMonth.projectionBasis}`))
+      vm.calendar.thisMonth.projection + (vm.calendar.thisMonth.costPartial ? ' ⚠' : ''), `${vm.calendar.thisMonth.projectionBasis}`))
   }
   for (const p of vm.planFactor) {
     L.push('', t('Plan comparison ({0}): {1}', withSource(p.source, ''), p.text)

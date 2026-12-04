@@ -107,6 +107,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   first day — the year's peak day, an active day and part of a streak — and called every other day of that month *no
   usage*, while the key figures and the records leave such a month out. The heatmap leaves it out too, and the days of
   a rolled-up month that kept no figure of their own read *outside coverage*.
+* With usage of a model that has no price on file, the cost heatmap called a day used only with that model *no usage*
+  and left it out of the active days and the streak, and the calendar periods and the month projection carried no
+  lower-bound mark where the totals rows beside them carry `⚠`. Such a day reads `–` and counts as active, a day with
+  unpriced usage beside priced usage carries `⚠`, and the calendar rows (on the page and in the markdown document)
+  and the projection carry `⚠` as the totals rows do.
 
 ### Security
 
@@ -323,6 +328,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   pass over `bucketsIn` from the first of the grid's first month) instead of `Aggregator.series`, which puts a month
   bucket on the month's first day; a day of a month that holds a month bucket and has no usage of its own is outside
   coverage. test/stats.test.ts holds a whole rolled-up month and one with its last day kept; docs/counting.md says so.
+* Review round 3 (F2, R6-4): `heatmapValues` also says which days hold billable tokens without a price; `heatmap()`
+  counts active days and the streak by usage in both metrics, prints `{day}: –` for a used day without a priced cost
+  and appends ` ⚠` to a partly priced day's cost (the peak's too). `PeriodRow.costPartial` (`factsFor`'s new
+  `unpriced`, the totals rows' rule; false while costs are off) is read by the page's and the markdown's calendar rows
+  and the month projection. test/stats.test.ts, test/dashboard.test.ts and test/textViews.test.ts hold them;
+  docs/dashboard.md says so.
 
 
 ## 2.1.2 — <date set at publish>

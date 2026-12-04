@@ -1739,6 +1739,10 @@ function sTokens(): string {
   const cal = vm.calendar;
   // 1.10 B2 D2: the column counts days — 'Active' alone is a session's state (the Agents tree).
   const active = tr('Active days'), perDay = tr('Avg/day');
+  // 2.1.3 R6-4: a period with usage that has no price on file carries the totals rows' lower-bound mark, and so does the
+  // month's projection made from it.
+  const partial = (p: Payload): string => (p.costPartial
+    ? ' <span title="' + tr('some models have no price on file') + '">⚠</span>' : '');
   h += '<div class="scroll"><table><thead><tr><th>' + w.period + '</th><th>' + w.usage + '</th>'
     + (vm.showCost ? '<th>' + w.cost + '</th>' : '') + '<th>' + w.requests + '</th><th>' + active
     + '</th><th>' + perDay + '</th>'
@@ -1746,14 +1750,14 @@ function sTokens(): string {
     + [cal.thisWeek, cal.thisMonth, cal.lastMonth, cal.year].map(p => '<tr>'
       + '<td' + dh(w.period) + '>' + esc(p.label) + '</td><td' + dh(w.usage) + '>'
       + esc(p.usage) + '</td>'
-      + (vm.showCost ? '<td' + dh(w.cost) + '>' + esc(p.cost) + '</td>' : '')
+      + (vm.showCost ? '<td' + dh(w.cost) + '>' + esc(p.cost) + partial(p) + '</td>' : '')
       + '<td' + dh(w.requests) + '>' + esc(p.requests) + '</td><td' + dh(active) + '>'
       + esc(p.activeDays)
       + '</td><td' + dh(perDay) + '>' + esc(p.avgPerDay) + '</td></tr>').join('')
     + '</tbody></table></div>';
   if (cal.thisMonth.projection) {
     h += '<div class="meta">' + tr('month projection {0} · {1}',
-      esc(cal.thisMonth.projection), esc(cal.thisMonth.projectionBasis)) + '</div>';
+      esc(cal.thisMonth.projection) + partial(cal.thisMonth), esc(cal.thisMonth.projectionBasis)) + '</div>';
   }
   for (const p of vm.planFactor) {
     h += '<div class="meta">' + esc(p.text) + (p.partial ? ' ⚠ ' + tr('lower bound') : '') + '</div>';

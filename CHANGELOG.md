@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 * A Codex thread archived for the first time while VS Code stayed open — Codex creates `~/.codex/archived_sessions/`
   with its first archive — was counted a second time after 45 days and the next start of VS Code. That directory is now
   read whether it exists yet or not, so the archived rollout is followed at once.
+* An agent's *Tool errors* and the *Compactions* of an agent or a session doubled when a Claude Code transcript was read
+  again from its first line — a backup restored over it, a sync tool replacing the file —, up to *Tool errors: 2 of 1
+  tool calls*, in the details and in the export. They are counted anew on such a read.
 
 ### Changed
 
@@ -70,6 +73,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F5, R1-2): the Codex adapter lists `<home>/archived_sessions` unconditionally; the transcript watcher
   skips a root that is not a directory (it logged *No watcher on … (ENOENT)* for it), and the diagnostics' Roots line
   marks one with ` (not present)`. discover.test.ts and adapters.test.ts re-pin the root lists.
+* Review round 3 (F5, R10-2): `Aggregator.resetRawGateCounts(file)`, called by the scan when a Claude transcript
+  restarts from byte 0 (beside `resetJournal`); test/agg.o3.test.ts's world sets the Gemini CLI root as well.
 
 ## 2.1.2 — <date set at publish>
 

@@ -111,6 +111,8 @@ export async function scan(agg: Aggregator, opts: ScanOptions = {}): Promise<num
         adapter.resetCursor(cur)
         // A journal read from its first byte again derives its run's agents anew.
         if (journal) agg.resetJournal(file)
+        // 2.1.3 F5 (review R10-2): and a transcript's raw-gated figures (tool errors, compactions) are counted anew.
+        else if (adapter.hasAgentTree) agg.resetRawGateCounts(file)
       },
     )
     // 2.1.2 C1 (audit A1-3): a new file that could not be opened gets no read position — a fresh one is restarted by

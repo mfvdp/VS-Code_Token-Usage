@@ -451,8 +451,8 @@ function o3World(secret: string): O3World {
     extra: { workflowPhase: `${secret}-phase`, worktreePath: `/home/tester/${secret}-worktree`, worktreeBranch: `${secret}-branch`,
       requestShape: `${secret}-shape`, stoppedByUser: false },
   }))
-  // An empty Codex home of its own, so a scan never wanders into the machine's real one.
-  configureRoots({ claude: [home], codex: [path.join(home, 'codex')] })
+  // An empty Codex home and Gemini CLI home of its own, so a scan never wanders into the machine's real ones.
+  configureRoots({ claude: [home], codex: [path.join(home, 'codex')], gemini: [path.join(home, 'gemini')] })
   return { home, main, agent, nested }
 }
 
@@ -673,6 +673,40 @@ test('the replay the revision asks for fills the O3 fields from the lines and re
   assert.deepEqual([agentOf(gone, w.nested).toolErrors, agentOf(gone, w.nested).meta?.agentType, agentOf(gone, w.nested).meta?.parentAgentId],
     [null, 'Plan', null])
   assert.equal(agentOf(gone, w.agent).toolErrors, 1)
+})
+
+test('2.1.3 F5 (review R10-2): a transcript read again from its first byte (the same bytes under a new inode) counts its tool errors and compactions anew — never on top of the first read; requests, tool calls and every counting table stay', async () => {
+  const w = o3World('R10-2-REREAD-5c1e')
+  const agg = new Aggregator()
+  await scan(agg)
+  const figures = (): unknown[] => {
+    const a = agentOf(agg, w.agent)
+    const m = mainOf(agg, w.main)
+    return [a.requests, a.toolCalls, a.toolErrors, a.compactions, a.lastCompaction, m.requests, m.compactions, m.lastCompaction]
+  }
+  const first = figures()
+  assert.deepEqual(first.slice(0, 4), [3, 2, 1, 1])
+  assert.equal(first[6], 1)
+  const counted = counting(agg)
+  // A backup restored over the transcripts, a sync tool's atomic replace: the same bytes, a new inode.
+  for (const file of [w.agent, w.main]) {
+    const bytes = fs.readFileSync(file)
+    fs.rmSync(file)
+    fs.writeFileSync(`${file}.tmp`, bytes)
+    fs.renameSync(`${file}.tmp`, file)
+  }
+  const cursorIno = agg.cursors.get(w.agent)!.ino
+  await scan(agg)
+  assert.ok(agg.cursors.get(w.agent)!.ino !== cursorIno || process.platform === 'win32', 'the file kept its inode — this test proves nothing')
+  assert.deepEqual(figures(), first, 'Tool errors: 2 of 2 tool calls; Compactions: 2')
+  assert.equal(JSON.stringify(JSON.parse(counting(agg)).buckets), JSON.stringify(JSON.parse(counted).buckets))
+  // A record restored from before O3 (tool errors not counted) stays uncounted.
+  const old = JSON.parse(JSON.stringify(agg.toSnapshot())) as Snapshot
+  delete (old.agents as unknown as Record<string, Record<string, unknown>>)[w.agent].toolErrors
+  const restored = Aggregator.fromSnapshot(old)
+  restored.resetRawGateCounts(w.agent)
+  assert.equal(agentOf(restored, w.agent).toolErrors, null)
+  assert.equal(agentOf(restored, w.agent).compactions, 0)
 })
 
 test('parseAgentMeta\'s fifth field holds to the id alphabet on every path in: the sidecar, a caller, a snapshot (1.6 §0a.11)', () => {

@@ -3558,6 +3558,29 @@ export class Aggregator {
   }
 
   /**
+   * 2.1.3 F5 (review R10-2): before a Claude transcript is read from its first byte again (a new inode — a backup restored
+   * over it, a sync tool's atomic replace —, or a file shorter than its read position), the figures its raw lines add to
+   * without an id to tell a line seen from a new one start from nothing: an agent's tool errors (a record that does not
+   * count them stays so) and the compactions of its agent or main record, with the last one. The read counts them anew;
+   * everything else is kept by its ids. A replay drops and rebuilds the records itself.
+   */
+  resetRawGateCounts(file: string): void {
+    const a = this.agentMap.get(file)
+    if (a !== undefined) {
+      if (a.toolErrors !== null) a.toolErrors = 0
+      a.compactions = 0
+      a.lastCompaction = null
+      this.changes.agents = true
+    }
+    const m = this.mainMap.get(file)
+    if (m !== undefined) {
+      m.compactions = 0
+      m.lastCompaction = null
+      this.changes.agents = true
+    }
+  }
+
+  /**
    * Before a journal is read from its first byte again — the rebuild pass after a restart, a
    * cursor reset on rotation or truncation, the replay: the run's journal agents and the
    * journal's step map are dropped, so the read derives them anew instead of adding to them.

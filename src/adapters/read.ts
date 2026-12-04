@@ -227,9 +227,10 @@ export const CLAUDE_READ: ReadAdapter = {
   ingest: (line, _cur, ctx, agg) => path.basename(ctx.file) === 'journal.jsonl'
     ? agg.addWorkflowJournalLine(line, ctx)
     : agg.addClaudeLine(line, ctx),
-  // A re-read from the start needs no reset: message ids still in `pending` dedupe
-  // themselves, the ones that left it are in the counted ids (`claudeSeen`, 2.1.2), and there
-  // is no cumulative state to unwind.
+  // A re-read from the start needs no reset of the cursor: message ids still in `pending` dedupe
+  // themselves, the ones that left it are in the counted ids (`claudeSeen`, 2.1.2). The figures of
+  // the raw lines (tool errors, compactions) have no id; the scan counts them anew
+  // (`resetRawGateCounts`, 2.1.3 F5, review R10-2).
   resetCursor: () => { /* nothing derived */ },
   // Claude reports cache reads beside the input, prices cache writes (5 m and 1 h) and web searches.
   cacheReadsInInput: false,

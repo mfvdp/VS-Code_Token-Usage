@@ -15,7 +15,10 @@ Three traps that make naive evaluations wrong:
   the bucket by the delta instead of being added a second time. Since 2.1.2 a reply counted before is not counted
   again when another transcript repeats it — a session resumed with `--fork-session`, which copies the conversation
   into a file of its own, or a transcript read again from its first line — however many replies came in between
-  ([What the snapshot keeps](#what-the-snapshot-keeps)).
+  ([What the snapshot keeps](#what-the-snapshot-keeps)). Since 2.1.3 the two figures counted on lines that carry no id
+  — an agent's tool errors and the compactions of an agent or a session ([Agents](agents.md)) — start again from
+  nothing when a transcript is read again from its first line (a backup restored over it, a sync tool replacing it),
+  so they are counted once; before, they doubled (*Tool errors: 2 of 1 tool calls*).
 * **Codex fork replay.** A forked thread carries the parent thread's complete
   `token_count` history. Without detecting it you count roughly double. It is recognised via
   `session_meta.forked_from_id` (and `thread_source: "subagent"`); the preferred end-of-replay

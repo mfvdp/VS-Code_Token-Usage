@@ -20,7 +20,7 @@ legacy Anthropic rows (Claude 4.x and 3.x) come from an earlier check of the sam
 **24 September 2026** ([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing)).
 The **Gemini** rows (2.0) come from a check of Google's Gemini Developer API pricing page on
 **1 October 2026** ([ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing)). The **OpenAI** page and its
-prompt-caching guide were read again on **4 December 2026** (2.1.3): a row whose figures changed that day has a rule
+prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **4 December 2026** (2.1.3): a row whose figures changed that day has a rule
 from it, and the rule before it ends that day, so a day before the check keeps the figures the table held for it.
 Every rule carries the day it was read and names the page it was read from — `docs.claude.com`,
 `platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
@@ -28,7 +28,7 @@ so a rate never applies retroactively without saying so: a bucket from a day no 
 priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
 single figure — that mark would stand on most of the history before a row's first check — but names the days the
 prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where
+days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where
 more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
 and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
 view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
@@ -94,6 +94,12 @@ Opus 5.5's rates, the newest priced Opus.
   rolled up (*YYYY-MM*) by the rule of its first day. The other Gemini rows: 3.5 Flash $1.50 / $0.15 / $9, 3.5
   Flash-Lite $0.30 / $0.03 / $2.50, 3.1 Flash-Lite $0.25 / $0.025 / $1.50, 3 Flash Preview $0.50 / $0.05 / $3, 2.5 Flash
   $0.30 / $0.03 / $2.50 and 2.5 Flash-Lite $0.10 / $0.01 / $0.40.
+* **Gemini 4, read again (2.1.3)**: Google's page of 4 December 2026 lists **Gemini 4 Carbon** at $4 per million
+  input tokens, $0.20 cached and $20 output, **Gemini 4 Neon** at $3 / $0.15 / $15 and **Gemini 4 Hydrogen** at $1.50 /
+  $0.075 / $7.50, with no long-context rate. **Gemini 4 Argon** is deprecated: $4 / $0.20 / $20 until 15 December 2026,
+  when its requests route to Gemini 4 Carbon at Carbon's rates — two rules, the first ending the day the second begins,
+  the same figures. A day before the check has no rule of these rows, so it is priced from the check and marked
+  approximate in the exports. Gemini 4 Live and Live Translate (audio models Gemini CLI does not send) have no row.
 * **Not on Google's page**: `gemini-3-pro-preview` (Gemini CLI's preview default) and `gemini-3-flash` (its legacy
   Flash) have no row, and nor has an alias such as `auto` or `flash`; their tokens are reported as unpriced (`–`).
 * **On a Google login** — the free tier, Google AI Pro or Ultra — Gemini CLI's requests are not billed per token: the

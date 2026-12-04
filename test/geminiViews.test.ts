@@ -16,7 +16,7 @@ import { SOURCES, adapterFor } from '../src/adapters'
 import { Aggregator, GEMINI_SEEN_CAP } from '../src/agg'
 import { CSV_COLUMNS, EXPORT_SCHEMA_VERSION, toCsv, toJson, toMarkdownSummary } from '../src/exporter'
 import { listOf, setBundle, setLocale } from '../src/i18n'
-import { PRICES_CHECKED_LATER } from '../src/prices'
+import { GEMINI_CHECKED, PRICES_CHECKED_LATER } from '../src/prices'
 import { full } from '../src/render'
 import { markdownDocument, quickPickItems } from '../src/textViews'
 import { Source } from '../src/types'
@@ -28,7 +28,7 @@ const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count
 const RETENTION = 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'
 const HOUR = 3_600_000
 /** 2.1.3 F1: the footnote's later rows under All, as the table stands — each later price commit of 2.1.3 moves it. */
-const LATER_ALL = 'claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 11 Gemini models (2026-10-01)'
+const LATER_ALL = 'claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01)'
 
 /** The view fixtures' Claude and Codex world, and one Gemini CLI response `ago` before NOW. */
 function geminiWorld(ago: number): Aggregator {
@@ -287,7 +287,8 @@ test('2.0 P7 (the lead\'s fold): more than three rows of one provider checked on
   assert.equal(laterChecksText(['codex'], four), null)
   // The table as it stands: Claude Opus 5.5 by name, the eleven Gemini rows of GEMINI_CHECKED by their count — in the
   // footnote, every tooltip of the scope `both` and the markdown document alike (they all print laterChecksText).
-  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 11)
+  // 2.1.3 F1 (review R5-8, pinned and changed: the four Gemini 4 rows read on PRICES_RECHECKED fold beside them).
+  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === GEMINI_CHECKED).length, 11)
   // 2.1.3 F1 (review round 3, pinned and changed: the Codex rows read again on 2026-12-04 fold the same way).
   const vm = buildViewModel(makeInput())
   assert.equal(vm.pricing.later, LATER_ALL)

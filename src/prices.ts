@@ -64,6 +64,12 @@ export const PRICES_RECHECKED = '2026-12-04'
 export const GEMINI_PROMO_UNTIL = '2027-01-01'
 
 /**
+ * 2.1.3 F1 (review R5-8): the day the Gemini pricing page (read on PRICES_RECHECKED) says gemini-4-argon starts routing
+ * to Gemini 4 Carbon at Carbon's rates — "Effective December 15, 2026". Argon's own rule ends on it, Carbon's begins.
+ */
+export const GEMINI_4_ARGON_ROUTED = '2026-12-15'
+
+/**
  * 1.11 C2/C5: the pages each provider's rules were read from, as host names — never a URL (the
  * privacy scan holds the bundle to its allow-list of `https://` literals, and an export carries these
  * as they stand). Every rule's `source` starts with one of its provider's hosts (a test). Anthropic has
@@ -83,7 +89,7 @@ export const PRICE_SOURCES = [
   `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com)`,
   `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF}, read again ${PRICES_RECHECKED})`,
   `Anthropic web search — $10 per 1,000 searches, docs.claude.com (checked ${PRICES_AS_OF})`,
-  `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`,
+  `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED})`,
 ]
 
 /** Anthropic bills web search per request, not per token; web fetch is free. */
@@ -192,14 +198,15 @@ function openaiRule(from: string, price: ModelPrice, until?: string): PriceRule 
 }
 
 /**
- * 2.0 §3 B3: one dated rule from Google's Gemini Developer API pricing page, read on GEMINI_CHECKED. `from` is the
- * check day, or the later day the page announces the rate for; `until` closes a promotional rule the day its successor
- * begins. The source names the day the page was read, whatever `from` says.
+ * 2.0 §3 B3: one dated rule from Google's Gemini Developer API pricing page, read on `checked` (GEMINI_CHECKED, or
+ * PRICES_RECHECKED for the rows read again in 2.1.3). `from` is the check day, or the later day the page announces the
+ * rate for; `until` closes a rule the day its successor begins. The source names the day the page was read, whatever
+ * `from` says.
  */
-function googleRule(from: string, price: ModelPrice, until?: string): PriceRule {
-  const rule: PriceRule = { ...price, from, source: `ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})` }
+function googleRule(from: string, price: ModelPrice, until?: string, checked: string = GEMINI_CHECKED): PriceRule {
+  const rule: PriceRule = { ...price, from, source: `ai.google.dev/gemini-api/docs/pricing (checked ${checked})` }
   if (until !== undefined) rule.until = until
-  if (from !== GEMINI_CHECKED) rule.checked = GEMINI_CHECKED
+  if (from !== checked) rule.checked = checked
   return rule
 }
 
@@ -315,6 +322,19 @@ export const PRICES: Record<string, PriceRule[]> = {
   // recording does not split its tokens by modality, so a row with an audio rate of its own is priced at its text /
   // image / video rate (gemini-2.5-flash, -2.5-flash-lite, -3.1-flash-lite, -3-flash-preview). Batch, Flex and Priority
   // are not modelled (Gemini CLI sends standard requests), nor an explicit cache's storage per hour.
+  // 2.1.3 F1 (review R5-8): the Gemini 4 rows, read again on PRICES_RECHECKED — the Standard tier's paid rates, no
+  // long-context tier on the page. gemini-4-carbon: "$4.00", "$20.00", "$0.20"; gemini-4-neon: "$3.00", "$15.00",
+  // "$0.15"; gemini-4-hydrogen: "$1.50", "$7.50", "$0.075". gemini-4-argon: "$4.00", "$20.00", "$0.20", and "Effective
+  // December 15, 2026, API requests to gemini-4-argon will automatically route to Gemini 4 Carbon … at Gemini 4 Carbon
+  // rates" — its own rule until that day, Carbon's rates (the same figures) from it. Gemini 4 Live and Live Translate
+  // are audio models Gemini CLI does not send, so they have no row.
+  'gemini-4-carbon': [googleRule(PRICES_RECHECKED, google(4, 0.2, 20), undefined, PRICES_RECHECKED)],
+  'gemini-4-neon': [googleRule(PRICES_RECHECKED, google(3, 0.15, 15), undefined, PRICES_RECHECKED)],
+  'gemini-4-hydrogen': [googleRule(PRICES_RECHECKED, google(1.5, 0.075, 7.5), undefined, PRICES_RECHECKED)],
+  'gemini-4-argon': [
+    googleRule(GEMINI_4_ARGON_ROUTED, google(4, 0.2, 20), undefined, PRICES_RECHECKED),
+    googleRule(PRICES_RECHECKED, google(4, 0.2, 20), GEMINI_4_ARGON_ROUTED, PRICES_RECHECKED),
+  ],
   // gemini-3.8-flash, -3.7-flash, -3.6-flash: "$0.75 through December 31, 2026.$1.50 starting January 1, 2027." —
   // output $3.75 / $7.50, context caching $0.075 / $0.15.
   'gemini-3.8-flash': googlePromo(),

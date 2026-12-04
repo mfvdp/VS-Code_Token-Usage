@@ -705,11 +705,12 @@ test('1.11 C4: pricing names every provider\'s later-checked rows and the source
   assert.deepEqual(j.pricing.checked_later, PRICES_CHECKED_LATER.map((r) => ({ model: r.model, checked: r.checked })))
   // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, each with Google's check day,
   // never the day a promotional rate ends; three hosts → four, Google's ai.google.dev — 2.0 §3 B3 rule 5).
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
+  // 2.1.3 F1 (review R5-8, pinned and changed: the eleven of GEMINI_CHECKED; the Gemini 4 rows are among the rechecked).
+  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && (PRICES[m][0].checked ?? PRICES[m][0].from) === GEMINI_CHECKED)
   assert.equal(gemini.length, 11)
   // 2.1.3 F1 (review round 3, pinned and changed: the rows read again on PRICES_RECHECKED stand among them, in the table's
   // order, each with that day).
-  const rechecked = Object.keys(PRICES).filter((m) => PRICES[m][0].from === PRICES_RECHECKED)
+  const rechecked = Object.keys(PRICES).filter((m) => (PRICES[m][0].checked ?? PRICES[m][0].from) === PRICES_RECHECKED)
   assert.ok(rechecked.length > 0)
   assert.deepEqual(j.pricing.checked_later.filter((r: { checked: string }) => r.checked !== PRICES_RECHECKED),
     [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }, ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED }))])

@@ -10,6 +10,7 @@ import { SOURCES, adapterFor } from '../src/adapters'
 import {
   GEMINI_CHECKED,
   GEMINI_PROMO_UNTIL,
+  GEMINI_4_ARGON_ROUTED,
   LEGACY_CHECKED,
   MODEL_MEMO_MAX,
   OPUS_5_5_CHECKED,
@@ -640,9 +641,11 @@ test('the rows read after the table\'s check are named with their own day (1.8 P
     .filter(([, rules]) => rules.some((r) => (r.checked ?? r.from) > PRICES_AS_OF))
     .map(([model, rules]) => ({ model, checked: rules[0].checked ?? rules[0].from, source: providerOfModel(model) }))
   assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })), expected)
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
-  // 2.1.3 F1 (review R5-2, pinned and changed: the OpenAI rows whose write rate was read on PRICES_RECHECKED).
-  const rechecked = Object.keys(PRICES).filter((m) => PRICES[m][0].from === PRICES_RECHECKED)
+  // 2.1.3 F1 (review R5-2, pinned and changed: the OpenAI rows whose write rate was read on PRICES_RECHECKED; R5-8: the
+  // Gemini 4 rows read that day too — gemini-4-argon's newest rule begins on the routing day the page announces and is
+  // named with the day it was read).
+  const rechecked = Object.keys(PRICES).filter((m) => (PRICES[m][0].checked ?? PRICES[m][0].from) === PRICES_RECHECKED)
+  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && !rechecked.includes(m))
   assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })).filter((r) => r.checked !== PRICES_RECHECKED), [
     { model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED, source: 'claude' },
     ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED, source: 'gemini' })),
@@ -652,7 +655,8 @@ test('the rows read after the table\'s check are named with their own day (1.8 P
   assert.equal(PRICES_CHECKED_LATER.some((r) => r.checked === GEMINI_PROMO_UNTIL), false, 'a day the page announces is not a day it was read')
   assert.ok(Object.isFrozen(PRICES_CHECKED_LATER))
   assert.ok(PRICE_SOURCES[0].includes(`checked ${PRICES_AS_OF}`) && PRICE_SOURCES[0].includes(`Claude Opus 5.5 row ${OPUS_5_5_CHECKED}`), PRICE_SOURCES[0])
-  assert.equal(PRICE_SOURCES[3], `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`)
+  assert.equal(PRICE_SOURCES[3], `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED})`)
+  assert.ok(rechecked.includes('gemini-4-argon') && PRICES_CHECKED_LATER.every((r) => r.checked !== GEMINI_4_ARGON_ROUTED))
 })
 
 test('every rule is dated, sourced and newest first', () => {
@@ -668,9 +672,13 @@ test('every rule is dated, sourced and newest first', () => {
       // day from that day with `checked` the day it was read; no other rule carries `checked`).
       if (model === 'claude-opus-5-5') assert.equal(r.from, OPUS_5_5_CHECKED, 'the Opus 5.5 row is dated by its own check')
       else if (model.startsWith('gemini-')) {
-        assert.ok(r.from === GEMINI_CHECKED || (r.from === GEMINI_PROMO_UNTIL && r.checked === GEMINI_CHECKED), `${model}: ${r.from} / ${r.checked}`)
-        assert.equal(r.checked === undefined, r.from === GEMINI_CHECKED, `${model}: checked only where from is not the check day`)
-        assert.ok(r.source.endsWith(`(checked ${GEMINI_CHECKED})`), `${model}: ${r.source}`)
+        // 2.1.3 F1 (review R5-8, pinned and changed: the Gemini 4 rows read on PRICES_RECHECKED; gemini-4-argon's
+        // routing day is a day the page announces, like GEMINI_PROMO_UNTIL).
+        const day = r.checked ?? r.from
+        assert.ok(day === GEMINI_CHECKED || day === PRICES_RECHECKED, `${model}: ${r.from} / ${r.checked}`)
+        assert.ok(r.from === day || r.from === GEMINI_PROMO_UNTIL || r.from === GEMINI_4_ARGON_ROUTED, `${model}: ${r.from} / ${r.checked}`)
+        assert.equal(r.checked === undefined, r.from === day, `${model}: checked only where from is not the check day`)
+        assert.ok(r.source.endsWith(`(checked ${day})`), `${model}: ${r.source}`)
       } else if (r.from === PRICES_RECHECKED) {
         // 2.1.3 F1 (review round 3, pinned and changed): a row whose figures changed, or that was added, on the day the
         // pages were read again has a rule from that day, named with it.
@@ -887,7 +895,8 @@ test('1.11 C5: the table\'s windows neither leave a gap nor overlap, and every s
   // 2.1.3 F1 (review R5-2, pinned and changed: the GPT-5.6 and later rows whose 30-minute write rate was read on
   // PRICES_RECHECKED have two as well, the older ending that day).
   const twoRules = Object.entries(PRICES).filter(([, rules]) => rules.length > 1).map(([m]) => m)
-  assert.deepEqual(twoRules.filter((m) => m.startsWith('gemini-')), ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'])
+  // 2.1.3 F1 (review R5-8, pinned and changed: gemini-4-argon has two — its own until the routing day, Carbon's from it).
+  assert.deepEqual(twoRules.filter((m) => m.startsWith('gemini-')), ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'])
   for (const m of twoRules.filter((m) => !m.startsWith('gemini-'))) {
     assert.deepEqual([PRICES[m].length, PRICES[m][0].from, PRICES[m][1].until], [2, PRICES_RECHECKED, PRICES_RECHECKED], m)
   }
@@ -976,6 +985,16 @@ const GEMINI_PAGE: Record<string, { input: number; cached: number; output: numbe
   'gemini-2.5-flash': { input: 0.3, cached: 0.03, output: 2.5 },
   'gemini-2.5-flash-lite': { input: 0.1, cached: 0.01, output: 0.4 },
 }
+/**
+ * 2.1.3 F1 (review R5-8): the Gemini 4 rows as the page states them on PRICES_RECHECKED (Standard tier, paid, per 1M
+ * tokens; no long-context rate on the page) — a literal copy of the page.
+ */
+const GEMINI_4_PAGE: Record<string, { input: number; cached: number; output: number }> = {
+  'gemini-4-carbon': { input: 4, cached: 0.2, output: 20 },
+  'gemini-4-neon': { input: 3, cached: 0.15, output: 15 },
+  'gemini-4-hydrogen': { input: 1.5, cached: 0.075, output: 7.5 },
+  'gemini-4-argon': { input: 4, cached: 0.2, output: 20 },
+}
 /** The three Flash rows with the page's promotional rate: "$0.75 through December 31, 2026.$1.50 starting January 1, 2027." */
 const GEMINI_PROMO = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'] as const
 
@@ -990,7 +1009,8 @@ function geminiBucket(model: string, day: string, p: { input?: number; cacheRead
 }
 
 test('2.0 §3 B3 rule 1: every Gemini row holds the rates the page states, read on its check day, from Google\'s page — no cache write, no server tool, no fast rate', () => {
-  const rows = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
+  // 2.1.3 F1 (review R5-8, pinned and changed: the Gemini 4 rows read on PRICES_RECHECKED are held by their own test).
+  const rows = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && !(m in GEMINI_4_PAGE))
   assert.deepEqual([...rows].sort(), [...Object.keys(GEMINI_PAGE), ...GEMINI_PROMO].sort())
   for (const [model, page] of Object.entries(GEMINI_PAGE)) {
     assert.equal(PRICES[model].length, 1, `${model} has one rule`)
@@ -1016,6 +1036,39 @@ test('2.0 §3 B3 rule 1: every Gemini row holds the rates the page states, read 
   b.cacheWrite = 5_000
   b.webSearch = 9
   close(costOf(b).usd, 0.43 * 1.25 + 0.6 * 0.125 + 0.25 * 10, 'gemini-2.5-pro')
+})
+
+test('2.1.3 F1 (review R5-8): the Gemini 4 rows hold the page\'s rates from the day it was read again — gemini-4-argon at Carbon\'s rates once it routes there, no row before the check day', () => {
+  for (const [model, page] of Object.entries(GEMINI_4_PAGE)) {
+    const newest = PRICES[model][0]
+    for (const r of PRICES[model]) {
+      assert.deepEqual([r.input, r.cacheRead, r.output, r.cacheWrite5m, r.cacheWrite1h, r.long, r.fast], [page.input, page.cached, page.output, 0, 0, undefined, undefined], model)
+      assert.equal(r.source, `ai.google.dev/gemini-api/docs/pricing (checked ${PRICES_RECHECKED})`, model)
+      assert.equal(providerOfSource(r.source), 'gemini')
+    }
+    if (model !== 'gemini-4-argon') assert.deepEqual([PRICES[model].length, newest.from, newest.until, newest.checked], [1, PRICES_RECHECKED, undefined, undefined], model)
+    // 1M input (400k of it cached) and 1M output on the check day: fresh 600k at input, 400k at the cached rate, output.
+    const b = geminiBucket(model, PRICES_RECHECKED, { input: M, cacheRead: 400_000, output: M })
+    close(costOfBucket(b)!.usd, 0.6 * page.input + 0.4 * page.cached + page.output, model)
+    // The day before the check the strict table has no rule; the default options price it approximately from the check.
+    const before = costOfBucket(geminiBucket(model, addDays(PRICES_RECHECKED, -1), { input: M, output: M }))
+    assert.deepEqual([before?.approximate, before?.ruleFrom], [true, PRICES_RECHECKED], model)
+  }
+  // "Effective December 15, 2026, API requests to gemini-4-argon will automatically route to Gemini 4 Carbon … at
+  // Gemini 4 Carbon rates": Argon's own rule ends that day, Carbon's begins — the same figures.
+  const [carbonRates, own] = PRICES['gemini-4-argon']
+  assert.deepEqual([own.from, own.until, own.checked], [PRICES_RECHECKED, GEMINI_4_ARGON_ROUTED, undefined])
+  assert.deepEqual([carbonRates.from, carbonRates.until, carbonRates.checked], [GEMINI_4_ARGON_ROUTED, undefined, PRICES_RECHECKED])
+  assert.equal(GEMINI_4_ARGON_ROUTED, '2026-12-15')
+  for (const day of [addDays(GEMINI_4_ARGON_ROUTED, -1), GEMINI_4_ARGON_ROUTED]) {
+    const c = costOfBucket(geminiBucket('gemini-4-argon', day, { input: M, output: M }))!
+    assert.deepEqual([c.usd, c.approximate === true], [24, false], day)
+  }
+  // A model the page lists with no row of ours (an audio model Gemini CLI does not send), and a Gemini 4 name the page
+  // does not list, stay unpriced — no family fallback of Gemini's own.
+  for (const model of ['gemini-4-live', 'gemini-4-live-translate', 'gemini-4-boron']) {
+    assert.equal(costOfBucket(geminiBucket(model, PRICES_RECHECKED, { input: M, output: M })), null, model)
+  }
 })
 
 test('2.0 §3 B3 rule 1: the promotional Flash rate holds through 2026-12-31 and the full rate from 2027-01-01, a day bucket and a month bucket alike', () => {

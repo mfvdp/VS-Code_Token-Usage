@@ -309,8 +309,9 @@ test('the price date is stated once, in the footnote that needs it', () => {
   // check — Claude Opus 5.5 — is named with its own day beside it, and the view model carries the words.
   // 2.0 P7 (pinned and changed: the lead's fold — the eleven Gemini rows of one day are one item, see below).
   // 2.1.3 F1 (review round 3, pinned and changed: the five Codex rows read again on PRICES_RECHECKED, folded).
-  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  assert.equal(PRICES_CHECKED_LATER.length, 24)
+  // 2.1.3 F1 (review R5-8, pinned and changed: the four Gemini 4 rows read on PRICES_RECHECKED, folded before the eleven).
+  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
+  assert.equal(PRICES_CHECKED_LATER.length, 28)
   // Under the Codex view no Claude row is named (1.7 F1): the sentence names the Codex rows alone (2.1.3, pinned and
   // changed: it ended on the table's day while no Codex row was read later).
   const codex = buildViewModel(makeInput({ ui: { providers: ['codex'] } }))
@@ -320,10 +321,12 @@ test('the price date is stated once, in the footnote that needs it', () => {
   // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, read on GEMINI_CHECKED —
   // 2.0 §3 B3 rule 5; under All every provider's rows, under the Gemini CLI view Gemini's alone).
   // 2.0 P7 (pinned and changed: the fold — more than three rows of one provider on one day are named by their count).
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-'))
+  // 2.1.3 F1 (review R5-8, pinned and changed: the eleven of GEMINI_CHECKED; the four Gemini 4 rows of PRICES_RECHECKED
+  // fold beside them, first, as the table lists them).
+  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && (PRICES[m][0].checked ?? PRICES[m][0].from) === GEMINI_CHECKED)
   assert.equal(gemini.length, 11)
   assert.ok(dated[0].endsWith(`Prices as of ${vm.pricing.asOf}; checked later: ${vm.pricing.later}.`), dated[0])
-  assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, `11 Gemini models (${GEMINI_CHECKED})`)
+  assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, `4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
   assert.equal(buildViewModel(makeInput({ ui: { providers: ['claude'] } })).pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED})`)
   // Configured rates are a separate statement and stay beside it.
   const custom = buildViewModel(makeInput({

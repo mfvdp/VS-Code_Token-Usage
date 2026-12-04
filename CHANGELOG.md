@@ -44,6 +44,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   at their 30-minute write rate. New rows: GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Sol, GPT-6 Luna
   and GPT-6 Cyber, which were unpriced (GPT-6.2 Astra, under `tokenPace.unknownModelPricing: family`, at GPT-6 Astra's
   $10 / $50 instead of its own $8 / $40). The dashboard's footnote names these rows with that day.
+* Prices: Google's page was read again on 4 December 2026 for Gemini CLI's new models, which were unpriced: Gemini 4
+  Carbon $4 per million input tokens, $0.20 cached and $20 output, Gemini 4 Neon $3 / $0.15 / $15, Gemini 4 Hydrogen
+  $1.50 / $0.075 / $7.50, and the deprecated Gemini 4 Argon at $4 / $0.20 / $20, which from 15 December 2026 routes to
+  Gemini 4 Carbon at Carbon's rates.
 
 ### Internal
 
@@ -108,6 +112,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   `PRICES_RECHECKED` dates the rules read on 4 December 2026. test/cacheRule.test.ts holds a Codex bucket to the new
   reading and a Claude or Gemini CLI bucket to the old copies, and one Codex response with cache writes through the
   Summary, the Models table, the export and the status bar.
+* Review round 3 (F1, R5-8): `googleRule` takes the day the page was read (`GEMINI_CHECKED`, or `PRICES_RECHECKED` for
+  the Gemini 4 rows); `GEMINI_4_ARGON_ROUTED` is the day Argon's rule ends and Carbon's rates begin for it.
 
 ## 2.1.2 — <date set at publish>
 

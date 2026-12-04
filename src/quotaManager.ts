@@ -939,6 +939,15 @@ export class QuotaManager {
       this.log(`${src}: ${(e as Error)?.name ?? 'error'} while fetching`)
     } finally {
       this.inFlight[src] = false
+      // 2.1.3 R7-3: a forced fetch asked while this one ran is answered by it — the marks it left (`runPolls` skips a
+      // source in flight) would otherwise send one more request at the next tick, past the interval and a Retry-After:
+      // *Fetch Quota Now* pressed twice, a consent's *Allow* during the user's own fetch, a credentials change or a reset
+      // during any. One case stays as 1.12 B2 rule 2 built it: a user's fetch that met a background one waits for its
+      // own turn, which may open the Keychain the background fetch had to pass by.
+      if (occasion === 'userAction' || !this.userAction.has(src)) {
+        this.forced.delete(src)
+        this.userAction.delete(src)
+      }
       // The result — a state, a problem or a moved backoff — changes the answer; after `dispose`
       // there is nobody left to tell.
       if (!this.disposed) {

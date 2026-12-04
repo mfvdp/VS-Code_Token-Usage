@@ -228,7 +228,10 @@ names its own repair step in the status bar and the tooltip. Backoff grows with 
 10 min up to 2 h on rate limits and server errors (a longer `Retry-After` header wins, up to 6 h since 2.1.1; since 2.1.3
 a shorter one does not shorten the backoff), from 1 min up
 to 30 min on network errors. A permanent cause — missing credentials, no `codex` executable — is
-not retried every minute. **Token Pace: Fetch Quota Now** forces an immediate attempt.
+not retried every minute. **Token Pace: Fetch Quota Now** forces an immediate attempt; pressed again while that
+attempt is under way, it is answered by it (since 2.1.3 — the second press sent one more request 30 seconds later, past
+the interval and past a `Retry-After`). Pressed while a scheduled fetch is under way, it still makes its own attempt
+next, which may open the macOS Keychain the scheduled one passed by.
 
 A failed attempt does not wipe the reading in hand: the older figure stays, and a transient failure
 of our own fetch is said beside it — `Last attempt at 14:20 failed: HTTP 429 — backing off before the

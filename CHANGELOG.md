@@ -75,6 +75,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   hand edit, another program's write — stopped Token Pace from starting: no status bar, no command, until the file
   was deleted. Such a list is read as none now, and a snapshot that cannot be restored all the same is kept aside as
   `state.json.unreadable-<time>` and the transcripts are read again, as for a snapshot that does not parse.
+* *Fetch Quota Now* pressed a second time while its fetch was under way — or a network consent's *Allow*, a changed
+  credentials file or a window reset meeting a fetch under way — sent one more request at the next 30-second tick,
+  past the interval and past a server's `Retry-After`. The fetch under way answers it now.
 
 ### Security
 
@@ -234,6 +237,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   takeover — a throw keeps the copy (`keepUnreadableSnapshot`'s new `restoreFailed`, the error's name only), logs one
   line and goes on with an empty aggregator. test/extension.part4.test.ts holds the three cases; a fuzz of every
   snapshot field with ten wrong values found 15 throws before and none after.
+* Review round 3 (F4, R7-3): `startPoll`'s `finally` drops the forced and user-action marks a `forcePoll` left while the
+  source was in flight — unless a user's fetch met a background one (1.12 B2 rule 2, its test unchanged); two tests of
+  test/quotaManager.test.ts count the requests after a reading and after a 429.
 
 ## 2.1.2 — <date set at publish>
 

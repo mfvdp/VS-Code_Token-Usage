@@ -2214,3 +2214,58 @@ test('2.1.3 R4-1: an endpoint answering every request with 429 and Retry-After: 
     else process.env.CLAUDE_CONFIG_DIR = saved.config
   }
 })
+
+test('2.1.3 R7-3: Fetch Quota Now pressed again while its fetch runs is answered by that fetch — no second request at the next tick, after a reading or after a 429', async () => {
+  for (const answer of ['reading', '429'] as const) {
+    const pending: Array<(r: PollResult) => void> = []
+    const occasions: unknown[] = []
+    const h = harness({ order: { claude: ['poll'], codex: ['cacheFile'] }, pollOnlyWhenFocused: false }, {
+      poll: (source, _failCount, opts) => {
+        occasions.push(opts.occasion)
+        return new Promise<PollResult>((resolve) => pending.push(resolve))
+      },
+    })
+    h.mgr.forcePoll(() => { /* nothing */ }, { userAction: true })
+    await flush()
+    // Pressed again while the first runs.
+    h.mgr.forcePoll(() => { /* nothing */ }, { userAction: true })
+    await flush()
+    assert.equal(pending.length, 1, `${answer}: a second request while the first ran`)
+    h.setNow(BASE + 800)
+    pending.shift()!(answer === 'reading'
+      ? { state: claudeState((BASE + 800) / 1000), retryAfterSeconds: null, raw: { limits: [] } }
+      : { state: null, retryAfterSeconds: 1800, problem: 'HTTP 429 — backing off before the next attempt', problemKind: 'retry' })
+    await flush()
+    // The next quota ticks within the interval (or the Retry-After) send nothing.
+    for (let i = 1; i <= 4; i++) {
+      h.setNow(BASE + 800 + i * 30_000)
+      h.mgr.tick(() => { /* nothing */ })
+      await flush()
+    }
+    assert.deepEqual(occasions, ['userAction'], `${answer}: ${JSON.stringify(occasions)}`)
+    h.mgr.dispose()
+  }
+})
+
+test('2.1.3 R7-3: a background re-ask (a credentials change, a reset) met by a background fetch under way is answered by it; a user\'s fetch met by a background one still waits for its turn (1.12 B2 rule 2)', async () => {
+  const pending: Array<(r: PollResult) => void> = []
+  const occasions: unknown[] = []
+  const h = harness({ order: { claude: ['poll'], codex: ['cacheFile'] }, pollOnlyWhenFocused: false }, {
+    poll: (_source, _failCount, opts) => {
+      occasions.push(opts.occasion)
+      return new Promise<PollResult>((resolve) => pending.push(resolve))
+    },
+  })
+  h.mgr.tick(() => { /* nothing */ })
+  await flush()
+  // A background re-ask while the scheduled fetch runs.
+  h.mgr.forcePoll(() => { /* nothing */ })
+  await flush()
+  pending.shift()!({ state: claudeState(BASE / 1000), retryAfterSeconds: null, raw: { limits: [] } })
+  await flush()
+  h.setNow(BASE + 30_000)
+  h.mgr.tick(() => { /* nothing */ })
+  await flush()
+  assert.deepEqual(occasions, ['background'])
+  h.mgr.dispose()
+})

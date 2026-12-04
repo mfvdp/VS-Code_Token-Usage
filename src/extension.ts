@@ -459,7 +459,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   const unreadLine = (sources: readonly Source[]): string =>
     `Stored state written by a build without ${sources.map((s) => SOURCE_TITLE[s]).join(' · ')}: its files are read again.`
   if (cfg.attribution !== 'none') projectSalt()
-  let agg = restoreAgg(stored)
+  /**
+   * 2.1.3 R7-2: a snapshot this build reads by its version but cannot restore — a hand edit, a foreign writer — is kept
+   * aside like an unreadable one, and the window goes on with an empty aggregator (a leader reads the transcripts again)
+   * instead of an activation that rejects, or a follower's reload that throws out of its timer.
+   */
+  function restoredOrKept(snapshot: Snapshot | undefined, restore: (s: Snapshot | undefined) => Aggregator): Aggregator {
+    try {
+      return restore(snapshot)
+    } catch (err) {
+      keepUnreadableSnapshot(paths.state, snapshot, (m) => log.warn(m), Date.now(), errorKind(err))
+      return restore(undefined)
+    }
+  }
+  let agg = restoredOrKept(stored, (s) => restoreAgg(s))
   /**
    * 2.1.2 C1 (audit A3-2): the stored history a re-read of every transcript has to keep — the snapshot before an
    * attribution switch (none → project or session), a names switch (hash → basename) or the same change found at a
@@ -1604,7 +1617,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   function followerReload(onlyChanged = false): void {
     const stamp = stateStamp()
     if (!onlyChanged || stamp === null || stamp !== followerStateStamp) {
-      agg = restoreFollowerAgg(loadSnapshot(paths.state))
+      agg = restoredOrKept(loadSnapshot(paths.state), restoreFollowerAgg)
       snapshotBytes = fileSize(paths.state)
       followerStateStamp = stamp
     }
@@ -1671,7 +1684,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       if (unread.length > 0) log.info(unreadLine(unread))
       // 2.1.2 C1 (audit A3-2): the ingest below reads every transcript into an empty table — the stored history goes over it.
       if (rereadsStoredHistory(snapshot, cfg.attribution, cfg.showProjectNames === 'basename')) { carry = snapshot ?? null; carryRule = 'max' }
-      agg = restoreAgg(snapshot)
+      agg = restoredOrKept(snapshot, (s) => restoreAgg(s))
     }
     foldProjectKeysOnce()
     watchTranscripts()
@@ -3124,9 +3137,13 @@ function fileSize(file: string): number {
  * replaces the only copy of the history older than the transcripts. *Clear Stored Data…*'s snapshot item deletes the
  * copies with the file (`storage.ts`). A missing file, or one that reads, is left alone.
  */
-export function keepUnreadableSnapshot(file: string, stored: Snapshot | undefined, warn: (m: string) => void, now = Date.now()): string | null {
+export function keepUnreadableSnapshot(
+  file: string, stored: Snapshot | undefined, warn: (m: string) => void, now = Date.now(), restoreFailed: string | null = null,
+): string | null {
   const version = (stored as { version?: unknown } | null | undefined)?.version
-  if (stored !== undefined && stored !== null && typeof version === 'number' && READABLE_STATE_VERSIONS.includes(version)) return null
+  // 2.1.3 R7-2: a snapshot of a version this build reads that could not be restored is kept aside as well.
+  if (restoreFailed === null && stored !== undefined && stored !== null && typeof version === 'number'
+    && READABLE_STATE_VERSIONS.includes(version)) return null
   let size: number
   try {
     const st = fs.lstatSync(file)
@@ -3137,7 +3154,8 @@ export function keepUnreadableSnapshot(file: string, stored: Snapshot | undefine
   }
   if (size === 0) return null
   const kept = `${file}.unreadable-${now}`
-  const why = stored === undefined || stored === null ? 'it does not parse' : `its version ${typeof version === 'number' ? version : '?'} is not one this build reads`
+  const why = restoreFailed !== null ? `it could not be restored (${restoreFailed})`
+    : stored === undefined || stored === null ? 'it does not parse' : `its version ${typeof version === 'number' ? version : '?'} is not one this build reads`
   try {
     fs.copyFileSync(file, kept, fs.constants.COPYFILE_EXCL)
     warn(`The stored token snapshot cannot be used (${why}): the transcripts are read again, and the file is kept as ${path.basename(kept)}.`)

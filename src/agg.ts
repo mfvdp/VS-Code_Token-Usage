@@ -146,6 +146,11 @@ const TURN_GAP_CAP = 200
 /** Recent Codex tool call ids kept for dedup; a few thousand span far more than one scan. */
 const TOOL_CALL_MEMORY = 4000
 
+/** 2.1.3 R7-2: a stored list as it is, anything else (an object, a number, a flag, none) as no list. */
+function listOf<T>(v: T[] | undefined | null): T[] {
+  return Array.isArray(v) ? v : []
+}
+
 function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0
 }
@@ -4381,7 +4386,8 @@ export class Aggregator {
       // CLI's `tmp/<id>/chats/…`); it goes with that provider's figures. Without such a rule it is kept, as in 2.0.
       return ADAPTERS.some((ad) => unread.has(ad.id) && ad.layoutOwns?.(file) === true)
     }
-    for (const b of s.buckets ?? []) {
+    // 2.1.3 R7-2: a list, or none — a hand-edited `{}` or a number was iterated and threw, and the window did not start.
+    for (const b of listOf(s.buckets)) {
       // The source has to be a provider this build knows, not merely a non-empty string: the
       // snapshot is a file a user can edit and another build can have written, and everything
       // downstream looks the source up in the registry to decide how to read the bucket.
@@ -4445,7 +4451,7 @@ export class Aggregator {
       // 2.1.3 F5 (review R1-4): in the snapshot's order, so of one transcript's finished replies the last is not settled.
       a.pending.restore(k, p)
     }
-    for (const t of s.tools ?? []) {
+    for (const t of listOf(s.tools)) {
       if (!t || typeof t !== 'object' || !isKnownSource(t.source)) continue
       if (unread.has(t.source)) continue
       if (typeof t.day !== 'string' || typeof t.name !== 'string') continue
@@ -4466,7 +4472,7 @@ export class Aggregator {
       if (!names) { names = new Set<string>(); a.toolNames.set(dayKey, names) }
       names.add(row.name)
     }
-    for (const k of s.toolsTruncated ?? []) {
+    for (const k of listOf(s.toolsTruncated)) {
       if (typeof k === 'string' && k && !unread.has(k.slice(0, k.indexOf('|')) as Source)) a.toolsTruncated.add(k)
     }
     if (on) {

@@ -217,7 +217,8 @@ address — `host`, `user`, `from`, `to`, `chatId` and `server` — read `set` o
 what you pick: the token snapshot (`state.json` — since 1.14 with the project salt `tokenPace.projectSalt`, so the
 pseudonyms the re-read makes cannot be matched with those of an earlier export; since 2.1.1 with any
 `state.json.unreadable-<time>`, the copy kept of a snapshot that could not be read — cut short, or written by a later
-version — before the transcripts were read again, which the Output channel names), the quota cache (`quota.json` — the readings of
+version, or since 2.1.3 one this version reads that could not be restored all the same — before the transcripts were
+read again, which the Output channel names), the quota cache (`quota.json` — the readings of
 Token Pace's own fetch, the time of its next attempt and, per provider, its last failed attempt), the quota
 history (`quotaHistory.json`), the status-line mirror (`statusline-mirror.json`), the
 [agent hook](agents.md#the-agent-hook)'s mirror (`agent-hook.jsonl`), the keep-warm accounting (`keepwarm.json`, the

@@ -71,6 +71,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   dashboard and *Copy Diagnostics* still said *installed*. They say not installed now, and the next start of VS Code in
   a trusted window points the command at the `node` on the `PATH`, with a backup of `settings.json` first, as the move
   of 1.8 does.
+* A stored token snapshot (`state.json`) of this version whose `buckets`, `tools` or `toolsTruncated` was no list — a
+  hand edit, another program's write — stopped Token Pace from starting: no status bar, no command, until the file
+  was deleted. Such a list is read as none now, and a snapshot that cannot be restored all the same is kept aside as
+  `state.json.unreadable-<time>` and the transcripts are read again, as for a snapshot that does not parse.
 
 ### Security
 
@@ -225,6 +229,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   `writeMigration` (`commandWithNode`, the command's own quoting); two new outcomes, `restricted` with `node` and
   `nodeMissing`, give a log line each. test/bridge.test.ts's `NODE` is `process.execPath` (pinned and changed), as is
   the 1.8 move's node in test/extension.test.ts.
+* Review round 3 (F4, R7-2): `Aggregator.fromSnapshot` iterates `buckets`, `tools` and `toolsTruncated` only when each
+  is an array (`listOf`); the host restores through `restoredOrKept` at activation, in a follower's reload and at a
+  takeover — a throw keeps the copy (`keepUnreadableSnapshot`'s new `restoreFailed`, the error's name only), logs one
+  line and goes on with an empty aggregator. test/extension.part4.test.ts holds the three cases; a fuzz of every
+  snapshot field with ten wrong values found 15 throws before and none after.
 
 ## 2.1.2 — <date set at publish>
 

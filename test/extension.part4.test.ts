@@ -486,6 +486,54 @@ test('2.1.1 audit A3-5: a token snapshot that is cut short, or of a version this
   }
 })
 
+test('2.1.3 R7-2: a version-9 snapshot whose lists are no lists starts the window and reads the transcripts; one the restore still throws on is kept as state.json.unreadable-<ms> — at activation and in a follower\'s reload — and the window goes on', async () => {
+  // (a) Lists that are no lists: dropped, the transcripts read; activate() used to reject ('object is not iterable').
+  const fx = makeFixture()
+  fs.mkdirSync(fx.storage, { recursive: true })
+  fs.writeFileSync(fx.stateFile, JSON.stringify({ version: 9, buckets: {}, cursors: {}, attribution: 'none', tools: 5, toolsTruncated: { a: 5 } }))
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.ok(state.registered.has('tokenPace.copyDiagnostics'), 'the window did not register its commands')
+  assert.ok((state.textOf(TOKENS_ITEM) ?? '').includes('Σ'), state.textOf(TOKENS_ITEM) ?? '')
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+
+  // (b) A restore that throws all the same: the copy, the log line, an empty table and a cold scan.
+  const { Aggregator } = require('../src/agg') as typeof import('../src/agg')
+  const real = Aggregator.fromSnapshot
+  const marked = (snap: unknown): boolean => typeof snap === 'object' && snap !== null && (snap as { marker?: unknown }).marker === 'r7-2'
+  ;(Aggregator as unknown as { fromSnapshot: unknown }).fromSnapshot = function (snap: Snapshot | undefined, ...rest: unknown[]) {
+    if (marked(snap)) throw new TypeError('synthetic restore failure')
+    return (real as (...a: unknown[]) => unknown).call(this, snap, ...rest)
+  }
+  try {
+    const content = JSON.stringify({ version: 9, buckets: [], cursors: {}, attribution: 'none', marker: 'r7-2' })
+    const fx2 = makeFixture()
+    fs.mkdirSync(fx2.storage, { recursive: true })
+    fs.writeFileSync(fx2.stateFile, content)
+    await activateHost(fx2, REPO)
+    await waitOwnColdStart(state)
+    const kept = fs.readdirSync(fx2.storage).filter((n) => n.startsWith('state.json.unreadable-'))
+    assert.equal(kept.length, 1, fs.readdirSync(fx2.storage).join(' | '))
+    assert.equal(fs.readFileSync(path.join(fx2.storage, kept[0]), 'utf8'), content)
+    assert.ok(state.logText().includes(`The stored token snapshot cannot be used (it could not be restored (TypeError)): the transcripts are read again, and the file is kept as ${kept[0]}.`), state.logText())
+    assert.equal(state.logText().includes('synthetic restore failure'), false, 'the log quotes the exception')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+
+    // (c) A follower: its reload at activation keeps a copy too, and the window starts.
+    const fx3 = makeFixture()
+    fs.mkdirSync(fx3.storage, { recursive: true })
+    fs.writeFileSync(fx3.stateFile, content)
+    fs.writeFileSync(fx3.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+    await activateHost(fx3, REPO)
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    assert.ok(state.registered.has('tokenPace.copyDiagnostics'), 'the follower did not register its commands')
+    assert.ok(fs.readdirSync(fx3.storage).some((n) => n.startsWith('state.json.unreadable-')), fs.readdirSync(fx3.storage).join(' | '))
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    (Aggregator as unknown as { fromSnapshot: unknown }).fromSnapshot = real
+  }
+})
+
 test('2.1.1 audit A1b-1: a session whose lines are dated ahead of the clock is not active — the hot poll does not list it for as long as the skew lasts; within a minute ahead it is', async () => {
   const { scan, agg, discover } = lazy()
   const home = tmpDir('tp-poll-future')

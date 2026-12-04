@@ -84,6 +84,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * *Not today* on an alert snoozed until the midnight after the alert was raised, not after your click: an alert of
   23:50 answered the next morning snoozed until a midnight already past, and the next alert of that day came all the
   same. It snoozes until the midnight after the click now.
+* *Clear Stored Data… → Quota history* reported the history deleted but left the copies Token Pace keeps of a history
+  it could not read (`quotaHistory.json.corrupt-<time>`), with the readings in them. They go with the history now.
 
 ### Security
 
@@ -253,6 +255,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F4, R7-5): `Alerts` takes a `clock` (default `Date.now`) and snoozes until `nextLocalMidnight` of the
   later of the evaluation and the answer; test/alerts.test.ts's harness passes its fixed clock, and one test answers a
   23:50 alert at 08:00.
+* Review round 3 (F4, R7-6): `isKeptCopyOf` (src/storage.ts) matches `<file>.corrupt-<digits>` beside
+  `<file>.unreadable-<digits>`; test/storage.test.ts deletes the history with two such names beside it, one of digits.
 
 ## 2.1.2 — <date set at publish>
 

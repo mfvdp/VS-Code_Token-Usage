@@ -12,7 +12,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { test } from 'node:test'
 import {
-  bridgeBlocksDelete, deleteItems, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory, MementoLike, PROJECT_SALT_KEY, STORED_MEMENTO_KEYS,
+  bridgeBlocksDelete, deleteItems, isKeptCopyOf, deleteWarning, deleteWarningExternal, formatBytes, hookMirrorNote, inventory, MementoLike, PROJECT_SALT_KEY, STORED_MEMENTO_KEYS,
   StoredPaths, storedFile, storedFiles,
 } from '../src/storage'
 import { scratchDir } from './fixtures/helpers'
@@ -551,4 +551,20 @@ test('2.1.1 audit A3-5: deleting the token snapshot removes the copies kept of a
   assert.deepEqual(result, { deleted: ['state'], failed: [] })
   const left = fs.readdirSync(dir).filter((n) => n.includes('state.json') || n.includes('unreadable')).sort()
   assert.deepEqual(left, ['other.json.unreadable-1790000000000', 'state.json.unreadable-notes'])
+})
+
+test('2.1.3 R7-6: deleting the quota history removes the copies kept of an unreadable one (quotaHistory.json.corrupt-<ms>) — digits only, nothing else', async () => {
+  const dir = scratchDir('storage-corrupt')
+  const paths = pathsIn(dir)
+  fs.writeFileSync(paths.history, '{"version":2,"samples":[]}')
+  fs.writeFileSync(`${paths.history}.corrupt-1796354054000`, '{"version":2,"samples":[{"s":"claude","p":42}]}')
+  fs.writeFileSync(`${paths.history}.corrupt-notes`, 'not ours')
+  fs.writeFileSync(path.join(dir, 'other.json.corrupt-1796354054000'), 'not ours')
+  const result = await deleteItems(['history'], paths, new FakeMemento())
+  assert.deepEqual(result, { deleted: ['history'], failed: [] })
+  const left = fs.readdirSync(dir).filter((n) => n.includes('corrupt') || n.startsWith('quotaHistory')).sort()
+  assert.deepEqual(left, ['other.json.corrupt-1796354054000', 'quotaHistory.json.corrupt-notes'])
+  assert.equal(isKeptCopyOf('quotaHistory.json.corrupt-1796354054000', 'quotaHistory.json'), true)
+  assert.equal(isKeptCopyOf('quotaHistory.json.corrupt-', 'quotaHistory.json'), false)
+  assert.equal(isKeptCopyOf('quotaHistory.json.corrupt-12a', 'quotaHistory.json'), false)
 })

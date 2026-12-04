@@ -220,7 +220,8 @@ pseudonyms the re-read makes cannot be matched with those of an earlier export; 
 version, or since 2.1.3 one this version reads that could not be restored all the same — before the transcripts were
 read again, which the Output channel names), the quota cache (`quota.json` — the readings of
 Token Pace's own fetch, the time of its next attempt and, per provider, its last failed attempt), the quota
-history (`quotaHistory.json`), the status-line mirror (`statusline-mirror.json`), the
+history (`quotaHistory.json` — since 2.1.3 with any `quotaHistory.json.corrupt-<time>`, the copy kept of a history
+that could not be read, or was written by a later version, before an empty one was started), the status-line mirror (`statusline-mirror.json`), the
 [agent hook](agents.md#the-agent-hook)'s mirror (`agent-hook.jsonl`), the keep-warm accounting (`keepwarm.json`, the
 answered [keep-warm lines](prompt-cache.md#keep-warm-in-a-terminal-opt-in) per day and their tokens), your
 [prompt list](prompts.md) (`prompts.json`, with the number of prompts it holds) — once you granted

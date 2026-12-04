@@ -295,10 +295,11 @@ function unlinkWithTemps(file: string): void {
 
 /**
  * 2.1.1 audit A3-5: a copy the host kept of a snapshot it could not use, `<file>.unreadable-<ms>` — deleted with the file,
- * so a deletion still deletes everything of it.
+ * so a deletion still deletes everything of it. 2.1.3 R7-6: the quota history's `<file>.corrupt-<ms>` as well
+ * (`QuotaHistory.keepCorrupt`).
  */
 export function isKeptCopyOf(name: string, base: string): boolean {
-  return name.startsWith(`${base}.unreadable-`) && /^\d+$/.test(name.slice(base.length + '.unreadable-'.length))
+  return ['.unreadable-', '.corrupt-'].some((tag) => name.startsWith(`${base}${tag}`) && /^\d+$/.test(name.slice(base.length + tag.length)))
 }
 
 /**

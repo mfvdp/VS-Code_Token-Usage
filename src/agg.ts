@@ -2285,6 +2285,9 @@ export class Aggregator {
   moveFile(from: string, to: string): void {
     const cur = this.cursors.get(from)
     if (cur) {
+      // 2.1.3 F5 (review R1-5): the file is there under its new path — the mark a sweep set on the old one goes, or a
+      // roll-up before the next sweep (a watcher event's scan runs none) would prune the cursor just moved.
+      delete cur.goneSince
       this.cursors.delete(from)
       this.cursors.set(to, cur)
     }

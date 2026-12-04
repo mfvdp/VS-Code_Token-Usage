@@ -338,6 +338,39 @@ test('2.1.1 audit A1-1: a Codex rollout archived (renamed into archived_sessions
   assert.deepEqual([...linked.cursors.keys()].sort(), [archived, live].sort())
 })
 
+test('2.1.3 F5 (review R1-5): a cursor taken over by a moved rollout leaves its gone mark behind — a watcher event\'s scan runs no sweep, and a roll-up before the next one pruned the cursor just moved', async () => {
+  const dir = tmpDir('scan')
+  const codexHome = path.join(dir, 'codex-home')
+  const day = path.join(codexHome, 'sessions', '2026', '03', '10')
+  const archive = path.join(codexHome, 'archived_sessions')
+  fs.mkdirSync(day, { recursive: true })
+  fs.mkdirSync(archive, { recursive: true })
+  const T0 = Date.UTC(2026, 2, 10, 9, 0)
+  const name = 'rollout-2026-03-10T09-00-00-thread-0015.jsonl'
+  const live = path.join(day, name)
+  const archived = path.join(archive, name)
+  fs.writeFileSync(live, [
+    codexMeta({ ts: T0, id: 'thread-0015', cwd: '/home/tester/proj' }),
+    codexTurnContext(T0, 'gpt-5.4'),
+    codexTokenCount({ ts: T0 + 5000, total: { input: 800, output: 200, total: 1000 }, last: { input: 800, output: 200, total: 1000 } }),
+  ].map((l) => `${l}\n`).join(''))
+  configureRoots({ claude: [path.join(dir, 'claude-home')], codex: [codexHome], gemini: [path.join(dir, 'gemini-home')] })
+  const agg = new Aggregator()
+  await scan(agg)
+  // A sweep found the old path gone 46 days ago (the rollout lay where no root reached it), and now it is listed again.
+  const now = Date.now()
+  agg.cursors.get(live)!.goneSince = now - 46 * 86_400_000
+  fs.renameSync(live, archived)
+  await scan(agg, { files: [archived] })
+  assert.deepEqual([...agg.cursors.keys()], [archived])
+  assert.equal(agg.cursors.get(archived)!.goneSince, undefined, 'the moved cursor kept its old path\'s gone mark')
+  agg.rollup(now, 45, 400, { zone: 'utc', dayBoundaryHour: 0, startOfWeek: 'monday', hourCycle: 'h23' })
+  assert.ok(agg.cursors.has(archived), 'the roll-up pruned the cursor of a file that is there')
+  fs.appendFileSync(archived, `${codexTokenCount({ ts: T0 + 9000, total: { input: 1600, output: 400, total: 2000 }, last: { input: 800, output: 200, total: 1000 } })}\n`)
+  await scan(agg, { files: [archived] })
+  assert.equal(agg.all().reduce((n, b) => n + b.input, 0), 1600, 'read on from where the cursor stood, not again')
+})
+
 test('2.1.1 audit A1-5: a watcher event naming a symlinked .jsonl is not read through the link — the walk skips links, and the scan of a file list agrees (privacy.md: symlinks are not followed while scanning)', async (t) => {
   const dir = tmpDir('scan')
   const claudeHome = path.join(dir, 'claude-home')

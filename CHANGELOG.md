@@ -44,6 +44,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   is then a copy of a counted reply), a bucket counter that is no figure is 0. A hand-edited snapshot with `input: null`
   on an open message doubled the bucket's input at the reply's next line, and a counter `"100"` turned the sums into
   strings.
+* Review round 3 (F5, R1-5): a Codex read position taken over by the rollout's new path (archived or unarchived) drops
+  the gone mark a sweep set on the old path; a roll-up before the next sweep could have pruned it.
 
 ## 2.1.2 — <date set at publish>
 

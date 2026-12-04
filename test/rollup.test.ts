@@ -997,6 +997,76 @@ for (const shape of ['a 2.1.1 snapshot', 'a 2.1.1 window\'s save (the labels dro
   }
 }
 
+// 2.1.3 F5 (review R1-1): the first record of day labels over a snapshot without one starts after the newest DAY it
+// holds — a month's last day lies up to 30 days after the hours actually folded — and never at an hour still held as an
+// hour. With tokenPace.retentionDays 60 and hourRetentionDays 45 the record claimed twelve days of hour buckets, and
+// after a change of zone those hours folded under the old zone.
+for (const R of [60, 45] as const) {
+  test(`2.1.3 F5 (review R1-1): a snapshot without day labels, retentionDays ${R} and hourRetentionDays 45 — the first record ends at the oldest hour still held, and hours folded after a change of zone take the new zone's day`, () => {
+    const HOUR = 3_600_000
+    const now0 = Date.UTC(2026, 11, 4, 12)
+    const agg = new Aggregator()
+    agg.timeConfig = utc
+    // One reply at 23:30 UTC every day for 120 days — the next day in Tokyo.
+    for (let d = 120; d >= 1; d--) agg.addClaudeLine(r2Line(`msg_r11_${R}_${d}`, now0 - d * DAY + 11.5 * HOUR, 100), CTX)
+    agg.rollup(now0, 45, R, utc)
+    const old = snapOf(agg)
+    delete old.dayLabels
+    const a = Aggregator.fromSnapshot(old)
+    a.timeConfig = utc
+    a.rollup(now0 + 1000, 45, R, utc)
+    const [first] = snapOf(a).dayLabels!
+    const oldestHour = Math.min(...a.all().filter((b) => b.res === 'h').map((b) => b.hour!))
+    assert.ok(first.before <= oldestHour, `the record claims ${(first.before - oldestHour) / 24} days of hours still held as hours`)
+    assert.ok(first.before >= hourIndex(now0 + 1000) - 45 * 24)
+    // The zone since Tokyo; fourteen daily roll-ups fold fourteen of those hours, each into Tokyo's day.
+    const total = inputOf(a)
+    const dayInput = (): Map<string, number> => {
+      const m = new Map<string, number>()
+      for (const b of a.all()) if (b.res === 'd') m.set(b.day, (m.get(b.day) ?? 0) + b.input)
+      return m
+    }
+    let folded = 0
+    for (let d = 1; d <= 14; d++) {
+      const held = new Map(a.all().filter((b) => b.res === 'h').map((b) => [b.hour!, b.input]))
+      const before = dayInput()
+      a.rollup(now0 + d * DAY, 45, R, tokyo)
+      const after = dayInput()
+      const stillHeld = new Set(a.all().filter((b) => b.res === 'h').map((b) => b.hour!))
+      for (const [h, input] of held) {
+        if (stillHeld.has(h)) continue
+        folded++
+        const day = dayOfHour(h, tokyo)
+        assert.notEqual(day, dayOfHour(h, utc))
+        assert.equal((after.get(day) ?? 0) - (before.get(day) ?? 0), input, `the hour ${new Date(h * HOUR).toISOString()} folded under UTC after the change to Tokyo`)
+      }
+    }
+    assert.equal(folded, 14)
+    assert.equal(inputOf(a), total)
+  })
+}
+
+test('2.1.3 F5 (review R1-1): a table of months only keeps the month fallback — the record starts after the newest month, clamped at the oldest hour held', () => {
+  const now0 = Date.UTC(2026, 11, 4, 12)
+  const agg = new Aggregator()
+  agg.timeConfig = utc
+  for (let d = 120; d >= 50; d--) agg.addClaudeLine(r2Line(`msg_r11m_${d}`, now0 - d * DAY, 100), CTX)
+  agg.rollup(now0, 45, 0, utc)
+  assert.deepEqual([...new Set(agg.all().map((b) => b.res))], ['m'])
+  const old = snapOf(agg)
+  delete old.dayLabels
+  const a = Aggregator.fromSnapshot(old)
+  a.rollup(now0 + 1000, 90, 0, utc)
+  // The newest month is October 2026: the record starts at November 1 — after the horizon of the raised setting.
+  assert.deepEqual(snapOf(a).dayLabels, [{ before: hourIndex(Date.UTC(2026, 10, 1)), zone: 'UTC', dayBoundaryHour: 0 }])
+  // An hour held beside it (a reply of October 25, after the stored horizon, held as an hour) clamps the record.
+  const b = Aggregator.fromSnapshot(old)
+  b.addClaudeLine(r2Line('msg_r11m_hour', Date.UTC(2026, 9, 25, 7), 5), CTX)
+  assert.ok(b.all().some((x) => x.res === 'h'))
+  b.rollup(now0 + 1000, 90, 0, utc)
+  assert.equal(snapOf(b).dayLabels![0].before, hourIndex(Date.UTC(2026, 9, 25, 7)))
+})
+
 test('2.1.2 C4 (audit V-3): the carry takes the stored open messages the re-read neither holds nor counted — under project a carried one grows the unattributed key; one the re-read counted and has let go (more than 4000 replies read after it) is not taken, so its growth is never counted twice; the newest Codex turn is the newer of the two', () => {
   const stored = new Aggregator()
   stored.timeConfig = utc

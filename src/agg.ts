@@ -2196,22 +2196,31 @@ export class Aggregator {
   }
 
   /**
-   * 2.1.2 C5 (audit B-1): the first hour (under `cfg`) after the newest day or month this table holds as a bucket — how
-   * far the roll-ups folded, read from the data, over every provider (one roll-up folds them all at one horizon, so the
-   * latest is the closest witness; a provider quiet near the horizon has its newest day earlier). Null without any.
+   * 2.1.2 C5 (audit B-1): the first hour (under `cfg`) after the newest day this table holds as a bucket — how far the
+   * roll-ups folded, read from the data, over every provider (one roll-up folds them all at one horizon, so the latest
+   * is the closest witness; a provider quiet near the horizon has its newest day earlier). Null without any.
+   * 2.1.3 F5 (review R1-1): a month is the witness only when the table holds no day — its last day lies up to 30 days
+   * after the hours its days were folded from (with `tokenPace.retentionDays` near `tokenPace.hourRetentionDays`) —, and
+   * the answer never lies after an hour this roll-up keeps as an hour (`keptFrom` on): the record claimed those hours as
+   * formed, and after a change of zone they folded under the old one.
    */
-  private formedDaysEnd(cfg: TimeConfig): number | null {
-    let newest: string | null = null
+  private formedDaysEnd(cfg: TimeConfig, keptFrom: number): number | null {
+    let newestDay: string | null = null
+    let newestMonth: string | null = null
+    let oldestKept: number | null = null
     for (const b of this.buckets.values()) {
-      if (b.res === 'h') continue
-      const last = b.res === 'm' ? monthBounds(b.day).last : b.day
-      if (newest === null || last > newest) newest = last
+      if (b.res === 'h') {
+        if (b.hour !== null && b.hour >= keptFrom && (oldestKept === null || b.hour < oldestKept)) oldestKept = b.hour
+      } else if (b.res === 'd') {
+        if (newestDay === null || b.day > newestDay) newestDay = b.day
+      } else if (newestMonth === null || b.day > newestMonth) newestMonth = b.day
     }
+    const newest = newestDay ?? (newestMonth === null ? null : monthBounds(newestMonth).last)
     if (newest === null) return null
     // Local midnight with any zone and boundary hour lies after this hour; the local day never goes back as hours pass.
     let h = hourIndex(Date.parse(`${newest}T00:00:00Z`)) - 36
     while (dayOfHour(h, cfg) <= newest) h++
-    return h
+    return oldestKept === null ? h : Math.min(h, oldestKept)
   }
 
   /** Day below which day buckets have been folded into months; null before any roll-up. */
@@ -5002,7 +5011,7 @@ export class Aggregator {
     // 2.1.2, or while a 2.1.1 window saved the snapshot — are taken as formed under this roll-up's configuration, the
     // first after them: the record starts at the end of the newest of them, not at the horizon of now, which a raised
     // `tokenPace.hourRetentionDays` moves back before them (a later change of zone then labelled them with the new one).
-    const formedBefore = this.dayLabels.length === 0 ? this.formedDaysEnd(tcfg) : null
+    const formedBefore = this.dayLabels.length === 0 ? this.formedDaysEnd(tcfg, hourHorizon) : null
 
     for (const [k, b] of [...this.buckets]) {
       if (b.res !== 'h' || b.hour === null || b.hour >= hourHorizon) continue

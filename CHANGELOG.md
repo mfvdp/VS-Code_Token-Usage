@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## 2.1.3 — <date set at publish>
 
+### Fixed
+
+* After an update from a version before 2.1.2 with `tokenPace.retentionDays` set close to `tokenPace.hourRetentionDays`
+  (60 and 45, say), usage near midnight of the following weeks was put on the day of the old time zone once you changed
+  the zone or the day boundary. It is put on the day of the zone in use when the hour is folded into its day, as
+  docs/counting.md says.
+
 ### Internal
 
 * Review round 3 (F0, R9-1): the test suite was red on every machine since 14 November 2026 — a test of the 2.1
@@ -49,6 +56,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 * Review round 3 (F5, R1-6): a late line for an hour already folded into a day finds that day also after
   `tokenPace.hourRetentionDays` was raised (`bucketFor` asks `foldedHourBoundary`, as the carry has since 2.1.2); it
   opened an hour bucket beside the day, which the roll-up folded into the same day later — nothing was lost or doubled.
+* Review round 3 (F5, R1-1): the first record of day labels over a snapshot without one ends after the newest day bucket
+  (a month's last day only when there is no day bucket) and never past the oldest hour still held as an hour.
 
 ## 2.1.2 — <date set at publish>
 

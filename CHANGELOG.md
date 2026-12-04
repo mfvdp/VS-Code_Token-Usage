@@ -41,7 +41,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   first reading of 2,000 transcripts and a restart, from 3.3 MB to 2.2 MB.
 * Prices: the OpenAI table was read again on 4 December 2026. GPT-5.6 Sol costs $5 per million input tokens, $0.50
   cached and $30 output (it was $4 / $0.40 / $20); GPT-5.6 Sol, Terra, Luna and Cyber and GPT-6 Astra bill a cache write
-  at their 30-minute write rate. The dashboard's footnote names these rows with that day.
+  at their 30-minute write rate. New rows: GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Sol, GPT-6 Luna
+  and GPT-6 Cyber, which were unpriced (GPT-6.2 Astra, under `tokenPace.unknownModelPricing: family`, at GPT-6 Astra's
+  $10 / $50 instead of its own $8 / $40). The dashboard's footnote names these rows with that day.
 
 ### Internal
 

@@ -81,7 +81,7 @@ export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = O
 /** Human-readable provenance of the table (`priceTableSummary`). */
 export const PRICE_SOURCES = [
   `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com)`,
-  `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF})`,
+  `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF}, read again ${PRICES_RECHECKED})`,
   `Anthropic web search — $10 per 1,000 searches, docs.claude.com (checked ${PRICES_AS_OF})`,
   `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`,
 ]
@@ -262,15 +262,31 @@ export const PRICES: Record<string, PriceRule[]> = {
   'claude-3-opus': [anthropicRule(LEGACY_CHECKED, anthropic(15, 75))],
   // ---- OpenAI ----
   // GPT-6 Astra, on the OpenAI pricing page since the 2026-09-06 check: standard $10 / $1 cached /
-  // $50 per 1M; fast mode is stated as exactly double, so the fast rates are on file. The
-  // page also doubles the whole request above 272K input tokens; a bucket does not know a
-  // request's context size, so that surcharge is not applied and such turns are priced at
-  // the short-context rate (a lower bound, never an invented number).
+  // $50 per 1M; fast mode is stated as exactly double, so the fast rates are on file. The page
+  // prices a request above 272K input tokens at its long-context rates — for GPT-6 Astra $20 in,
+  // $2 cached, $75 out (twice the input, 1.5 times the output; 2.1.3 F1, review R5-3: this comment
+  // said "doubles the whole request"), and so for GPT-5.4, GPT-5.5 and every GPT-5.6 and 6.x row;
+  // Codex's rollout records no request's prompt size per turn that the reader files by, so that rate
+  // is not applied and such turns are priced at the short-context rate (a lower bound, never an
+  // invented number).
   // 2.1.3 F1 (review R5-2): GPT-5.6 and later bill a cache write — the page's "Short context 30m write" column, 1.25×
   // input (gpt-6-astra $12.50, gpt-5.6-sol $6.25, gpt-5.6-terra $2.50, gpt-5.6-luna $0.25, gpt-5.6-cyber $15.625 in the
   // Trusted Access table), read on PRICES_RECHECKED; the rule before it keeps the figures the table held, a write at
   // the input rate. gpt-5.6-sol's rates changed as well (review R5-3): "$5.00 | $30.00 | $0.50 | $6.25", where the table
   // held $4 / $20 / $0.40.
+  // 2.1.3 F1 (review R5-3): the GPT-6.x rows the page lists since the 2026-09-06 check, read on PRICES_RECHECKED —
+  // Standard, short context: input, cached input, output and the 30m write ("| gpt-6.2-astra | $8.00 | $40.00 | $0.40 |
+  // $10.00 |", "| gpt-6.2-sol | $2.00 | $10.00 | $0.10 | $2.50 |", "| gpt-6.1-sol | $2.00 | $10.00 | $0.10 | $2.50 |",
+  // "| gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 |", "| gpt-6-sol | $2.00 | $10.00 | $0.20 | $2.50 |",
+  // "| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 |"); gpt-6-cyber from the Trusted Access table ("gpt-6-cyber (short
+  // context) | $20.00 | $100.00 | $2.00 | $25.00"). Their fast rates are not taken: Codex files every turn standard.
+  'gpt-6.2-astra': [openaiRule(PRICES_RECHECKED, openai(8, 0.4, 40, 10))],
+  'gpt-6.2-sol': [openaiRule(PRICES_RECHECKED, openai(2, 0.1, 10, 2.5))],
+  'gpt-6.1-sol': [openaiRule(PRICES_RECHECKED, openai(2, 0.1, 10, 2.5))],
+  'gpt-6.1-terra': [openaiRule(PRICES_RECHECKED, openai(1, 0.05, 5, 1.25))],
+  'gpt-6-sol': [openaiRule(PRICES_RECHECKED, openai(2, 0.2, 10, 2.5))],
+  'gpt-6-luna': [openaiRule(PRICES_RECHECKED, openai(0.1, 0.01, 0.5, 0.125))],
+  'gpt-6-cyber': [openaiRule(PRICES_RECHECKED, openai(20, 2, 100, 25))],
   'gpt-6-astra': [
     openaiRule(PRICES_RECHECKED, { ...openai(10, 1, 50, 12.5), fast: { input: 20, output: 100 } }),
     openaiRule(PRICES_AS_OF, { ...openai(10, 1, 50), fast: { input: 20, output: 100 } }, PRICES_RECHECKED),

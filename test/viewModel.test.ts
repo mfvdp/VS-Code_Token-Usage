@@ -309,13 +309,13 @@ test('the price date is stated once, in the footnote that needs it', () => {
   // check — Claude Opus 5.5 — is named with its own day beside it, and the view model carries the words.
   // 2.0 P7 (pinned and changed: the lead's fold — the eleven Gemini rows of one day are one item, see below).
   // 2.1.3 F1 (review round 3, pinned and changed: the five Codex rows read again on PRICES_RECHECKED, folded).
-  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 5 Codex models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  assert.equal(PRICES_CHECKED_LATER.length, 17)
+  assert.equal(vm.pricing.later, `claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
+  assert.equal(PRICES_CHECKED_LATER.length, 24)
   // Under the Codex view no Claude row is named (1.7 F1): the sentence names the Codex rows alone (2.1.3, pinned and
   // changed: it ended on the table's day while no Codex row was read later).
   const codex = buildViewModel(makeInput({ ui: { providers: ['codex'] } }))
-  assert.equal(codex.pricing.later, `5 Codex models (${PRICES_RECHECKED})`)
-  assert.ok(codex.footnotes.some((f) => f.endsWith(`Prices as of ${codex.pricing.asOf}; checked later: 5 Codex models (${PRICES_RECHECKED}).`)), codex.footnotes.join('\n'))
+  assert.equal(codex.pricing.later, `12 Codex models (${PRICES_RECHECKED})`)
+  assert.ok(codex.footnotes.some((f) => f.endsWith(`Prices as of ${codex.pricing.asOf}; checked later: 12 Codex models (${PRICES_RECHECKED}).`)), codex.footnotes.join('\n'))
   // 1.11 P9 (pinned and changed — P5's spec error 1: the day was a literal): the row's own check day from the constant.
   // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, read on GEMINI_CHECKED —
   // 2.0 §3 B3 rule 5; under All every provider's rows, under the Gemini CLI view Gemini's alone).

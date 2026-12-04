@@ -498,6 +498,45 @@ test('Codex input already contains the cached tokens', () => {
   close(costOf(bucket({ model: 'gpt-5', source: 'codex', input: 100, cacheRead: 500 })).usd, (500 * 0.125) / M)
 })
 
+/**
+ * 2.1.3 F1 (review R5-3): the OpenAI rows the page states on PRICES_RECHECKED that changed or were missing — Standard,
+ * short context: input, cached input, output, 30m write (developers.openai.com/api/docs/pricing, read 2026-12-04).
+ */
+const OPENAI_PAGE_2026_12_04: Record<string, [input: number, cached: number, output: number, write30m: number]> = {
+  'gpt-6.2-astra': [8, 0.4, 40, 10],
+  'gpt-6.2-sol': [2, 0.1, 10, 2.5],
+  'gpt-6.1-sol': [2, 0.1, 10, 2.5],
+  'gpt-6.1-terra': [1, 0.05, 5, 1.25],
+  'gpt-6-sol': [2, 0.2, 10, 2.5],
+  'gpt-6-luna': [0.1, 0.01, 0.5, 0.125],
+  'gpt-6-cyber': [20, 2, 100, 25],
+  'gpt-6-astra': [10, 1, 50, 12.5],
+  'gpt-5.6-sol': [5, 0.5, 30, 6.25],
+  'gpt-5.6-terra': [2, 0.2, 12, 2.5],
+  'gpt-5.6-luna': [0.2, 0.02, 1.2, 0.25],
+  'gpt-5.6-cyber': [12.5, 1.25, 75, 15.625],
+}
+
+test('2.1.3 F1 (review R5-3): the GPT-6.x rows and GPT-5.6 Sol\'s new rates are the page\'s, from the day they were read; GPT-5.6 Sol keeps $4 / $0.40 / $20 before it; an unknown 6.x name stays unpriced', () => {
+  for (const [model, [input, cached, output, write]] of Object.entries(OPENAI_PAGE_2026_12_04)) {
+    const r = PRICES[model]?.[0]
+    assert.ok(r, `${model} has no row`)
+    assert.deepEqual([r.input, r.cacheRead, r.output, r.cacheWrite5m, r.cacheWrite1h, r.from, r.until],
+      [input, cached, output, write, write, PRICES_RECHECKED, undefined], model)
+    assert.equal(r.source, `developers.openai.com/api/docs/pricing (checked ${PRICES_RECHECKED})`, model)
+  }
+  // GPT-5.6 Sol: 1M in + 1M out was priced $24 — the page says $5 + $30.
+  close(costOf(bucket({ source: 'codex', model: 'gpt-5.6-sol', input: M, output: M, day: PRICES_RECHECKED })).usd, 35)
+  const old = costOfBucket(bucket({ source: 'codex', model: 'gpt-5.6-sol', input: M, output: M, day: addDays(PRICES_RECHECKED, -1) }))
+  assert.ok(old !== null && old.approximate === undefined, 'the day before is covered by the old rule')
+  close(old.usd, 24)
+  // GPT-6.2 Astra is priced as itself, not as GPT-6 Astra under the family rule ($8 / $40, not $10 / $50).
+  const astra = priceOf('gpt-6.2-astra', PRICES_RECHECKED, { unknownModel: 'family' })
+  assert.deepEqual([astra?.confidence, astra?.price.input, astra?.price.output], ['exact', 8, 40])
+  // No family of 'gpt-6' is added: a 6.x name the page does not list stays unpriced under the default.
+  assert.equal(priceOf('gpt-6.3-terra', PRICES_RECHECKED), null)
+})
+
 test('2.1.3 F1 (review R5-2): a Codex cache write is a part of the input, counted once and priced at the model\'s 30-minute write rate — 1.25× input for GPT-5.6 and later from the day it was read, the input rate before it and for the models before GPT-5.6', () => {
   // codex-rs parses_cache_write_token_usage: input 100 = cached 40 + cache_write 60, output 10.
   const shape = { source: 'codex' as Source, input: 100, cacheRead: 40, cacheWrite: 60, output: 10 }

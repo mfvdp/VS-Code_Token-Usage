@@ -28,7 +28,7 @@ so a rate never applies retroactively without saying so: a bucket from a day no 
 priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
 single figure — that mark would stand on most of the history before a row's first check — but names the days the
 prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where
+days — `Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where
 more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
 and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
 view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
@@ -64,6 +64,14 @@ Opus 5.5's rates, the newest priced Opus.
   rate: a response of 100,000 input tokens, 40,000 of them read from the cache and 60,000 written, and 10,000 output
   tokens showed a usage of 130,000 instead of 70,000 and, on GPT-5.6 Terra, $0.248 instead of $0.278. The write rates
   were read on 4 December 2026; a day before it keeps the figures the table held then, a write at the input rate.
+* **OpenAI, read again (2.1.3)**: GPT-5.6 Sol costs $5 per million input tokens, $0.50 cached and $30 output (until
+  then the table held $4 / $0.40 / $20, which still prices the days before the check). New rows, Standard rates of a
+  prompt up to 272K tokens: GPT-6.2 Astra $8 / $0.40 / $40, GPT-6.2 Sol and GPT-6.1 Sol $2 / $0.10 / $10, GPT-6.1 Terra
+  $1 / $0.05 / $5, GPT-6 Sol $2 / $0.20 / $10, GPT-6 Luna $0.10 / $0.01 / $0.50 and GPT-6 Cyber $20 / $2 / $100, each
+  with its 30-minute write at 1.25× input. OpenAI prices a request above 272K input tokens at its long-context rates
+  (GPT-6 Astra $20 / $2 / $75); a Codex rollout does not give the prompt size the reader would file such a turn by, so
+  it is priced at the short-context rate — a lower bound. A GPT-6.x name the page does not list stays unpriced; no
+  family fallback is added for GPT-6.
 * **Google (Gemini CLI, 2.0)**: as for OpenAI, the cached-input rate (the page's *Context caching price*) is stated
   separately, no cache write is charged per token, and a response's prompt count already includes its cached tokens.
   Output is priced *including thinking tokens*, as the page says. The rows are the page's *Standard* paid rates per

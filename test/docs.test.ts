@@ -6293,7 +6293,7 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   assert.ok(settingsRow('chart.modelStyle').includes('Claude blue, Codex purple, Gemini CLI cyan'))
   assert.ok(settingsRow('retentionDays').includes('Claude Code and Gemini CLI delete their own transcripts after about 30 days by default'))
   // 2.1.3 (pinned and changed): the footnote names the Codex rows read again on PRICES_RECHECKED, folded as well.
-  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
+  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
   const trouble = flatText(doc.troubleshooting)
   for (const claim of ['## Gemini CLI\'s usage does not appear', '`GEMINI_CLI_HOME` names — only when that variable was set when **VS Code started**',
     'Set `tokenPace.geminiDir` to the `.gemini` directory (several are allowed) and run **Reload Window**; the setting wins over the variable',

@@ -28,7 +28,7 @@ const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count
 const RETENTION = 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'
 const HOUR = 3_600_000
 /** 2.1.3 F1: the footnote's later rows under All, as the table stands — each later price commit of 2.1.3 moves it. */
-const LATER_ALL = 'claude-opus-5-5 (2026-09-24), 5 Codex models (2026-12-04), 11 Gemini models (2026-10-01)'
+const LATER_ALL = 'claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 11 Gemini models (2026-10-01)'
 
 /** The view fixtures' Claude and Codex world, and one Gemini CLI response `ago` before NOW. */
 function geminiWorld(ago: number): Aggregator {

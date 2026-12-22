@@ -3,7 +3,7 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## 2.1.4 — 2026-12-22
+## 2.1.4 — 2026-12-23
 
 ### Added
 

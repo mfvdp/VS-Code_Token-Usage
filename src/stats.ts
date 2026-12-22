@@ -29,7 +29,7 @@ import {
   DayRange, TimeConfig, Zone, addDays, calendarDayOf, clockStamp, dayCount, dayOf, dayOfHour, daysBetween, formatTime,
   localHourOfDay, weekdayOf,
 } from './time'
-import { AgentRec, Attribution, Bucket, MainRec, ProjectLabel, SessionRec, Source, Tier, emptyBucket } from './types'
+import { AgentRec, Attribution, Bucket, MainRec, ProjectLabel, SessionRec, Source, Tier, emptyBucket, tierMarks } from './types'
 
 // ---------------------------------------------------------------------------
 // Shapes the view model hands on unchanged (it re-exports these types).
@@ -131,6 +131,8 @@ export interface ModelRow {
   source: Source
   isSub: boolean
   tier: Tier
+  /** What the table writes beside the name for the tier (`tierMarks`). */
+  tierMarks: string[]
   usage: number
   usageText: string
   freshInput: string
@@ -1866,7 +1868,7 @@ function priceTextFor(model: string, day: string, ctx: StatsCtx, tier?: Tier): {
   // 2.0 §3 B3: a long-context group was priced at the long-context rates — the column names those, not the base ones.
   // 2.1.1 audit A4-1: and a fast-mode group at the fast rates (the US factor is no list rate and stays out of the text).
   const shown = (tier === 'fast' || tier === 'fast-us') && p.price.fast ? p.price.fast
-    : tier === 'long' && p.price.long ? p.price.long : p.price
+    : (tier === 'long' || tier === 'long-us') && p.price.long ? p.price.long : p.price
   const rates = t('{0} / {1} per 1M', usd(shown.input), usd(shown.output))
   if (p.confidence === 'custom') return { priced: 'custom', text: t('{0}, your configured rates', rates) }
   if (p.confidence === 'family') {
@@ -1987,6 +1989,7 @@ export function modelTable(
       source: g.source,
       isSub: g.isSub,
       tier: g.tier,
+      tierMarks: tierMarks(g.tier),
       usage: g.usage,
       usageText: tokens(g.usage),
       freshInput: tokens(g.fresh),

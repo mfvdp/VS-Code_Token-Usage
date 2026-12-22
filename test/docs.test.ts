@@ -29,7 +29,7 @@ import { readPaceConfig, sanitize } from '../src/config'
 import { disclosure } from '../src/consent'
 import { AGENTS_CSV_COLUMNS, CSV_COLUMNS, EXPORT_SCHEMA_VERSION, PROJECT_NOTE, SESSIONS_NOTE, toJson } from '../src/exporter'
 import { PaceConfig, paceVerdict } from '../src/pace'
-import { GEMINI_4_ARGON_ROUTED, GEMINI_CHECKED, GEMINI_PROMO_UNTIL, LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICES_RECHECKED, PRICE_SOURCE_PAGES, priceOf } from '../src/prices'
+import { GEMINI_25_PRO_ROUTED, GEMINI_4_ARGON_ROUTED, GEMINI_CHECKED, GEMINI_PROMO_UNTIL, LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICES_FIRST_READ, PRICES_RECHECKED, PRICE_SOURCE_PAGES, priceOf } from '../src/prices'
 import { BarGlyphs, BarStyle, renderBar } from '../src/render'
 import { RUN_RECORD_CHUNK_BYTES, RUN_RECORD_MAX_BYTES, RUN_RECORD_SCALAR_MAX } from '../src/runRecord'
 import { AGENT_META_MAX_BYTES } from '../src/scan'
@@ -2484,8 +2484,13 @@ test('the prompt-cache page states the watch as the code has it, and 1.3\'s "nev
   for (const x of examples) assert.ok(x !== null && pc.includes(x), `docs/prompt-cache.md does not show: ${x}`)
   // The factors the table gives today, in the page's words.
   const factor = (m: string, k: 'cacheWrite1h' | 'cacheRead'): string => cw.factorText(PRICES[m][0][k] / PRICES[m][0].input)
-  assert.ok(pc.includes(`${factor('claude-opus-5-5', 'cacheWrite1h')}× and ${factor('claude-opus-5-5', 'cacheRead')}× for Claude Opus 5.5`))
-  assert.ok(pc.includes(`${factor('claude-fable-5-1', 'cacheWrite1h')}× and ${factor('claude-fable-5-1', 'cacheRead')}× for Claude Fable 5.1 and Mythos 5.1`))
+  // Every Claude row of the table by its two factors, so that "every other Claude model" is true of the rest.
+  const by = (write: string, read: string): string[] => Object.keys(PRICES).filter((m) => m.startsWith('claude-')
+    && factor(m, 'cacheWrite1h') === write && factor(m, 'cacheRead') === read).sort()
+  assert.deepEqual(by('2', '0.05'), ['claude-opus-5-5', 'claude-opus-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5-6'])
+  assert.deepEqual(by('2', '0.025'), ['claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1', 'claude-mythos-5-2'])
+  assert.equal(by('2', '0.1').length + 8, Object.keys(PRICES).filter((m) => m.startsWith('claude-')).length)
+  assert.ok(pc.includes('2× and 0.05× for Claude Opus 5.6 and 5.5 and Sonnet 5.6 and 5.5, 2× and 0.025× for Claude Fable 5.2 and 5.1 and Mythos 5.2 and 5.1'))
   assert.ok(pc.includes(`${factor('claude-sonnet-5', 'cacheWrite1h')}× and ${factor('claude-sonnet-5', 'cacheRead')}× for every other Claude model`))
   for (const claim of ['every figure of that estimate carries `~`', 'estimated from the transcript', 'no factor is written into the code',
     'at a weight Anthropic does not publish', '`tokenPace.unknownModelPricing: family`', 'the status line\'s `fast_mode` is not read',
@@ -3929,7 +3934,8 @@ test('1.14 P7: docs/export.md states schema 5 — the CSV\'s last column project
   const exp = flatText(doc.export)
   // 2.0 P7 (pinned and changed: §3 B10 rule 1, §7a Q5 — schema 6 since 2.0, no field added; 1.14's schema 5 claims below
   // stay as the page's history of 5).
-  assert.equal(EXPORT_SCHEMA_VERSION, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 7)
   assert.equal(CSV_COLUMNS[CSV_COLUMNS.length - 1], 'project')
   assert.equal(CSV_COLUMNS.indexOf('project'), 21, 'the column follows the twenty-one of schema 4')
   // The notes as the export writes them, quoted.
@@ -3984,14 +3990,21 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   // 2.1.3 F1 (review round 3, pinned and changed: five days → six — the day the pages were read again, PRICES_RECHECKED).
   // 2.1.3 F1 (review R5-8, pinned and changed: six days → seven — the day gemini-4-argon routes to Carbon,
   // GEMINI_4_ARGON_ROUTED).
-  assert.deepEqual(long.sort(), [PRICES_AS_OF, LEGACY_CHECKED, OPUS_5_5_CHECKED, GEMINI_CHECKED, addDays(GEMINI_PROMO_UNTIL, -1), GEMINI_PROMO_UNTIL, PRICES_RECHECKED, GEMINI_4_ARGON_ROUTED].map(longDay).sort())
+  // Pinned and changed: the day most rows begin on beside the table's; the day gemini-2.5-pro is billed as 3.8 Flash; and
+  // two days no rule holds — the end of Opus 4.8's fast mode and Google's announced cache-write charge.
+  assert.deepEqual(long.sort(), ['2026-11-30', '2027-01-12', PRICES_FIRST_READ, GEMINI_25_PRO_ROUTED, PRICES_AS_OF, LEGACY_CHECKED, OPUS_5_5_CHECKED, GEMINI_CHECKED, addDays(GEMINI_PROMO_UNTIL, -1), GEMINI_PROMO_UNTIL, PRICES_RECHECKED, GEMINI_4_ARGON_ROUTED].map(longDay).sort())
   // 2.1.3 F1 (review R5-8, pinned and changed: Google's page was read again that day too, for its Gemini 4 rows).
   assert.ok(cost.includes(`prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **${longDay(PRICES_RECHECKED)}** (2.1.3)`), 'docs/cost.md does not date the second read of the pages')
   assert.ok(cost.includes(`**Gemini 4 Argon** is deprecated: $4 / $0.20 / $20 until ${longDay(GEMINI_4_ARGON_ROUTED)}`), 'docs/cost.md does not name the Gemini 4 rows')
   assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
-  // 2.1.3 F1 (review R5-1): the three Anthropic rows of PRICES_RECHECKED and why Claude Haiku 5.5 has none.
+  // 2.1.3 F1 (review R5-1): the three Anthropic rows of PRICES_RECHECKED; and Claude Haiku 5.5's two rates (pinned and
+  // changed: it had no row until the reader filed by prompt length).
   assert.ok(cost.includes('**Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5** (2.1.3), read from Anthropic\'s pricing page on 4 December 2026'), 'docs/cost.md does not name the 2.1.3 Anthropic rows')
-  assert.ok(cost.includes('**Claude Haiku 5.5** has no row: Anthropic prices it by the length of each request\'s prompt'), 'docs/cost.md does not say why Claude Haiku 5.5 is unpriced')
+  for (const claim of ['**Claude Haiku 5.5** is priced by the length of each request\'s prompt', '| up to 100,000 tokens | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |',
+    '| over 100,000 tokens | $0.50 | $0.625 | $1 | $0.05 | $2.50 |', 'stays **unpriced** (*no price on file*): it is not guessed',
+    '*Token Pace: Re-read Token History* reads the transcripts still on disk again']) {
+    assert.ok(cost.includes(claim), `docs/cost.md does not say of Claude Haiku 5.5: ${claim}`)
+  }
   // 2.1.3 F1 (review R6-6): a tier this build does not know is unpriced, never priced at the standard rates.
   assert.ok(cost.includes('is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no price on file*)'), 'docs/cost.md does not say what happens to a tier this version does not know')
   assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')
@@ -4002,7 +4015,7 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   const { laterChecksText } = require('../src/viewModel') as typeof import('../src/viewModel')
   const later = underLocale(undefined, () => laterChecksText([...SOURCES]))
   const footnote = later ? `\`Prices as of ${PRICES_AS_OF}; checked later: ${later}.\`` : `\`Prices as of ${PRICES_AS_OF}.\``
-  assert.ok(footnote.includes(' Gemini models ('), 'the footnote no longer folds the Gemini rows: say so in docs/cost.md')
+  assert.equal(later !== null, !cost.includes('today there is none'), 'docs/cost.md says no row was read after the table\'s day: hold it to the table')
   assert.ok(cost.includes(footnote), `docs/cost.md does not quote the footnote ${footnote}`)
   const iso = [...new Set([...cost.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((m) => m[0]))]
   // 2.0 P6 (pinned and changed: the later rows' days as a set — eleven Gemini rows share one check day).
@@ -4019,7 +4032,7 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   }
   // The README carries no price date and no "Prices as of", so nothing there can drift from the table.
   const readme = flatText(README)
-  for (const day of [PRICES_AS_OF, LEGACY_CHECKED, OPUS_5_5_CHECKED]) {
+  for (const day of [PRICES_AS_OF, PRICES_FIRST_READ, LEGACY_CHECKED, OPUS_5_5_CHECKED]) {
     assert.equal(readme.includes(day) || readme.includes(longDay(day)), false, `README.md names the price day ${day}`)
   }
   assert.equal(/prices as of/i.test(readme), false, 'README.md dates the prices')
@@ -4256,12 +4269,12 @@ test('the pages carry the sentences of the 1.11 documentation package, held to t
   const dev = flatText(doc.development)
   assert.ok(doc.development.includes('\n## The price table\n'))
   for (const claim of ['**A re-check of the table, or a new row, is a CHANGELOG line**: the CHANGELOG is the table\'s ledger',
-    '`PRICES_AS_OF` is the day the table was checked whole, `LEGACY_CHECKED` the earlier check of the Claude 4.x and 3.x rows, `OPUS_5_5_CHECKED` the day of the Claude Opus 5.5 row',
+    '`PRICES_AS_OF` is the day the table was checked whole, `PRICES_FIRST_READ` the day most rows begin on, `LEGACY_CHECKED` the earlier check of the Claude 4.x and 3.x rows, `OPUS_5_5_CHECKED` the day of the Claude Opus 5.5 row',
     'a rule closed without a successor only when `CLOSED_ON_PURPOSE` names it with a comment']) {
     assert.ok(dev.includes(claim), `docs/development.md does not say: ${claim}`)
   }
   const prices = readDoc('src/prices.ts')
-  for (const name of ['export const PRICES_AS_OF', 'export const LEGACY_CHECKED', 'export const OPUS_5_5_CHECKED', 'export const PRICES_CHECKED_LATER', 'export const PRICE_SOURCE_PAGES']) assert.ok(prices.includes(name), `${name} is gone from prices.ts`)
+  for (const name of ['export const PRICES_AS_OF', 'export const PRICES_FIRST_READ', 'export const LEGACY_CHECKED', 'export const OPUS_5_5_CHECKED', 'export const PRICES_CHECKED_LATER', 'export const PRICE_SOURCE_PAGES']) assert.ok(prices.includes(name), `${name} is gone from prices.ts`)
   assert.ok(readDoc('test/prices.test.ts').includes('const CLOSED_ON_PURPOSE'))
   // The README: the bullet with every native name in the registry's order, the Records bullet, the index rows, the picture's alt text.
   const readme = flatText(README)
@@ -6001,11 +6014,12 @@ test('2.0 P6: docs/cost.md states Gemini\'s rows, the long-context tier and the 
   const cost = flatText(doc.cost)
   // As the page writes a rate: whole dollars bare, else at least two decimals ($0.30, $0.125).
   const money = (n: number): string => `$${Number.isInteger(n) ? n : (String(n).split('.')[1] ?? '').length >= 2 ? String(n) : n.toFixed(2)}`
-  const rule = (model: string, i = 0): import('../src/prices').PriceRule => PRICES[model][i]
+  // The oldest rule: gemini-2.5-pro's own rates ended when Google routed it to 3.8 Flash (GEMINI_25_PRO_ROUTED).
+  const rule = (model: string): import('../src/prices').PriceRule => PRICES[model].at(-1)!
   for (const [model, title] of [['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro Preview']] as const) {
     const r = rule(model)
     assert.ok(r.long, `${model} has no long-context rates`)
-    const claim = `**${title}** ${money(r.input)} / ${money(r.cacheRead)}${model === 'gemini-2.5-pro' ? ' cached' : ''} / ${money(r.output)} `
+    const claim = `**${title}**${r.until ? `, until ${longDay(r.until)} (below),` : ''} ${money(r.input)} / ${money(r.cacheRead)}${model === 'gemini-2.5-pro' ? ' cached' : ''} / ${money(r.output)} `
       + `${model === 'gemini-2.5-pro' ? 'below it ' : ''}and ${money(r.long.input)} / ${money(r.long.cacheRead)} / ${money(r.long.output)}`
     assert.ok(cost.includes(claim), `docs/cost.md does not say: ${claim}`)
     assert.equal(r.long.above, 200_000)
@@ -6058,7 +6072,6 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   const adapters = require('../src/adapters') as typeof import('../src/adapters')
   const { GEMINI_SEEN_CAP } = require('../src/agg') as typeof import('../src/agg')
   const { READABLE_STATE_VERSIONS } = require('../src/types') as typeof import('../src/types')
-  const { laterChecksText } = require('../src/viewModel') as typeof import('../src/viewModel')
   const log = readDoc('CHANGELOG.md')
   // 2.1 P7 (pinned and changed: the entry was the newest — `log.indexOf('\n## ')` — and is found by its heading now, the
   // 2.1.0 entry above it; the rest of the test unchanged).
@@ -6086,7 +6099,7 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   assert.ok(readDoc('src/dashboard.ts').includes('--gemini: var(--vscode-terminal-ansiCyan'), 'Gemini CLI\'s hue is no longer the terminal cyan: say so in the notes')
   assert.equal(GEMINI_CHECKED, '2026-10-01')
   assert.equal(GEMINI_PROMO_UNTIL, '2027-01-01')
-  assert.equal(PRICES['gemini-2.5-pro'][0].long?.above, 200_000)
+  assert.equal(PRICES['gemini-2.5-pro'].at(-1)?.long?.above, 200_000)
   assert.equal(priceOf('gemini-3-pro-preview', GEMINI_CHECKED), null)
   assert.ok(readDoc('src/statusText.ts').includes(`t('${LONG_UNPRICED}'`))
   const pkg = JSON.parse(readDoc('package.json')) as { contributes: { configuration: Array<{ properties: Record<string, any> }> | { properties: Record<string, any> } } }
@@ -6121,10 +6134,8 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
   assert.deepEqual([nlsEn['config.summary.scope.enum.both'], nlsEn['config.attribution.enum.project']], ['All providers together', 'Per-project figures and per-session data'])
   assert.ok(readDoc('src/dashboard.ts').includes(':root[data-provider='), 'the accent no longer follows the shown provider')
   assert.ok(readDoc('src/viewModel.ts').includes(`t('${PROJECTS_NOTE_2_0}'`))
-  // 2.1.3 F1 (review round 3, pinned and changed: the footnote as 2.0.0 shipped it — the table without the rows read
-  // again on PRICES_RECHECKED, which 2.1.3 names beside them).
-  const footnote = underLocale(undefined, () => laterChecksText([...adapters.SOURCES], PRICES_CHECKED_LATER.filter((r) => r.checked !== PRICES_RECHECKED)))
-  assert.equal(footnote, 'claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01)')
+  // Pinned and changed: the footnote as 2.0.0 shipped it, a literal — the table was checked whole since.
+  const footnote = 'claude-opus-5-5 (2026-09-24), 11 Gemini models (2026-10-01)'
   const changed = section('### Changed')
   for (const claim of [
     '**The store name** is *Token Pace — Claude Code, Codex & Gemini CLI*',
@@ -6133,7 +6144,7 @@ test('the 2.0.0 release notes: the newest entry, its date set at publish, Added,
     '**"Both providers" became "all providers"**', '`tokenPace.summary.scope`\'s `both` reads *All providers together* — the value keeps its name, so a stored `both` stays valid and sums all three',
     `\`project\` reads *${nlsEn['config.attribution.enum.project']}*`, `*${PROJECTS_NOTE_2_0.replace('{0}', '45')}*`,
     'a request is *one per recorded response*', 'the cache hit rate is *cache reads ÷ all input*',
-    `*Prices as of ${PRICES_AS_OF}; checked later: ${footnote}.*`,
+    `*Prices as of 2026-09-06; checked later: ${footnote}.*`,
     '**The Data quality section lists quota sources only for the providers that have one**',
     `**The JSON export's \`schema_version\` is ${RELEASED_2_0.EXPORT_SCHEMA_VERSION}**: no field is added and no column moves, but \`source\` can be \`gemini\` and \`tier\` \`long\`, and \`pricing.sources\` names \`ai.google.dev\``,
     'not by native speakers', '*Gemini CLI* is written as it is in every language',
@@ -6290,7 +6301,7 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   // privacy.md: the two fields, no host, the leak test, what an export adds in 2.0.
   const privacy = flatText(doc.privacy)
   for (const claim of ['These two fields, `sources` and `geminiSeen`, are the only ones 2.0 adds to `state.json`',
-    '`ai.google.dev` stands in the price table as the name of the page its rows were read from, a host name in a string that is never opened, and the network allow-list of `npm run check:privacy` is unchanged',
+    '`ai.google.dev` and `aistudio.google.com` stand in the price table as the names of the page its rows were read from, host names in a string that is never opened, and the network allow-list of `npm run check:privacy` is unchanged',
     'So do Gemini CLI\'s recordings (2.0): a recording whose message text, reasoning summaries, tool arguments and tool results each carry a synthetic marker',
     '**What an export adds in 2.0.** No field.']) {
     assert.ok(privacy.includes(claim), `docs/privacy.md does not say: ${claim}`)
@@ -6299,13 +6310,9 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
 
   // export.md: F3 of Review 2 — checked_later carries the Gemini rows; the diagnostics' rows.
   const exp = flatText(doc.export)
-  // 2.1.3 F1 (review R5-8, pinned and changed: the eleven read on GEMINI_CHECKED; the Gemini 4 rows of 2.1.3 beside them).
-  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === GEMINI_CHECKED).length, 11)
-  // 2.1.3 (pinned and changed, F6 R6-7: "which names the eleven Gemini rows read after `as_of`" → the eleven of
-  // GEMINI_CHECKED and the four Gemini 4 rows of PRICES_RECHECKED, as the table is built).
-  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === PRICES_RECHECKED).length, 4)
-  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini').length, 15)
-  for (const claim of ['differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names the Gemini rows read after `as_of` on every machine — the eleven read on 1 October 2026, and since 2.1.3 beside them the four Gemini 4 rows read on 4 December 2026 —, as it names every provider\'s rows',
+  assert.deepEqual(PRICES_CHECKED_LATER, [], 'docs/export.md says checked_later is empty')
+  for (const claim of ['differs from a 1.15 one in its number, that list and the days of the price table (`as_of`, `checked_later`)',
+    'empty since the whole table was checked on one day',
     // 2.1.3 (F6 R6-7): what the raw `input` column and `totals.input` hold per program, and the comparable total.
     'The CSV\'s `TOTAL` row and the JSON\'s `totals.input` add the `input` figures up as they stand', '`totals.usage` is the total to compare across programs.',
     'the CSV of such a machine is a 1.15 one', 'a *Gemini reader* row with what its reader set aside, counts only',
@@ -6368,8 +6375,7 @@ test('the pages carry the sentences of the 2.0 documentation package, held to th
   assert.ok(settingsRow('usagePageLinks').includes('Gemini CLI has no such page here (2.0)'))
   assert.ok(settingsRow('chart.modelStyle').includes('Claude blue, Codex purple, Gemini CLI cyan'))
   assert.ok(settingsRow('retentionDays').includes('Claude Code and Gemini CLI delete their own transcripts after about 30 days by default'))
-  // 2.1.3 (pinned and changed): the footnote names the Codex rows read again on PRICES_RECHECKED, folded as well.
-  assert.ok(flatText(doc.cost).includes('`Prices as of 2026-09-06; checked later: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where more than three rows of one provider read on one day are one item since 2.0'))
+  assert.ok(flatText(doc.cost).includes('more than three rows of one provider and day as one item with their count'))
   const trouble = flatText(doc.troubleshooting)
   for (const claim of ['## Gemini CLI\'s usage does not appear', '`GEMINI_CLI_HOME` names — only when that variable was set when **VS Code started**',
     'Set `tokenPace.geminiDir` to the `.gemini` directory (several are allowed) and run **Reload Window**; the setting wins over the variable',

@@ -13,56 +13,83 @@ because the rates differ by a factor of 50.
 **On a subscription you do not pay these amounts.** The figure has no billing relationship;
 it only answers “what would this have been through the API”. Every such number carries a `~`.
 
-**Prices as of 6 September 2026**, sourced from [docs.claude.com](https://docs.claude.com) and
-[developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing); the
-legacy Anthropic rows (Claude 4.x and 3.x) come from an earlier check of the same table on
-13 August 2026, and the **Claude Opus 5.5** row from a check of Anthropic's pricing page on
-**24 September 2026** ([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing)).
-The **Gemini** rows (2.0) come from a check of Google's Gemini Developer API pricing page on
-**1 October 2026** ([ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing)). The **OpenAI** page and its
-prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **4 December 2026** (2.1.3): a row whose figures changed that day has a rule
-from it, and the rule before it ends that day, so a day before the check keeps the figures the table held for it.
-Every rule carries the day it was read and names the page it was read from — `docs.claude.com`,
-`platform.claude.com`, `developers.openai.com` or `ai.google.dev`, the host names an export lists as its `sources` —,
-so a rate never applies retroactively without saying so: a bucket from a day no rule covers is
-priced from the nearest known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no
-single figure — that mark would stand on most of the history before a row's first check — but names the days the
-prices were read: the Models table's `list as of` date, and the footnote. The dashboard's footnote names the
-days — `Prices as of 2026-09-06; checked later: claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01).`, where
-more than three rows of one provider read on one day are one item since 2.0, with their count, the provider's name
-and the day (the export's `pricing.checked_later` lists every row by its model) —, under the provider switch's Codex
-view the table's day alone and under its Gemini CLI view the Gemini rows' item, and the
-Models table's `list as of` date is the row's own.
-A footnote after it names the pages those prices were read from, by host name and as text, never as a link —
-*Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.*, under a provider view that
-provider's own. A status-bar tooltip that prints an *API cost* column says the same under its tables, whether
-or not `tokenPace.tooltipExplanations` is on: the days, *your configured rates* while they apply, and the pages
-of the tooltip's own providers — a Codex quota tooltip names no Claude row.
+**Prices as of 22 December 2026**: that day the whole table was held against the three providers' pages, and every row
+still on them read as it had. The pages are Anthropic's (platform.claude.com; most rows were first read from the model
+table on [docs.claude.com](https://docs.claude.com)), OpenAI's
+([developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing)) and Google's
+([aistudio.google.com](https://aistudio.google.com/docs/pricing), where the old address,
+[ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing), leads now). A row that has left its page keeps the
+figures last read there: Claude 3.x, GPT-5, GPT-5 mini, nano and pro, Gemini 3.7 Flash, 3.5 Flash and 2.5 Flash.
+
+Every rule carries the day it was first read and names the page it was read from — `docs.claude.com`,
+`platform.claude.com`, `developers.openai.com`, `ai.google.dev` or `aistudio.google.com`, the host names an export
+lists as its `sources`. Most Anthropic and OpenAI rows begin on 6 September 2026; the legacy Anthropic rows (Claude
+4.x and 3.x) come from an earlier check of the same table on 13 August 2026, and the **Claude Opus 5.5** row from a
+check of Anthropic's pricing page on **24 September 2026**
+([platform.claude.com](https://platform.claude.com/docs/en/about-claude/pricing)). The **Gemini** rows (2.0) come from
+a check of Google's Gemini Developer API pricing page on **1 October 2026**. The **OpenAI** page and its
+prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **4 December 2026** (2.1.3): a row
+whose figures changed that day has a rule from it, and the rule before it ends that day, so a day before the check
+keeps the figures the table held for it. A later check that finds a rate unchanged moves no first day.
+
+So a rate never applies retroactively without saying so: a bucket from a day no rule covers is priced from the nearest
+known rule, and the exports mark such a figure (`priceApproximate`). The dashboard marks no single figure — that mark would
+stand on most of the history before a row's first check — but names the day the prices were checked, in the Models table's
+`list as of` and in the footnote: `Prices as of 2026-12-22.` A row read after the table's day is named beside it with a day
+of its own (*checked later: …*, more than three rows of one provider and day as one item with their count; the export's
+`pricing.checked_later` lists each by its model), and its `list as of` date is its own; today there is none.
+A footnote after it names the pages those prices were read from, by host name and as text, never as a link — *Price
+sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com.*, under a
+provider view that provider's own. A status-bar tooltip that prints an *API cost* column says the same under its
+tables, whether or not `tokenPace.tooltipExplanations` is on: the days, *your configured rates* while they apply, and
+the pages of the tooltip's own providers — a Codex quota tooltip names no Claude row.
 
 **Claude Opus 5.5** (1.8): $4 per million input tokens, $5 for a 5-minute cache write, $8 for a
 1-hour cache write, $0.20 for a cache hit and $20 for output; fast mode $8 in and $40 out. Until 1.8
 the table had no row for it, so its usage was reported as unpriced — left out of the total, the model
 named. Since 1.8 it is priced everywhere the page shows a cost, and its usage from the days before
-24 September 2026 is priced from this row, and the exports mark it (`priceApproximate`). It also changes the
-family fallback (*Unknown models*, below): an Opus model the table does not know now borrows
-Opus 5.5's rates, the newest priced Opus.
+24 September 2026 is priced from this row, and the exports mark it (`priceApproximate`).
+
+**Claude Opus 5.6 and Sonnet 5.6**, read on 22 December 2026, the day after their release: Opus 5.6 costs what Opus 5.5
+does — $4, $5 for a 5-minute write, $8 for a 1-hour write, $0.20 for a cache hit, $20 for output, fast mode $8 in and $40
+out — and Sonnet 5.6 what Sonnet 5.5 does, $2, $2.50, $4, $0.10 and $10. Both are Claude Code's defaults since 2.1.354.
+Under the family fallback (*Unknown models*, below) an Opus or Sonnet model the table does not know borrows their rates,
+the newest priced ones.
 
 **Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5** (2.1.3), read from Anthropic's pricing page on 4 December 2026:
 Fable 5.2 and Mythos 5.2 cost $8 per million input tokens, $10 for a 5-minute cache write, $16 for a 1-hour cache
 write, $0.20 for a cache hit and $40 for output, fast mode $16 in and $80 out; Sonnet 5.5 costs $2, $2.50, $4, $0.10
 and $10. Until 2.1.3 they had no row, so their usage was reported as unpriced; a day before the check is priced from
-these rows and marked in the exports (`priceApproximate`). Under the family fallback a Fable, Mythos or Sonnet model
-the table does not know now borrows these rates. **Claude Haiku 5.5** has no row: Anthropic prices it by the length of
-each request's prompt — $0.10 in and $0.50 out up to 100,000 tokens, $0.50 and $2.50 above, the prompt counting its
-cache reads and writes — and Token Pace does not yet file a Claude Code reply by its prompt length, so its usage stays
-unpriced (`–`, a lower bound) rather than priced at one of the two rates. Under `tokenPace.unknownModelPricing: family`
-it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrowed — well above both of its own.
+these rows and marked in the exports (`priceApproximate`). Under the family fallback a Fable or Mythos model
+the table does not know borrows these rates.
+
+**Claude Haiku 5.5** is priced by the length of each request's prompt, the whole request at one of two rates. Per million
+tokens, read on 4 December 2026 and the same on 22 December 2026:
+
+| Prompt | Input | 5-minute write | 1-hour write | Cache hit | Output |
+| --- | --- | --- | --- | --- | --- |
+| up to 100,000 tokens | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |
+| over 100,000 tokens | $0.50 | $0.625 | $1 | $0.05 | $2.50 |
+
+The length counts all input tokens, the cache reads and the cache writes included, and US-only inference costs 1.1× at
+both rates. Token Pace files each Claude Code reply of the model by its own prompt, as [`short` or
+`long`](counting.md), so the two prices never mix. Usage counted by 2.1.3 or earlier was stored without that length,
+short and long prompts together, and stays **unpriced** (*no price on file*): it is not guessed. The command
+*Token Pace: Re-read Token History* reads the transcripts still on disk again (Claude Code keeps them for about 30 days)
+and prices what it finds; older usage of the model stays out of the total, which says it is a lower bound. Three more consequences:
+
+* Under `tokenPace.unknownModelPricing: family` its usage no longer borrows Claude Haiku 4.5's $1 / $5, and no other Haiku
+  borrows its rates: a Haiku the table does not know still borrows Haiku 4.5's.
+* A `tokenPace.customPrices` entry replaces the rates of a short prompt; the long ones stay the list's, as for Gemini. One
+  that states `input` and `output` also prices the usage stored without a length, as it did before.
+* The [seven-day block](agents.md#last-7-days) of the Agents section names no cost for an agent on this model: an agent's
+  entry sums its replies and keeps no single prompt's length.
 
 * **Anthropic cache rates** are fixed multiples of the input rate — 5-minute write 1.25×,
   1-hour write 2×, read 0.1× — and the two write TTLs are counted separately. The read multiple
   is overridden where it is not universal: Fable 5.1 and Mythos 5.1 read cache at a flat
   $0.25/MTok (0.025×), and deriving it from the multiple would overstate cache-heavy usage
-  fourfold; Opus 5.5 reads it at $0.20/MTok (0.05×).
+  fourfold; Opus 5.5 reads it at $0.20/MTok (0.05×), and so do Opus 5.6 and, at $0.10, Sonnet 5.5 and 5.6.
 * **OpenAI**: the cached-read rate is stated separately, and `input_tokens` already includes the cached tokens —
   counting both would pay for them twice. Since 2.1.3 it includes the cache writes too, as OpenAI's prompt-caching
   guide says (*input tokens use the uncached-input, cached-input, or cache-write rate*) and Codex copies them into its
@@ -83,6 +110,8 @@ it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrow
   (GPT-6 Astra $20 / $2 / $75); a Codex rollout does not give the prompt size the reader would file such a turn by, so
   it is priced at the short-context rate — a lower bound. A GPT-6.x name the page does not list stays unpriced; no
   family fallback is added for GPT-6.
+* **GPT-6.3 Astra and GPT-6.2 Cyber**, read on 22 December 2026: $8 / $0.40 / $40 for GPT-6.3 Astra, Codex's default model
+  since 0.178, and $40 / $2 / $200 for GPT-6.2 Cyber (Trusted Access), each with its 30-minute write at 1.25× input.
 * **Google (Gemini CLI, 2.0)**: as for OpenAI, the cached-input rate (the page's *Context caching price*) is stated
   separately, no cache write is charged per token, and a response's prompt count already includes its cached tokens.
   Output is priced *including thinking tokens*, as the page says. The rows are the page's *Standard* paid rates per
@@ -91,7 +120,7 @@ it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrow
   video rate; where Google prices audio input apart (Gemini 2.5 Flash, 2.5 Flash-Lite, 3.1 Flash-Lite, 3 Flash
   Preview), audio is priced too low.
 * **Long context** (Gemini): Google prices a request whose prompt is longer than **200,000 tokens** at a higher rate,
-  the whole request — **Gemini 2.5 Pro** $1.25 / $0.125 cached / $10 below it and $2.50 / $0.25 / $15 above it,
+  the whole request — **Gemini 2.5 Pro**, until 1 December 2026 (below), $1.25 / $0.125 cached / $10 below it and $2.50 / $0.25 / $15 above it,
   **Gemini 3.1 Pro Preview** $2 / $0.20 / $12 and $4 / $0.40 / $18. Token Pace files such a response under the tier
   `long` — a bucket of its own, so the two prices never mix — and prices it at the long-context rates. The Models table
   shows its row with `long` beside the model and the long-context rates in its *Price* column. A `long` bucket of a
@@ -111,19 +140,30 @@ it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrow
   when its requests route to Gemini 4 Carbon at Carbon's rates — two rules, the first ending the day the second begins,
   the same figures. A day before the check has no rule of these rows, so it is priced from the check and marked
   approximate in the exports. Gemini 4 Live and Live Translate (audio models Gemini CLI does not send) have no row.
+* **Gemini 2.5 Pro and 2.5 Flash are answered by other models**: since 1 December 2026 Google routes `gemini-2.5-pro` to
+  Gemini 3.8 Flash and bills it at that model's rates — $0.75 / $0.075 / $3.75, from 1 January 2027 $1.50 / $0.15 / $7.50,
+  at every prompt length. `gemini-2.5-pro` is still Gemini CLI's default model. Until this version the table charged 2.5
+  Pro's own rates after that day; its usage since 1 December is priced anew, what was filed under `long` included. 2.5
+  Flash is billed at 3.5 Flash-Lite's rates, the figures it already had. 3.7 Flash and 3.5 Flash are routed too, to 3.8
+  Flash and 3.6 Flash; Google names no rate for that, so both keep their own.
+* **Gemini Helium**, read on 22 December 2026: $1.50 / $0.075 / $7.50, with no long-context rate.
+* **Gemini cache writes from 12 January 2027**: Google has announced that a cache write on a Gemini 4 model then costs
+  1.25× the input rate. Gemini CLI's recordings hold no count of written tokens, so such a cost will be a lower bound.
 * **Not on Google's page**: `gemini-3-pro-preview` (Gemini CLI's preview default) and `gemini-3-flash` (its legacy
   Flash) have no row, and nor has an alias such as `auto` or `flash`; their tokens are reported as unpriced (`–`).
 * **On a Google login** — the free tier, Google AI Pro or Ultra — Gemini CLI's requests are not billed per token: the
   figure is the API list price of the same tokens, as it is for a Claude or ChatGPT subscription.
 * **Fast mode** is priced only where the table actually publishes fast rates. Today that is
-  Claude **Opus 5.5** ($8 / $40), **Opus 5** and **Opus 4.8** ($10 / $50) — twice their standard
-  rates; their cache rates are scaled by the same factor, which is stated rather than applied
+  Claude **Opus 5.6** and **Opus 5.5** ($8 / $40), **Opus 5** ($10 / $50), **Fable 5.2** and **Mythos 5.2** ($16 / $80), and
+  **Opus 4.8** ($10 / $50) for the turns before its fast mode ended on 30 November 2026 — twice their standard rates; their cache rates are scaled by the same factor, which is stated rather than applied
   silently — and GPT-6 Astra; Opus 4.6 accepts fast requests but runs and bills them at its
   standard rates. Fast-mode usage of any other model is reported as **unpriced** with the reason
   *fast rate unknown* and left out of the total — the tokens are known, only their price is not.
   Billing it at the standard rate would understate fast turns by a factor of two or more.
 * **US-only inference** (`usage.inference_geo === "us"`) carries a **1.1×** surcharge, applied to
   the token cost of those buckets.
+* **After a downgrade to 2.1.3** the filed Claude Haiku 5.5 usage is kept and counted, and unpriced, as the whole model is
+  there ([Counting](counting.md)).
 * **A tier this version does not know** — one a later version recorded before a downgrade, or an edited state file —
   is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no
   price on file*), so the total says it is a lower bound.
@@ -148,7 +188,7 @@ against a price that was never published would be an invention.
 
 **Unknown models.** `tokenPace.unknownModelPricing: strict` (default) reports a lower bound and
 names the models rather than inventing a number. `family` opts in to borrowing the newest priced
-model of the same family (`claude-opus-4-9` → `claude-opus-5-5`, `gpt-5.7-mini` → `gpt-5.4-mini`),
+model of the same family (`claude-opus-4-9` → `claude-opus-5-6`, `gpt-5.7-mini` → `gpt-5.4-mini`),
 and every figure so derived is marked as a family fallback in the tooltip, the dashboard
 footnotes, the markdown summary and the export. Gemini has no family of its own (2.0): a preview or
 otherwise unknown Gemini model is never priced as another — `gemini-3-pro-preview` stays unpriced under

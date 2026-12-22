@@ -738,7 +738,7 @@ test('the predicate and the adapter: Gemini CLI reads its recordings, has no quo
 // ---------------------------------------------------------------------------
 
 test('2.0 §3 B3 rule 3: a response whose prompt exceeds its model\'s long-context threshold is filed under the tier long and priced at the long-context rates; one of a model without a threshold stays standard; a long bucket without a rate is a lower bound with its reason', () => {
-  const { costOfBucket, GEMINI_CHECKED } = require('../src/prices') as typeof import('../src/prices')
+  const { costOfBucket, GEMINI_CHECKED, PRICES_AS_OF } = require('../src/prices') as typeof import('../src/prices')
   const { modelTable } = require('../src/stats') as typeof import('../src/stats')
   const { rangeFor } = require('../src/time') as typeof import('../src/time')
   const utc = { ...SYSTEM_TIME_CONFIG, zone: 'utc' as const }
@@ -785,8 +785,8 @@ test('2.0 §3 B3 rule 3: a response whose prompt exceeds its model\'s long-conte
   const rows = modelTable({ agg, tcfg: utc, pricing: {}, now, sources: ['gemini'], models: [], showCost: true },
     rangeFor('today', now, utc, '2026-07-01'), { key: 'usage', dir: 'desc' }, 0).rows
   const row = (model: string, tier: string) => rows.find((r) => r.model === model && r.tier === tier)
-  assert.equal(row('gemini-2.5-pro', 'long')?.price, `$2.50 / $15.00 per 1M, list as of ${GEMINI_CHECKED}`)
-  assert.equal(row('gemini-2.5-pro', 'standard')?.price, `$1.25 / $10.00 per 1M, list as of ${GEMINI_CHECKED}`)
+  assert.equal(row('gemini-2.5-pro', 'long')?.price, `$2.50 / $15.00 per 1M, list as of ${PRICES_AS_OF}`)
+  assert.equal(row('gemini-2.5-pro', 'standard')?.price, `$1.25 / $10.00 per 1M, list as of ${PRICES_AS_OF}`)
   assert.deepEqual([row('gemini-2.5-flash', 'long')?.priced, row('gemini-2.5-flash', 'long')?.price], ['none', 'long-context rate unknown — no rate on file for this tier'])
   assert.equal(row('gemini-3-pro-preview', 'standard')?.price, 'no price on file')
 })

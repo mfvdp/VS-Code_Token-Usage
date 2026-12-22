@@ -29,9 +29,9 @@ CDX 5h ███┃▁▁▁▁ 33% · resets 1h05m     CC Fable 7d █┃▁▁
 The pictures are rendered from **preview data** (*Token Pace: Preview Status Bar States* and a synthetic snapshot), not from anybody's real usage.
 
 **Requires VS Code 1.106 or newer.** The dashboard lives in the secondary sidebar, whose
-`contributes.viewsContainers.secondarySidebar` became a stable contribution point in 1.106. Editors on an older VS
-Code base — Cursor and Windsurf currently — cannot install it until they rebase; VSCodium tracks the VS Code releases
-and gets it from Open VSX.
+`contributes.viewsContainers.secondarySidebar` became a stable contribution point in 1.106. An editor on an older VS
+Code base cannot install it. Cursor and Windsurf (now Devin Desktop) have passed that base in their current versions, but
+Token Pace is not tested in them; VSCodium tracks the VS Code releases and gets it from Open VSX.
 
 Not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI or Google. “Claude”, “Codex” and “Gemini” are the
 trademarks of their respective owners and are used here only to name the tools whose output is read.

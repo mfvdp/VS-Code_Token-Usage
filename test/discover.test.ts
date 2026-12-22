@@ -11,7 +11,7 @@ import {
   allRoots, configureRoots, findTranscripts, isClaudeSubagent, isClaudeTranscript, isCodexRollout, rootOf, rootsFor, transcriptMayBeThere,
   transcriptSourceOf,
 } from '../src/discover'
-import { SOURCES } from '../src/adapters'
+import { SOURCES, adapterFor } from '../src/adapters'
 import { projectKeyOf } from '../src/project'
 import { scan } from '../src/scan'
 import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, iso, tmpDir } from './fixtures/helpers'
@@ -235,6 +235,11 @@ test('findTranscripts walks recursively, matches by name, and never follows syml
 test('name matchers and subagent detection', () => {
   assert.equal(isClaudeTranscript('x.jsonl'), true)
   assert.equal(isClaudeTranscript('x.json'), false)
+  // A file Claude Code saved from a connector is the user's, whatever its name ends in; a project of that name is not.
+  const claude = adapterFor('claude')
+  assert.equal(claude.matches('data.jsonl', path.join('r', 'p.1a2b', 'connector-downloads', 'data.jsonl')), false)
+  assert.equal(claude.matches('data.jsonl', path.join('r', 'p.1a2b', 'connector-downloads', 'sub', 'data.jsonl')), false)
+  assert.equal(claude.matches('s.jsonl', path.join('r', '-home-u-connector-downloads', 's.jsonl')), true)
   assert.equal(isCodexRollout('rollout-2026-03-10T09-00-00-abc.jsonl'), true)
   assert.equal(isCodexRollout('notes.jsonl'), false)
   assert.equal(isClaudeSubagent(path.join('r', 's', 'sess', 'subagents', 'a.jsonl')), true)

@@ -127,8 +127,8 @@ hold none of it. An empty cell is an absent value, never a zero.
 **Export JSON…** writes the same buckets with the range, the timezone configuration, the pricing
 provenance (`as_of`, `custom`, `multiplier`, `unknown_model`, and since 1.11 `checked_later` — each
 row read after `as_of`, `model` with the day of its own check, `checked`; every provider's, whatever
-the dashboard shows — and `sources`, the pages the table was read from as host names:
-`docs.claude.com`, `platform.claude.com`, `developers.openai.com`, `ai.google.dev`), the totals, and the notes that
+the dashboard shows; empty since the whole table was checked on one day — and `sources`, the pages the table was read from as host names:
+`docs.claude.com`, `platform.claude.com`, `developers.openai.com`, `ai.google.dev`, `aistudio.google.com`), the totals, and the notes that
 qualify them. `costUsd` is `null`, not `0`, where there is no price. Each bucket carries the CSV's
 `listCostUsd`, `priceFrom` and `priceApproximate` — `null`, `null` and `false` where the CSV leaves
 them empty — and `totals` carries `listCostUsd`; the note says what they are: *listCostUsd is the same
@@ -149,13 +149,14 @@ agents file's rows, with the same fields and Claude Code's report as one `report
 install without agents exports an empty list. Its note says which agents and what of them:
 *agents[] holds the agent records whose activity overlaps the exported range's days, within the
 agent tables' 7-day retention; ids, names and counts only — never a path, a description or a
-prompt.* `schema_version` is `6` since 2.0, which adds no field and moves no column but lets two
-columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
+prompt.* `schema_version` is `7`: no field is added and no column moves, but `tier` can be `short`, `short-us` or
+`long-us`, and `long` for Claude Code too — replies of Claude Haiku 5.5, [priced by prompt length](cost.md); its rows
+with `standard` or `us` were stored without that length and are not priced. `6`, 2.0, added no field and moved no
+column but let two columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
 provider) and `tier` can be `long` (a Gemini response priced at its long-context rate) — and
-`pricing.sources` names Google's price page (`ai.google.dev`) beside the other two; a file of a machine
-without Gemini CLI differs from a 1.15 one in its number, that list and `pricing.checked_later`, which names
-the Gemini rows read after `as_of` on every machine — the eleven read on 1 October 2026, and since 2.1.3 beside them
-the four Gemini 4 rows read on 4 December 2026 —, as it names every provider's rows — and the CSV of such a
+`pricing.sources` names Google's price pages (`ai.google.dev`, and `aistudio.google.com` since the page moved) beside the
+other two; a file of a machine without Gemini CLI differs from a 1.15 one in its number, that list and the days of the
+price table (`as_of`, `checked_later`) — and the CSV of such a
 machine is a 1.15 one, every column where schema 5 had it. `5`, 1.14, added `project` to `buckets[]` and as the CSV's last
 column, and gave `sessions[]` the range's sessions named by the dashboard's label — `p:` and the key
 where 1.13 wrote the bare hash of another rule, so no pseudonym of 1.14 matches one of an earlier file

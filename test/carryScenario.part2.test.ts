@@ -51,6 +51,15 @@ test(`2.1.2 C5 (audit T-1): ${LONG_BATCH[1]} longer generated histories (seeds $
   assert.deepEqual(failures, [], failures.join('\n\n'))
 })
 
+/** Histories of a model priced by prompt length (`byLength`): seeds, steps. TP_CARRY_LENGTH=<first>:<count> runs others. */
+const lengthRange = process.env.TP_CARRY_LENGTH
+const LENGTH_BATCH: [number, number] = lengthRange && /^\d+:\d+$/.test(lengthRange) ? lengthRange.split(':').map(Number) as [number, number] : [710001, 25]
+
+test(`Claude Haiku 5.5: ${LENGTH_BATCH[1]} generated histories (seeds ${LENGTH_BATCH[0]}–${LENGTH_BATCH[0] + LENGTH_BATCH[1] - 1}, ${STEPS} steps each) of replies filed by prompt length, over snapshots stored without it — the carry counts nothing twice, loses nothing and files what it reads`, { skip: range !== undefined }, async () => {
+  const failures = await runSeeds(LENGTH_BATCH[0], LENGTH_BATCH[1], STEPS, faultsPossible(), 3, true)
+  assert.deepEqual(failures, [], failures.join('\n\n'))
+})
+
 for (const [seed, steps, what, more] of PINNED_LONG) {
   test(`2.1.2 C5: the generated history of seed ${seed} at ${steps} steps${more ? ' with the steps of 2.1.3' : ''} (${what}) — the carry's invariants hold after every step`, { skip: range !== undefined }, async () => {
     await runScenario(seed, { faults: faultsPossible(), more }, steps)

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SOURCES, adapterFor } from '../src/adapters'
 import {
+  GEMINI_25_PRO_ROUTED,
   GEMINI_CHECKED,
   GEMINI_PROMO_UNTIL,
   GEMINI_4_ARGON_ROUTED,
@@ -16,6 +17,8 @@ import {
   OPUS_5_5_CHECKED,
   PRICES,
   PRICES_AS_OF,
+  PRICES_CHECKED_WHOLE,
+  PRICES_FIRST_READ,
   PRICES_RECHECKED,
   PRICES_CHECKED_LATER,
   PRICE_MEMO_MAX,
@@ -65,7 +68,7 @@ interface BucketParts {
 }
 
 function bucket(p: BucketParts): Bucket {
-  const b = emptyBucket(p.source ?? 'claude', p.model, false, p.tier ?? 'standard', 'd', null, p.day ?? PRICES_AS_OF)
+  const b = emptyBucket(p.source ?? 'claude', p.model, false, p.tier ?? 'standard', 'd', null, p.day ?? PRICES_FIRST_READ)
   b.input = p.input ?? 0
   b.cacheWrite = p.cacheWrite ?? 0
   b.cacheWrite1h = p.cacheWrite1h ?? 0
@@ -132,11 +135,11 @@ test('ruleForDay falls back to the nearest rule and says so', () => {
 })
 
 test('priceOf marks days the table does not cover', () => {
-  const exact = priceOf('claude-opus-5', PRICES_AS_OF)
+  const exact = priceOf('claude-opus-5', PRICES_FIRST_READ)
   assert.ok(exact)
   assert.equal(exact.confidence, 'exact')
   assert.equal(exact.approximate, false)
-  assert.equal(exact.rule?.from, PRICES_AS_OF)
+  assert.equal(exact.rule?.from, PRICES_FIRST_READ)
   close(exact.price.input, 5, 'input')
   close(exact.price.output, 25, 'output')
   close(exact.price.cacheRead, 0.5, 'cacheRead')
@@ -170,32 +173,32 @@ test('legacy Anthropic rows are priced with their own check date', () => {
 
 // ---------------------------------------------------------------- fast mode
 
-test('the models with published fast rates are Opus 5.5, Opus 5, Opus 4.8, Opus 4.6 and GPT-6 Astra', () => {
+test('the models with published fast rates are Opus 5.6, Opus 5.5, Opus 5, Opus 4.8, Opus 4.6 and GPT-6 Astra', () => {
   // Opus 5.5, 5 and 4.8: twice the standard rate. Opus 4.6: fast requests run at standard speed
   // and are billed at standard rates, so its fast rates are its standard rates. 1.8 P5 (pinned and
   // changed: the list): Opus 5.5 joins it with its row.
   assert.deepEqual(priceOf('claude-opus-5-5', OPUS_5_5_CHECKED)?.price.fast, { input: 8, output: 40 })
-  assert.deepEqual(priceOf('claude-opus-5', PRICES_AS_OF)?.price.fast, { input: 10, output: 50 })
-  assert.deepEqual(priceOf('claude-opus-4-8', PRICES_AS_OF)?.price.fast, { input: 10, output: 50 })
-  assert.deepEqual(priceOf('claude-opus-4-6', PRICES_AS_OF)?.price.fast, { input: 5, output: 25 })
-  assert.equal(priceOf('claude-opus-4-7', PRICES_AS_OF)?.price.fast, undefined, 'Opus 4.7 refuses fast requests')
+  assert.deepEqual(priceOf('claude-opus-5', PRICES_FIRST_READ)?.price.fast, { input: 10, output: 50 })
+  assert.deepEqual(priceOf('claude-opus-4-8', PRICES_FIRST_READ)?.price.fast, { input: 10, output: 50 })
+  assert.deepEqual(priceOf('claude-opus-4-6', PRICES_FIRST_READ)?.price.fast, { input: 5, output: 25 })
+  assert.equal(priceOf('claude-opus-4-7', PRICES_FIRST_READ)?.price.fast, undefined, 'Opus 4.7 refuses fast requests')
   const withFast = Object.entries(PRICES)
     .filter(([, rules]) => rules.some((r) => r.fast))
     .map(([model]) => model)
     .sort()
   // 2.1.3 F1 (review R5-1, pinned and changed: Fable 5.2 and Mythos 5.2 join the list, $16 / $80).
-  assert.deepEqual(withFast, ['claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'gpt-6-astra'])
+  assert.deepEqual(withFast, ['claude-fable-5-2', 'claude-mythos-5-2', 'claude-opus-4-6', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-opus-5-6', 'gpt-6-astra'])
 })
 
 test('GPT-6 Astra is priced from the OpenAI page: 10 / 1 cached / 50, fast exactly double', () => {
   // 1.11 P5 (rewritten: the table's day as its constant, not the literal '2026-09-06' — §3 C5 rule 3: a re-check changes
   // prices.ts and docs/cost.md only).
-  const p = priceOf('gpt-6-astra', PRICES_AS_OF)
+  const p = priceOf('gpt-6-astra', PRICES_FIRST_READ)
   assert.ok(p && p.rule, 'the rule exists')
   assert.equal(p!.confidence, 'exact')
   close(p!.price.input, 10); close(p!.price.cacheRead, 1); close(p!.price.output, 50)
   assert.deepEqual(p!.price.fast, { input: 20, output: 100 })
-  assert.equal(p!.rule!.from, PRICES_AS_OF)
+  assert.equal(p!.rule!.from, PRICES_FIRST_READ)
   // Usage from the days before the page was read takes the nearest rule and says so.
   const earlier = priceOf('gpt-6-astra', '2026-09-01')
   close(earlier!.price.input, 10)
@@ -275,25 +278,25 @@ test('a model priced only by an override derives its fast cache rates from that 
 // ---------------------------------------------------------------- family fallback
 
 test('family fallback is opt-in, named and marked', () => {
-  assert.equal(priceOf('claude-opus-4-9', PRICES_AS_OF), null, 'strict is the default')
-  const fam = priceOf('claude-opus-4-9', PRICES_AS_OF, { unknownModel: 'family' })
+  assert.equal(priceOf('claude-opus-4-9', PRICES_FIRST_READ), null, 'strict is the default')
+  const fam = priceOf('claude-opus-4-9', PRICES_FIRST_READ, { unknownModel: 'family' })
   assert.ok(fam)
   assert.equal(fam.confidence, 'family')
-  // 1.8 P5 (pinned and changed: the donor): the newest priced Opus is Opus 5.5 since its row came
-  // (5.5 is newer than 5); its rule was read after PRICES_AS_OF, so that day is priced approximate.
-  assert.equal(fam.family, 'claude-opus-5-5')
+  // 1.8 P5 (pinned and changed: the donor): the newest priced Opus — Opus 5.6 since its row came (PRICES_CHECKED_WHOLE);
+  // its rule was read after PRICES_FIRST_READ, so that day is priced approximate.
+  assert.equal(fam.family, 'claude-opus-5-6')
   close(fam.price.input, 4)
   assert.equal(fam.approximate, true)
-  assert.equal(priceOf('claude-opus-4-9', OPUS_5_5_CHECKED, { unknownModel: 'family' })?.approximate, false)
+  assert.equal(priceOf('claude-opus-4-9', PRICES_CHECKED_WHOLE, { unknownModel: 'family' })?.approximate, false)
 
-  // 2.1.3 F1 (review R5-1, pinned and changed: the newest priced Sonnet is Sonnet 5.5 since its row came).
-  assert.equal(priceOf('claude-sonnet-4-9', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'claude-sonnet-5-5')
-  assert.equal(priceOf('gpt-5.7', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.5')
-  assert.equal(priceOf('gpt-5.7-mini', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.4-mini')
-  assert.equal(priceOf('gpt-5.7-codex', PRICES_AS_OF, { unknownModel: 'family' })?.family, 'gpt-5.3-codex')
+  // 2.1.3 F1 (review R5-1, pinned and changed: the newest priced Sonnet, 5.6 since PRICES_CHECKED_WHOLE).
+  assert.equal(priceOf('claude-sonnet-4-9', PRICES_FIRST_READ, { unknownModel: 'family' })?.family, 'claude-sonnet-5-6')
+  assert.equal(priceOf('gpt-5.7', PRICES_FIRST_READ, { unknownModel: 'family' })?.family, 'gpt-5.5')
+  assert.equal(priceOf('gpt-5.7-mini', PRICES_FIRST_READ, { unknownModel: 'family' })?.family, 'gpt-5.4-mini')
+  assert.equal(priceOf('gpt-5.7-codex', PRICES_FIRST_READ, { unknownModel: 'family' })?.family, 'gpt-5.3-codex')
   // No relative, no invention.
-  assert.equal(priceOf('llama-4-maverick', PRICES_AS_OF, { unknownModel: 'family' }), null)
-  assert.equal(priceOf('', PRICES_AS_OF, { unknownModel: 'family' }), null)
+  assert.equal(priceOf('llama-4-maverick', PRICES_FIRST_READ, { unknownModel: 'family' }), null)
+  assert.equal(priceOf('', PRICES_FIRST_READ, { unknownModel: 'family' }), null)
 })
 
 test('a family-priced bucket carries the marker into the cost breakdown', () => {
@@ -301,7 +304,7 @@ test('a family-priced bucket carries the marker into the cost breakdown', () => 
   assert.ok(c)
   assert.equal(c.confidence, 'family')
   // 1.8 P5 (pinned and changed: the donor): Opus 5.5, $4 per 1M input.
-  assert.equal(c.family, 'claude-opus-5-5')
+  assert.equal(c.family, 'claude-opus-5-6')
   close(c.usd, 4)
   assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-9', input: M })), null, 'strict stays unpriced')
 })
@@ -309,7 +312,7 @@ test('a family-priced bucket carries the marker into the cost breakdown', () => 
 // ---------------------------------------------------------------- overrides
 
 test('overrides merge field-wise and mark the price custom', () => {
-  const p = priceOf('claude-opus-5', PRICES_AS_OF, { overrides: { 'claude-opus-5': { input: 1 } } })
+  const p = priceOf('claude-opus-5', PRICES_FIRST_READ, { overrides: { 'claude-opus-5': { input: 1 } } })
   assert.ok(p)
   assert.equal(p.confidence, 'custom')
   close(p.price.input, 1, 'overridden input')
@@ -318,7 +321,7 @@ test('overrides merge field-wise and mark the price custom', () => {
 })
 
 test('override keys are normalized like model names', () => {
-  const p = priceOf('claude-opus-5[1m]', PRICES_AS_OF, {
+  const p = priceOf('claude-opus-5[1m]', PRICES_FIRST_READ, {
     overrides: { 'Claude-Opus-5-20260101': { output: 3 } },
   })
   close(p!.price.output, 3)
@@ -326,7 +329,7 @@ test('override keys are normalized like model names', () => {
 })
 
 test('a bare override prices an unknown model only with input and output', () => {
-  const claude = priceOf('claude-mystery-9', PRICES_AS_OF, {
+  const claude = priceOf('claude-mystery-9', PRICES_FIRST_READ, {
     overrides: { 'claude-mystery-9': { input: 2, output: 8 } },
   })
   assert.ok(claude)
@@ -335,7 +338,7 @@ test('a bare override prices an unknown model only with input and output', () =>
   close(claude.price.cacheWrite5m, 2.5, 'anthropic 5m multiple')
   close(claude.price.cacheWrite1h, 4, 'anthropic 1h multiple')
 
-  const other = priceOf('mistral-large', PRICES_AS_OF, {
+  const other = priceOf('mistral-large', PRICES_FIRST_READ, {
     overrides: { 'mistral-large': { input: 2, output: 8 } },
   })
   assert.ok(other)
@@ -347,11 +350,11 @@ test('a bare override prices an unknown model only with input and output', () =>
   close(other.price.cacheWrite1h, 2)
 
   // Half an override is no price.
-  assert.equal(priceOf('zzz-model', PRICES_AS_OF, { overrides: { 'zzz-model': { input: 2 } } }), null)
+  assert.equal(priceOf('zzz-model', PRICES_FIRST_READ, { overrides: { 'zzz-model': { input: 2 } } }), null)
 })
 
 test('non-finite and negative override values are discarded, not clamped', () => {
-  const p = priceOf('claude-opus-5', PRICES_AS_OF, {
+  const p = priceOf('claude-opus-5', PRICES_FIRST_READ, {
     overrides: { 'claude-opus-5': { input: -3, output: Number.NaN, cacheRead: Number.POSITIVE_INFINITY } },
   })
   assert.ok(p)
@@ -443,11 +446,11 @@ test('Claude Opus 5.5 is priced as the pricing page states it on its check day: 
   close(costOf(b).usd, 4 + 0.25 * 5 + 0.75 * 8 + 0.2 + 20)
   close(costOf({ ...b, tier: 'fast' }).usd, 8 + 2 * (0.25 * 5 + 0.75 * 8 + 0.2) + 40)
   // The other Anthropic rows keep the table's check date — 2.1.3 F1 (review R5-1, pinned and changed): but for the three
-  // rows read from the pricing page on PRICES_RECHECKED, held by their own test.
+  // rows read from the pricing page on PRICES_RECHECKED and the two of PRICES_CHECKED_WHOLE, held by their own tests.
   for (const [model, rules] of Object.entries(PRICES)) {
-    if (model === 'claude-opus-5-5' || !model.startsWith('claude-') || rules[0].from === PRICES_RECHECKED) continue
+    if (model === 'claude-opus-5-5' || !model.startsWith('claude-') || rules[0].from >= PRICES_RECHECKED) continue
     // 1.11 P5 (rewritten: LEGACY_CHECKED, exported since, in place of its literal).
-    for (const r of rules) assert.ok(r.from === PRICES_AS_OF || r.from === LEGACY_CHECKED, `${model} moved: ${r.from}`)
+    for (const r of rules) assert.ok(r.from === PRICES_FIRST_READ || r.from === LEGACY_CHECKED, `${model} moved: ${r.from}`)
   }
 })
 
@@ -455,10 +458,10 @@ test('cacheRatesOf: the rule of the day, the overrides and the multiplier, stand
   // The factors are the table's own quotients, never a literal: Opus 5.5 reads at 0.05×, Fable 5.1 at 0.025×.
   const opus = cacheRatesOf('claude-opus-5-5', OPUS_5_5_CHECKED)
   assert.deepEqual(opus, { input: 4, write1h: 8, read: 0.2, confidence: 'exact', approximate: false })
-  const fable = cacheRatesOf('claude-fable-5-1', PRICES_AS_OF)
+  const fable = cacheRatesOf('claude-fable-5-1', PRICES_FIRST_READ)
   assert.ok(fable)
   close(fable.read / fable.input, 0.025); close(fable.write1h / fable.input, 2)
-  const sonnet = cacheRatesOf('claude-sonnet-5', PRICES_AS_OF)
+  const sonnet = cacheRatesOf('claude-sonnet-5', PRICES_FIRST_READ)
   assert.ok(sonnet)
   close(sonnet.read / sonnet.input, 0.1)
   // A day no rule covers is marked; the rates are the nearest rule's.
@@ -478,7 +481,7 @@ test('cacheRatesOf: the rule of the day, the overrides and the multiplier, stand
   assert.equal(cacheRatesOf('claude-opus-9', OPUS_5_5_CHECKED), null)
   assert.equal(cacheRatesOf('', OPUS_5_5_CHECKED), null)
   // Standard speed: the fast rates never enter.
-  assert.equal(cacheRatesOf('claude-opus-5', PRICES_AS_OF)?.input, 5)
+  assert.equal(cacheRatesOf('claude-opus-5', PRICES_FIRST_READ)?.input, 5)
   // Every priced Claude row: the rates are the lookup's, times the multiplier.
   for (const model of Object.keys(PRICES).filter((m) => m.startsWith('claude-'))) {
     const day = PRICES[model][0].from
@@ -563,7 +566,8 @@ test('2.1.3 F1 (review R5-2): a Codex cache write is a part of the input, counte
     const rule = rules[0]
     const later = /^gpt-(?:5\.(?:[6-9]|[1-9]\d)|(?:[6-9]|[1-9]\d)(?:\.\d+)?)(?:-|$)/.test(model)
     if (later) {
-      assert.equal(rule.from, PRICES_RECHECKED, `${model}: the write rate was read on ${PRICES_RECHECKED}`)
+      const added = model === 'gpt-6.3-astra' || model === 'gpt-6.2-cyber'
+      assert.equal(rule.from, added ? PRICES_CHECKED_WHOLE : PRICES_RECHECKED, `${model}: the day its write rate was read`)
       close(rule.cacheWrite5m, rule.input * 1.25, `${model} 30m write`)
     } else close(rule.cacheWrite5m, rule.input, `${model}: no additional cache-write charge`)
     assert.equal(rule.cacheWrite1h, rule.cacheWrite5m, `${model}: the rollout has no lifetime split — one write rate`)
@@ -637,31 +641,66 @@ function providerOfModel(model: string): Source {
   return model.startsWith('gpt-') ? 'codex' : model.startsWith('gemini-') ? 'gemini' : 'claude'
 }
 
-test('the rows read after the table\'s check are named with their own day (1.8 P11)', () => {
-  // Derived from the table: every model whose newest rule was read after PRICES_AS_OF.
-  // 2.0 P6 (pinned and changed: Opus 5.5 alone → beside it the eleven Gemini rows, read on GEMINI_CHECKED; a rule the page
-  // announces for a later day — the Flash rows from GEMINI_PROMO_UNTIL — is named with the day it was read, `checked`,
-  // never with that later day).
-  const expected = Object.entries(PRICES)
-    .filter(([, rules]) => rules.some((r) => (r.checked ?? r.from) > PRICES_AS_OF))
-    .map(([model, rules]) => ({ model, checked: rules[0].checked ?? rules[0].from, source: providerOfModel(model) }))
-  assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })), expected)
-  // 2.1.3 F1 (review R5-2, pinned and changed: the OpenAI rows whose write rate was read on PRICES_RECHECKED; R5-8: the
-  // Gemini 4 rows read that day too — gemini-4-argon's newest rule begins on the routing day the page announces and is
-  // named with the day it was read).
-  const rechecked = Object.keys(PRICES).filter((m) => (PRICES[m][0].checked ?? PRICES[m][0].from) === PRICES_RECHECKED)
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && !rechecked.includes(m))
-  assert.deepEqual(PRICES_CHECKED_LATER.map((r) => ({ ...r })).filter((r) => r.checked !== PRICES_RECHECKED), [
-    { model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED, source: 'claude' },
-    ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED, source: 'gemini' })),
-  ])
-  assert.deepEqual(PRICES_CHECKED_LATER.filter((r) => r.checked === PRICES_RECHECKED).map((r) => r.model), rechecked)
-  assert.ok(rechecked.length > 0)
-  assert.equal(PRICES_CHECKED_LATER.some((r) => r.checked === GEMINI_PROMO_UNTIL), false, 'a day the page announces is not a day it was read')
+test('no row was read after the table\'s check, and the check day is apart from the rows\' first day', () => {
+  // Pinned and changed: until 2.1.3 PRICES_AS_OF was the first day of most rows, and 31 rows stood beside it with later
+  // days of their own. The whole table was held against the pages on PRICES_CHECKED_WHOLE, so none does.
+  const checkDays = Object.values(PRICES).flat().map((r) => r.checked ?? r.from)
+  assert.equal(PRICES_AS_OF, PRICES_CHECKED_WHOLE)
+  assert.equal(checkDays.sort().at(-1), PRICES_AS_OF, 'the newest reading is the table\'s day')
+  assert.deepEqual(PRICES_CHECKED_LATER, [])
   assert.ok(Object.isFrozen(PRICES_CHECKED_LATER))
-  assert.ok(PRICE_SOURCES[0].includes(`checked ${PRICES_AS_OF}`) && PRICE_SOURCES[0].includes(`Claude Opus 5.5 row ${OPUS_5_5_CHECKED}`), PRICE_SOURCES[0])
-  assert.equal(PRICE_SOURCES[3], `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED})`)
-  assert.ok(rechecked.includes('gemini-4-argon') && PRICES_CHECKED_LATER.every((r) => r.checked !== GEMINI_4_ARGON_ROUTED))
+  // The re-check moved no first day: usage since the first reading is priced exactly, not approximately.
+  assert.equal(PRICES_FIRST_READ, '2026-09-06')
+  for (const model of ['claude-opus-5', 'claude-sonnet-4-6', 'gpt-5.5']) {
+    assert.equal(priceOf(model, PRICES_FIRST_READ)?.approximate, false, model)
+    assert.equal(priceOf(model, addDays(PRICES_FIRST_READ, -1))?.approximate, true, model)
+  }
+  for (const [at, days] of [[0, [PRICES_FIRST_READ, LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES_RECHECKED]],
+    [1, [PRICES_FIRST_READ, PRICES_RECHECKED]], [2, []], [3, [GEMINI_CHECKED, PRICES_RECHECKED]]] as Array<[number, string[]]>) {
+    for (const day of [...days, PRICES_AS_OF]) assert.ok(PRICE_SOURCES[at].includes(day), PRICE_SOURCES[at])
+  }
+})
+
+test('Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and GPT-6.2 Cyber, and Gemini Helium hold the pages\' rates of the day they were read', () => {
+  // [input, 5 m / 30 m write, 1 h write, cache read, output] as the three pages state them on 2026-12-22.
+  const PAGE: Record<string, { row: [number, number, number, number, number]; fast?: [number, number]; source: string }> = {
+    'claude-opus-5-6': { row: [4, 5, 8, 0.2, 20], fast: [8, 40], source: 'platform.claude.com model table' },
+    'claude-sonnet-5-6': { row: [2, 2.5, 4, 0.1, 10], source: 'platform.claude.com model table' },
+    'gpt-6.3-astra': { row: [8, 10, 10, 0.4, 40], source: 'developers.openai.com/api/docs/pricing' },
+    'gpt-6.2-cyber': { row: [40, 50, 50, 2, 200], source: 'developers.openai.com/api/docs/pricing' },
+    'gemini-helium': { row: [1.5, 0, 0, 0.075, 7.5], source: 'aistudio.google.com/docs/pricing' },
+  }
+  assert.equal(PRICES_CHECKED_WHOLE, '2026-12-22')
+  for (const [model, page] of Object.entries(PAGE)) {
+    assert.equal(PRICES[model]?.length, 1, model)
+    const r = PRICES[model][0]
+    for (const [k, got] of [r.input, r.cacheWrite5m, r.cacheWrite1h, r.cacheRead, r.output].entries()) close(got, page.row[k], `${model} ${k}`)
+    assert.deepEqual(r.fast ? [r.fast.input, r.fast.output] : undefined, page.fast, model)
+    assert.deepEqual([r.from, r.until, r.checked, r.long, r.source],
+      [PRICES_CHECKED_WHOLE, undefined, undefined, undefined, `${page.source} (checked ${PRICES_CHECKED_WHOLE})`], model)
+  }
+  // As a transcript and the status line write them.
+  close(costOf(bucket({ model: 'claude-opus-5-6[1m]', input: M, output: M, day: PRICES_CHECKED_WHOLE })).usd, 24)
+  close(costOf(bucket({ model: 'claude-sonnet-5-6', tier: 'us', input: M, day: PRICES_CHECKED_WHOLE })).usd, 2 * US_INFERENCE_MULTIPLIER)
+  assert.equal(costOfBucket(bucket({ model: 'claude-sonnet-5-6', tier: 'fast', input: M, day: PRICES_CHECKED_WHOLE }))?.reason, 'fast rate unknown')
+})
+
+test('gemini-2.5-pro is billed at Gemini 3.8 Flash\'s rates from 2026-12-01, whatever tier its bucket was filed under', () => {
+  assert.equal(GEMINI_25_PRO_ROUTED, '2026-12-01')
+  const at = (day: string, tier: Tier): number => costOf(geminiBucket('gemini-2.5-pro', day, { input: 2 * M, cacheRead: M, output: M, tier })).usd
+  close(at('2026-11-30', 'standard'), 1.25 + 0.125 + 10)
+  close(at('2026-11-30', 'long'), 2.5 + 0.25 + 15)
+  // 2.1.3 filed a prompt above 200k tokens under 'long' after the change too: the same rates, not unpriced.
+  for (const tier of ['standard', 'long'] as Tier[]) {
+    for (const day of ['2026-12-01', '2026-12-31', '2027-01-01', '2027-06-30']) {
+      close(at(day, tier), costOf(geminiBucket('gemini-3.8-flash', day, { input: 2 * M, cacheRead: M, output: M })).usd, `${day} ${tier}`)
+    }
+    close(at('2026-12-01', tier), 0.75 + 0.075 + 3.75, tier)
+    close(at('2027-01-01', tier), 1.5 + 0.15 + 7.5, tier)
+  }
+  // The threshold ends with the old rule: no prompt a model can take reaches the new one.
+  assert.equal(longContextAbove('gemini-2.5-pro', '2026-11-30'), 200_000)
+  assert.ok(longContextAbove('gemini-2.5-pro', '2026-12-01')! > 1_000_000_000)
 })
 
 test('every rule is dated, sourced and newest first', () => {
@@ -672,24 +711,17 @@ test('every rule is dated, sourced and newest first', () => {
     }
     for (const r of rules) {
       assert.match(r.from, /^\d{4}-\d{2}-\d{2}$/, `${model} has no check date`)
-      // 1.8 P5 (pinned and changed): one row was read after the table's check, with a date of its own.
-      // 2.0 P6 (pinned and changed: the Gemini rows too — read on GEMINI_CHECKED, a rule the page announces for a later
-      // day from that day with `checked` the day it was read; no other rule carries `checked`).
-      if (model === 'claude-opus-5-5') assert.equal(r.from, OPUS_5_5_CHECKED, 'the Opus 5.5 row is dated by its own check')
-      else if (model.startsWith('gemini-')) {
-        // 2.1.3 F1 (review R5-8, pinned and changed: the Gemini 4 rows read on PRICES_RECHECKED; gemini-4-argon's
-        // routing day is a day the page announces, like GEMINI_PROMO_UNTIL).
-        const day = r.checked ?? r.from
-        assert.ok(day === GEMINI_CHECKED || day === PRICES_RECHECKED, `${model}: ${r.from} / ${r.checked}`)
-        assert.ok(r.from === day || r.from === GEMINI_PROMO_UNTIL || r.from === GEMINI_4_ARGON_ROUTED, `${model}: ${r.from} / ${r.checked}`)
-        assert.equal(r.checked === undefined, r.from === day, `${model}: checked only where from is not the check day`)
-        assert.ok(r.source.endsWith(`(checked ${day})`), `${model}: ${r.source}`)
-      } else if (r.from === PRICES_RECHECKED) {
-        // 2.1.3 F1 (review round 3, pinned and changed): a row whose figures changed, or that was added, on the day the
-        // pages were read again has a rule from that day, named with it.
-        assert.ok(r.source.endsWith(`(checked ${PRICES_RECHECKED})`), `${model}: ${r.source}`)
-      } else assert.ok(r.from <= PRICES_AS_OF, `${model} is dated after the table check`)
-      if (!model.startsWith('gemini-')) assert.equal(r.checked, undefined, `${model} carries a check day of its own`)
+      // A rule begins on a day a page was read, or on one the page itself names (`checked` is then the day it was read).
+      const day = r.checked ?? r.from
+      const gemini = model.startsWith('gemini-')
+      const read = gemini ? [GEMINI_CHECKED, PRICES_RECHECKED, PRICES_CHECKED_WHOLE]
+        : model.startsWith('claude-') ? [PRICES_FIRST_READ, LEGACY_CHECKED, OPUS_5_5_CHECKED, PRICES_RECHECKED, PRICES_CHECKED_WHOLE]
+          : [PRICES_FIRST_READ, PRICES_RECHECKED, PRICES_CHECKED_WHOLE]
+      assert.ok(read.includes(day), `${model}: ${r.from} / ${r.checked}`)
+      assert.equal(r.checked === undefined, r.from === day, `${model}: checked only where from is not the check day`)
+      if (r.checked !== undefined) assert.ok(gemini && [GEMINI_PROMO_UNTIL, GEMINI_4_ARGON_ROUTED, GEMINI_25_PRO_ROUTED].includes(r.from), `${model}: ${r.from}`)
+      assert.equal(r.from === OPUS_5_5_CHECKED, model === 'claude-opus-5-5', 'the Opus 5.5 row is dated by its own check')
+      assert.ok(r.source.endsWith(`(checked ${day})`), `${model}: ${r.source}`)
       assert.ok(r.source.length > 0, `${model} names no source`)
       assert.ok(!r.source.includes('://'), 'sources stay free of URLs (privacy scan)')
       for (const rate of [r.input, r.output, r.cacheRead, r.cacheWrite5m, r.cacheWrite1h, ...(r.long ? [r.long.input, r.long.output, r.long.cacheRead] : [])]) {
@@ -722,7 +754,7 @@ const MEMO_MODELS = [
   // 2.0 P6 (pinned and changed: + Gemini's spellings and names the table does not know, and the promotional rule's edges).
   'Gemini-2.5-Pro', 'models/gemini-3.8-flash', 'gemini-2.5-pro-002', 'gemini-3-pro-preview', 'auto',
 ]
-const MEMO_DAYS = [PRICES_AS_OF, '2026-01-15', '2026-08-20', '2026-09', '2026-10', '2027-03-01', '2026-12-31', '2027-01']
+const MEMO_DAYS = [PRICES_FIRST_READ, '2026-01-15', '2026-08-20', '2026-09', '2026-10', '2027-03-01', '2026-12-31', '2027-01']
 
 /** What every lookup and every bucket's cost comes to — the same world asked twice gives the same list. */
 function pricedWorld(): unknown[] {
@@ -732,7 +764,7 @@ function pricedWorld(): unknown[] {
       for (const day of MEMO_DAYS) {
         out.push([what, model, day, normalizeModel(model), priceOf(model, day, opts)])
         // 2.0 P6 (pinned and changed: + the tier 'long' and the source 'gemini' — every tier and provider of the build).
-        for (const tier of ['standard', 'fast', 'us', 'fast-us', 'long'] as Tier[]) {
+        for (const tier of TIERS) {
           for (const source of SOURCES) {
             const b = bucket({ model, source, tier, day, input: 1000, cacheWrite: 400, cacheWrite1h: 100, cacheRead: 9000, output: 700, webSearch: 2 })
             out.push([what, model, day, tier, source, costOfBucket(b, opts)])
@@ -764,16 +796,16 @@ test('two options objects with different overrides for one model and day are two
   resetPriceMemos()
   const one: PricingOptions = { overrides: { 'claude-opus-4-6': { input: 1 } } }
   const two: PricingOptions = { overrides: { 'claude-opus-4-6': { input: 2 } } }
-  const a = priceOf('claude-opus-4-6', PRICES_AS_OF, one)
-  const b = priceOf('claude-opus-4-6', PRICES_AS_OF, two)
+  const a = priceOf('claude-opus-4-6', PRICES_FIRST_READ, one)
+  const b = priceOf('claude-opus-4-6', PRICES_FIRST_READ, two)
   assert.ok(a && b)
   close(a.price.input, 1, 'the first object\'s override')
   close(b.price.input, 2, 'the second object\'s override — not the first one\'s kept answer')
-  close(priceOf('claude-opus-4-6', PRICES_AS_OF)!.price.input, 5, 'without options: the list price')
-  close(priceOf('claude-opus-4-6', PRICES_AS_OF, one)!.price.input, 1)
+  close(priceOf('claude-opus-4-6', PRICES_FIRST_READ)!.price.input, 5, 'without options: the list price')
+  close(priceOf('claude-opus-4-6', PRICES_FIRST_READ, one)!.price.input, 1)
   // The same object, model and day: the kept answer itself. A month and its first day are one day.
-  assert.equal(priceOf('claude-opus-4-6', PRICES_AS_OF, one), a)
-  assert.equal(priceOf('Claude-Opus-4-6[1m]', PRICES_AS_OF, one), a, 'two spellings of one model share the answer')
+  assert.equal(priceOf('claude-opus-4-6', PRICES_FIRST_READ, one), a)
+  assert.equal(priceOf('Claude-Opus-4-6[1m]', PRICES_FIRST_READ, one), a, 'two spellings of one model share the answer')
   assert.equal(priceOf('claude-opus-4-6', '2026-10', one), priceOf('claude-opus-4-6', '2026-10-01', one))
   assert.notEqual(priceOf('claude-opus-4-6', '2026-10-02', one), priceOf('claude-opus-4-6', '2026-10-01', one))
   // A cost follows its own object's override, whichever object asked before.
@@ -785,13 +817,13 @@ test('two options objects with different overrides for one model and day are two
 
 test('a kept lookup is frozen: no caller can change what the next one reads (1.8 L-2)', () => {
   resetPriceMemos()
-  const l = priceOf('claude-opus-5', PRICES_AS_OF, { overrides: {} })
+  const l = priceOf('claude-opus-5', PRICES_FIRST_READ, { overrides: {} })
   assert.ok(l && l.price.fast)
   assert.ok(Object.isFrozen(l) && Object.isFrozen(l.price) && Object.isFrozen(l.price.fast))
   assert.equal(Reflect.set(l.price, 'input', 99), false)
   assert.equal(Reflect.set(l.price.fast, 'output', 99), false)
   assert.equal(Reflect.set(l, 'approximate', true), false)
-  const again = priceOf('claude-opus-5', PRICES_AS_OF)
+  const again = priceOf('claude-opus-5', PRICES_FIRST_READ)
   assert.ok(again && Object.isFrozen(again.price))
   close(again.price.input, 5)
   close(again.price.fast!.output, 50)
@@ -815,7 +847,7 @@ test('the name memo holds at most MODEL_MEMO_MAX names and the price memo PRICE_
   // Off, nothing is kept and nothing is frozen; the answers are the same.
   try {
     resetPriceMemos(false)
-    const plain = priceOf('claude-opus-5', PRICES_AS_OF)
+    const plain = priceOf('claude-opus-5', PRICES_FIRST_READ)
     assert.ok(plain && !Object.isFrozen(plain))
     close(plain.price.input, 5)
     assert.deepEqual(resetPriceMemos(), { models: 0, lookups: 0 })
@@ -828,23 +860,23 @@ test('the name memo holds at most MODEL_MEMO_MAX names and the price memo PRICE_
 
 test('1.11 C4: a cost breakdown names the day of the rule it was priced by — the donor\'s under the family rule, none for an override alone', () => {
   // The table's rows, the legacy rows and the row read later, each by its own check day.
-  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }))?.ruleFrom, PRICES_AS_OF)
+  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }))?.ruleFrom, PRICES_FIRST_READ)
   assert.equal(costOfBucket(bucket({ model: 'claude-3-5-haiku', input: M }))?.ruleFrom, LEGACY_CHECKED)
   assert.equal(costOfBucket(bucket({ model: 'claude-opus-5-5', day: OPUS_5_5_CHECKED, input: M }))?.ruleFrom, OPUS_5_5_CHECKED)
-  assert.equal(costOfBucket(bucket({ model: 'gpt-5', source: 'codex', input: M }))?.ruleFrom, PRICES_AS_OF)
+  assert.equal(costOfBucket(bucket({ model: 'gpt-5', source: 'codex', input: M }))?.ruleFrom, PRICES_FIRST_READ)
   // A day no rule covers: the nearest rule's day, and marked approximate.
   const early = costOfBucket(bucket({ model: 'claude-opus-4-6', day: '2026-01-15', input: M }))
-  assert.deepEqual([early?.ruleFrom, early?.approximate], [PRICES_AS_OF, true])
-  // The family rule borrows Opus 5.5's rule — and its day.
-  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-9', input: M }), { unknownModel: 'family' })?.ruleFrom, OPUS_5_5_CHECKED)
+  assert.deepEqual([early?.ruleFrom, early?.approximate], [PRICES_FIRST_READ, true])
+  // The family rule borrows Opus 5.6's rule — and its day.
+  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-9', input: M }), { unknownModel: 'family' })?.ruleFrom, PRICES_CHECKED_WHOLE)
   // An override over a rule keeps the rule's day; an override alone has none.
-  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }), { overrides: { 'claude-opus-4-6': { input: 1 } } })?.ruleFrom, PRICES_AS_OF)
+  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }), { overrides: { 'claude-opus-4-6': { input: 1 } } })?.ruleFrom, PRICES_FIRST_READ)
   const alone = costOfBucket(bucket({ model: 'claude-mystery-9', input: M }), { overrides: { 'claude-mystery-9': { input: 2, output: 8 } } })
   assert.ok(alone && alone.confidence === 'custom')
   assert.equal(alone.ruleFrom, undefined)
   assert.equal('ruleFrom' in alone, false)
   // A multiplier changes the amount, never the rule.
-  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }), { multiplier: 0.9 })?.ruleFrom, PRICES_AS_OF)
+  assert.equal(costOfBucket(bucket({ model: 'claude-opus-4-6', input: M }), { multiplier: 0.9 })?.ruleFrom, PRICES_FIRST_READ)
 })
 
 // ---------------------------------------------------------------- 1.11 C5: the table's hygiene
@@ -901,7 +933,7 @@ test('1.11 C5: the table\'s windows neither leave a gap nor overlap, and every s
   // PRICES_RECHECKED have two as well, the older ending that day).
   const twoRules = Object.entries(PRICES).filter(([, rules]) => rules.length > 1).map(([m]) => m)
   // 2.1.3 F1 (review R5-8, pinned and changed: gemini-4-argon has two — its own until the routing day, Carbon's from it).
-  assert.deepEqual(twoRules.filter((m) => m.startsWith('gemini-')), ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash'])
+  assert.deepEqual(twoRules.filter((m) => m.startsWith('gemini-')), ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-2.5-pro'])
   for (const m of twoRules.filter((m) => !m.startsWith('gemini-'))) {
     assert.deepEqual([PRICES[m].length, PRICES[m][0].from, PRICES[m][1].until], [2, PRICES_RECHECKED, PRICES_RECHECKED], m)
   }
@@ -952,7 +984,7 @@ test('1.11 C5: a source naming another host, a host inside a longer name or a UR
   assert.deepEqual(Object.keys(PRICE_SOURCE_PAGES), [...SOURCES])
   // 2.0 P5 (pinned and changed: Gemini CLI is in the registry before its prices — no rule, so no page until 2.0 P6, §3 B3).
   // 2.0 P6 (pinned and changed: Google's page, ai.google.dev — §3 B3 rule 5).
-  assert.deepEqual(PRICE_SOURCE_PAGES, { claude: ['docs.claude.com', 'platform.claude.com'], codex: ['developers.openai.com'], gemini: ['ai.google.dev'] })
+  assert.deepEqual(PRICE_SOURCE_PAGES, { claude: ['docs.claude.com', 'platform.claude.com'], codex: ['developers.openai.com'], gemini: ['ai.google.dev', 'aistudio.google.com'] })
   assert.ok(Object.isFrozen(PRICE_SOURCE_PAGES) && Object.isFrozen(PRICE_SOURCE_PAGES.claude) && Object.isFrozen(PRICE_SOURCE_PAGES.codex) && Object.isFrozen(PRICE_SOURCE_PAGES.gemini))
   const rules = Object.entries(PRICES).flatMap(([model, rs]) => rs.map((r) => ({ model, r })))
   for (const [provider, hosts] of Object.entries(PRICE_SOURCE_PAGES)) {
@@ -969,7 +1001,7 @@ test('1.11 C5: a source naming another host, a host inside a longer name or a UR
   // 2.1.3 F1 (review R5-1, pinned and changed): so do the three rows read from the pricing page on PRICES_RECHECKED.
   for (const { model, r } of rules) {
     if (!model.startsWith('claude-') || model === 'claude-opus-5-5') continue
-    if (r.from === PRICES_RECHECKED) assert.equal(r.source, `platform.claude.com model table (checked ${PRICES_RECHECKED})`, model)
+    if (r.from >= PRICES_RECHECKED) assert.equal(r.source, `platform.claude.com model table (checked ${r.from})`, model)
     else assert.ok(r.source.startsWith('docs.claude.com '), `${model}: ${r.source}`)
   }
   // The later-checked rows take their provider from the page their source names.
@@ -989,6 +1021,7 @@ const GEMINI_PAGE: Record<string, { input: number; cached: number; output: numbe
   'gemini-3.1-flash-lite': { input: 0.25, cached: 0.025, output: 1.5 },
   'gemini-3.1-pro-preview': { input: 2, cached: 0.2, output: 12, long: { input: 4, cached: 0.4, output: 18 } },
   'gemini-3-flash-preview': { input: 0.5, cached: 0.05, output: 3 },
+  // Its first rule, until Google routed it to 3.8 Flash (GEMINI_25_PRO_ROUTED).
   'gemini-2.5-pro': { input: 1.25, cached: 0.125, output: 10, long: { input: 2.5, cached: 0.25, output: 15 } },
   'gemini-2.5-flash': { input: 0.3, cached: 0.03, output: 2.5 },
   'gemini-2.5-flash-lite': { input: 0.1, cached: 0.01, output: 0.4 },
@@ -1018,14 +1051,15 @@ function geminiBucket(model: string, day: string, p: { input?: number; cacheRead
 
 test('2.0 §3 B3 rule 1: every Gemini row holds the rates the page states, read on its check day, from Google\'s page — no cache write, no server tool, no fast rate', () => {
   // 2.1.3 F1 (review R5-8, pinned and changed: the Gemini 4 rows read on PRICES_RECHECKED are held by their own test).
-  const rows = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && !(m in GEMINI_4_PAGE))
+  const rows = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && !(m in GEMINI_4_PAGE) && m !== 'gemini-helium')
   assert.deepEqual([...rows].sort(), [...Object.keys(GEMINI_PAGE), ...GEMINI_PROMO].sort())
   for (const [model, page] of Object.entries(GEMINI_PAGE)) {
-    assert.equal(PRICES[model].length, 1, `${model} has one rule`)
-    const r = PRICES[model][0]
+    const routed = model === 'gemini-2.5-pro'
+    assert.equal(PRICES[model].length, routed ? 3 : 1, `${model}'s rules`)
+    const r = PRICES[model].at(-1)!
     assert.deepEqual([r.input, r.cacheRead, r.output, r.cacheWrite5m, r.cacheWrite1h, r.fast], [page.input, page.cached, page.output, 0, 0, undefined], model)
     assert.deepEqual(r.long, page.long ? { input: page.long.input, cacheRead: page.long.cached, output: page.long.output, above: 200_000 } : undefined, model)
-    assert.deepEqual([r.from, r.until, r.checked, r.source], [GEMINI_CHECKED, undefined, undefined, `ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`], model)
+    assert.deepEqual([r.from, r.until, r.checked, r.source], [GEMINI_CHECKED, routed ? GEMINI_25_PRO_ROUTED : undefined, undefined, `ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED})`], model)
     assert.equal(providerOfSource(r.source), 'gemini')
   }
   for (const model of GEMINI_PROMO) {
@@ -1149,15 +1183,16 @@ test('2.0 §3 B3 rule 1 (§7a Q11): a Gemini model the page does not list is unp
 test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unpriced with no price — never priced at the standard rates — and the snapshot keeps its tokens', () => {
   // Every member of Tier is priced: TIERS is a record over the union (prices.ts), so a tier added to the type without a
   // place there fails the build.
-  assert.deepEqual([...TIERS], ['standard', 'fast', 'us', 'fast-us', 'long'])
+  // Pinned and changed: + the tiers of a Claude model priced by prompt length.
+  assert.deepEqual([...TIERS], ['standard', 'fast', 'us', 'fast-us', 'long', 'short', 'short-us', 'long-us'])
   assert.ok(Object.isFrozen(TIERS))
   for (const tier of TIERS) {
     const c = costOfBucket(bucket({ model: 'claude-opus-5', tier, input: M, output: M }))
     assert.notEqual(c?.reason, 'no price', tier)
   }
   // The review's case (gemini-2.5-pro, 1M in + 1M out): 'long-us' was priced at the standard $11.25, without the US
-  // factor; a later tier, a hand edit, a key of Object's prototype — all unpriced now.
-  for (const tier of ['long-us', 'fast-long', 'priority', 'flex', '', 'toString', '__proto__', 'constructor']) {
+  // factor (a tier of this build since Claude Haiku 5.5's row); a later tier, a hand edit, a key of Object's prototype — all unpriced now.
+  for (const tier of ['fast-long', 'long-fast', 'priority', 'flex', '', 'toString', '__proto__', 'constructor']) {
     for (const b of [geminiBucket('gemini-2.5-pro', GEMINI_CHECKED, { input: M, output: M, tier: tier as Tier }),
       bucket({ model: 'claude-opus-5', tier: tier as Tier, input: M, output: M }),
       bucket({ source: 'codex', model: 'gpt-5.5', tier: tier as Tier, input: M, output: M })]) {
@@ -1180,7 +1215,7 @@ test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unp
   assert.deepEqual([c.unpricedModels, c.unpricedTokens, c.fastUnpricedTokens, c.longUnpricedTokens], [['claude-sonnet-5'], billable(odd), 0, 0])
 })
 
-test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold the rates Anthropic\'s page states on the day it was read; Claude Haiku 5.5, priced by prompt length, has no row', () => {
+test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold the rates Anthropic\'s page states on the day it was read', () => {
   // platform.claude.com/docs/en/about-claude/pricing on PRICES_RECHECKED: base input, 5 m write, 1 h write, cache hit,
   // output; fast mode input and output.
   const PAGE: Record<string, { row: [number, number, number, number, number]; fast?: [number, number] }> = {
@@ -1204,11 +1239,49 @@ test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold t
   close(costOf(bucket({ model: 'claude-sonnet-5-5', tier: 'us', input: M, day: PRICES_RECHECKED })).usd, 2 * US_INFERENCE_MULTIPLIER)
   // A cache hit at the page's flat rate, not 0.1x.
   close(costOf(bucket({ model: 'claude-fable-5-2', cacheRead: M, day: PRICES_RECHECKED })).usd, 0.2)
-  // Claude Haiku 5.5: unpriced under the strict rule; borrowed, and marked so, under the family fallback.
-  assert.equal(PRICES['claude-haiku-5-5'], undefined)
-  assert.equal(costOfBucket(bucket({ model: 'claude-haiku-5-5', input: M, day: PRICES_RECHECKED })), null)
-  assert.equal(priceOf('claude-haiku-5-5', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-haiku-4-5')
   // The family fallback of an unknown Sonnet or Fable now borrows the newest rows.
-  assert.equal(priceOf('claude-sonnet-5-6', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-sonnet-5-5')
+  assert.equal(priceOf('claude-sonnet-5-9', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-sonnet-5-6')
   assert.equal(priceOf('claude-fable-5-3', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-fable-5-2')
+})
+
+test('Claude Haiku 5.5 holds both rows of Anthropic\'s page: every figure up to 100,000 tokens and over, the US factor on both, an unfiled bucket without a price, and no other model borrowing it', () => {
+  // platform.claude.com/docs/en/about-claude/pricing on PRICES_CHECKED_WHOLE (the same on PRICES_RECHECKED): input, 5 m write,
+  // 1 h write, cache hit, output. "On Claude Haiku 5.5, the multiplier also applies to the higher prices for prompts over
+  // 100,000 tokens."
+  const PAGE = { short: [0.1, 0.125, 0.2, 0.01, 0.5], long: [0.5, 0.625, 1, 0.05, 2.5] } as const
+  const model = 'claude-haiku-5-5'
+  const day = PRICES_CHECKED_WHOLE
+  const [r, ...older] = PRICES[model]
+  assert.equal(older.length, 0)
+  assert.deepEqual([r.from, r.until, r.checked, r.fast, r.long?.above, r.byPromptLength], [PRICES_RECHECKED, undefined, undefined, undefined, 100_000, true])
+  assert.equal(r.source, `platform.claude.com model table (checked ${PRICES_RECHECKED})`)
+  const parts: Array<Partial<BucketParts>> = [{ input: M }, { cacheWrite: M }, { cacheWrite: M, cacheWrite1h: M }, { cacheRead: M }, { output: M }]
+  for (const tier of ['short', 'long'] as const) {
+    parts.forEach((p, i) => {
+      const c = costOfBucket(bucket({ model, day, tier, ...p }))
+      assert.ok(c)
+      close(c.usd, PAGE[tier][i], `${tier} ${JSON.stringify(p)}`)
+      assert.deepEqual([c.confidence, c.approximate, c.ruleFrom], ['exact', undefined, PRICES_RECHECKED])
+      close(costOf(bucket({ model, day, tier: `${tier}-us`, ...p })).usd, PAGE[tier][i] * US_INFERENCE_MULTIPLIER, `${tier}-us ${JSON.stringify(p)}`)
+    })
+  }
+  // Stored without its prompt length: no price, under either rule for unknown models; a fast turn: no fast rate on file.
+  for (const unknownModel of ['strict', 'family'] as const) {
+    for (const tier of ['standard', 'us'] as const) {
+      const c = costOfBucket(bucket({ model, day, tier, input: M }), { unknownModel })
+      assert.deepEqual([c?.unpriced, c?.reason, c?.usd, c?.family], [true, 'no price', 0, undefined])
+    }
+  }
+  assert.equal(costOfBucket(bucket({ model, day, tier: 'fast', input: M }))?.reason, 'fast rate unknown')
+  // The family fallback of an unknown Haiku is what it was.
+  const borrowed = priceOf('claude-haiku-6', day, { unknownModel: 'family' })
+  assert.deepEqual([borrowed?.family, borrowed?.price.input], ['claude-haiku-4-5', 1])
+  // The user's own flat rate prices what was stored without a length, as it did before the row; a partial one does not.
+  const own = { overrides: { [model]: { input: 0.3, output: 1 } } }
+  for (const tier of ['standard', 'short'] as const) close(costOf(bucket({ model, day, tier, input: M, output: M }), own).usd, 1.3, tier)
+  close(costOf(bucket({ model, day, tier: 'long', input: M, output: M }), own).usd, 3, 'the long rates stay the list\'s')
+  assert.equal(costOfBucket(bucket({ model, day, input: M }), { overrides: { [model]: { cacheRead: 0.02 } } })?.reason, 'no price')
+  // The prompt-cache comparison takes the rates of the prompt's own length.
+  const rates = (prompt?: number) => { const x = cacheRatesOf(model, day, {}, prompt)!; return [x.input, x.write1h, x.read] }
+  assert.deepEqual([rates(), rates(100_000), rates(100_001)], [[0.1, 0.2, 0.01], [0.1, 0.2, 0.01], [0.5, 1, 0.05]])
 })

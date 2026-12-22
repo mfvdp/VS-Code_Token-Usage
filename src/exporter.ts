@@ -37,9 +37,10 @@ import type { ViewModel } from './viewModel'
  * same label. Everything versions 1–4 wrote is still there under the same names, so a reader written for
  * 1–4 keeps working, a reader of the CSV by position too (the new column is the last). 6 (2.0): `source` may be `gemini`,
  * `tier` may be `long`, `pricing.sources` names Google's price page — no field added, no column moved: a version names what
- * a reader can meet.
+ * a reader can meet. 7: `tier` may be `short`, `short-us` or `long-us`, and `long` a Claude Code bucket's — a reply of a
+ * model priced by prompt length (Claude Haiku 5.5); no field added, no column moved.
  */
-export const EXPORT_SCHEMA_VERSION = 6
+export const EXPORT_SCHEMA_VERSION = 7
 
 /**
  * The agents file's columns (1.6 O2) — the fields of a JSON `agents[]` row, in their order, with

@@ -248,8 +248,8 @@ without it counts as Claude Code's and Codex's); a provider it does not name is 
 downgrade and back loses nothing still on disk ([Counting](counting.md)). These two fields, `sources` and
 `geminiSeen`, are the only ones 2.0 adds to `state.json`, and both are written there alone — never into an export,
 the diagnostics report (its *Gemini reader* row holds counts only), the log or the page. Gemini CLI writes no quota
-and Token Pace reads none, fetches none and contacts no Google host: `ai.google.dev` stands in the price table as the
-name of the page its rows were read from, a host name in a string that is never opened, and the network allow-list
+and Token Pace reads none, fetches none and contacts no Google host: `ai.google.dev` and `aistudio.google.com` stand in the price table as the
+names of the page its rows were read from, host names in a string that is never opened, and the network allow-list
 of `npm run check:privacy` is unchanged.
 
 **What 2.1.2 adds to the token snapshot** ([What the snapshot keeps](counting.md#what-the-snapshot-keeps)): on a read
@@ -585,7 +585,8 @@ not already carry ([Export and diagnostics](export.md)).
 
 **What an export adds in 2.0.** No field. Gemini CLI's buckets and tool rows are rows like the others, with
 `source` `gemini` and, for a response priced at its long-context rate, `tier` `long`; `pricing.sources` names
-`ai.google.dev` and `pricing.checked_later` the Gemini rows — host names and ISO days from the price table. Of a
+`ai.google.dev` and `aistudio.google.com`, and `pricing.checked_later` any Gemini row read after the table's day — host
+names and ISO days from the price table. Of a
 recording the export carries what the dashboard shows of it: the model's name, the counts, the tool names and, with
 attribution on, the project's label and a session's id — never a message, a thought, a tool's arguments or result,
 or the project marker's path.

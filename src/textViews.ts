@@ -1226,7 +1226,7 @@ export function markdownDocument(vm: ViewModel, textTree?: AgentTreeVm | null): 
     L.push(t('| Model | Provider | Usage | Fresh input | Write 5m | Write 1h | Cache read | Output | Reasoning | Req. | Cache hit | Per req. | API cost | Share | Cost share |'))
     L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
     for (const m of vm.models.rows) {
-      L.push(`| ${cell(m.model)}${m.isSub ? ` ${t('(sub)')}` : ''}${m.tier === 'standard' ? '' : ` [${m.tier}]`} | `
+      L.push(`| ${cell(m.model)}${m.isSub ? ` ${t('(sub)')}` : ''}${m.tierMarks.map((x) => ` [${x}]`).join('')} | `
         + `${cell(withSource(m.source, ''))} | ${cell(m.usageText)} | ${cell(m.freshInput)} | `
         + `${cell(m.cacheWrite5m)} | ${cell(m.cacheWrite1h)} | ${cell(m.cacheRead)} | ${cell(m.output)} | `
         + `${cell(m.reasoning)} | ${cell(m.requests)} | ${cell(m.cacheHit)} | ${cell(m.perRequest)} | `

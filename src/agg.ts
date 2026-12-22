@@ -9,7 +9,7 @@ import { ADAPTERS, SOURCES, adapterFor, freshInput, isKnownSource, sourceHasAgen
 import { AGENT_RETENTION_DAYS, MAX_RUN_AGENTS } from './agentTree'
 // Value import, and safe: `discover` imports `adapters`, which imports this module for types only.
 import { rootOf, rootsFor, transcriptMayBeThere } from './discover'
-import { PricingOptions, costOfBucket, isCustomPricing, longContextAbove } from './prices'
+import { PricingOptions, claudeTier, costOfBucket, isCustomPricing, isKnownTier, lengthTiersOf, longContextAbove } from './prices'
 import {
   OTHER_PROJECTS, PROJECT_CAP, UNATTRIBUTED, claudeProjectSegment, cleanProjectName, foldedKeyPair, isProjectKey, keyCaseFolds, keySlug,
   preferCasedName, projectKeyOf, projectLabel, rekeyed, slugOf,
@@ -168,6 +168,11 @@ function tierOf(speed: unknown, geo: unknown): Tier {
   if (fast) return 'fast'
   if (us) return 'us'
   return 'standard'
+}
+
+/** The length of a reply's prompt: all its input tokens, cache reads and cache writes included, as Anthropic counts it. */
+function promptOf(v: { input: number; cacheWrite: number; cacheRead: number }): number {
+  return v.input + v.cacheWrite + v.cacheRead
 }
 
 /**
@@ -1751,16 +1756,15 @@ function tokenCounter(v: unknown): number {
   return tokenFigure(v) ?? 0
 }
 
-const PENDING_TIERS: readonly Tier[] = ['standard', 'fast', 'us', 'fast-us', 'long']
-
 /**
  * 2.1.3 F5 (review R1-3): an open message (`Snapshot.pending`) restored field by field, as the other tables are. The
  * hour a whole hour index, the day a day key, the model a name and every figure a finite figure of at least 0 (thinking
  * may be absent, as in a 1.7 snapshot) — else no entry: a figure taken as 0 would let the message's next line add its
  * whole figure again (a `null` input doubled the bucket's), and a string concatenated. Without the entry that line is
  * a copy (`claudeSeen`) — at worst the growth of one reply is not counted, never a figure twice. The flags booleans,
- * the tier one of its five, the tool counts whole, the tool ids strings and at most `TOOL_IDS_PER_MESSAGE`, the file
- * names strings; a field a version 5–8 entry lacks stays absent. The caller checks the project key.
+ * the tier one this build prices (`isKnownTier`), the tool counts whole, the tool ids strings and at most
+ * `TOOL_IDS_PER_MESSAGE`, the file names strings; a field a version 5–8 entry lacks stays absent. The caller checks the
+ * project key.
  */
 function restorePending(v: unknown): PendingMessage | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null
@@ -1776,7 +1780,7 @@ function restorePending(v: unknown): PendingMessage | null {
     day: r.day,
     model: r.model,
     isSub: r.isSub === true,
-    tier: PENDING_TIERS.includes(r.tier as Tier) ? r.tier as Tier : 'standard',
+    tier: isKnownTier(r.tier) ? r.tier : 'standard',
     input: tokenCounter(r.input), cacheWrite: tokenCounter(r.cacheWrite), cacheWrite1h: tokenCounter(r.cacheWrite1h),
     cacheRead: tokenCounter(r.cacheRead), output: tokenCounter(r.output),
     webSearch: tokenCounter(r.webSearch), webFetch: tokenCounter(r.webFetch),
@@ -2889,7 +2893,8 @@ export class Aggregator {
 
     const prev = pending.get(id)
     if (!prev) {
-      const tier = tierOf(u.speed, u.inference_geo)
+      // A model priced by prompt length (Claude Haiku 5.5): the reply goes to its short or its long bucket.
+      const tier = claudeTier(tierOf(u.speed, u.inference_geo), model, day, promptOf(cand))
       const p: PendingMessage = { hour, day, model, isSub, tier, ...cand, final }
       if (project !== undefined) p.project = project
       const tools = this.countClaudeTools(p, m.content, !replay)
@@ -2967,6 +2972,14 @@ export class Aggregator {
       webFetch: next.webFetch - prev.webFetch,
     }
     const newlyFinal = final && !prev.final
+    // Filed by prompt length, and a later line (the closing one states cumulative figures) took the prompt over the
+    // threshold: the whole reply is long, so what its lines counted so far moves with it. A reply stored before the reader
+    // filed by length keeps its tier: its bucket stays unpriced.
+    if (prev.tier === 'short' || prev.tier === 'short-us') {
+      const tier = claudeTier(prev.tier, prev.model, prev.day, promptOf(next))
+      if (replay) prev.tier = tier
+      else this.refile(prev, tier, attributed ? prev.project ?? UNATTRIBUTED : undefined)
+    }
     if (!replay) {
       // Looked up by the message's own hour, so a late line follows its message into a
       // rolled-up bucket — and, with attribution on, by the project its first line opened (1.14 §3 A2 rule 1). A
@@ -3012,6 +3025,33 @@ export class Aggregator {
     if (newlyFinal) pending.markFinal(id)
     if (!replay) this.pending.noteLine(id, ownerKey(ctx.file))
     return true
+  }
+
+  /**
+   * Moves what an open Claude message has counted so far into the bucket of another tier: every figure it holds, its
+   * request and its final mark, each at most as far as the bucket it leaves still holds it (one folded into other projects
+   * since holds none), so no total changes. A bucket left with nothing goes. The bucket left is replaced, not written to:
+   * it can be the stored snapshot's own (`restoreBucket`).
+   */
+  private refile(p: PendingMessage, tier: Tier, project: string | undefined): void {
+    if (p.tier === tier) return
+    const at = (t: Tier): Bucket => this.bucketFor('claude', p.hour, p.day, p.model, p.isSub, t, project)
+    const from = { ...at(p.tier) }
+    const to = { ...at(tier) }
+    const mine: Record<(typeof BUCKET_COUNTERS)[number], number> = {
+      input: p.input, cacheWrite: p.cacheWrite, cacheWrite1h: p.cacheWrite1h, cacheRead: p.cacheRead, output: p.output,
+      reasoning: p.reasoning ?? 0, webSearch: p.webSearch, webFetch: p.webFetch, requests: 1, outputFinal: p.final ? 1 : 0,
+    }
+    for (const f of BUCKET_COUNTERS) {
+      const n = Math.min(mine[f], from[f])
+      from[f] -= n
+      to[f] += n
+    }
+    for (const b of [from, to]) {
+      if (BUCKET_COUNTERS.some((f) => b[f] > 0)) this.buckets.set(bucketKey(b), b)
+      else this.buckets.delete(bucketKey(b))
+    }
+    p.tier = tier
   }
 
   /** 2.1.2 C1 (audit A1-4): whether a Claude message id was counted (`claudeSeen`). */
@@ -4726,6 +4766,11 @@ export class Aggregator {
    * carried too, so a later copy of a carried reply is not counted beside it. The fingerprints and read positions are
    * handled as under `max`.
    *
+   * A Claude model priced by prompt length: a bucket stored before the reader filed by length (`standard`, `us`) comes back
+   * from the re-read as `short` and `long` ones (`-us`). It is compared with what the re-read holds in those beyond the
+   * stored ones, so a reply is not kept unfiled beside its filed self; what no transcript gives any more stays as it was,
+   * unpriced. A reply both sides hold open is brought to one tier first.
+   *
    * 2.1.2 C3 (audit R-1): every read position of the stored snapshot the re-read has none for is handed over as it was
    * (with its gone mark) — a file the re-read could not open or whose directory it could not walk is read on from where
    * it was; only a sweep that walked its directory without a fault marks it gone, and the roll-up makes its fingerprint
@@ -4813,8 +4858,29 @@ export class Aggregator {
       }
       return out
     }
+    // A reply both sides hold open and file under different tiers — stored without its prompt length, or read up to a line
+    // before its prompt crossed the threshold — goes to the tier of the larger prompt on both, or its two cells were kept.
+    for (const [id, q] of this.pending) {
+      const p = old.pending.get(id)
+      if (p === undefined || p.tier === q.tier || p.model !== q.model) continue
+      // The same speed and region: the tier of an empty prompt.
+      if (claudeTier(p.tier, p.model, p.day, 0) !== claudeTier(q.tier, q.model, q.day, 0)) continue
+      const tier = claudeTier(q.tier, q.model, q.day, promptOf({
+        input: Math.max(p.input, q.input), cacheWrite: Math.max(p.cacheWrite, q.cacheWrite), cacheRead: Math.max(p.cacheRead, q.cacheRead),
+      }))
+      old.refile(p, tier, old.attribution !== 'none' ? p.project ?? UNATTRIBUTED : undefined)
+      this.refile(q, tier, on ? q.project ?? UNATTRIBUTED : undefined)
+    }
     const reread = collect(this.buckets.values())
     const stored = collect(old.buckets.values())
+    // Of a stored cell without a prompt length, the cells of the same coordinate the re-read filed by length, each beside the
+    // stored one of its tier; what the re-read holds beyond that one is the part that came back under its proper tier.
+    // Empty for every other cell.
+    const filedOf = (c: Cell): Array<{ now: Side; before: Side | undefined }> => lengthTiersOf(c.tier, c.model, c.day).flatMap((tier) => {
+      const k = bucketKey({ ...c, tier })
+      const now = reread.get(k)
+      return now === undefined ? [] : [{ now, before: stored.get(k) }]
+    })
     // 2.1.2 C2 (audit L-2): under `before`, the first local day of the re-read per provider; a cell from there on is the
     // re-read's alone.
     const firstDays = rule === 'before' ? this.firstDays(dayOfH) : new Map<Source, string>()
@@ -4875,11 +4941,21 @@ export class Aggregator {
       if (rereadAlone(s.cell.source, cellFirstDay(s.cell))) continue
       const r = reread.get(k)
       const projects = [...s.byProject.keys()].sort()
+      const filed = filedOf(s.cell)
       for (const f of BUCKET_COUNTERS) {
         let left = s.total[f] - (r?.total[f] ?? 0)
-        for (const p of projects) {
+        for (const x of filed) left -= Math.max(0, x.now.total[f] - (x.before?.total[f] ?? 0))
+        const own = (p: string): number => s.byProject.get(p)![f] - (r?.byProject.get(p)?.[f] ?? 0)
+        const wants = projects.map((p) => {
+          let n = own(p)
+          for (const x of filed) n -= Math.max(0, (x.now.byProject.get(p)?.[f] ?? 0) - (x.before?.byProject.get(p)?.[f] ?? 0))
+          return { p, n: Math.max(0, n) }
+        })
+        // Where usage came back filed by length under another project than it was stored under, the projects' excesses fall
+        // short of the remainder: the rest goes to them in the same order, each at most what it held.
+        if (filed.length > 0) wants.push(...wants.map(({ p, n }) => ({ p, n: own(p) - n })))
+        for (const { p, n: excess } of wants) {
           if (!(left > 0)) break
-          const excess = s.byProject.get(p)![f] - (r?.byProject.get(p)?.[f] ?? 0)
           if (!(excess > 0)) continue
           const give = Math.min(excess, left)
           left -= give

@@ -21,7 +21,7 @@ import { DayRange, TimeConfig, addDays, clockStamp, dayOf, dayOfHour, daysBetwee
 import { Bucket, SessionRec, Snapshot, Source, emptyBucket } from '../src/types'
 import { NOW, TODAY, buildAgg, makeConfig, timeConfig } from './fixtures/viewFixtures'
 import { ROOT } from './helpers/nls'
-import { GEMINI_CHECKED } from '../src/prices'
+import { PRICES_AS_OF } from '../src/prices'
 
 const cfg = makeConfig()
 const tcfg = timeConfig(cfg)
@@ -1702,7 +1702,7 @@ test('2.1.1 audit A4-6: a reported window whose reset has passed is no "current"
   assert.deepEqual(running[0], { label: running[0].label, reported: true, fromMs: Date.UTC(2026, 9, 3, 12, 0), toMs: now })
 })
 
-// 2.1.1 audit A4-15: the Flash rows' full-rate rule starts on the announced day and was read on GEMINI_CHECKED; a range in
+// 2.1.1 audit A4-15: the Flash rows' full-rate rule starts on the announced day and was read before it; a range in
 // 2027 named the announced day as the day the list price was read.
 test('2.1.1 audit A4-15: a row priced by a rule announced ahead names the day the price was read, never the announced one', () => {
   const day = '2027-01-05'
@@ -1714,7 +1714,7 @@ test('2.1.1 audit A4-15: a row priced by a rule announced ahead names the day th
   } as Snapshot, 'none')
   const r: DayRange = { from: day, to: day, label: 'Custom', preset: 'custom' } as DayRange
   const row = modelTable(ctxOf(agg, { sources: ['gemini'] }), r, { key: 'usage', dir: 'desc' }, 0).rows[0]
-  assert.match(String(row.price), new RegExp(`list as of ${GEMINI_CHECKED}$`))
+  assert.match(String(row.price), new RegExp(`list as of ${PRICES_AS_OF}$`))
   assert.doesNotMatch(String(row.price), /2027-01-01/)
 })
 

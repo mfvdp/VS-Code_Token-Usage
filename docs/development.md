@@ -56,9 +56,10 @@ recent past moves the copy's dates to its own clock.
 its slowest file. Since 2.1.3 the two slowest are split: the wiring test into four files — each with its own fake host
 and its own activations, none waiting on another's — and the generated histories of the history carry
 (`test/carryScenario.test.ts`, the generator in `test/helpers/carry.ts`) into seeds 1–53 and, in
-`carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds. `TP_CARRY_SEEDS=<first>:<count>`
-runs a fresh batch in the first file, and the second then skips its tests. A test that needs what an earlier one left
-behind is a test that fails alone; each makes its own.
+`carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds, and beside them 25 histories
+of Claude Haiku 5.5, priced by prompt length (`TP_CARRY_LENGTH=<first>:<count>` runs others).
+`TP_CARRY_SEEDS=<first>:<count>` runs a fresh batch in the first file, and the second then skips its tests. A test
+that needs what an earlier one left behind is a test that fails alone; each makes its own.
 
 A test that measures how long something took takes its bound through `budget()` of `test/helpers/budget.ts`, and its
 own timeout through `timeoutOf()`: as written here, ten times as long on a hosted CI runner (`GITHUB_ACTIONS`), so the
@@ -142,9 +143,10 @@ the path handling actually differ. The smoke test runs under `xvfb` on ubuntu in
 own, so the unit matrix stays fast. CodeQL, a dependency review and a gitleaks scan run alongside.
 Pushing a `v*` tag builds the `.vsix`, creates a GitHub release and publishes to both the Visual
 Studio Marketplace and **Open VSX** — the latter is what makes the extension installable in
-VSCodium at all. Cursor and Windsurf are published to from the same registry, but they run an
-older VS Code base than the `^1.106.0` engine floor the secondary-sidebar contribution point
-needs, so they cannot install it until they rebase. Each publish step is skipped rather than failed when its
+VSCodium at all. An editor on an older VS Code base than the `^1.106.0` engine floor the secondary-sidebar
+contribution point needs cannot install it. Cursor and Windsurf (Devin Desktop since its new name) were such editors until
+they rebased: on 22 December 2026 Cursor 3.35 stood on VS Code 1.150 and Devin Desktop 3.18 on 1.149. The extension has
+not been tested in either. Each publish step is skipped rather than failed when its
 token is not configured, so a fork can produce the `.vsix` without any secrets.
 
 **Commit trailers.** Since 1.5 a commit written with an AI coding assistant names, in its
@@ -604,15 +606,16 @@ pair on one line at the narrowest sidebar, on 677 probe files since 1.15's join 
 
 `src/prices.ts` is the price table: per model a list of dated rules, newest first — `from`, an optional
 `until`, the rates and a `source` naming the page the rule was read from, one of the hosts of
-`PRICE_SOURCE_PAGES`. `PRICES_AS_OF` is the day the table was checked whole, `LEGACY_CHECKED` the earlier check
+`PRICE_SOURCE_PAGES`. `PRICES_AS_OF` is the day the table was checked whole, `PRICES_FIRST_READ` the day most rows begin on, `LEGACY_CHECKED` the earlier check
 of the Claude 4.x and 3.x rows, `OPUS_5_5_CHECKED` the day of the Claude Opus 5.5 row; `PRICES_CHECKED_LATER`
 lists the rows read after `PRICES_AS_OF`, and the dashboard's footnote, the tooltips' price line and the JSON
 export's `pricing` print them from there. `test/prices.test.ts` holds the table's hygiene — every rule dated,
 sourced and newest first, a model's rules meeting without a gap or an overlap, a rule closed without a
 successor only when `CLOSED_ON_PURPOSE` names it with a comment, every source a known host —, and
-`test/docs.test.ts` holds the three days of [The “API cost” column](cost.md) to the constants, written by one
+`test/docs.test.ts` holds the days of [The “API cost” column](cost.md) to the constants, written by one
 formatter, and the README to no price date at all. **A re-check of the table, or a new row, is a CHANGELOG
-line**: the CHANGELOG is the table's ledger. Change the constant or the rule in `src/prices.ts` and the
+line**: the CHANGELOG is the table's ledger. A re-check that finds every rate unchanged moves `PRICES_AS_OF` and no rule's
+`from`: moving those would mark months of usage `approximate`. Change the constant or the rule in `src/prices.ts` and the
 sentence in `docs/cost.md`, and say so under the next version; no other page carries a date of the table.
 
 ## Performance

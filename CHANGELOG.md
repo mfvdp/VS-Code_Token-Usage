@@ -5,8 +5,28 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+* **Prices for the models new since 4 December**, read on 22 December 2026: Claude Opus 5.6 ($4 in, $20 out, $0.20 for a
+  cache hit, fast mode $8 / $40) and Claude Sonnet 5.6 ($2 / $10 / $0.10), Claude Code's defaults since 2.1.354; GPT-6.3
+  Astra ($8 / $40, $0.40 cached), Codex's default since 0.178; GPT-6.2 Cyber ($40 / $200 / $2); and Gemini Helium
+  ($1.50 / $7.50 / $0.075). Until now their usage was reported as unpriced. With
+  `tokenPace.unknownModelPricing: family` an Opus or Sonnet model the table does not know borrows the 5.6 rates.
+* **A price for Claude Haiku 5.5**, Claude Code's default Haiku, which Anthropic prices by the length of each request's
+  prompt: $0.10 in and $0.50 out up to 100,000 tokens, $0.50 and $2.50 above, cache reads and writes counting towards the
+  length. New replies are filed as short or long. Usage already counted was stored without that length and stays
+  unpriced; run *Token Pace: Re-read Token History* once to price what your transcripts still hold (about 30 days).
+
 ### Changed
 
+* **The whole price table was checked again on 22 December 2026**; every rate still on the providers' pages is unchanged.
+  The footnote, the tooltips and the export's `as_of` carry that one day now instead of a day in September with 31 rows
+  *checked later*, so the export's `checked_later` is empty. No rule's first day moved, so no usage changes and none
+  becomes `priceApproximate`. Google's pricing page has moved: `aistudio.google.com` joins the price sources.
+* With `tokenPace.unknownModelPricing: family`, Claude Haiku 5.5 no longer borrows Claude Haiku 4.5's rates, which are far
+  above its own. Its usage counted before this version loses that borrowed cost.
+* The export's `schema_version` is 7: `tier` can be `short`, `short-us` or `long-us`, and `long` for Claude Code. No field
+  or column changes.
 * Build tooling only, nothing of it is in the extension: `npm audit` is clean again. `ovsx` 1.5.0, `parse5` 8.1.1 and
   `semver` 7.8.6 carry the fixes; `@vscode/vsce` 4.1.1 still asks for minimatch 10, so an `overrides` entry gives it
   minimatch 11 — the package holds the same 103 files. `@types/node` 22.20.8 and `markdown-it` 14.3.4 follow. The
@@ -18,6 +38,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+* **Gemini 2.5 Pro was priced too high from 1 December 2026.** Since that day Google answers `gemini-2.5-pro`, Gemini
+  CLI's default model, with Gemini 3.8 Flash and bills it at that model's rates: $0.75 / $3.75 through 31 December and
+  $1.50 / $7.50 from 1 January 2027, not $1.25 / $10 ($2.50 / $15 above 200,000 tokens). Usage already counted is
+  priced anew.
+* A `.jsonl` file that Claude Code saved from a connector (`connector-downloads`, Claude Code 2.1.354) is no longer opened
+  as a transcript.
+* The README and the development page said Cursor and Windsurf cannot install Token Pace. Their current versions stand on
+  VS Code 1.150 and 1.149, above the 1.106 it needs; it is not tested in them.
 * A read of every known file could shrink to one of a single file. The one-minute sweep, and a window that takes the
   lead over from another one, read every transcript; when a session wrote a line in the 0.4 seconds before that read
   began, only that session's file was read, and what the file watcher had missed elsewhere waited for the next sweep —

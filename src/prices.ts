@@ -21,8 +21,23 @@ import { Bucket, Source, Tier } from './types'
  * Guessing is never silent — that is the whole point of this module.
  */
 
-/** Day the table below was last checked against the published price lists. */
-export const PRICES_AS_OF = '2026-09-06'
+/**
+ * The day most rows of the Anthropic and OpenAI tables were first read; their rules' `from`. Until 2.1.3 this was
+ * PRICES_AS_OF itself. The two are apart because a `from` never moves with a later check: a rate that reads the same
+ * months later has applied since its first reading, and no day in between turns `approximate`.
+ */
+export const PRICES_FIRST_READ = '2026-09-06'
+
+/**
+ * The day the whole table was last held against the published price lists: platform.claude.com/docs/en/about-claude/pricing,
+ * developers.openai.com/api/docs/pricing and Google's page, which answers at aistudio.google.com/docs/pricing now
+ * (ai.google.dev/gemini-api/docs/pricing redirects there). Every row still on those pages read the same. The rows added or
+ * changed that day begin on it. A row that has left its page keeps the figures last read there (docs/cost.md names them).
+ */
+export const PRICES_CHECKED_WHOLE = '2026-12-22'
+
+/** Day the table below was last checked against the published price lists: the date every view prints. */
+export const PRICES_AS_OF = PRICES_CHECKED_WHOLE
 
 /**
  * Legacy Anthropic rows (Claude 4.x and 3.x) come from an older check of the same
@@ -35,7 +50,7 @@ export const LEGACY_CHECKED = '2026-08-13'
 /**
  * 1.8: the day the Claude Opus 5.5 row was read from Anthropic's pricing table,
  * platform.claude.com/docs/en/about-claude/pricing (read 2026-09-24) — the other rows keep
- * PRICES_AS_OF. Its `from` is this check date: usage of the days before it is priced from the row and
+ * PRICES_FIRST_READ. Its `from` is this check date: usage of the days before it is priced from the row and
  * flagged `approximate` (the exports' `priceApproximate`), as every day before a rule's check is.
  */
 export const OPUS_5_5_CHECKED = '2026-09-24'
@@ -70,6 +85,12 @@ export const GEMINI_PROMO_UNTIL = '2027-01-01'
 export const GEMINI_4_ARGON_ROUTED = '2026-12-15'
 
 /**
+ * The day Google began to answer gemini-2.5-pro with Gemini 3.8 Flash "at Gemini 3.8 Flash rates" (its deprecations page
+ * and the release notes of 2 November and 1 December 2026, read on PRICES_CHECKED_WHOLE). 2.5 Pro's own rule ends on it.
+ */
+export const GEMINI_25_PRO_ROUTED = '2026-12-01'
+
+/**
  * 1.11 C2/C5: the pages each provider's rules were read from, as host names — never a URL (the
  * privacy scan holds the bundle to its allow-list of `https://` literals, and an export carries these
  * as they stand). Every rule's `source` starts with one of its provider's hosts (a test). Anthropic has
@@ -81,15 +102,16 @@ export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = O
   claude: Object.freeze(['docs.claude.com', 'platform.claude.com']),
   codex: Object.freeze(['developers.openai.com']),
   // 2.0 §3 B3 rule 5: Google's Gemini Developer API pricing page — a host name, never opened.
-  gemini: Object.freeze(['ai.google.dev']),
+  // The page moved to aistudio.google.com; a rule names the host it was read from.
+  gemini: Object.freeze(['ai.google.dev', 'aistudio.google.com']),
 })
 
 /** Human-readable provenance of the table (`priceTableSummary`). */
 export const PRICE_SOURCES = [
-  `Anthropic model and pricing table — docs.claude.com (checked ${PRICES_AS_OF}, legacy rows ${LEGACY_CHECKED}; Claude Opus 5.5 row ${OPUS_5_5_CHECKED}, platform.claude.com; Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 rows ${PRICES_RECHECKED}, platform.claude.com)`,
-  `OpenAI API pricing — developers.openai.com/api/docs/pricing (checked ${PRICES_AS_OF}, read again ${PRICES_RECHECKED})`,
-  `Anthropic web search — $10 per 1,000 searches, docs.claude.com (checked ${PRICES_AS_OF})`,
-  `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (checked ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED})`,
+  `Anthropic model and pricing table — docs.claude.com (first read ${PRICES_FIRST_READ}, legacy rows ${LEGACY_CHECKED}), platform.claude.com (Claude Opus 5.5 row ${OPUS_5_5_CHECKED}; Claude Fable 5.2, Mythos 5.2, Sonnet 5.5 and Haiku 5.5 rows ${PRICES_RECHECKED}; checked whole ${PRICES_AS_OF})`,
+  `OpenAI API pricing — developers.openai.com/api/docs/pricing (first read ${PRICES_FIRST_READ}, read again ${PRICES_RECHECKED}, checked whole ${PRICES_AS_OF})`,
+  `Anthropic web search — $10 per 1,000 searches, platform.claude.com (checked ${PRICES_AS_OF})`,
+  `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (first read ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED}), aistudio.google.com/docs/pricing (checked whole ${PRICES_AS_OF})`,
 ]
 
 /** Anthropic bills web search per request, not per token; web fetch is free. */
@@ -115,8 +137,18 @@ export interface ModelPrice {
    * whose prompt exceeds `above` tokens at these rates, the whole request. A response of such a prompt is filed under
    * the tier 'long' at ingest (`longContextAbove`), so the two prices never mix in one bucket. Absent means unknown
    * (the `fast` rule): a 'long' bucket of a model without them is unpriced, never priced at the base rates.
+   * `cacheWrite5m` and `cacheWrite1h` where the table states write rates for such a prompt too (Claude Haiku 5.5); absent,
+   * the base write rates stay (Google bills no write).
    */
-  long?: { input: number; output: number; cacheRead: number; above: number }
+  long?: { input: number; output: number; cacheRead: number; above: number; cacheWrite5m?: number; cacheWrite1h?: number }
+  /**
+   * Claude only: the base rates hold for a prompt of at most `long.above` tokens and nothing else, and the reader files
+   * every reply of the model as short or long. A `standard` or `us` bucket of it was stored before that, with short and
+   * long prompts mixed: it has no price ('no price'), it is never guessed. No family fallback borrows such a row
+   * (`familyMatch`): the borrowing model's replies are not filed by length. A custom price that states input and output
+   * is the user's flat rate for the model and prices such a bucket (`mergeOverride`).
+   */
+  byPromptLength?: true
 }
 
 export interface PriceRule extends ModelPrice {
@@ -126,8 +158,8 @@ export interface PriceRule extends ModelPrice {
   until?: string
   /**
    * 2.0 §3 B3: the day the rate was read, where it is not `from` — a rate the page announces for a later day (Google's
-   * Flash rows from GEMINI_PROMO_UNTIL on). Absent = `from` (every rule before 2.0). The footnote's "checked later"
-   * names this day, never an announced one.
+   * Flash rows from GEMINI_PROMO_UNTIL on), or for a day already past (gemini-2.5-pro from GEMINI_25_PRO_ROUTED on).
+   * Absent = `from` (every rule before 2.0). The footnote's "checked later" names this day, never an announced one.
    */
   checked?: string
   /** Which table, checked when. */
@@ -149,6 +181,22 @@ function anthropic(input: number, output: number, cacheRead = input * 0.1): Mode
     cacheRead,
     cacheWrite5m: input * 1.25,
     cacheWrite1h: input * 2,
+  }
+}
+
+/**
+ * A Claude model priced by prompt length: the rates up to `above` tokens, and those of a longer prompt — the whole
+ * request, its cache writes and reads included. The page states all five figures of both rows, and each pair keeps
+ * Anthropic's multiples (write 1.25x and 2x, read 0.1x).
+ */
+function anthropicByLength(short: ModelPrice, long: ModelPrice, above: number): ModelPrice {
+  return {
+    ...short,
+    long: {
+      input: long.input, output: long.output, cacheRead: long.cacheRead, above,
+      cacheWrite5m: long.cacheWrite5m, cacheWrite1h: long.cacheWrite1h,
+    },
+    byPromptLength: true,
   }
 }
 
@@ -178,13 +226,26 @@ function google(
   return p
 }
 
+/**
+ * gemini-2.5-pro since GEMINI_25_PRO_ROUTED: 3.8 Flash's rates, which know no long-context tier. Until this rule was on
+ * file a prompt above 200,000 tokens of those days was filed under 'long', so the rule states its own rates again as the
+ * long ones: such a bucket is priced as Google bills it instead of turning unpriced. No prompt reaches the threshold, so
+ * nothing new is filed there.
+ */
+function flashForPro(input: number, cachedInput: number, output: number): ModelPrice {
+  return google(input, cachedInput, output, { input, cacheRead: cachedInput, output, above: Number.MAX_SAFE_INTEGER })
+}
+
+/** The prompt length above which Claude Haiku 5.5 costs more — the page's "for prompts up to 100,000 tokens" / "over". */
+const HAIKU_5_5_LONG_ABOVE = 100_000
+
 /** 2.0 §3 B3: the long-context threshold of the Gemini Pro rows — the page's "prompts <= 200k tokens" / "> 200k". */
 const GEMINI_LONG_ABOVE = 200_000
 
 /**
  * One dated rule from an Anthropic table; `from` doubles as the check date. `host` names the page
  * the rule was read from — one of PRICE_SOURCE_PAGES.claude: the model table on docs.claude.com for
- * every row but Claude Opus 5.5's, which was read from the pricing page on platform.claude.com.
+ * the rows first read there, the pricing page on platform.claude.com for Claude Opus 5.5's and every later one.
  */
 function anthropicRule(from: string, price: ModelPrice, host = 'docs.claude.com'): PriceRule {
   return { ...price, from, source: `${host} model table (checked ${from})` }
@@ -199,12 +260,14 @@ function openaiRule(from: string, price: ModelPrice, until?: string): PriceRule 
 
 /**
  * 2.0 §3 B3: one dated rule from Google's Gemini Developer API pricing page, read on `checked` (GEMINI_CHECKED, or
- * PRICES_RECHECKED for the rows read again in 2.1.3). `from` is the check day, or the later day the page announces the
+ * PRICES_RECHECKED for the rows read again in 2.1.3, or PRICES_CHECKED_WHOLE, when the page had moved to
+ * aistudio.google.com). `from` is the check day, or the later day the page announces the
  * rate for; `until` closes a rule the day its successor begins. The source names the day the page was read, whatever
  * `from` says.
  */
 function googleRule(from: string, price: ModelPrice, until?: string, checked: string = GEMINI_CHECKED): PriceRule {
-  const rule: PriceRule = { ...price, from, source: `ai.google.dev/gemini-api/docs/pricing (checked ${checked})` }
+  const page = checked < PRICES_CHECKED_WHOLE ? 'ai.google.dev/gemini-api/docs/pricing' : 'aistudio.google.com/docs/pricing'
+  const rule: PriceRule = { ...price, from, source: `${page} (checked ${checked})` }
   if (until !== undefined) rule.until = until
   if (from !== checked) rule.checked = checked
   return rule
@@ -233,9 +296,15 @@ export const PRICES: Record<string, PriceRule[]> = {
   // Claude Fable 5.2 and Claude Mythos 5.2: "$8 / MTok", "$10 / MTok" (5-minute write), "$16 / MTok" (1-hour write),
   // "$0.20 / MTok" (cache hit, "priced at 0.025x the base input price"), "$40 / MTok"; fast mode "$16 USD / MTok" /
   // "$80 USD / MTok". Claude Sonnet 5.5: "$2 / MTok", "$2.50 / MTok", "$4 / MTok", "$0.10 / MTok" (0.05x), "$10 / MTok".
-  // Claude Haiku 5.5 has no row: the page prices it by prompt length ("for prompts up to 100,000 tokens" $0.10 / $0.50,
-  // "over 100,000 tokens" $0.50 / $2.50, the prompt counting "all of its input tokens, including cache reads and cache
-  // writes"), a tier a Claude Code transcript is not filed by yet — its tokens stay unpriced rather than priced wrong.
+  // Claude Opus 5.6 and Claude Sonnet 5.6, read on PRICES_CHECKED_WHOLE: Opus "$4 / MTok", "$5 / MTok", "$8 / MTok",
+  // "$0.20 / MTok" (0.05x), "$20 / MTok", fast mode "$8 USD / MTok" / "$40 USD / MTok"; Sonnet "$2 / MTok", "$2.50 / MTok",
+  // "$4 / MTok", "$0.10 / MTok" (0.05x), "$10 / MTok", no fast rate.
+  // Claude Haiku 5.5, read on PRICES_RECHECKED and the same on PRICES_CHECKED_WHOLE: priced by prompt length — "for prompts
+  // up to 100,000 tokens" $0.10, $0.125 (5-minute write), $0.20 (1-hour write), $0.01 (cache hit), $0.50; "for prompts over
+  // 100,000 tokens" $0.50, $0.625, $1, $0.05, $2.50. "A request's prompt length counts all of its input tokens, including
+  // cache reads and cache writes"; the US-only multiplier "also applies to the higher prices". No fast rate.
+  'claude-opus-5-6': [anthropicRule(PRICES_CHECKED_WHOLE, { ...anthropic(4, 20, 0.2), fast: { input: 8, output: 40 } }, 'platform.claude.com')],
+  'claude-sonnet-5-6': [anthropicRule(PRICES_CHECKED_WHOLE, anthropic(2, 10, 0.1), 'platform.claude.com')],
   'claude-fable-5-2': [anthropicRule(PRICES_RECHECKED, { ...anthropic(8, 40, 0.2), fast: { input: 16, output: 80 } }, 'platform.claude.com')],
   'claude-mythos-5-2': [anthropicRule(PRICES_RECHECKED, { ...anthropic(8, 40, 0.2), fast: { input: 16, output: 80 } }, 'platform.claude.com')],
   'claude-sonnet-5-5': [anthropicRule(PRICES_RECHECKED, anthropic(2, 10, 0.1), 'platform.claude.com')],
@@ -246,26 +315,28 @@ export const PRICES: Record<string, PriceRule[]> = {
   // 1.11 C5 (§7a Q9): its source names that page's host, platform.claude.com — until 1.10 it said
   // "docs.claude.com model table", a page the row was not read from.
   'claude-opus-5-5': [anthropicRule(OPUS_5_5_CHECKED, { ...anthropic(4, 20, 0.2), fast: { input: 8, output: 40 } }, 'platform.claude.com')],
-  'claude-fable-5-1': [anthropicRule(PRICES_AS_OF, anthropic(10, 50, 0.25))],
+  'claude-haiku-5-5': [anthropicRule(PRICES_RECHECKED, anthropicByLength(anthropic(0.1, 0.5, 0.01), anthropic(0.5, 2.5, 0.05), HAIKU_5_5_LONG_ABOVE), 'platform.claude.com')],
+  'claude-fable-5-1': [anthropicRule(PRICES_FIRST_READ, anthropic(10, 50, 0.25))],
   // Same tier and per-token price as Fable 5.1, including the 0.025x cache read the pricing
   // page states for both (confirmed 2026-09-06).
-  'claude-mythos-5-1': [anthropicRule(PRICES_AS_OF, anthropic(10, 50, 0.25))],
-  'claude-fable-5': [anthropicRule(PRICES_AS_OF, anthropic(10, 50))],
-  'claude-mythos-5': [anthropicRule(PRICES_AS_OF, anthropic(10, 50))],
-  'claude-opus-5': [anthropicRule(PRICES_AS_OF, { ...anthropic(5, 25), fast: { input: 10, output: 50 } })],
-  'claude-opus-4-8': [anthropicRule(PRICES_AS_OF, { ...anthropic(5, 25), fast: { input: 10, output: 50 } })],
-  'claude-opus-4-7': [anthropicRule(PRICES_AS_OF, anthropic(5, 25))],
+  'claude-mythos-5-1': [anthropicRule(PRICES_FIRST_READ, anthropic(10, 50, 0.25))],
+  'claude-fable-5': [anthropicRule(PRICES_FIRST_READ, anthropic(10, 50))],
+  'claude-mythos-5': [anthropicRule(PRICES_FIRST_READ, anthropic(10, 50))],
+  'claude-opus-5': [anthropicRule(PRICES_FIRST_READ, { ...anthropic(5, 25), fast: { input: 10, output: 50 } })],
+  'claude-opus-4-8': [anthropicRule(PRICES_FIRST_READ, { ...anthropic(5, 25), fast: { input: 10, output: 50 } })],
+  'claude-opus-4-7': [anthropicRule(PRICES_FIRST_READ, anthropic(5, 25))],
   // Fast mode as the pricing page states it on 2026-09-06: Opus 5 and Opus 4.8 at twice the
   // standard rate (10 / 50); Opus 4.6 accepts `speed: "fast"` but runs at standard speed and is
   // billed at standard rates, so its fast rates ARE its standard rates; Opus 4.7 refuses fast
   // requests. Every other model's fast turns count as unpriced, reason 'fast rate unknown'.
+  // Opus 4.8's fast mode ended on 2026-11-30 and left the page; its fast rates stay for the turns before.
   'claude-opus-4-6': [
-    anthropicRule(PRICES_AS_OF, { ...anthropic(5, 25), fast: { input: 5, output: 25 } }),
+    anthropicRule(PRICES_FIRST_READ, { ...anthropic(5, 25), fast: { input: 5, output: 25 } }),
   ],
-  'claude-opus-4-5': [anthropicRule(PRICES_AS_OF, anthropic(5, 25))],
-  'claude-sonnet-5': [anthropicRule(PRICES_AS_OF, anthropic(2, 10))],
-  'claude-sonnet-4-6': [anthropicRule(PRICES_AS_OF, anthropic(3, 15))],
-  'claude-haiku-4-5': [anthropicRule(PRICES_AS_OF, anthropic(1, 5))],
+  'claude-opus-4-5': [anthropicRule(PRICES_FIRST_READ, anthropic(5, 25))],
+  'claude-sonnet-5': [anthropicRule(PRICES_FIRST_READ, anthropic(2, 10))],
+  'claude-sonnet-4-6': [anthropicRule(PRICES_FIRST_READ, anthropic(3, 15))],
+  'claude-haiku-4-5': [anthropicRule(PRICES_FIRST_READ, anthropic(1, 5))],
   // ---- Anthropic, legacy (still reachable through the API; without these rows the
   // models ran as "unpriced"). Dates are the check date of the table, not the launch. ----
   'claude-opus-4-1': [anthropicRule(LEGACY_CHECKED, anthropic(15, 75))],
@@ -297,6 +368,10 @@ export const PRICES: Record<string, PriceRule[]> = {
   // "| gpt-6.1-terra | $1.00 | $5.00 | $0.05 | $1.25 |", "| gpt-6-sol | $2.00 | $10.00 | $0.20 | $2.50 |",
   // "| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 |"); gpt-6-cyber from the Trusted Access table ("gpt-6-cyber (short
   // context) | $20.00 | $100.00 | $2.00 | $25.00"). Their fast rates are not taken: Codex files every turn standard.
+  // gpt-6.3-astra ($8 in, $0.40 cached, $40 out, $10 30m write; Codex's default model since 0.178) and gpt-6.2-cyber
+  // (Trusted Access, short context: $40, $2, $200, $50), read on PRICES_CHECKED_WHOLE.
+  'gpt-6.3-astra': [openaiRule(PRICES_CHECKED_WHOLE, openai(8, 0.4, 40, 10))],
+  'gpt-6.2-cyber': [openaiRule(PRICES_CHECKED_WHOLE, openai(40, 2, 200, 50))],
   'gpt-6.2-astra': [openaiRule(PRICES_RECHECKED, openai(8, 0.4, 40, 10))],
   'gpt-6.2-sol': [openaiRule(PRICES_RECHECKED, openai(2, 0.1, 10, 2.5))],
   'gpt-6.1-sol': [openaiRule(PRICES_RECHECKED, openai(2, 0.1, 10, 2.5))],
@@ -306,26 +381,26 @@ export const PRICES: Record<string, PriceRule[]> = {
   'gpt-6-cyber': [openaiRule(PRICES_RECHECKED, openai(20, 2, 100, 25))],
   'gpt-6-astra': [
     openaiRule(PRICES_RECHECKED, { ...openai(10, 1, 50, 12.5), fast: { input: 20, output: 100 } }),
-    openaiRule(PRICES_AS_OF, { ...openai(10, 1, 50), fast: { input: 20, output: 100 } }, PRICES_RECHECKED),
+    openaiRule(PRICES_FIRST_READ, { ...openai(10, 1, 50), fast: { input: 20, output: 100 } }, PRICES_RECHECKED),
   ],
-  'gpt-5.6-sol': [openaiRule(PRICES_RECHECKED, openai(5, 0.5, 30, 6.25)), openaiRule(PRICES_AS_OF, openai(4, 0.4, 20), PRICES_RECHECKED)],
-  'gpt-5.6-terra': [openaiRule(PRICES_RECHECKED, openai(2, 0.2, 12, 2.5)), openaiRule(PRICES_AS_OF, openai(2, 0.2, 12), PRICES_RECHECKED)],
-  'gpt-5.6-luna': [openaiRule(PRICES_RECHECKED, openai(0.2, 0.02, 1.2, 0.25)), openaiRule(PRICES_AS_OF, openai(0.2, 0.02, 1.2), PRICES_RECHECKED)],
-  'gpt-5.6-cyber': [openaiRule(PRICES_RECHECKED, openai(12.5, 1.25, 75, 15.625)), openaiRule(PRICES_AS_OF, openai(12.5, 1.25, 75), PRICES_RECHECKED)],
-  'gpt-5.5': [openaiRule(PRICES_AS_OF, openai(5, 0.5, 30))],
-  'gpt-5.5-pro': [openaiRule(PRICES_AS_OF, openai(30, 0, 180))],
-  'gpt-5.4-pro': [openaiRule(PRICES_AS_OF, openai(30, 0, 180))],
-  'gpt-5.2-pro': [openaiRule(PRICES_AS_OF, openai(21, 0, 168))],
-  'gpt-5.4': [openaiRule(PRICES_AS_OF, openai(2.5, 0.25, 15))],
-  'gpt-5.4-mini': [openaiRule(PRICES_AS_OF, openai(0.75, 0.075, 4.5))],
-  'gpt-5.4-nano': [openaiRule(PRICES_AS_OF, openai(0.2, 0.02, 1.25))],
-  'gpt-5.3-codex': [openaiRule(PRICES_AS_OF, openai(1.75, 0.175, 14))],
-  'gpt-5.2': [openaiRule(PRICES_AS_OF, openai(1.75, 0.175, 14))],
-  'gpt-5.1': [openaiRule(PRICES_AS_OF, openai(1.25, 0.125, 10))],
-  'gpt-5': [openaiRule(PRICES_AS_OF, openai(1.25, 0.125, 10))],
-  'gpt-5-mini': [openaiRule(PRICES_AS_OF, openai(0.25, 0.025, 2))],
-  'gpt-5-nano': [openaiRule(PRICES_AS_OF, openai(0.05, 0.005, 0.4))],
-  'gpt-5-pro': [openaiRule(PRICES_AS_OF, openai(15, 0, 120))],
+  'gpt-5.6-sol': [openaiRule(PRICES_RECHECKED, openai(5, 0.5, 30, 6.25)), openaiRule(PRICES_FIRST_READ, openai(4, 0.4, 20), PRICES_RECHECKED)],
+  'gpt-5.6-terra': [openaiRule(PRICES_RECHECKED, openai(2, 0.2, 12, 2.5)), openaiRule(PRICES_FIRST_READ, openai(2, 0.2, 12), PRICES_RECHECKED)],
+  'gpt-5.6-luna': [openaiRule(PRICES_RECHECKED, openai(0.2, 0.02, 1.2, 0.25)), openaiRule(PRICES_FIRST_READ, openai(0.2, 0.02, 1.2), PRICES_RECHECKED)],
+  'gpt-5.6-cyber': [openaiRule(PRICES_RECHECKED, openai(12.5, 1.25, 75, 15.625)), openaiRule(PRICES_FIRST_READ, openai(12.5, 1.25, 75), PRICES_RECHECKED)],
+  'gpt-5.5': [openaiRule(PRICES_FIRST_READ, openai(5, 0.5, 30))],
+  'gpt-5.5-pro': [openaiRule(PRICES_FIRST_READ, openai(30, 0, 180))],
+  'gpt-5.4-pro': [openaiRule(PRICES_FIRST_READ, openai(30, 0, 180))],
+  'gpt-5.2-pro': [openaiRule(PRICES_FIRST_READ, openai(21, 0, 168))],
+  'gpt-5.4': [openaiRule(PRICES_FIRST_READ, openai(2.5, 0.25, 15))],
+  'gpt-5.4-mini': [openaiRule(PRICES_FIRST_READ, openai(0.75, 0.075, 4.5))],
+  'gpt-5.4-nano': [openaiRule(PRICES_FIRST_READ, openai(0.2, 0.02, 1.25))],
+  'gpt-5.3-codex': [openaiRule(PRICES_FIRST_READ, openai(1.75, 0.175, 14))],
+  'gpt-5.2': [openaiRule(PRICES_FIRST_READ, openai(1.75, 0.175, 14))],
+  'gpt-5.1': [openaiRule(PRICES_FIRST_READ, openai(1.25, 0.125, 10))],
+  'gpt-5': [openaiRule(PRICES_FIRST_READ, openai(1.25, 0.125, 10))],
+  'gpt-5-mini': [openaiRule(PRICES_FIRST_READ, openai(0.25, 0.025, 2))],
+  'gpt-5-nano': [openaiRule(PRICES_FIRST_READ, openai(0.05, 0.005, 0.4))],
+  'gpt-5-pro': [openaiRule(PRICES_FIRST_READ, openai(15, 0, 120))],
   // ---- Google (2.0 §3 B3) ----
   // The Gemini Developer API pricing page as it reads on GEMINI_CHECKED ("Last updated 2026-10-01 UTC"): the Standard
   // tier's paid rates per 1M tokens — input, context caching (a cache read), output "including thinking tokens". A
@@ -345,12 +420,15 @@ export const PRICES: Record<string, PriceRule[]> = {
     googleRule(GEMINI_4_ARGON_ROUTED, google(4, 0.2, 20), undefined, PRICES_RECHECKED),
     googleRule(PRICES_RECHECKED, google(4, 0.2, 20), GEMINI_4_ARGON_ROUTED, PRICES_RECHECKED),
   ],
+  // gemini-helium, generally available since 2026-12-18: "$1.50", "$7.50", "$0.075", no long-context tier.
+  'gemini-helium': [googleRule(PRICES_CHECKED_WHOLE, google(1.5, 0.075, 7.5), undefined, PRICES_CHECKED_WHOLE)],
   // gemini-3.8-flash, -3.7-flash, -3.6-flash: "$0.75 through December 31, 2026.$1.50 starting January 1, 2027." —
   // output $3.75 / $7.50, context caching $0.075 / $0.15.
   'gemini-3.8-flash': googlePromo(),
   'gemini-3.7-flash': googlePromo(),
   'gemini-3.6-flash': googlePromo(),
-  // gemini-3.5-flash: "$1.50", "$9.00", "$0.15".
+  // gemini-3.5-flash: "$1.50", "$9.00", "$0.15". Off the page since, its requests answered by gemini-3.6-flash; Google does
+  // not say at whose rates, so the row keeps its own.
   'gemini-3.5-flash': [googleRule(GEMINI_CHECKED, google(1.5, 0.15, 9))],
   // gemini-3.5-flash-lite: "$0.30 (text / image / video / audio)", "$2.50", "$0.03".
   'gemini-3.5-flash-lite': [googleRule(GEMINI_CHECKED, google(0.3, 0.03, 2.5))],
@@ -362,9 +440,15 @@ export const PRICES: Record<string, PriceRule[]> = {
   // gemini-3-flash-preview: "$0.50 (text / image / video)$1.00 (audio)", "$3.00", "$0.05 (text / image / video)".
   'gemini-3-flash-preview': [googleRule(GEMINI_CHECKED, google(0.5, 0.05, 3))],
   // gemini-2.5-pro: "$1.25, prompts <= 200k tokens / $2.50, prompts > 200k tokens", output "$10.00 … / $15.00",
-  // context caching "$0.125 … / $0.25, prompts > 200k".
-  'gemini-2.5-pro': [googleRule(GEMINI_CHECKED, google(1.25, 0.125, 10, { input: 2.5, cacheRead: 0.25, output: 15, above: GEMINI_LONG_ABOVE }))],
-  // gemini-2.5-flash: "$0.30 (text / image / video) / $1.00 (audio)", "$2.50", "$0.03 (text / image / video)".
+  // context caching "$0.125 … / $0.25, prompts > 200k". From GEMINI_25_PRO_ROUTED "at Gemini 3.8 Flash rates": the
+  // promotional rate until GEMINI_PROMO_UNTIL, the full one from it.
+  'gemini-2.5-pro': [
+    googleRule(GEMINI_PROMO_UNTIL, flashForPro(1.5, 0.15, 7.5), undefined, PRICES_CHECKED_WHOLE),
+    googleRule(GEMINI_25_PRO_ROUTED, flashForPro(0.75, 0.075, 3.75), GEMINI_PROMO_UNTIL, PRICES_CHECKED_WHOLE),
+    googleRule(GEMINI_CHECKED, google(1.25, 0.125, 10, { input: 2.5, cacheRead: 0.25, output: 15, above: GEMINI_LONG_ABOVE }), GEMINI_25_PRO_ROUTED),
+  ],
+  // gemini-2.5-flash: "$0.30 (text / image / video) / $1.00 (audio)", "$2.50", "$0.03 (text / image / video)". Since
+  // 2026-12-01 billed "at Gemini 3.5 Flash-Lite rates", the same three figures, so one rule serves.
   'gemini-2.5-flash': [googleRule(GEMINI_CHECKED, google(0.3, 0.03, 2.5))],
   // gemini-2.5-flash-lite: "$0.10 (text / image / video) / $0.30 (audio)", "$0.40", "$0.01 (text / image / video)".
   'gemini-2.5-flash-lite': [googleRule(GEMINI_CHECKED, google(0.1, 0.01, 0.4))],
@@ -385,8 +469,8 @@ export function providerOfSource(source: string): Source | null {
 }
 
 /**
- * 1.8 (§7c wave 2 fact 13): the rows read after PRICES_AS_OF — today Claude Opus 5.5's, read on
- * OPUS_5_5_CHECKED — each with the day of its own check and the provider whose page it came from
+ * 1.8 (§7c wave 2 fact 13): the rows read after PRICES_AS_OF — none since the whole table was checked on
+ * PRICES_CHECKED_WHOLE — each with the day of its own check and the provider whose page it came from
  * (1.11 C5: the provider whose PRICE_SOURCE_PAGES host the rule's source names), in the table's
  * order. The page's footnote names them beside PRICES_AS_OF, so no row's date is hidden behind the
  * table's — under the provider switch only the rows of the providers it shows.
@@ -516,6 +600,7 @@ function toPrice(r: PriceRule): ModelPrice {
   }
   if (r.fast) p.fast = { ...r.fast }
   if (r.long) p.long = { ...r.long }
+  if (r.byPromptLength) p.byPromptLength = true
   return p
 }
 
@@ -560,14 +645,17 @@ function newerVersion(a: number[], b: number[]): boolean {
   return false
 }
 
-/** Newest priced model of the same family, or null. Never used unless opted in. */
+/**
+ * Newest priced model of the same family, or null. Never used unless opted in. A row priced by prompt length is not
+ * borrowed: the borrowing model's replies are not filed by length, so none of its two rates would be known to apply.
+ */
 function familyMatch(key: string): string | null {
   const fam = familyOf(key)
   if (!fam) return null
   let best: string | null = null
   let bestVersion: number[] = []
   for (const candidate of Object.keys(PRICES)) {
-    if (candidate === key || familyOf(candidate) !== fam) continue
+    if (candidate === key || familyOf(candidate) !== fam || PRICES[candidate].some((r) => r.byPromptLength)) continue
     const v = versionOf(candidate)
     if (!best || newerVersion(v, bestVersion)) {
       best = candidate
@@ -630,6 +718,8 @@ function mergeOverride(base: ModelPrice, o: Partial<ModelPrice>): ModelPrice {
   if (base.fast && !merged.fast) merged.fast = { ...base.fast }
   // 2.0 §3 B3: no override states long-context rates (tokenPace.customPrices has no such field) — the list's stay.
   if (base.long) merged.long = { ...base.long }
+  // Input and output stated: the user's rate for whatever was stored without its prompt length, as before the row existed.
+  if (usable(o.input) && usable(o.output)) delete merged.byPromptLength
   return merged
 }
 
@@ -784,7 +874,9 @@ function fastRates(p: ModelPrice, baseInput: number): ModelPrice {
  * so its tokens are unpriced and every view marks the total a lower bound. The record names each member of `Tier` once,
  * so a tier added to the type without a place here fails the build.
  */
-const TIER_SET: Readonly<Record<Tier, true>> = Object.freeze({ standard: true, fast: true, us: true, 'fast-us': true, long: true })
+const TIER_SET: Readonly<Record<Tier, true>> = Object.freeze({
+  standard: true, fast: true, us: true, 'fast-us': true, long: true, short: true, 'short-us': true, 'long-us': true,
+})
 export const TIERS: readonly Tier[] = Object.freeze(Object.keys(TIER_SET) as Tier[])
 
 /** 2.1.3 F1 (review R6-6): a tier this build prices (`TIERS`) — an own key of the record, never one of Object's. */
@@ -796,9 +888,19 @@ function isFast(b: Bucket): boolean {
   return b.tier === 'fast' || b.tier === 'fast-us'
 }
 
+function isLong(tier: Tier): boolean {
+  return tier === 'long' || tier === 'long-us'
+}
+
+/** US-only inference, at any speed and any prompt length. */
+function isUs(tier: Tier): boolean {
+  return tier === 'us' || tier === 'fast-us' || tier === 'short-us' || tier === 'long-us'
+}
+
 /**
- * 2.0 §3 B3 rule 3: a long-context bucket at the long-context rates — input, cache read and output; the cache-write
- * rates stay (no provider with long-context rates bills a write today). Only called where `p.long` exists.
+ * 2.0 §3 B3 rule 3: a long-context bucket at the long-context rates — input, cache read and output, and the cache writes
+ * where the table states a rate for them (else the base ones stay: Google bills no write). Only called where `p.long`
+ * exists.
  */
 function longRates(p: ModelPrice): ModelPrice {
   if (!p.long) return p
@@ -806,22 +908,23 @@ function longRates(p: ModelPrice): ModelPrice {
     input: p.long.input,
     output: p.long.output,
     cacheRead: p.long.cacheRead,
-    cacheWrite5m: p.cacheWrite5m,
-    cacheWrite1h: p.cacheWrite1h,
+    cacheWrite5m: p.long.cacheWrite5m ?? p.cacheWrite5m,
+    cacheWrite1h: p.long.cacheWrite1h ?? p.cacheWrite1h,
     long: { ...p.long },
   }
 }
 
 /**
  * Why a tier-priced bucket has no price although its model has one: its tier's rates are not on file — a fast-mode
- * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3); null
- * when the tier is priced.
+ * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3), a bucket
+ * of a model priced by prompt length that was stored without it; null when the tier is priced.
  */
 function tierUnknown(b: Bucket, price: ModelPrice): 'no price' | 'fast rate unknown' | 'long-context rate unknown' | null {
   // 2.1.3 F1 (review R6-6): a tier this build does not know has no rate on file at all.
   if (!isKnownTier(b.tier)) return 'no price'
   if (isFast(b) && !price.fast) return 'fast rate unknown'
-  if (b.tier === 'long' && !price.long) return 'long-context rate unknown'
+  if (isLong(b.tier) && !price.long) return 'long-context rate unknown'
+  if ((b.tier === 'standard' || b.tier === 'us') && price.byPromptLength) return 'no price'
   return null
 }
 
@@ -835,6 +938,33 @@ export function longContextAbove(model: string, day: string): number | null {
   return priceOf(model, day)?.price.long?.above ?? null
 }
 
+/** The two tiers a reply that pays no fast rate is filed under by prompt length: up to the threshold, and above it. */
+const BY_LENGTH = { standard: ['short', 'long'], us: ['short-us', 'long-us'] } as const
+
+/**
+ * The tier a Claude Code reply is filed under: `tier` (its speed and region) for every model but one priced by prompt
+ * length, whose reply is short up to the threshold and long above it. `prompt` is all its input tokens, cache reads and
+ * cache writes included. A fast-mode reply of such a model keeps its tier (no fast rate is on file). A tier already
+ * filed by length is answered by its region again, so a reply whose figures grew can be asked once more; which bucket was
+ * stored without a length is the caller's to know.
+ */
+export function claudeTier(tier: Tier, model: string, day: string, prompt: number): Tier {
+  const pair = tier === 'standard' || tier === 'short' || tier === 'long' ? BY_LENGTH.standard
+    : tier === 'us' || tier === 'short-us' || tier === 'long-us' ? BY_LENGTH.us : null
+  if (pair === null) return tier
+  const price = priceOf(model, day)?.price
+  if (!price?.byPromptLength || !price.long) return tier
+  return prompt > price.long.above ? pair[1] : pair[0]
+}
+
+/**
+ * The tiers a bucket of `model` stored without its prompt length can come back as when its transcript is read again: none
+ * for a model whose replies are not filed by length, whatever its provider.
+ */
+export function lengthTiersOf(tier: Tier, model: string, day: string): readonly Tier[] {
+  return (tier === 'standard' || tier === 'us') && priceOf(model, day)?.price.byPromptLength ? BY_LENGTH[tier] : []
+}
+
 /**
  * 2.0 §3 A1: one formula for every provider, its terms decided by the provider's cache rule
  * (`cacheRuleOf`, the registry) — never by its id. Fresh input is the registry's: a provider that
@@ -844,8 +974,8 @@ export function longContextAbove(model: string, day: string): number | null {
  * branches before 2.0 added them, so every figure is the same number to the last bit.
  */
 function costWith(b: Bucket, price: ModelPrice, multiplier: number, baseInput: number): number {
-  const p = isFast(b) ? fastRates(price, baseInput) : b.tier === 'long' ? longRates(price) : price
-  const geo = b.tier === 'us' || b.tier === 'fast-us' ? US_INFERENCE_MULTIPLIER : 1
+  const p = isFast(b) ? fastRates(price, baseInput) : isLong(b.tier) ? longRates(price) : price
+  const geo = isUs(b.tier) ? US_INFERENCE_MULTIPLIER : 1
   const M = 1e6
   const rule = cacheRuleOf(b.source)
   let sum = freshInput(b) * p.input
@@ -939,17 +1069,19 @@ export function costOfBucket(b: Bucket, opts?: PricingOptions): CostBreakdown | 
  * no US-inference surcharge. The same `priceOf` answer every cost of the page is computed from, so
  * `confidence` says whether the rates are the table's (`exact`), a borrowed model's (`family`) or the
  * user's (`custom`), and `approximate` whether no rule covers `day`. Null when `priceOf` answers null,
- * and for a rate that is not a finite number.
+ * and for a rate that is not a finite number. `prompt`: the length of the prompt the rates are asked for — above the
+ * threshold of a model priced by prompt length they are its long ones.
  */
 export function cacheRatesOf(
-  model: string, day: string, opts?: PricingOptions,
+  model: string, day: string, opts?: PricingOptions, prompt = 0,
 ): { input: number; write1h: number; read: number; confidence: 'exact' | 'family' | 'custom'; approximate: boolean } | null {
   const lookup = priceOf(model, day, opts)
   if (!lookup) return null
   const m = effectiveMultiplier(opts)
-  const input = lookup.price.input * m
-  const write1h = lookup.price.cacheWrite1h * m
-  const read = lookup.price.cacheRead * m
+  const price = lookup.price.long && prompt > lookup.price.long.above ? longRates(lookup.price) : lookup.price
+  const input = price.input * m
+  const write1h = price.cacheWrite1h * m
+  const read = price.cacheRead * m
   if (!Number.isFinite(input) || !Number.isFinite(write1h) || !Number.isFinite(read)) return null
   return { input, write1h, read, confidence: lookup.confidence, approximate: lookup.approximate }
 }

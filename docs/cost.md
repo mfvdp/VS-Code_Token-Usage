@@ -19,7 +19,8 @@ table on [docs.claude.com](https://docs.claude.com)), OpenAI's
 ([developers.openai.com/api/docs/pricing](https://developers.openai.com/api/docs/pricing)) and Google's
 ([aistudio.google.com](https://aistudio.google.com/docs/pricing), where the old address,
 [ai.google.dev](https://ai.google.dev/gemini-api/docs/pricing), leads now). A row that has left its page keeps the
-figures last read there: Claude 3.x, GPT-5, GPT-5 mini, nano and pro, Gemini 3.7 Flash, 3.5 Flash and 2.5 Flash.
+figures last read there: Claude 3.x, GPT-5, GPT-5 mini, nano and pro, Gemini 4 Argon, 3.7 Flash, 3.5 Flash and
+2.5 Flash. Gemini 2.5 Pro has left it too; its rates since 1 December come from Google's deprecations page.
 
 Every rule carries the day it was first read and names the page it was read from — `docs.claude.com`,
 `platform.claude.com`, `developers.openai.com`, `ai.google.dev` or `aistudio.google.com`, the host names an export
@@ -143,7 +144,8 @@ and prices what it finds; older usage of the model stays out of the total, which
 * **Gemini 2.5 Pro and 2.5 Flash are answered by other models**: since 1 December 2026 Google routes `gemini-2.5-pro` to
   Gemini 3.8 Flash and bills it at that model's rates — $0.75 / $0.075 / $3.75, from 1 January 2027 $1.50 / $0.15 / $7.50,
   at every prompt length. `gemini-2.5-pro` is still Gemini CLI's default model. Until this version the table charged 2.5
-  Pro's own rates after that day; its usage since 1 December is priced anew, what was filed under `long` included. 2.5
+  Pro's own rates after that day; its usage since 1 December is priced anew, what was filed under `long` included. A prompt above
+  200,000 tokens still gets its `long` row, at the same rates. 2.5
   Flash is billed at 3.5 Flash-Lite's rates, the figures it already had. 3.7 Flash and 3.5 Flash are routed too, to 3.8
   Flash and 3.6 Flash; Google names no rate for that, so both keep their own.
 * **Gemini Helium**, read on 22 December 2026: $1.50 / $0.075 / $7.50, with no long-context rate.

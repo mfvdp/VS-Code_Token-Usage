@@ -698,9 +698,9 @@ test('gemini-2.5-pro is billed at Gemini 3.8 Flash\'s rates from 2026-12-01, wha
     close(at('2026-12-01', tier), 0.75 + 0.075 + 3.75, tier)
     close(at('2027-01-01', tier), 1.5 + 0.15 + 7.5, tier)
   }
-  // The threshold ends with the old rule: no prompt a model can take reaches the new one.
+  // The threshold outlives the old rule: a re-read files a response as 2.1.3 stored it (agg.promptLength.test.ts).
   assert.equal(longContextAbove('gemini-2.5-pro', '2026-11-30'), 200_000)
-  assert.ok(longContextAbove('gemini-2.5-pro', '2026-12-01')! > 1_000_000_000)
+  assert.equal(longContextAbove('gemini-2.5-pro', '2026-12-01'), 200_000)
 })
 
 test('every rule is dated, sourced and newest first', () => {

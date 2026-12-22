@@ -227,13 +227,13 @@ function google(
 }
 
 /**
- * gemini-2.5-pro since GEMINI_25_PRO_ROUTED: 3.8 Flash's rates, which know no long-context tier. Until this rule was on
- * file a prompt above 200,000 tokens of those days was filed under 'long', so the rule states its own rates again as the
- * long ones: such a bucket is priced as Google bills it instead of turning unpriced. No prompt reaches the threshold, so
- * nothing new is filed there.
+ * gemini-2.5-pro since GEMINI_25_PRO_ROUTED: 3.8 Flash's rates, the same at every prompt length. 2.1.3 filed a prompt
+ * above 200,000 tokens of those days under 'long', and the filing must stay as it was: a re-read that filed the same
+ * response under 'standard' would stand beside the stored 'long' one, and the carry would keep both. So the threshold
+ * stays, and the long rates are the rule's own again.
  */
 function flashForPro(input: number, cachedInput: number, output: number): ModelPrice {
-  return google(input, cachedInput, output, { input, cacheRead: cachedInput, output, above: Number.MAX_SAFE_INTEGER })
+  return google(input, cachedInput, output, { input, cacheRead: cachedInput, output, above: GEMINI_LONG_ABOVE })
 }
 
 /** The prompt length above which Claude Haiku 5.5 costs more — the page's "for prompts up to 100,000 tokens" / "over". */

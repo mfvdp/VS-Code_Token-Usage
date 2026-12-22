@@ -25,6 +25,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   becomes `priceApproximate`. Google's pricing page has moved: `aistudio.google.com` joins the price sources.
 * With `tokenPace.unknownModelPricing: family`, Claude Haiku 5.5 no longer borrows Claude Haiku 4.5's rates, which are far
   above its own. Its usage counted before this version loses that borrowed cost.
+* An entry for Claude Haiku 5.5 in `tokenPace.customPrices` applies to prompts up to 100,000 tokens; a longer one is priced
+  at Anthropic's published rates for long prompts.
 * The export's `schema_version` is 7: `tier` can be `short`, `short-us` or `long-us`, and `long` for Claude Code. No field
   or column changes.
 * Build tooling only, nothing of it is in the extension: `npm audit` is clean again. `ovsx` 1.5.0, `parse5` 8.1.1 and

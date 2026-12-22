@@ -10,6 +10,7 @@
 
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import * as path from 'path'
 import { Aggregator, CarryRule } from '../src/agg'
 import { modelTable } from '../src/stats'
 import { toCsv, toJson } from '../src/exporter'
@@ -281,6 +282,25 @@ test('a model not filed by prompt length is compared tier by tier as before: a s
   re.timeConfig = utc
   re.carryHistory(Aggregator.carryFrom(gemini('standard')), NOW, 'max')
   assert.deepEqual(tiers(re), ['long:50000/0/0/0:1', 'standard:50000/0/0/0:1'])
+})
+
+test('a long gemini-2.5-pro response of the days since its reroute is filed as 2.1.3 stored it: a re-read counts it once', () => {
+  const file = path.join('/virtual', 'gemini-home', 'tmp', 'app', 'chats', 'session-2026-12-10T12-00-0a1b2c3d.jsonl')
+  const ctx = ctxFor({ file })
+  const read = (): Aggregator => {
+    const a = fresh()
+    const line = JSON.stringify({
+      id: 'g-long', timestamp: new Date(Date.UTC(2026, 11, 10, 12)).toISOString(), type: 'gemini', content: [],
+      model: 'gemini-2.5-pro', tokens: { input: 300_000, output: 10, total: 300_010 },
+    })
+    assert.equal(a.addGeminiLine(line, { offset: 0, size: 0, ino: 0, dev: 0 }, ctx), true)
+    return a
+  }
+  const stored = settled(snapOf(read()))
+  for (const b of stored.buckets) b.tier = 'long'
+  const re = read()
+  re.carryHistory(Aggregator.carryFrom(stored), NOW, 'max')
+  assert.deepEqual(tiers(re), ['long:300000/0/0/10:1'])
 })
 
 test('a reply both sides hold open under different tiers is brought to one: stored unfiled, or read further by one side than the other', () => {

@@ -572,6 +572,12 @@ export function checkAll(root = '.', opts = {}) {
 /** A table cell: the text as JSON (unambiguous, copyable into a part file), its pipes escaped. */
 const cell = (s) => (s === null || s === undefined ? '–' : J(s).replace(/\|/g, '\\|'))
 
+/**
+ * A plain text in a table cell: the backslash first — the escape character itself —, then the pipes. `cell` needs no such
+ * step: in JSON every backslash is doubled already.
+ */
+const plainCell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
+
 /** The work list of one language, as two tables. */
 export function printList(root, id) {
   const parts = partNames(root)
@@ -598,7 +604,7 @@ export function printList(root, id) {
   let i = 0
   for (const [key, v] of Object.entries(pending.bundle)) {
     const carried = v.parts.map((p) => (lang.tables[p] && own(lang.tables[p], key) ? lang.tables[p][key] : null)).find((x) => typeof x === 'string') ?? null
-    out.push(`| ${++i} | ${v.state} | ${v.parts.join(', ')} | ${cell(key)} | ${cell(own(german, key) ? german[key] : null)} | ${cell(carried)} | ${v.why.replace(/\|/g, '\\|')} |`)
+    out.push(`| ${++i} | ${v.state} | ${v.parts.join(', ')} | ${cell(key)} | ${cell(own(german, key) ? german[key] : null)} | ${cell(carried)} | ${plainCell(v.why)} |`)
   }
   out.push('')
   out.push(`Manifest — ${c.nlsTranslate} to translate, ${c.nlsReview} to review (package.nls.${id}.json, then node scripts/nls-sources.mjs ${id}):`)
@@ -609,7 +615,7 @@ export function printList(root, id) {
   for (const [key, v] of Object.entries(pending.nls)) {
     const carried = v.state === 'review' && own(lang.manifest, key) ? lang.manifest[key] : null
     const pick = (t) => (own(t, key) ? t[key] : null)
-    out.push(`| ${++i} | ${v.state} | ${key} | ${cell(pick(lang.english))} | ${cell(pick(germanNls))} | ${cell(carried)} | ${v.why.replace(/\|/g, '\\|')} |`)
+    out.push(`| ${++i} | ${v.state} | ${key} | ${cell(pick(lang.english))} | ${cell(pick(germanNls))} | ${cell(carried)} | ${plainCell(v.why)} |`)
   }
   out.push('')
   out.push(`Once both lists are done: node scripts/nls-sources.mjs ${id}, then delete ${pendingFile(id)}.`)

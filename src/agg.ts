@@ -4414,12 +4414,12 @@ export class Aggregator {
       if (!v || typeof v !== 'object' || Array.isArray(v)) continue
       // §0a.6's allow-list: a cursor's project key as stored, or none at all — a Codex rollout's later lines then
       // go to the unattributed key, a Claude transcript's key is hashed again from its path.
-      if (on && v && typeof v === 'object' && v.project !== undefined && storedProjectKey(v.project) === null) delete v.project
+      if (on && v.project !== undefined && storedProjectKey(v.project) === null) delete v.project
       // 2.0 §0a.6's allow-list: the counted-id hashes as stored — twelve hex digits each, the newest GEMINI_SEEN_CAP —,
       // anything else dropped; an absent list stays absent (empty).
       // 2.1.2 C1 (audit A1-3): the gone mark a finite time, else none.
       if (v.goneSince !== undefined && !(typeof v.goneSince === 'number' && Number.isFinite(v.goneSince))) delete v.goneSince
-      if (v && typeof v === 'object' && v.geminiSeen !== undefined) {
+      if (v.geminiSeen !== undefined) {
         const kept = Array.isArray(v.geminiSeen)
           ? v.geminiSeen.filter((h: unknown): h is string => typeof h === 'string' && GEMINI_SEEN_RE.test(h))
           : []

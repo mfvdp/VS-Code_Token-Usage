@@ -28,8 +28,8 @@ import { hasStatusLineSource } from '../src/adapters'
 import { agentTreeFor, buildViewModel, modelChipsOf, parseWebviewMessage } from '../src/viewModel'
 import { AGENT_WORLD, agentNode as agentNodeOf, agentWorld, everyParent, treeNodes } from './fixtures/agentWorld'
 import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
-import { NOW, addCacheSession, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput } from './fixtures/viewFixtures'
-import { codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
+import { NOW, addCacheSession, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput, state as quotaState, win as quotaWin } from './fixtures/viewFixtures'
+import { claudeLine, codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
 import type { PromptCacheReading } from '../src/quotaSources'
 
 // ---------------------------------------------------------------------------
@@ -4032,6 +4032,108 @@ test('a poisoned section key or part key is dropped, never looked up on the prot
     ctx,
   ))
   assert.equal(all, 'true')
+})
+
+/** What a hostile string tries: an element, a handler in a double-, a single- and an unquoted attribute, a closed tag. */
+const HOSTILE = '"><img src=x onerror=alert(1)>\' onmouseover=\'alert(2)</td><script>alert(3)</script>&lt;b&gt;'
+
+/**
+ * What of a whole page is no markup of the renderers: a script or an image, a handler attribute, or a '<' or '>' that
+ * belongs to no tag written as they write one. Empty for an inert page.
+ */
+function foreignMarkup(html: string): string[] {
+  const out: string[] = []
+  // The one void tag written closed (`<circle …/>`, `<path …/>`) read as an open one.
+  const h = html.replace(/\/>/g, '>')
+  for (const tag of h.matchAll(/<([A-Za-z][A-Za-z0-9]*)((?:\s+[A-Za-z][A-Za-z0-9-]*(?:="[^"]*")?)*)\s*>/g)) {
+    if (/^(?:img|script|iframe|object|embed|link|a)$/i.test(tag[1])) out.push(tag[0])
+    for (const attr of tag[2].matchAll(/\s+([A-Za-z][A-Za-z0-9-]*)(?:="[^"]*")?/g)) if (/^on/i.test(attr[1])) out.push(tag[0])
+  }
+  const text = h.replace(/<[A-Za-z][A-Za-z0-9]*(?:\s+[A-Za-z][A-Za-z0-9-]*(?:="[^"]*")?)*\s*>/g, '').replace(/<\/[A-Za-z][A-Za-z0-9]*>/g, '')
+  const at = text.search(/[<>]/)
+  if (at >= 0) out.push('text: ' + text.slice(Math.max(0, at - 40), at + 80))
+  return out
+}
+
+/** The view model of a world with usage in every section: agents, sessions, projects, tools, budgets, a quota history. */
+function fullVm(over: { agg?: ReturnType<typeof agentWorld>['agg']; cfg?: Record<string, unknown>; quotas?: ReturnType<typeof quotaState>[] } = {}): any {
+  const agg = over.agg ?? agentWorld('project').agg
+  const cfg = makeConfig({
+    'tokenPace.attribution': 'project', 'tokenPace.showProjectNames': 'basename',
+    'tokenPace.dashboard.sections': ['summary', 'quota', 'agents', 'context', 'kpis', 'tokens', 'chart', 'models', 'heatmap', 'hours',
+      'records', 'tools', 'budget', 'history', 'projects', 'sessions', 'dataQuality', 'prompts'],
+    'tokenPace.budgets': [{ period: 'month', limit: 200, unit: 'usd' }], ...over.cfg,
+  })
+  const history = makeHistory()
+  fillHistory(history)
+  return JSON.parse(JSON.stringify(buildViewModel(makeInput({ agg, cfg, history, quotas: over.quotas, ui: { agentsExpanded: everyParent(agg, cfg, NOW) } }))))
+}
+
+/** The whole page renderAll writes for `vm`, as one string. */
+function wholePage(p: ReturnType<typeof pageCtx>, vm: unknown): string {
+  ;(p.c as Record<string, unknown>).fixture = vm
+  nodeVm.runInContext('vm = fixture; renderAll();', p.c)
+  return p.html()
+}
+
+test('r4 (CodeQL js/xss): names out of a transcript and the settings — a model, a tool, a folder, a session file, a plan — and a window name from a provider reach the page as text', () => {
+  const { agg } = agentWorld('project')
+  const cwd = '/home/t/' + HOSTILE.replace(/\//g, '|')
+  const file = '/virtual/claude/projects/-home-t-hostile/' + HOSTILE.replace(/\//g, '|') + '.jsonl'
+  const ctxOf = ctxFor({ file, isSub: false, attribution: 'project', projectSalt: 'salt' })
+  for (let i = 0; i < 3; i++) {
+    agg.addClaudeLine(claudeLine({
+      id: 'hostile-' + i, ts: NOW - (i + 1) * 3_600_000, model: 'claude-' + HOSTILE, final: true, cwd, sessionId: HOSTILE + i,
+      usage: { input: 9_000_000, output: 9_000_000, cacheRead: 1000 }, tools: [{ name: HOSTILE }, { name: 'mcp__' + HOSTILE + '__x' }],
+    }), ctxOf)
+  }
+  const vm = fullVm({ agg, cfg: {
+    'tokenPace.planName': { claude: HOSTILE, codex: HOSTILE },
+    'tokenPace.customPrices': { ['claude-' + HOSTILE]: { input: 1, output: 2 } },
+  }, quotas: [quotaState('claude', { planType: null, windows: [quotaWin({ label: HOSTILE })] })] })
+  const h = wholePage(pageCtx(), vm)
+  assert.deepEqual(foreignMarkup(h), [])
+  // The poison did reach the page — as text — so the test is about the escaping and not about a filter before it.
+  const shown = '&quot;&gt;&lt;img src=x'
+  assert.ok(h.includes('>claude-' + shown), 'the hostile model is not on the page')
+  assert.ok(h.includes('data-hl="Tool: ">' + shown), 'the hostile tool is not on the page')
+  assert.ok(h.includes('data-hl="Session: ">' + shown), 'the hostile session is not on the page')
+  assert.ok(/<div class="card"><div class="row">.*?<span class="meta">[^<]*&quot;&gt;&lt;im/.test(h), 'the hostile plan is not on the page')
+  assert.ok(h.includes('<div class="win-top"><span>' + shown), 'the hostile window is not on the page')
+  // A folder's name is cut to [A-Za-z0-9_.:@-] before it is stored (project.ts cleanProjectName): no markup survives that.
+  assert.equal(vm.projects.rows.some((r: any) => /[<>"'&]/.test(String(r.project))), false)
+})
+
+test('r4 (CodeQL js/xss): every string of the view model, poisoned one path at a time, leaves the whole page inert', () => {
+  const base = fullVm()
+  const p = pageCtx()
+  assert.deepEqual(foreignMarkup(wholePage(p, base)), [], 'the clean page')
+  // One path per place in the payload: list positions are one place, so `models.rows.*.model` is every row's.
+  const paths = new Map<string, Array<Array<string | number>>>()
+  const walk = (v: unknown, at: Array<string | number>): void => {
+    if (typeof v === 'string') {
+      const k = at.map((x) => (typeof x === 'number' ? '*' : x)).join('.')
+      paths.set(k, [...(paths.get(k) ?? []), at])
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...at, i]))
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, [...at, k])
+  }
+  walk(base, [])
+  assert.ok(paths.size > 200, String(paths.size))
+  const bad: string[] = []
+  let shown = 0
+  for (const [name, places] of paths) {
+    const vm = structuredClone(base)
+    for (const at of places) {
+      let o = vm
+      for (const k of at.slice(0, -1)) o = o[k]
+      o[at[at.length - 1]] = HOSTILE
+    }
+    const h = wholePage(p, vm)
+    if (h.includes('&lt;img src=x onerror=alert(1)&gt;')) shown++
+    for (const f of foreignMarkup(h)) bad.push(name + ' → ' + f)
+  }
+  assert.deepEqual(bad, [])
+  assert.ok(shown > 100, 'only ' + shown + ' of ' + paths.size + ' places are drawn at all')
 })
 
 // ---------------------------------------------------------------------------

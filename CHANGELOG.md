@@ -5,6 +5,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+* Build tooling only, nothing of it is in the extension: `npm audit` is clean again. `ovsx` 1.5.0, `parse5` 8.1.1 and
+  `semver` 7.8.6 carry the fixes; `@vscode/vsce` 4.1.1 still asks for minimatch 10, so an `overrides` entry gives it
+  minimatch 11 — the package holds the same 103 files. `@types/node` 22.20.8 and `markdown-it` 14.3.4 follow. The
+  GitHub Actions the open pull requests ask for are updated, and Dependabot moves CodeQL's `init` and `analyze` in one pull
+  request: apart, each failed the run.
+* The code scanning findings were read one by one. No text out of a transcript, a project's name, a model's id or a
+  setting reaches the dashboard as markup, and two tests hold that now: hostile names through the whole path, and every
+  string of the view model poisoned in turn.
+
 ### Fixed
 
 * A read of every known file could shrink to one of a single file. The one-minute sweep, and a window that takes the

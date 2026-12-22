@@ -484,7 +484,7 @@ export function fieldsRead(body, variable) {
  * `d.$set?.messages`), `$set[…]` for an index —, in order of first appearance; empty while the key is only tested.
  */
 export function readsInto(body, variable, key) {
-  const k = key.replace(/[$]/g, '\\$')
+  const k = key.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
   const found = []
   for (const m of body.matchAll(new RegExp(`\\b${variable}\\??\\.${k}(?![A-Za-z_$0-9])\\s*(?:\\??\\.\\s*([A-Za-z_$][A-Za-z_$0-9]*)|(\\??\\.?\\s*\\[))`, 'g'))) {
     found.push(m[1] !== undefined ? `${key}.${m[1]}` : `${key}[…]`)

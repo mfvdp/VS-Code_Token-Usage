@@ -1181,7 +1181,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     let waited: Promise<void> = run
     await waited
     // Superseded: the caller's roll-up, save and frame belong after the scan that replaced this one.
-    while (newestScan !== null && newestScan !== waited) {
+    while (newestScan !== waited) {
       waited = newestScan
       await waited
     }

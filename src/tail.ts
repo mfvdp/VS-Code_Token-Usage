@@ -118,8 +118,9 @@ export async function readNewLines(
     if (lineStart === start && start < end && end < st.size) {
       // 2.1.1 audit A1-6: no line ends within maxBytes — one line longer than the cap. It is not counted
       // (it could not be before either), but the pass reads on to its end without keeping it, so the lines
-      // after it are reached: before, every pass read the same maxBytes again and never got past them.
-      pieces = []
+      // after it are reached: before, every pass read the same maxBytes again and never got past them. The up to
+      // maxBytes held of it are let go before the read goes on.
+      pieces.length = 0
       const skipped = await skipToNewline(fh, end, st.size)
       if (skipped !== null) lineStart = skipped
     }

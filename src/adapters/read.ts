@@ -234,7 +234,9 @@ export const CLAUDE_READ: ReadAdapter = {
     }
     return out
   },
-  matches: (n) => n.endsWith('.jsonl'),
+  // Claude Code 2.1.354 saves files from a connector under projects/<project>.<hash>/connector-downloads/: whatever such
+  // a file is called, it is the user's download and no transcript.
+  matches: (n, file) => n.endsWith('.jsonl') && !file.split(path.sep).includes('connector-downloads'),
   /** Subagent transcripts live under .../<sessionId>/subagents/... */
   isSub: (p) => p.includes(`${path.sep}subagents${path.sep}`),
   // A workflow run's journal sits beside its agents' transcripts and shares their suffix, but

@@ -93,7 +93,8 @@ at every depth. A run's `journal.jsonl` sits beside its agents with the same suf
 the run's own record, not a transcript: it is never counted, only `type`, `key` and `agentId`
 at the head of its lines are read — the key only compared within the journal, never kept — and
 its lines say which agents the run started, which completed, which failed and which step was
-started again. Claude Code's own record of a run, `<session>/workflows/wf_<id>.json`, is no
+started again. A `.jsonl` file below a `connector-downloads` directory is a file you had Claude save from a
+connector (Claude Code 2.1.354), no transcript: it is never opened. Claude Code's own record of a run, `<session>/workflows/wf_<id>.json`, is no
 transcript either: it is never counted, and of it only seven top-level fields are read — its
 `status`, `startTime`, `durationMs`, `agentCount`, `totalTokens`, `totalToolCalls` and
 `defaultModel` —, shown as Claude Code's own figures and never added to a total. An agent's tokens have always been

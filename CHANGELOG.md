@@ -27,6 +27,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   CLI's default model, with Gemini 3.8 Flash and bills it at that model's rates: $0.75 / $3.75 through 31 December and
   $1.50 / $7.50 from 1 January 2027, not $1.25 / $10 ($2.50 / $15 above 200,000 tokens). Usage already counted is
   priced anew.
+* A `.jsonl` file that Claude Code saved from a connector (`connector-downloads`, Claude Code 2.1.354) is no longer opened
+  as a transcript.
 
 ## 2.1.3 — 2026-12-04
 

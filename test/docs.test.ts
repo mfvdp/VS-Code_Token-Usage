@@ -1791,6 +1791,16 @@ test('the release page names the two secrets, keeps the token expiry out of the 
   assert.ok(workflow.includes('id-token: write') && workflow.includes('npx --yes @vscode/vsce publish --oidc --packagePath'), 'release.yml does not publish to the Marketplace with Trusted Publishing')
 })
 
+test('2.1.4: a release waits for the whole CI on Linux, macOS and Windows', () => {
+  const ci = readDoc('.github/workflows/ci.yml')
+  const release = readDoc('.github/workflows/release.yml')
+  assert.match(ci, /^  workflow_call:$/m, 'release.yml cannot call ci.yml')
+  assert.ok(ci.includes('os: [ubuntu-latest, macos-latest, windows-latest]'), 'the matrix lost a platform')
+  assert.match(release, /^  ci:\n    uses: \.\/\.github\/workflows\/ci\.yml$/m, 'release.yml does not run ci.yml')
+  assert.match(release, /^  release:\n    needs: ci$/m, 'the release job does not wait for CI')
+  assert.ok(flatText(doc.release).includes('it first runs the whole CI on Ubuntu, macOS and Windows'), 'docs/release.md does not say so')
+})
+
 test('2.1.3 F4 (R4-11): the release workflow runs the locked publishing tools — ovsx is a devDependency of an exact version, the npx call names that version, and the lock holds it', () => {
   const workflow = readDoc('.github/workflows/release.yml')
   const pkg = JSON.parse(readDoc('package.json')) as { devDependencies: Record<string, string> }

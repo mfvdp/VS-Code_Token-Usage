@@ -34,6 +34,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   minimatch 11 — the package holds the same 103 files. `@types/node` 22.20.8 and `markdown-it` 14.3.4 follow. The
   GitHub Actions the open pull requests ask for are updated, and Dependabot moves CodeQL's `init` and `analyze` in one pull
   request: apart, each failed the run.
+* A release is published only when the tests are green on Linux, macOS and Windows; until now the release run tested on
+  Linux alone.
 * The code scanning findings were read one by one. No text out of a transcript, a project's name, a model's id or a
   setting reaches the dashboard as markup, and two tests hold that now: hostile names through the whole path, and every
   string of the view model poisoned in turn.

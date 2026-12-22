@@ -31,7 +31,8 @@ Everything below happens on `roadmap-1.0`, and nothing is pushed before Frederik
 5. **Commit and push** the release commit to `roadmap-1.0` and `main`.
 6. **Tag.** `git tag v<x.y.z> && git push origin v<x.y.z>`. The tag push is what triggers
    `.github/workflows/release.yml`; a push of the branch alone publishes nothing.
-7. **Watch the run.** The workflow type-checks, builds, tests, runs the privacy check,
+7. **Watch the run.** Since 2.1.4 it first runs the whole CI on Ubuntu, macOS and Windows; one red platform and
+   nothing is published. Then the workflow type-checks, builds, tests, runs the privacy check,
    packages, creates the GitHub release, then publishes to the Marketplace and to Open VSX. It runs the Node patch line
    `release.yml` pins (22.23.x since 2.1.3); a new line goes into `ci.yml` and `release.yml` together, after the suite
    ran green on it — the date tests depend on the runtime's CLDR.

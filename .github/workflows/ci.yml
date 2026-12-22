@@ -4,6 +4,8 @@
 name: CI
 
 on:
+  # release.yml runs this whole matrix first and publishes only when all three platforms are green (2.1.4).
+  workflow_call:
   push:
     branches: ['**']
   pull_request:

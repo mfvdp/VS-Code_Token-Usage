@@ -33,3 +33,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # `init` and `analyze` are one action in two steps, and the run fails when their versions differ; bumped in two pull
+    # requests, neither could ever go green. Every CodeQL update, a major one too, arrives as one.
+    groups:
+      codeql:
+        patterns: ['github/codeql-action/*']

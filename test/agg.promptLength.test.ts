@@ -220,7 +220,7 @@ for (const rule of ['max', 'before'] as CarryRule[]) for (const held of [true, f
 }
 
 test('a re-read under attribution finds stored usage without its prompt length under other projects: the rest stays, nothing twice', () => {
-  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/projects\/[^/]+/, `projects/${slug}`) })
+  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/(projects[\\/])[^\\/]+/, (_, p) => `${p}${slug}`) })
   const [pa, pb] = [project('-home-u-a'), project('-home-u-b')]
   const stored = Aggregator.fromSnapshot(undefined, 'project')
   stored.timeConfig = utc
@@ -238,7 +238,7 @@ test('a re-read under attribution finds stored usage without its prompt length u
 })
 
 test('of the unfiled usage of two projects, what stays after a re-read is that of the project whose transcript is gone', () => {
-  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/projects\/[^/]+/, `projects/${slug}`) })
+  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/(projects[\\/])[^\\/]+/, (_, p) => `${p}${slug}`) })
   const slugs = ['-home-u-a', '-home-u-b']
   for (const [gone, left] of [slugs, [...slugs].reverse()]) {
     const build = (which: string[]): Aggregator => {
@@ -254,7 +254,7 @@ test('of the unfiled usage of two projects, what stays after a re-read is that o
 })
 
 test('a filed reply that comes back under another project takes nothing from the unfiled usage stored under that project', () => {
-  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/projects\/[^/]+/, `projects/${slug}`) })
+  const project = (slug: string) => ctxFor({ attribution: 'project', projectSalt: 'salt', file: CLAUDE_MAIN.replace(/(projects[\\/])[^\\/]+/, (_, p) => `${p}${slug}`) })
   const attributed = (): Aggregator => { const a = Aggregator.fromSnapshot(undefined, 'project'); a.timeConfig = utc; return a }
   // Stored: 50,000 unfiled tokens of project a, whose transcript is gone, and a filed reply of project b.
   const before = attributed()

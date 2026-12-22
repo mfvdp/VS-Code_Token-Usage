@@ -764,7 +764,7 @@ function pricedWorld(): unknown[] {
       for (const day of MEMO_DAYS) {
         out.push([what, model, day, normalizeModel(model), priceOf(model, day, opts)])
         // 2.0 P6 (pinned and changed: + the tier 'long' and the source 'gemini' — every tier and provider of the build).
-        for (const tier of ['standard', 'fast', 'us', 'fast-us', 'long'] as Tier[]) {
+        for (const tier of TIERS) {
           for (const source of SOURCES) {
             const b = bucket({ model, source, tier, day, input: 1000, cacheWrite: 400, cacheWrite1h: 100, cacheRead: 9000, output: 700, webSearch: 2 })
             out.push([what, model, day, tier, source, costOfBucket(b, opts)])
@@ -1183,15 +1183,16 @@ test('2.0 §3 B3 rule 1 (§7a Q11): a Gemini model the page does not list is unp
 test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unpriced with no price — never priced at the standard rates — and the snapshot keeps its tokens', () => {
   // Every member of Tier is priced: TIERS is a record over the union (prices.ts), so a tier added to the type without a
   // place there fails the build.
-  assert.deepEqual([...TIERS], ['standard', 'fast', 'us', 'fast-us', 'long'])
+  // Pinned and changed: + the tiers of a Claude model priced by prompt length.
+  assert.deepEqual([...TIERS], ['standard', 'fast', 'us', 'fast-us', 'long', 'short', 'short-us', 'long-us'])
   assert.ok(Object.isFrozen(TIERS))
   for (const tier of TIERS) {
     const c = costOfBucket(bucket({ model: 'claude-opus-5', tier, input: M, output: M }))
     assert.notEqual(c?.reason, 'no price', tier)
   }
   // The review's case (gemini-2.5-pro, 1M in + 1M out): 'long-us' was priced at the standard $11.25, without the US
-  // factor; a later tier, a hand edit, a key of Object's prototype — all unpriced now.
-  for (const tier of ['long-us', 'fast-long', 'priority', 'flex', '', 'toString', '__proto__', 'constructor']) {
+  // factor (a tier of this build since Claude Haiku 5.5's row); a later tier, a hand edit, a key of Object's prototype — all unpriced now.
+  for (const tier of ['fast-long', 'long-fast', 'priority', 'flex', '', 'toString', '__proto__', 'constructor']) {
     for (const b of [geminiBucket('gemini-2.5-pro', GEMINI_CHECKED, { input: M, output: M, tier: tier as Tier }),
       bucket({ model: 'claude-opus-5', tier: tier as Tier, input: M, output: M }),
       bucket({ source: 'codex', model: 'gpt-5.5', tier: tier as Tier, input: M, output: M })]) {
@@ -1214,7 +1215,7 @@ test('2.1.3 F1 (review R6-6): a bucket of a tier this build does not know is unp
   assert.deepEqual([c.unpricedModels, c.unpricedTokens, c.fastUnpricedTokens, c.longUnpricedTokens], [['claude-sonnet-5'], billable(odd), 0, 0])
 })
 
-test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold the rates Anthropic\'s page states on the day it was read; Claude Haiku 5.5, priced by prompt length, has no row', () => {
+test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold the rates Anthropic\'s page states on the day it was read', () => {
   // platform.claude.com/docs/en/about-claude/pricing on PRICES_RECHECKED: base input, 5 m write, 1 h write, cache hit,
   // output; fast mode input and output.
   const PAGE: Record<string, { row: [number, number, number, number, number]; fast?: [number, number] }> = {
@@ -1238,11 +1239,49 @@ test('2.1.3 F1 (review R5-1): Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 hold t
   close(costOf(bucket({ model: 'claude-sonnet-5-5', tier: 'us', input: M, day: PRICES_RECHECKED })).usd, 2 * US_INFERENCE_MULTIPLIER)
   // A cache hit at the page's flat rate, not 0.1x.
   close(costOf(bucket({ model: 'claude-fable-5-2', cacheRead: M, day: PRICES_RECHECKED })).usd, 0.2)
-  // Claude Haiku 5.5: unpriced under the strict rule; borrowed, and marked so, under the family fallback.
-  assert.equal(PRICES['claude-haiku-5-5'], undefined)
-  assert.equal(costOfBucket(bucket({ model: 'claude-haiku-5-5', input: M, day: PRICES_RECHECKED })), null)
-  assert.equal(priceOf('claude-haiku-5-5', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-haiku-4-5')
   // The family fallback of an unknown Sonnet or Fable now borrows the newest rows.
   assert.equal(priceOf('claude-sonnet-5-9', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-sonnet-5-6')
   assert.equal(priceOf('claude-fable-5-3', PRICES_RECHECKED, { unknownModel: 'family' })?.family, 'claude-fable-5-2')
+})
+
+test('Claude Haiku 5.5 holds both rows of Anthropic\'s page: every figure up to 100,000 tokens and over, the US factor on both, an unfiled bucket without a price, and no other model borrowing it', () => {
+  // platform.claude.com/docs/en/about-claude/pricing on PRICES_CHECKED_WHOLE (the same on PRICES_RECHECKED): input, 5 m write,
+  // 1 h write, cache hit, output. "On Claude Haiku 5.5, the multiplier also applies to the higher prices for prompts over
+  // 100,000 tokens."
+  const PAGE = { short: [0.1, 0.125, 0.2, 0.01, 0.5], long: [0.5, 0.625, 1, 0.05, 2.5] } as const
+  const model = 'claude-haiku-5-5'
+  const day = PRICES_CHECKED_WHOLE
+  const [r, ...older] = PRICES[model]
+  assert.equal(older.length, 0)
+  assert.deepEqual([r.from, r.until, r.checked, r.fast, r.long?.above, r.byPromptLength], [PRICES_RECHECKED, undefined, undefined, undefined, 100_000, true])
+  assert.equal(r.source, `platform.claude.com model table (checked ${PRICES_RECHECKED})`)
+  const parts: Array<Partial<BucketParts>> = [{ input: M }, { cacheWrite: M }, { cacheWrite: M, cacheWrite1h: M }, { cacheRead: M }, { output: M }]
+  for (const tier of ['short', 'long'] as const) {
+    parts.forEach((p, i) => {
+      const c = costOfBucket(bucket({ model, day, tier, ...p }))
+      assert.ok(c)
+      close(c.usd, PAGE[tier][i], `${tier} ${JSON.stringify(p)}`)
+      assert.deepEqual([c.confidence, c.approximate, c.ruleFrom], ['exact', undefined, PRICES_RECHECKED])
+      close(costOf(bucket({ model, day, tier: `${tier}-us`, ...p })).usd, PAGE[tier][i] * US_INFERENCE_MULTIPLIER, `${tier}-us ${JSON.stringify(p)}`)
+    })
+  }
+  // Stored without its prompt length: no price, under either rule for unknown models; a fast turn: no fast rate on file.
+  for (const unknownModel of ['strict', 'family'] as const) {
+    for (const tier of ['standard', 'us'] as const) {
+      const c = costOfBucket(bucket({ model, day, tier, input: M }), { unknownModel })
+      assert.deepEqual([c?.unpriced, c?.reason, c?.usd, c?.family], [true, 'no price', 0, undefined])
+    }
+  }
+  assert.equal(costOfBucket(bucket({ model, day, tier: 'fast', input: M }))?.reason, 'fast rate unknown')
+  // The family fallback of an unknown Haiku is what it was.
+  const borrowed = priceOf('claude-haiku-6', day, { unknownModel: 'family' })
+  assert.deepEqual([borrowed?.family, borrowed?.price.input], ['claude-haiku-4-5', 1])
+  // The user's own flat rate prices what was stored without a length, as it did before the row; a partial one does not.
+  const own = { overrides: { [model]: { input: 0.3, output: 1 } } }
+  for (const tier of ['standard', 'short'] as const) close(costOf(bucket({ model, day, tier, input: M, output: M }), own).usd, 1.3, tier)
+  close(costOf(bucket({ model, day, tier: 'long', input: M, output: M }), own).usd, 3, 'the long rates stay the list\'s')
+  assert.equal(costOfBucket(bucket({ model, day, input: M }), { overrides: { [model]: { cacheRead: 0.02 } } })?.reason, 'no price')
+  // The prompt-cache comparison takes the rates of the prompt's own length.
+  const rates = (prompt?: number) => { const x = cacheRatesOf(model, day, {}, prompt)!; return [x.input, x.write1h, x.read] }
+  assert.deepEqual([rates(), rates(100_000), rates(100_001)], [[0.1, 0.2, 0.01], [0.1, 0.2, 0.01], [0.5, 1, 0.05]])
 })

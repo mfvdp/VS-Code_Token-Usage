@@ -149,7 +149,8 @@ each divided by its input rate, for the day — with your `tokenPace.customPrice
 `tokenPace.pricing.multiplier` applied, the same rates every cost of the dashboard is computed with.
 From today's table that is 2× and 0.05× for Claude Opus 5.6 and 5.5 and Sonnet 5.6 and 5.5, 2× and 0.025× for Claude
 Fable 5.2 and 5.1 and Mythos 5.2 and 5.1, and 2× and 0.1× for every other Claude model; a changed rate changes the line, because
-no factor is written into the code. The model is the one the status line names (`model.id`) or the
+no factor is written into the code. Claude Haiku 5.5 costs more above 100,000 tokens of prompt, at the same factors: the
+money follows the size the line names. The model is the one the status line names (`model.id`) or the
 one of the transcript's newest request, at its standard rates — the status line's `fast_mode` is not
 read.
 

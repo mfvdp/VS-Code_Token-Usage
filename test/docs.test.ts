@@ -3934,7 +3934,8 @@ test('1.14 P7: docs/export.md states schema 5 — the CSV\'s last column project
   const exp = flatText(doc.export)
   // 2.0 P7 (pinned and changed: §3 B10 rule 1, §7a Q5 — schema 6 since 2.0, no field added; 1.14's schema 5 claims below
   // stay as the page's history of 5).
-  assert.equal(EXPORT_SCHEMA_VERSION, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 7)
   assert.equal(CSV_COLUMNS[CSV_COLUMNS.length - 1], 'project')
   assert.equal(CSV_COLUMNS.indexOf('project'), 21, 'the column follows the twenty-one of schema 4')
   // The notes as the export writes them, quoted.
@@ -3996,9 +3997,14 @@ test('1.11 C5: docs/cost.md writes the table\'s three days from the constants, b
   assert.ok(cost.includes(`prompt-caching guide, and Google's page for its Gemini 4 rows, were read again on **${longDay(PRICES_RECHECKED)}** (2.1.3)`), 'docs/cost.md does not date the second read of the pages')
   assert.ok(cost.includes(`**Gemini 4 Argon** is deprecated: $4 / $0.20 / $20 until ${longDay(GEMINI_4_ARGON_ROUTED)}`), 'docs/cost.md does not name the Gemini 4 rows')
   assert.ok(cost.includes(`from a check of Google's Gemini Developer API pricing page on **${longDay(GEMINI_CHECKED)}**`), 'docs/cost.md does not date the Gemini rows')
-  // 2.1.3 F1 (review R5-1): the three Anthropic rows of PRICES_RECHECKED and why Claude Haiku 5.5 has none.
+  // 2.1.3 F1 (review R5-1): the three Anthropic rows of PRICES_RECHECKED; and Claude Haiku 5.5's two rates (pinned and
+  // changed: it had no row until the reader filed by prompt length).
   assert.ok(cost.includes('**Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5** (2.1.3), read from Anthropic\'s pricing page on 4 December 2026'), 'docs/cost.md does not name the 2.1.3 Anthropic rows')
-  assert.ok(cost.includes('**Claude Haiku 5.5** has no row: Anthropic prices it by the length of each request\'s prompt'), 'docs/cost.md does not say why Claude Haiku 5.5 is unpriced')
+  for (const claim of ['**Claude Haiku 5.5** is priced by the length of each request\'s prompt', '| up to 100,000 tokens | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |',
+    '| over 100,000 tokens | $0.50 | $0.625 | $1 | $0.05 | $2.50 |', 'stays **unpriced** (*no price on file*): it is not guessed',
+    '*Token Pace: Re-read Token History* reads the transcripts still on disk again']) {
+    assert.ok(cost.includes(claim), `docs/cost.md does not say of Claude Haiku 5.5: ${claim}`)
+  }
   // 2.1.3 F1 (review R6-6): a tier this build does not know is unpriced, never priced at the standard rates.
   assert.ok(cost.includes('is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no price on file*)'), 'docs/cost.md does not say what happens to a tier this version does not know')
   assert.ok(cost.includes(`through ${longDay(addDays(GEMINI_PROMO_UNTIL, -1))}, and $1.50 / $0.15 / $7.50 from ${longDay(GEMINI_PROMO_UNTIL)}`), 'docs/cost.md does not date the promotional rate')

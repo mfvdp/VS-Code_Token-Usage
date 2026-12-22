@@ -61,11 +61,29 @@ Fable 5.2 and Mythos 5.2 cost $8 per million input tokens, $10 for a 5-minute ca
 write, $0.20 for a cache hit and $40 for output, fast mode $16 in and $80 out; Sonnet 5.5 costs $2, $2.50, $4, $0.10
 and $10. Until 2.1.3 they had no row, so their usage was reported as unpriced; a day before the check is priced from
 these rows and marked in the exports (`priceApproximate`). Under the family fallback a Fable or Mythos model
-the table does not know borrows these rates. **Claude Haiku 5.5** has no row: Anthropic prices it by the length of
-each request's prompt — $0.10 in and $0.50 out up to 100,000 tokens, $0.50 and $2.50 above, the prompt counting its
-cache reads and writes — and Token Pace does not yet file a Claude Code reply by its prompt length, so its usage stays
-unpriced (`–`, a lower bound) rather than priced at one of the two rates. Under `tokenPace.unknownModelPricing: family`
-it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrowed — well above both of its own.
+the table does not know borrows these rates.
+
+**Claude Haiku 5.5** is priced by the length of each request's prompt, the whole request at one of two rates. Per million
+tokens, read on 4 December 2026 and the same on 22 December 2026:
+
+| Prompt | Input | 5-minute write | 1-hour write | Cache hit | Output |
+| --- | --- | --- | --- | --- | --- |
+| up to 100,000 tokens | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |
+| over 100,000 tokens | $0.50 | $0.625 | $1 | $0.05 | $2.50 |
+
+The length counts all input tokens, the cache reads and the cache writes included, and US-only inference costs 1.1× at
+both rates. Token Pace files each Claude Code reply of the model by its own prompt, as [`short` or
+`long`](counting.md), so the two prices never mix. Usage counted by 2.1.3 or earlier was stored without that length,
+short and long prompts together, and stays **unpriced** (*no price on file*): it is not guessed. The command
+*Token Pace: Re-read Token History* reads the transcripts still on disk again (Claude Code keeps them for about 30 days)
+and prices what it finds; older usage of the model stays out of the total, which says it is a lower bound. Three more consequences:
+
+* Under `tokenPace.unknownModelPricing: family` its usage no longer borrows Claude Haiku 4.5's $1 / $5, and no other Haiku
+  borrows its rates: a Haiku the table does not know still borrows Haiku 4.5's.
+* A `tokenPace.customPrices` entry replaces the rates of a short prompt; the long ones stay the list's, as for Gemini. One
+  that states `input` and `output` also prices the usage stored without a length, as it did before.
+* The [seven-day block](agents.md#last-7-days) of the Agents section names no cost for an agent on this model: an agent's
+  entry sums its replies and keeps no single prompt's length.
 
 * **Anthropic cache rates** are fixed multiples of the input rate — 5-minute write 1.25×,
   1-hour write 2×, read 0.1× — and the two write TTLs are counted separately. The read multiple
@@ -144,6 +162,8 @@ it borrows Claude Haiku 4.5's $1 / $5, the newest priced Haiku, marked as borrow
   Billing it at the standard rate would understate fast turns by a factor of two or more.
 * **US-only inference** (`usage.inference_geo === "us"`) carries a **1.1×** surcharge, applied to
   the token cost of those buckets.
+* **After a downgrade to 2.1.3** the filed Claude Haiku 5.5 usage is kept and counted, and unpriced, as the whole model is
+  there ([Counting](counting.md)).
 * **A tier this version does not know** — one a later version recorded before a downgrade, or an edited state file —
   is never priced at the standard rates (2.1.3): its tokens are kept and counted, and reported as **unpriced** (*no
   price on file*), so the total says it is a lower bound.

@@ -108,7 +108,7 @@ export const PRICE_SOURCE_PAGES: Readonly<Record<Source, readonly string[]>> = O
 
 /** Human-readable provenance of the table (`priceTableSummary`). */
 export const PRICE_SOURCES = [
-  `Anthropic model and pricing table — docs.claude.com (first read ${PRICES_FIRST_READ}, legacy rows ${LEGACY_CHECKED}), platform.claude.com (Claude Opus 5.5 row ${OPUS_5_5_CHECKED}; Claude Fable 5.2, Mythos 5.2 and Sonnet 5.5 rows ${PRICES_RECHECKED}; checked whole ${PRICES_AS_OF})`,
+  `Anthropic model and pricing table — docs.claude.com (first read ${PRICES_FIRST_READ}, legacy rows ${LEGACY_CHECKED}), platform.claude.com (Claude Opus 5.5 row ${OPUS_5_5_CHECKED}; Claude Fable 5.2, Mythos 5.2, Sonnet 5.5 and Haiku 5.5 rows ${PRICES_RECHECKED}; checked whole ${PRICES_AS_OF})`,
   `OpenAI API pricing — developers.openai.com/api/docs/pricing (first read ${PRICES_FIRST_READ}, read again ${PRICES_RECHECKED}, checked whole ${PRICES_AS_OF})`,
   `Anthropic web search — $10 per 1,000 searches, platform.claude.com (checked ${PRICES_AS_OF})`,
   `Google Gemini API pricing — ai.google.dev/gemini-api/docs/pricing (first read ${GEMINI_CHECKED}, read again ${PRICES_RECHECKED}), aistudio.google.com/docs/pricing (checked whole ${PRICES_AS_OF})`,
@@ -137,8 +137,18 @@ export interface ModelPrice {
    * whose prompt exceeds `above` tokens at these rates, the whole request. A response of such a prompt is filed under
    * the tier 'long' at ingest (`longContextAbove`), so the two prices never mix in one bucket. Absent means unknown
    * (the `fast` rule): a 'long' bucket of a model without them is unpriced, never priced at the base rates.
+   * `cacheWrite5m` and `cacheWrite1h` where the table states write rates for such a prompt too (Claude Haiku 5.5); absent,
+   * the base write rates stay (Google bills no write).
    */
-  long?: { input: number; output: number; cacheRead: number; above: number }
+  long?: { input: number; output: number; cacheRead: number; above: number; cacheWrite5m?: number; cacheWrite1h?: number }
+  /**
+   * Claude only: the base rates hold for a prompt of at most `long.above` tokens and nothing else, and the reader files
+   * every reply of the model as short or long. A `standard` or `us` bucket of it was stored before that, with short and
+   * long prompts mixed: it has no price ('no price'), it is never guessed. No family fallback borrows such a row
+   * (`familyMatch`): the borrowing model's replies are not filed by length. A custom price that states input and output
+   * is the user's flat rate for the model and prices such a bucket (`mergeOverride`).
+   */
+  byPromptLength?: true
 }
 
 export interface PriceRule extends ModelPrice {
@@ -171,6 +181,22 @@ function anthropic(input: number, output: number, cacheRead = input * 0.1): Mode
     cacheRead,
     cacheWrite5m: input * 1.25,
     cacheWrite1h: input * 2,
+  }
+}
+
+/**
+ * A Claude model priced by prompt length: the rates up to `above` tokens, and those of a longer prompt — the whole
+ * request, its cache writes and reads included. The page states all five figures of both rows, and each pair keeps
+ * Anthropic's multiples (write 1.25x and 2x, read 0.1x).
+ */
+function anthropicByLength(short: ModelPrice, long: ModelPrice, above: number): ModelPrice {
+  return {
+    ...short,
+    long: {
+      input: long.input, output: long.output, cacheRead: long.cacheRead, above,
+      cacheWrite5m: long.cacheWrite5m, cacheWrite1h: long.cacheWrite1h,
+    },
+    byPromptLength: true,
   }
 }
 
@@ -209,6 +235,9 @@ function google(
 function flashForPro(input: number, cachedInput: number, output: number): ModelPrice {
   return google(input, cachedInput, output, { input, cacheRead: cachedInput, output, above: Number.MAX_SAFE_INTEGER })
 }
+
+/** The prompt length above which Claude Haiku 5.5 costs more — the page's "for prompts up to 100,000 tokens" / "over". */
+const HAIKU_5_5_LONG_ABOVE = 100_000
 
 /** 2.0 §3 B3: the long-context threshold of the Gemini Pro rows — the page's "prompts <= 200k tokens" / "> 200k". */
 const GEMINI_LONG_ABOVE = 200_000
@@ -270,9 +299,10 @@ export const PRICES: Record<string, PriceRule[]> = {
   // Claude Opus 5.6 and Claude Sonnet 5.6, read on PRICES_CHECKED_WHOLE: Opus "$4 / MTok", "$5 / MTok", "$8 / MTok",
   // "$0.20 / MTok" (0.05x), "$20 / MTok", fast mode "$8 USD / MTok" / "$40 USD / MTok"; Sonnet "$2 / MTok", "$2.50 / MTok",
   // "$4 / MTok", "$0.10 / MTok" (0.05x), "$10 / MTok", no fast rate.
-  // Claude Haiku 5.5 has no row: the page prices it by prompt length ("for prompts up to 100,000 tokens" $0.10 / $0.50,
-  // "over 100,000 tokens" $0.50 / $2.50, the prompt counting "all of its input tokens, including cache reads and cache
-  // writes"), a tier a Claude Code transcript is not filed by yet — its tokens stay unpriced rather than priced wrong.
+  // Claude Haiku 5.5, read on PRICES_RECHECKED and the same on PRICES_CHECKED_WHOLE: priced by prompt length — "for prompts
+  // up to 100,000 tokens" $0.10, $0.125 (5-minute write), $0.20 (1-hour write), $0.01 (cache hit), $0.50; "for prompts over
+  // 100,000 tokens" $0.50, $0.625, $1, $0.05, $2.50. "A request's prompt length counts all of its input tokens, including
+  // cache reads and cache writes"; the US-only multiplier "also applies to the higher prices". No fast rate.
   'claude-opus-5-6': [anthropicRule(PRICES_CHECKED_WHOLE, { ...anthropic(4, 20, 0.2), fast: { input: 8, output: 40 } }, 'platform.claude.com')],
   'claude-sonnet-5-6': [anthropicRule(PRICES_CHECKED_WHOLE, anthropic(2, 10, 0.1), 'platform.claude.com')],
   'claude-fable-5-2': [anthropicRule(PRICES_RECHECKED, { ...anthropic(8, 40, 0.2), fast: { input: 16, output: 80 } }, 'platform.claude.com')],
@@ -285,6 +315,7 @@ export const PRICES: Record<string, PriceRule[]> = {
   // 1.11 C5 (§7a Q9): its source names that page's host, platform.claude.com — until 1.10 it said
   // "docs.claude.com model table", a page the row was not read from.
   'claude-opus-5-5': [anthropicRule(OPUS_5_5_CHECKED, { ...anthropic(4, 20, 0.2), fast: { input: 8, output: 40 } }, 'platform.claude.com')],
+  'claude-haiku-5-5': [anthropicRule(PRICES_RECHECKED, anthropicByLength(anthropic(0.1, 0.5, 0.01), anthropic(0.5, 2.5, 0.05), HAIKU_5_5_LONG_ABOVE), 'platform.claude.com')],
   'claude-fable-5-1': [anthropicRule(PRICES_FIRST_READ, anthropic(10, 50, 0.25))],
   // Same tier and per-token price as Fable 5.1, including the 0.025x cache read the pricing
   // page states for both (confirmed 2026-09-06).
@@ -569,6 +600,7 @@ function toPrice(r: PriceRule): ModelPrice {
   }
   if (r.fast) p.fast = { ...r.fast }
   if (r.long) p.long = { ...r.long }
+  if (r.byPromptLength) p.byPromptLength = true
   return p
 }
 
@@ -613,14 +645,17 @@ function newerVersion(a: number[], b: number[]): boolean {
   return false
 }
 
-/** Newest priced model of the same family, or null. Never used unless opted in. */
+/**
+ * Newest priced model of the same family, or null. Never used unless opted in. A row priced by prompt length is not
+ * borrowed: the borrowing model's replies are not filed by length, so none of its two rates would be known to apply.
+ */
 function familyMatch(key: string): string | null {
   const fam = familyOf(key)
   if (!fam) return null
   let best: string | null = null
   let bestVersion: number[] = []
   for (const candidate of Object.keys(PRICES)) {
-    if (candidate === key || familyOf(candidate) !== fam) continue
+    if (candidate === key || familyOf(candidate) !== fam || PRICES[candidate].some((r) => r.byPromptLength)) continue
     const v = versionOf(candidate)
     if (!best || newerVersion(v, bestVersion)) {
       best = candidate
@@ -683,6 +718,8 @@ function mergeOverride(base: ModelPrice, o: Partial<ModelPrice>): ModelPrice {
   if (base.fast && !merged.fast) merged.fast = { ...base.fast }
   // 2.0 §3 B3: no override states long-context rates (tokenPace.customPrices has no such field) — the list's stay.
   if (base.long) merged.long = { ...base.long }
+  // Input and output stated: the user's rate for whatever was stored without its prompt length, as before the row existed.
+  if (usable(o.input) && usable(o.output)) delete merged.byPromptLength
   return merged
 }
 
@@ -837,7 +874,9 @@ function fastRates(p: ModelPrice, baseInput: number): ModelPrice {
  * so its tokens are unpriced and every view marks the total a lower bound. The record names each member of `Tier` once,
  * so a tier added to the type without a place here fails the build.
  */
-const TIER_SET: Readonly<Record<Tier, true>> = Object.freeze({ standard: true, fast: true, us: true, 'fast-us': true, long: true })
+const TIER_SET: Readonly<Record<Tier, true>> = Object.freeze({
+  standard: true, fast: true, us: true, 'fast-us': true, long: true, short: true, 'short-us': true, 'long-us': true,
+})
 export const TIERS: readonly Tier[] = Object.freeze(Object.keys(TIER_SET) as Tier[])
 
 /** 2.1.3 F1 (review R6-6): a tier this build prices (`TIERS`) — an own key of the record, never one of Object's. */
@@ -849,9 +888,19 @@ function isFast(b: Bucket): boolean {
   return b.tier === 'fast' || b.tier === 'fast-us'
 }
 
+function isLong(tier: Tier): boolean {
+  return tier === 'long' || tier === 'long-us'
+}
+
+/** US-only inference, at any speed and any prompt length. */
+function isUs(tier: Tier): boolean {
+  return tier === 'us' || tier === 'fast-us' || tier === 'short-us' || tier === 'long-us'
+}
+
 /**
- * 2.0 §3 B3 rule 3: a long-context bucket at the long-context rates — input, cache read and output; the cache-write
- * rates stay (no provider with long-context rates bills a write today). Only called where `p.long` exists.
+ * 2.0 §3 B3 rule 3: a long-context bucket at the long-context rates — input, cache read and output, and the cache writes
+ * where the table states a rate for them (else the base ones stay: Google bills no write). Only called where `p.long`
+ * exists.
  */
 function longRates(p: ModelPrice): ModelPrice {
   if (!p.long) return p
@@ -859,22 +908,23 @@ function longRates(p: ModelPrice): ModelPrice {
     input: p.long.input,
     output: p.long.output,
     cacheRead: p.long.cacheRead,
-    cacheWrite5m: p.cacheWrite5m,
-    cacheWrite1h: p.cacheWrite1h,
+    cacheWrite5m: p.long.cacheWrite5m ?? p.cacheWrite5m,
+    cacheWrite1h: p.long.cacheWrite1h ?? p.cacheWrite1h,
     long: { ...p.long },
   }
 }
 
 /**
  * Why a tier-priced bucket has no price although its model has one: its tier's rates are not on file — a fast-mode
- * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3); null
- * when the tier is priced.
+ * bucket without published fast rates, a long-context bucket without published long-context rates (2.0 §3 B3), a bucket
+ * of a model priced by prompt length that was stored without it; null when the tier is priced.
  */
 function tierUnknown(b: Bucket, price: ModelPrice): 'no price' | 'fast rate unknown' | 'long-context rate unknown' | null {
   // 2.1.3 F1 (review R6-6): a tier this build does not know has no rate on file at all.
   if (!isKnownTier(b.tier)) return 'no price'
   if (isFast(b) && !price.fast) return 'fast rate unknown'
-  if (b.tier === 'long' && !price.long) return 'long-context rate unknown'
+  if (isLong(b.tier) && !price.long) return 'long-context rate unknown'
+  if ((b.tier === 'standard' || b.tier === 'us') && price.byPromptLength) return 'no price'
   return null
 }
 
@@ -888,6 +938,33 @@ export function longContextAbove(model: string, day: string): number | null {
   return priceOf(model, day)?.price.long?.above ?? null
 }
 
+/** The two tiers a reply that pays no fast rate is filed under by prompt length: up to the threshold, and above it. */
+const BY_LENGTH = { standard: ['short', 'long'], us: ['short-us', 'long-us'] } as const
+
+/**
+ * The tier a Claude Code reply is filed under: `tier` (its speed and region) for every model but one priced by prompt
+ * length, whose reply is short up to the threshold and long above it. `prompt` is all its input tokens, cache reads and
+ * cache writes included. A fast-mode reply of such a model keeps its tier (no fast rate is on file). A tier already
+ * filed by length is answered by its region again, so a reply whose figures grew can be asked once more; which bucket was
+ * stored without a length is the caller's to know.
+ */
+export function claudeTier(tier: Tier, model: string, day: string, prompt: number): Tier {
+  const pair = tier === 'standard' || tier === 'short' || tier === 'long' ? BY_LENGTH.standard
+    : tier === 'us' || tier === 'short-us' || tier === 'long-us' ? BY_LENGTH.us : null
+  if (pair === null) return tier
+  const price = priceOf(model, day)?.price
+  if (!price?.byPromptLength || !price.long) return tier
+  return prompt > price.long.above ? pair[1] : pair[0]
+}
+
+/**
+ * The tiers a bucket of `model` stored without its prompt length can come back as when its transcript is read again: none
+ * for a model whose replies are not filed by length, whatever its provider.
+ */
+export function lengthTiersOf(tier: Tier, model: string, day: string): readonly Tier[] {
+  return (tier === 'standard' || tier === 'us') && priceOf(model, day)?.price.byPromptLength ? BY_LENGTH[tier] : []
+}
+
 /**
  * 2.0 §3 A1: one formula for every provider, its terms decided by the provider's cache rule
  * (`cacheRuleOf`, the registry) — never by its id. Fresh input is the registry's: a provider that
@@ -897,8 +974,8 @@ export function longContextAbove(model: string, day: string): number | null {
  * branches before 2.0 added them, so every figure is the same number to the last bit.
  */
 function costWith(b: Bucket, price: ModelPrice, multiplier: number, baseInput: number): number {
-  const p = isFast(b) ? fastRates(price, baseInput) : b.tier === 'long' ? longRates(price) : price
-  const geo = b.tier === 'us' || b.tier === 'fast-us' ? US_INFERENCE_MULTIPLIER : 1
+  const p = isFast(b) ? fastRates(price, baseInput) : isLong(b.tier) ? longRates(price) : price
+  const geo = isUs(b.tier) ? US_INFERENCE_MULTIPLIER : 1
   const M = 1e6
   const rule = cacheRuleOf(b.source)
   let sum = freshInput(b) * p.input
@@ -992,17 +1069,19 @@ export function costOfBucket(b: Bucket, opts?: PricingOptions): CostBreakdown | 
  * no US-inference surcharge. The same `priceOf` answer every cost of the page is computed from, so
  * `confidence` says whether the rates are the table's (`exact`), a borrowed model's (`family`) or the
  * user's (`custom`), and `approximate` whether no rule covers `day`. Null when `priceOf` answers null,
- * and for a rate that is not a finite number.
+ * and for a rate that is not a finite number. `prompt`: the length of the prompt the rates are asked for — above the
+ * threshold of a model priced by prompt length they are its long ones.
  */
 export function cacheRatesOf(
-  model: string, day: string, opts?: PricingOptions,
+  model: string, day: string, opts?: PricingOptions, prompt = 0,
 ): { input: number; write1h: number; read: number; confidence: 'exact' | 'family' | 'custom'; approximate: boolean } | null {
   const lookup = priceOf(model, day, opts)
   if (!lookup) return null
   const m = effectiveMultiplier(opts)
-  const input = lookup.price.input * m
-  const write1h = lookup.price.cacheWrite1h * m
-  const read = lookup.price.cacheRead * m
+  const price = lookup.price.long && prompt > lookup.price.long.above ? longRates(lookup.price) : lookup.price
+  const input = price.input * m
+  const write1h = price.cacheWrite1h * m
+  const read = price.cacheRead * m
   if (!Number.isFinite(input) || !Number.isFinite(write1h) || !Number.isFinite(read)) return null
   return { input, write1h, read, confidence: lookup.confidence, approximate: lookup.approximate }
 }

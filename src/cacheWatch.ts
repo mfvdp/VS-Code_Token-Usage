@@ -242,13 +242,14 @@ export function cacheLineText(e: CacheWatchEntry, now: number, tcfg: TimeConfig)
 /**
  * A4: the rates the comparison may print — the table's own (`exact`) or the user's (`custom`); a
  * borrowed price (`family`), a model without a price and an input rate of nothing leave the line
- * without factors and without money.
+ * without factors and without money. `prompt`: the tokens the next request carries at least — a model priced by prompt
+ * length (Claude Haiku 5.5) is compared at the rates of that length.
  */
 function comparableRates(
-  model: string | null, day: string, pricing: PricingOptions,
+  model: string | null, day: string, pricing: PricingOptions, prompt: number,
 ): { input: number; write1h: number; read: number } | null {
   if (model === null) return null
-  const r = cacheRatesOf(model, day, pricing)
+  const r = cacheRatesOf(model, day, pricing, prompt)
   if (r === null || r.confidence === 'family' || !(r.input > 0)) return null
   return r
 }
@@ -267,7 +268,7 @@ export function cacheCostText(
   if (n === null || !finite(n) || n <= 0) return null
   const estimated = e.source === 'transcript'
   const count = estimated ? estimate(tokens(n)) : tokens(n)
-  const rates = comparableRates(e.model, dayOf(now, tcfg), pricing)
+  const rates = comparableRates(e.model, dayOf(now, tcfg), pricing, n)
   const write = rates ? factorText(rates.write1h / rates.input) : ''
   const read = rates ? factorText(rates.read / rates.input) : ''
   const coldMoney = rates ? costText((n * rates.write1h) / 1e6) : ''

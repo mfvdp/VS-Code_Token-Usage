@@ -317,6 +317,14 @@ test('the Opus 5.5 example of §3 A4 word for word, in English and German, and i
     'A cold start after 14:52 re-writes 152.3K tokens at the 1 h write rate (2× input, ~$0.61) instead of reading them from the cache (0.05× input, ~$0.02).')
 })
 
+test('a Claude Haiku 5.5 cache over 100,000 tokens is compared at the rates of a long prompt, up to that at those of a short one', () => {
+  const at = (recache: number): string => cacheCostText(entry({ model: 'claude-haiku-5-5', recache }), NOW, tcfg, NO_PRICING, true) ?? ''
+  const money = (text: string): string[] => [...text.matchAll(/\(([^)]*)\)/g)].map((m) => m[1])
+  assert.deepEqual(money(at(152_300)), ['2× input, ~$0.15', '0.1× input, ~<$0.01'])
+  assert.deepEqual(money(at(100_001))[0], '2× input, ~$0.10')
+  assert.deepEqual(money(at(100_000))[0], '2× input, ~$0.02')
+})
+
 test('no borrowed rate: an unpriced model, a family price and a missing model give the words alone; a custom price gives its own factors', () => {
   const words = 'A cold start after 14:52 re-writes 152.3K tokens instead of reading them from the cache.'
   assert.equal(cacheCostText(entry({ model: 'claude-experimental-x' }), NOW, tcfg, NO_PRICING, true), words)

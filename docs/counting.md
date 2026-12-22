@@ -71,6 +71,14 @@ cached part included, the tool-use prompt not) is longer than its model's long-c
 for the two Pro rows of the [price table](cost.md) — is filed under `long`, so its higher rate and the base rate
 never meet in one bucket; a model the table knows no threshold for is `standard` at every length.
 
+A Claude Code reply of **Claude Haiku 5.5**, which Anthropic prices by prompt length, is filed under `short` up to
+100,000 tokens of prompt and under `long` above, or `short-us` and `long-us` for US-only inference. The prompt is
+`input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens` of that one reply. When a later line of a
+streamed reply takes its prompt over the threshold, what its earlier lines counted moves with it, so it stays one reply in
+one bucket. The Models table marks `long` and `us`, and a short prompt with nothing. A `standard` or `us` bucket of this
+model was stored by 2.1.3 or earlier, without the length, and [stays unpriced](cost.md); a reply that was being written at
+the update goes on there. Every other Claude model is filed as before.
+
 **Reasoning tokens** (`output_tokens_details.thinking_tokens`) are counted and shown separately.
 They are a subset of output, so the composition bar deliberately does not draw them as their own
 slice — that would count them twice.
@@ -179,8 +187,13 @@ Code or Codex read position can outlive its figures: a transcript's or a rollout
 without its root, so while that provider's directory is not configured its read position is kept, and when the
 directory comes back its file resumes from where it was; *Token Pace: Re-read Token History* reads it whole. A window
 that only displays another window's figures never drops or re-reads: it shows the snapshot as written, and the
-reading window does the work. Version 9
-lets a figure carry a [project](sessions.md#how-a-project-is-found) — with `tokenPace.attribution` on, two projects
+reading window does the work. The tiers `short`, `short-us` and `long-us` of Claude Haiku 5.5 (above) are new values in a
+version 9 snapshot, not a new version: 2.1.3 keeps such figures, counts them and reports them as unpriced, writes them
+back, and files its own usage of the model without a length. Back on this version that usage is unpriced until the
+transcripts are read again. One thing to avoid while downgraded: switching `tokenPace.attribution` on, or
+`tokenPace.showProjectNames` to `basename`. 2.1.3 then reads the transcripts again without knowing these tiers belong
+together, and counts the replies of this model that are still on disk twice; *Re-read Token History* corrects it.
+Version 9 lets a figure carry a [project](sessions.md#how-a-project-is-found) — with `tokenPace.attribution` on, two projects
 active in one hour are two buckets of that hour, whose sum is the one bucket of `none` —, and 1.13 would fold two
 projects' figures of an hour into one, so it does not read a version 9 snapshot and reads the transcripts instead. A
 snapshot of version 8 or earlier is read forward under `none` as it stands; under `project` or `session` the
@@ -304,6 +317,9 @@ counted, and a file that is gone is marked by the next sweep and replaced by its
 A Claude Code reply still being written when the snapshot was saved, in a file the reading could not read, goes on
 from where it was — also when the reading met its first lines in a copy (a fork) —: its later lines add what they
 add, as they would have without the reading.
+Usage of Claude Haiku 5.5 stored without its [prompt length](cost.md) is compared with what the reading files as `short`
+and `long` in the same hour, day or month: what comes back is counted there and no longer without a length, and only the
+rest stays unpriced.
 Switching off and on again changes no total. The hours are compared with the stored days they were folded into, so a
 time zone or day boundary changed since (`tokenPace.timezone`, `tokenPace.dayBoundaryHour`, a laptop in another zone)
 counts nothing twice — for days formed by 2.1.2 or later; days formed before, or while a 2.1.1 window saved the

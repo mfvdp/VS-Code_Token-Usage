@@ -10,8 +10,27 @@ export type Source = 'claude' | 'codex' | 'gemini'
 /**
  * Pricing tier of a request: fast mode and/or US-only inference (both carry surcharges); 2.0 §3 B3: 'long' — a Gemini
  * response whose prompt exceeds its model's long-context threshold, priced at the long-context rates (`prices.ts`).
+ *
+ * `short`, `short-us`, `long` and `long-us`: a Claude Code reply of a model Anthropic prices by prompt length (Claude
+ * Haiku 5.5), filed by the length of its own prompt. The short ones have a name of their own, so that they are told from
+ * the `standard` and `us` buckets of such a model: those were stored before the reader filed by length (2.1.3 and
+ * earlier), hold short and long prompts mixed, and stay unpriced (`byPromptLength` in `prices.ts`).
  */
-export type Tier = 'standard' | 'fast' | 'us' | 'fast-us' | 'long'
+export type Tier = 'standard' | 'fast' | 'us' | 'fast-us' | 'long' | 'short' | 'short-us' | 'long-us'
+
+/**
+ * The marks the Models table and the summary put beside a model's name: a tier's own name, as before, and none for the
+ * usual one. A short prompt is the usual one of a model priced by prompt length, so it is marked no more than `standard`
+ * is; `long-us` shows as the two marks it is made of.
+ */
+export function tierMarks(tier: Tier): string[] {
+  switch (tier) {
+    case 'standard': case 'short': return []
+    case 'short-us': return ['us']
+    case 'long-us': return ['long', 'us']
+    default: return [tier]
+  }
+}
 
 /** Bucket resolution: one UTC hour, one local day (rolled up), one local month (rolled up). */
 export type Resolution = 'h' | 'd' | 'm'

@@ -78,8 +78,17 @@ export /**
  * rollout forked from another and a Claude Code subagent's transcript; every batch runs with them (`runSeeds`). Left out
  * for the seeds pinned from 2.1.2's batches, which keep the histories they were pinned with; a seed pinned from a 2.1.3
  * batch runs with them (carryScenario.part2.test.ts, 2.1.3 FP2 verify V-7).
+ * `byLength`: every Claude reply is Claude Haiku 5.5's, priced by prompt length, its prompts on both sides of the 100,000
+ * tokens and some crossing it while they stream; a save can leave the snapshot as 2.1.3 wrote it, every bucket and open
+ * message without its prompt length. Where a carry read everything, no reply is left without one and the long ones hold
+ * exactly the long replies' input.
  */
-interface ScenarioOpts { faults: boolean; more?: boolean }
+interface ScenarioOpts { faults: boolean; more?: boolean; byLength?: boolean }
+
+/** A snapshot as 2.1.3 wrote it: the tiers of a model priced by prompt length without the length. */
+function withoutLength(s: { buckets: Array<{ tier: string }>; pending: Record<string, { tier: string }> }): void {
+  for (const x of [...s.buckets, ...Object.values(s.pending)]) if (x.tier === 'short' || x.tier === 'long') x.tier = 'standard'
+}
 
 export async function runScenario(seed: number, opts: ScenarioOpts, steps: number): Promise<void> {
   const rnd = prng(seed)
@@ -414,7 +423,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
 
   // ------------------------------------------------------------- the providers' lines
   const claudeReply = (f: FileState, ts: number, final: boolean, id = `msg_${seed}_${++n}`): void => {
-    const input = int(1, 50) * 10
+    const input = int(1, 50) * (opts.byLength ? 4000 : 10)
     const output = int(1, 20)
     const prev = claudeMsgs.get(id)
     const delta: Figures = prev
@@ -424,7 +433,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     if (!prev) msgFirst.set(id, ts)
     // A reply streams over seconds: only one written now stays open (a late or old one is written whole).
     const open = !final && ts >= now - HOUR
-    writeLine(f, claudeLine({ id, ts, final: !open, cwd: null, sessionId: null, model: pick(['claude-opus-4-6', 'claude-sonnet-4-5']), usage: { input, output } }), delta)
+    writeLine(f, claudeLine({ id, ts, final: !open, cwd: null, sessionId: null, model: opts.byLength ? 'claude-haiku-5-5' : pick(['claude-opus-4-6', 'claude-sonnet-4-5']), usage: { input, output } }), delta)
     if (open && !f.open.includes(id)) { f.open.push(id); f.openAt.set(id, ts) }
     f.newest = Math.max(f.newest, ts)
     f.oldest = Math.min(f.oldest, ts)
@@ -436,9 +445,10 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     const output = prev.output + int(0, 300)
     const final = force || rnd() < 0.6
     const ts = f.openAt.get(id)! + int(1, 30) * 1000
-    const delta: Figures = { input: 0, output: output - prev.output, requests: 0 }
-    claudeMsgs.set(id, { input: prev.input, output })
-    writeLine(f, claudeLine({ id, ts, final, cwd: null, sessionId: null, usage: { input: prev.input, output } }), delta, true)
+    const input = prev.input + (opts.byLength && rnd() < 0.3 ? 60_000 : 0)
+    const delta: Figures = { input: input - prev.input, output: output - prev.output, requests: 0 }
+    claudeMsgs.set(id, { input, output })
+    writeLine(f, claudeLine({ id, ts, final, cwd: null, sessionId: null, ...(opts.byLength ? { model: 'claude-haiku-5-5' } : {}), usage: { input, output } }), delta, true)
     if (final) { f.open = f.open.filter((x) => x !== id); f.openAt.delete(id) }
     f.newest = Math.max(f.newest, ts)
   }
@@ -578,6 +588,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     for (const p of PROVIDERS) if (unread[p]) unattributedRisk[p] = true
     const snap = JSON.parse(JSON.stringify(agg.toSnapshot()))
     if (legacy) { delete snap.goneFiles; delete snap.claudeSeen; delete snap.dayLabels; noteLabelsDropped() }
+    if (opts.byLength && rnd() < 0.5) { withoutLength(snap); log.push('  (the stored snapshot without prompt lengths)') }
     appendSome(between)
     const outBefore = outOf()
     if (rule === 'max') {
@@ -617,6 +628,24 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
     const storedMonths = Object.fromEntries(PROVIDERS.map((p) => [p, monthsOf(agg, p)])) as Record<Source, Map<string, Figures>>
     re.carryHistory(Aggregator.carryFrom(snap), now, rule, transcriptMayBeThere)
     const result = totalsOf(re)
+    if (opts.byLength && !deletedEver.claude && !unread.claude) {
+      const prompts = new Map<string, number>()
+      for (const f of files) {
+        for (const l of f.lines) {
+          const m = f.provider === 'claude' && l.seen ? JSON.parse(l.text).message : undefined
+          if (m?.model === 'claude-haiku-5-5') prompts.set(m.id, Math.max(prompts.get(m.id) ?? 0, m.usage.input_tokens))
+        }
+      }
+      const want = [0, 0]
+      for (const v of prompts.values()) want[v > 100_000 ? 1 : 0] += v
+      const got = [0, 0]
+      for (const b of re.all()) {
+        if (b.model !== 'claude-haiku-5-5') continue
+        if (b.tier !== 'short' && b.tier !== 'long') fail(`carry ${rule}: a bucket without a prompt length is left (${b.tier}, ${b.res} ${b.day}, input ${b.input}) although every transcript was read`)
+        got[b.tier === 'long' ? 1 : 0] += b.input
+      }
+      if (got[0] !== want[0] || got[1] !== want[1]) fail(`carry ${rule}: input filed short/long ${got.join('/')} ≠ the replies' ${want.join('/')}`)
+    }
     if (!zoneChanged) {
       for (const p of PROVIDERS) {
         const fm = firstMonth.get(p)
@@ -830,6 +859,7 @@ export async function runScenario(seed: number, opts: ScenarioOpts, steps: numbe
           legacySaved = true
           noteLabelsDropped()
         }
+        if (opts.byLength && rnd() < 0.4) { withoutLength(s); log.push('  (the snapshot without prompt lengths)') }
         agg = restore(s)
         unchanged(before, 'a save and a restore')
       } else if (r < 0.86 && !fillerUsed && !forkOfOpen && !(legacySaved && files.some((f) => f.forkCopy === true && !f.deleted && f.lines.some((l) => !l.seen)))) {
@@ -902,11 +932,11 @@ export function faultsPossible(): boolean {
  * Runs the seeds `first` … `first + count − 1` at `steps` steps each and returns the failures' reports (seed, step list),
  * at most `stopAfter` of them.
  */
-export async function runSeeds(first: number, count: number, steps: number, faults: boolean, stopAfter = Infinity): Promise<string[]> {
+export async function runSeeds(first: number, count: number, steps: number, faults: boolean, stopAfter = Infinity, byLength = false): Promise<string[]> {
   const failures: string[] = []
   for (let seed = first; seed < first + count; seed++) {
     try {
-      await runScenario(seed, { faults, more: true }, steps)
+      await runScenario(seed, { faults, more: true, byLength }, steps)
     } catch (e) {
       if (!(e instanceof CarryFailure)) throw e
       failures.push(e.message)

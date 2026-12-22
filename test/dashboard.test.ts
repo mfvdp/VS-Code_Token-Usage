@@ -31,6 +31,7 @@ import { ARAB_WORD, pseudoRtlBundle } from './helpers/nls'
 import { NOW, addCacheSession, addGeminiResponse, buildAgg, fillHistory, makeConfig, makeHistory, makeInput } from './fixtures/viewFixtures'
 import { codexMeta, codexTokenCount, codexTurnContext, ctxFor } from './fixtures/helpers'
 import type { PromptCacheReading } from '../src/quotaSources'
+import { tierMarks } from '../src/types'
 
 // ---------------------------------------------------------------------------
 // Harness
@@ -2109,7 +2110,7 @@ test('the cost line runs through the column centres, haloed, with a round dot pe
 
 test('the model chips are deduplicated', () => {
   const row = (model: string, isSub: boolean) => ({
-    model, source: 'claude', isSub, tier: 'standard', usage: 1, usageText: '1', output: '1',
+    model, source: 'claude', isSub, tier: 'standard', tierMarks: [], usage: 1, usageText: '1', output: '1',
     requests: '1', cost: 0, costText: '–', listCost: null, cacheHit: '–', share: '100 %',
     costShare: '–', priced: 'exact', price: '–', turnAvg: null, turnP90: null,
   })
@@ -2126,7 +2127,7 @@ test('the model chips are deduplicated', () => {
 /** One model row with every field the table reads — the shape `ModelRow` guarantees. */
 function modelRow(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    model: 'claude-opus-4-6', source: 'claude', isSub: false, tier: 'standard',
+    model: 'claude-opus-4-6', source: 'claude', isSub: false, tier: 'standard', tierMarks: [],
     usage: 9000, usageText: '9.0K', freshInput: '4.0K', cacheWrite5m: '1.5K',
     cacheWrite1h: '500', cacheRead: '90.0K', output: '3.0K', reasoning: '900',
     requests: '4', perRequest: '2.3K', freshInputN: 4000, cacheWrite5mN: 1500,
@@ -2136,6 +2137,20 @@ function modelRow(over: Record<string, unknown> = {}): Record<string, unknown> {
     turnAvg: null, turnP90: null, ...over,
   }
 }
+
+test('the models table draws a row\'s tier marks beside its name, each its own, and nothing for a row without one', () => {
+  const name = (over: Record<string, unknown>): string => {
+    const h = render('sModels()', { models: { rows: [modelRow(over)], total: 1, hidden: 0, sort: { key: 'usage', dir: 'desc' } } })
+    return /<td[^>]*>claude-haiku-5-5(.*?)<\/td>/.exec(h)![1]
+  }
+  const model = 'claude-haiku-5-5'
+  assert.equal(name({ model, tier: 'short', tierMarks: tierMarks('short') }), '')
+  assert.equal(name({ model, tier: 'long', tierMarks: tierMarks('long') }), ' <span class="meta">long</span>')
+  assert.equal(name({ model, tier: 'long-us', tierMarks: tierMarks('long-us') }), ' <span class="meta">long</span> <span class="meta">us</span>')
+  // The tiers of before 2.1.4 as they were.
+  for (const tier of ['fast', 'us', 'fast-us'] as const) assert.equal(name({ model, tier, tierMarks: tierMarks(tier) }), ` <span class="meta">${tier}</span>`)
+  assert.equal(name({ model }), '')
+})
 
 test('the models table carries every column of the totals table, in its order', () => {
   const h = render('sModels()', {
@@ -3246,7 +3261,7 @@ test('2.1 P5 (§3 B2 rule 4): the switch Claude Code → Codex in a consent worl
 
 test('the model row is one chip until it is asked for, once there are more than four', () => {
   const row = (m: string) => ({
-    model: m, source: 'claude', isSub: false, tier: 'standard', usage: 1, usageText: '1',
+    model: m, source: 'claude', isSub: false, tier: 'standard', tierMarks: [], usage: 1, usageText: '1',
     output: '1', requests: '1', cost: 0, costText: '–', listCost: null, cacheHit: '–',
     share: '100 %', costShare: '–', priced: 'exact', price: '–', turnAvg: null, turnP90: null,
   })

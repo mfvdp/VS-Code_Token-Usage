@@ -384,11 +384,13 @@ test('the JSON export carries agents[] (schema 3 on): the documented fields, and
   // 1.11 P5 (rewritten: schema 3 → 4, §3 C4): 1.11 added the price fields; agents[] is as schema 3 wrote it.
   // 1.14 P7 (pinned and changed: schema 4 → 5, §3 A6): 1.14 added the project fields; agents[] is still schema 3's.
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(EXPORT_SCHEMA_VERSION, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 7)
   const { agg } = agentWorld()
   const j = JSON.parse(toJson(agg, WORLD_DAY, cfg, tcfg, NOW))
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(j.schema_version, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(j.schema_version, 7)
   // Everything version 2 carried is still there.
   for (const k of ['range', 'timezone', 'pricing', 'totals', 'buckets', 'tools', 'toolsTruncated', 'notes']) assert.ok(k in j, k)
   assert.ok(Array.isArray(j.agents) && j.agents.length > 0)
@@ -671,7 +673,8 @@ test('1.11 C4: the JSON buckets carry the same three fields — null and false w
   const j = JSON.parse(toJson(priceWorld(), PRICE_WORLD_RANGE, discount, timeConfig(discount), NOW))
   // 1.14 P7 (pinned and changed: schema 4 → 5; under attribution none the buckets are schema 4's).
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(j.schema_version, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(j.schema_version, 7)
   const by = new Map<string, Record<string, unknown>>(j.buckets.map((b: Record<string, unknown>) => [b.model as string, b]))
   const facts = (m: string): unknown[] => ['costUsd', 'listCostUsd', 'priceFrom', 'priceApproximate'].map((k) => by.get(m)?.[k])
   assert.deepEqual(facts('claude-opus-4-6'), [14.7645, 16.405, PRICES_FIRST_READ, false])
@@ -792,9 +795,10 @@ test('1.11 C4: a reader of schema 3 reads the same values from a schema 4 file �
   // 1.14 P7 (pinned and changed: schema 4 → 5): under attribution none schema 5 adds nothing to the JSON — no project, no
   // note —, so the same drop still gives 1.10.0's file.
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(j.schema_version, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(j.schema_version, 7)
   // The table's day is today's constant, whatever a re-check makes it; everything else is 1.10.0's file as it was.
-  assert.deepEqual(j, { ...SCHEMA_3_PRICE_WORLD, schema_version: 6, pricing: { ...SCHEMA_3_PRICE_WORLD.pricing, as_of: PRICES_AS_OF } })
+  assert.deepEqual(j, { ...SCHEMA_3_PRICE_WORLD, schema_version: 7, pricing: { ...SCHEMA_3_PRICE_WORLD.pricing, as_of: PRICES_AS_OF } })
 })
 
 test('1.11 §0a.5: the new fields hold amounts, days, true and host names — neither export names a path or a URL', () => {
@@ -878,7 +882,8 @@ function csvRecords(text: string): Array<Record<string, string>> {
 
 test('1.14 §3 A6 rule 1: schema 5 — the CSV\'s last column is project, always in the header; the twenty-one of schema 4 where they were; empty under attribution none', () => {
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(EXPORT_SCHEMA_VERSION, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 7)
   const none = toCsv(twoProjectHour('none'), PROJECT_DAY, cfg, tcfg)
   const on = toCsv(twoProjectHour(), PROJECT_DAY, projectCfg('hash'), tcfg)
   // One header for every file of schema 5, whatever the attribution.
@@ -901,7 +906,8 @@ test('1.14 §3 A6 rule 1: schema 5 — the CSV\'s last column is project, always
   // The JSON under none: no bucket carries project, and there is no sessions[].
   const j = JSON.parse(toJson(twoProjectHour('none'), PROJECT_DAY, cfg, tcfg, NOW))
   // 2.0 P7 (pinned and changed: schema 5 → 6, §3 B10 rule 1, §7a Q5 — no field added: `source` may be gemini, `tier` long).
-  assert.equal(j.schema_version, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(j.schema_version, 7)
   assert.equal(j.buckets.some((b: Record<string, unknown>) => 'project' in b), false)
   assert.equal('sessions' in j, false)
   assert.equal(JSON.stringify(j).includes('project'), false, 'a none JSON file names a project')

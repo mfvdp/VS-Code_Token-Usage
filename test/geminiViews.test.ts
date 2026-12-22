@@ -301,7 +301,8 @@ test('2.0 P7 (the lead\'s fold): more than three rows of one provider checked on
 // ---------------------------------------------------------------------------
 
 test('2.0 P7 (§3 B10 rule 1, F4): schema 6 — a Gemini bucket is a row like any other, `source` gemini; the CSV keeps every column of schema 5 where it was; pricing.sources names Google\'s page', () => {
-  assert.equal(EXPORT_SCHEMA_VERSION, 6)
+  // Pinned and changed: 6 → 7, no field added — `tier` may be `short`, `short-us` and `long-us` (Claude Haiku 5.5).
+  assert.equal(EXPORT_SCHEMA_VERSION, 7)
   // Schema 5's columns, as 1.15 wrote them — a reader by position keeps working.
   assert.deepEqual([...CSV_COLUMNS], [
     'day', 'hour', 'source', 'model', 'isSub', 'tier', 'res', 'input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output',
@@ -319,7 +320,7 @@ test('2.0 P7 (§3 B10 rule 1, F4): schema 6 — a Gemini bucket is a row like an
   const j = JSON.parse(toJson(agg, range, cfg, tcfg, NOW)) as {
     schema_version: number; buckets: Array<{ source: string; tier: string }>; pricing: { sources: string[] }
   }
-  assert.equal(j.schema_version, 6)
+  assert.equal(j.schema_version, 7)
   assert.deepEqual(j.buckets.map((b) => [b.source, b.tier]), [['gemini', 'long']])
   assert.ok(j.pricing.sources.includes('ai.google.dev'), j.pricing.sources.join())
   assert.deepEqual(j.pricing.sources.slice(-2), ['ai.google.dev', 'aistudio.google.com'])

@@ -1963,7 +1963,7 @@ function sModels(): string {
   const rows = m.rows.map((r: Payload) => '<tr>'
     + '<td' + dh(w.model) + '>' + esc(r.model)
     + (r.isSub ? ' <span class="meta">' + tr('sub') + '</span>' : '')
-    + (r.tier !== 'standard' ? ' <span class="meta">' + esc(r.tier) + '</span>' : '') + '</td>'
+    + r.tierMarks.map((x: string) => ' <span class="meta">' + esc(x) + '</span>').join('') + '</td>'
     + '<td' + dh(w.usage) + '>' + esc(r.usageText) + '</td>'
     + '<td' + dh(w.freshInput) + '>' + esc(r.freshInput) + '</td>'
     + '<td' + dh(w.cacheWrite5m) + '>' + esc(r.cacheWrite5m) + '</td>'

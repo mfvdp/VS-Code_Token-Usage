@@ -56,9 +56,10 @@ recent past moves the copy's dates to its own clock.
 its slowest file. Since 2.1.3 the two slowest are split: the wiring test into four files — each with its own fake host
 and its own activations, none waiting on another's — and the generated histories of the history carry
 (`test/carryScenario.test.ts`, the generator in `test/helpers/carry.ts`) into seeds 1–53 and, in
-`carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds. `TP_CARRY_SEEDS=<first>:<count>`
-runs a fresh batch in the first file, and the second then skips its tests. A test that needs what an earlier one left
-behind is a test that fails alone; each makes its own.
+`carryScenario.part2.test.ts`, seeds 54–100 with the longer batch and the pinned seeds, and beside them 25 histories
+of Claude Haiku 5.5, priced by prompt length (`TP_CARRY_LENGTH=<first>:<count>` runs others).
+`TP_CARRY_SEEDS=<first>:<count>` runs a fresh batch in the first file, and the second then skips its tests. A test
+that needs what an earlier one left behind is a test that fails alone; each makes its own.
 
 A test that measures how long something took takes its bound through `budget()` of `test/helpers/budget.ts`, and its
 own timeout through `timeoutOf()`: as written here, ten times as long on a hosted CI runner (`GITHUB_ACTIONS`), so the

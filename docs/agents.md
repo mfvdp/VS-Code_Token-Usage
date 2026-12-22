@@ -130,9 +130,9 @@ agent in the middle, or halfway between the two in the middle), and — only whi
 `tokenPace.showCost` is on — *~Cost*: what their tokens would have cost through the API, marked `~`
 as every cost of the page. An agent is priced at the rates of its model on the day of its last
 counted reply, as the tables price the same tokens, at the model's standard rate (an agent's entry keeps
-no speed and no web search). An agent without a price is not in a cost: its model has none on file, or
-its replies were written with more than one model — a fallback in the middle of a run — whose
-tokens its record cannot split between them. A row none of whose agents has a price shows `–`; a
+no speed and no web search). An agent without a price is not in a cost: its model has none on file or is
+priced by the length of each prompt (Claude Haiku 5.5), which its entry does not keep, or its replies
+were written with more than one model — a fallback in the middle of a run — whose tokens its record cannot split between them. A row none of whose agents has a price shows `–`; a
 sum that holds only some of its agents is a lower bound and carries `⚠`, titled *not every agent
 has a price: the sum is a lower bound*. A last row, *All agents*, gives how many agents the block
 holds, their usage and their cost together; a share of the whole and a median of one agent's are

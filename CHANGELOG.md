@@ -11,8 +11,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   cache hit, fast mode $8 / $40) and Claude Sonnet 5.6 ($2 / $10 / $0.10), Claude Code's defaults since 2.1.354; GPT-6.3
   Astra ($8 / $40, $0.40 cached), Codex's default since 0.178; GPT-6.2 Cyber ($40 / $200 / $2); and Gemini Helium
   ($1.50 / $7.50 / $0.075). Until now their usage was reported as unpriced. With
-  `tokenPace.unknownModelPricing: family` an Opus or Sonnet model the table does not know borrows the 5.6 rates. Claude
-  Haiku 5.5, priced by prompt length, stays unpriced.
+  `tokenPace.unknownModelPricing: family` an Opus or Sonnet model the table does not know borrows the 5.6 rates.
+* **A price for Claude Haiku 5.5**, Claude Code's default Haiku, which Anthropic prices by the length of each request's
+  prompt: $0.10 in and $0.50 out up to 100,000 tokens, $0.50 and $2.50 above, cache reads and writes counting towards the
+  length. New replies are filed as short or long. Usage already counted was stored without that length and stays
+  unpriced; run *Token Pace: Re-read Token History* once to price what your transcripts still hold (about 30 days).
 
 ### Changed
 
@@ -20,6 +23,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   The footnote, the tooltips and the export's `as_of` carry that one day now instead of a day in September with 31 rows
   *checked later*, so the export's `checked_later` is empty. No rule's first day moved, so no usage changes and none
   becomes `priceApproximate`. Google's pricing page has moved: `aistudio.google.com` joins the price sources.
+* With `tokenPace.unknownModelPricing: family`, Claude Haiku 5.5 no longer borrows Claude Haiku 4.5's rates, which are far
+  above its own. Its usage counted before this version loses that borrowed cost.
+* The export's `schema_version` is 7: `tier` can be `short`, `short-us` or `long-us`, and `long` for Claude Code. No field
+  or column changes.
 
 ### Fixed
 

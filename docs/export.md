@@ -149,8 +149,10 @@ agents file's rows, with the same fields and Claude Code's report as one `report
 install without agents exports an empty list. Its note says which agents and what of them:
 *agents[] holds the agent records whose activity overlaps the exported range's days, within the
 agent tables' 7-day retention; ids, names and counts only — never a path, a description or a
-prompt.* `schema_version` is `6` since 2.0, which adds no field and moves no column but lets two
-columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
+prompt.* `schema_version` is `7`: no field is added and no column moves, but `tier` can be `short`, `short-us` or
+`long-us`, and `long` for Claude Code too — replies of Claude Haiku 5.5, [priced by prompt length](cost.md); its rows
+with `standard` or `us` were stored without that length and are not priced. `6`, 2.0, added no field and moved no
+column but let two columns meet values a reader of 5 has never seen — `source` can be `gemini` (Gemini CLI, the third
 provider) and `tier` can be `long` (a Gemini response priced at its long-context rate) — and
 `pricing.sources` names Google's price pages (`ai.google.dev`, and `aistudio.google.com` since the page moved) beside the
 other two; a file of a machine without Gemini CLI differs from a 1.15 one in its number, that list and the days of the

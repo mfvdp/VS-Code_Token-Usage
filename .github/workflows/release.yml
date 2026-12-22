@@ -99,4 +99,4 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "https://open-vsx.org/api/frederik/token-pace/$version" || echo "000")
           if [ "$code" = "200" ]; then echo "Open VSX already has $version — nothing to publish."; exit 0; fi
-          npx --yes ovsx@1.4.0 publish "token-pace-${GITHUB_REF_NAME}.vsix" --pat "$OVSX_PAT"
+          npx --yes ovsx@1.5.0 publish "token-pace-${GITHUB_REF_NAME}.vsix" --pat "$OVSX_PAT"

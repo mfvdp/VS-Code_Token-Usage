@@ -403,6 +403,11 @@ test('--print <id>: the work list as two tables — each key with its part, its 
   // A pipe inside a text is escaped, a line break is written as \n: one row per key.
   write(dir, 'l10n/parts/model.fr.json', { 'Alpha': 'A | B\nC', 'Beta {0} now': 'Beta {0} (fr)' })
   assert.ok(rekey(dir, '--print', 'fr').stdout.includes('| 3 | review | model | "Alpha" | "Alpha (de)" | "A \\| B\\nC" | its use narrowed |'))
+  // A backslash in the reason — plain text, no JSON — is escaped before the pipe: `\|` stayed a live pipe and split the cell.
+  const list = JSON.parse(readFileSync(join(dir, 'l10n/pending/fr.json'), 'utf8')) as { bundle: Record<string, { why: string }> }
+  list.bundle.Alpha.why = 'a\\|b'
+  write(dir, 'l10n/pending/fr.json', list)
+  assert.ok(rekey(dir, '--print', 'fr').stdout.includes(' | a\\\\\\|b |'))
   for (const [args, message] of [
     [['--print', 'de'], /de has no pending list — German is written by the package that changes the English, and English is the source/],
     [['--print', 'en'], /en has no pending list/],

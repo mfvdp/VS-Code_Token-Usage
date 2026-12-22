@@ -24,7 +24,7 @@ import * as path from 'node:path'
 import { join } from 'node:path'
 import { setBundle, setLang, setLocale } from '../src/i18n'
 import { SOURCES, SOURCE_TITLE } from '../src/adapters'
-import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_AS_OF, PRICES_CHECKED_LATER, PRICES_RECHECKED, PRICE_SOURCE_PAGES } from '../src/prices'
+import { PRICES_AS_OF, PRICES_CHECKED_LATER, PRICES_CHECKED_WHOLE, PRICES_FIRST_READ, PRICE_SOURCE_PAGES } from '../src/prices'
 import { Bucket, emptyBucket } from '../src/types'
 
 const cfg = makeConfig()
@@ -614,17 +614,17 @@ test('1.11 C4: the CSV carries the list amount, the rule\'s day and "approximate
   const discount = makeConfig({ 'tokenPace.pricing.multiplier': 0.9 })
   const text = toCsv(priceWorld(), PRICE_WORLD_RANGE, discount, timeConfig(discount))
   // One whole row: Opus 4.6 on a day its rule covers — list $16.405 (5 + 1.875 + 1 + 1 + 7.5 for the tokens, $0.03 for three
-  // searches), 0.9 of it configured; the rule read on PRICES_AS_OF; not approximate. 1.14 P7 (pinned and changed: one more
+  // searches), 0.9 of it configured; the rule read on PRICES_FIRST_READ; not approximate. 1.14 P7 (pinned and changed: one more
   // empty cell at the end — schema 5's `project`, empty under attribution none).
   assert.ok(text.split('\n').includes(
-    `2026-09-10,,claude,claude-opus-4-6,false,standard,d,1000000,300000,100000,2000000,300000,0,4,4,3,14.764500,exact,16.405000,${PRICES_AS_OF},,`), text)
+    `2026-09-10,,claude,claude-opus-4-6,false,standard,d,1000000,300000,100000,2000000,300000,0,4,4,3,14.764500,exact,16.405000,${PRICES_FIRST_READ},,`), text)
   const rows = csvByModel(text)
   // Sonnet 4.6's hour on 1 September, before its rule's day: priced from the nearest rule, and it says so.
   assert.deepEqual([rows.get('claude-sonnet-4-6')?.costUsd, rows.get('claude-sonnet-4-6')?.listCostUsd, rows.get('claude-sonnet-4-6')?.priceFrom,
-    rows.get('claude-sonnet-4-6')?.priceApproximate], ['2.700000', '3.000000', PRICES_AS_OF, 'true'])
+    rows.get('claude-sonnet-4-6')?.priceApproximate], ['2.700000', '3.000000', PRICES_FIRST_READ, 'true'])
   // Codex: the input holds the cached tokens (0.625 + 0.0375 + 0.9 at list).
   assert.deepEqual([rows.get('gpt-5')?.costUsd, rows.get('gpt-5')?.listCostUsd, rows.get('gpt-5')?.priceFrom, rows.get('gpt-5')?.priceApproximate],
-    ['1.406250', '1.562500', PRICES_AS_OF, ''])
+    ['1.406250', '1.562500', PRICES_FIRST_READ, ''])
   // Unpriced: every price cell empty — never 0, never a rule it did not have.
   assert.deepEqual([rows.get('claude-experimental-x')?.costUsd, rows.get('claude-experimental-x')?.priced, rows.get('claude-experimental-x')?.listCostUsd,
     rows.get('claude-experimental-x')?.priceFrom, rows.get('claude-experimental-x')?.priceApproximate], ['', 'none', '', '', ''])
@@ -650,7 +650,7 @@ test('1.11 C4: a custom price — an override alone has no rule and no list amou
   assert.deepEqual([alone?.priced, alone?.costUsd, alone?.listCostUsd, alone?.priceFrom, alone?.priceApproximate], ['custom', '0.720000', '0.720000', '', ''])
   // An input override over Opus 4.6's rule: $1 instead of $5 for the million input tokens, at 0.9; the list amount is the rule's.
   const over = rows.get('claude-opus-4-6')
-  assert.deepEqual([over?.priced, over?.costUsd, over?.listCostUsd, over?.priceFrom], ['custom', '11.164500', '16.405000', PRICES_AS_OF])
+  assert.deepEqual([over?.priced, over?.costUsd, over?.listCostUsd, over?.priceFrom], ['custom', '11.164500', '16.405000', PRICES_FIRST_READ])
   // JSON: the same, the absent rule as null.
   const j = JSON.parse(toJson(priceWorld(), PRICE_WORLD_RANGE, custom, timeConfig(custom), NOW))
   const b = j.buckets.find((x: { model: string }) => x.model === 'claude-experimental-x')
@@ -662,8 +662,8 @@ test('1.11 C4: under the family rule the rule is the donor\'s — its day, and "
   const opus49 = Object.assign(emptyBucket('claude', 'claude-opus-4-9', false, 'standard', 'd', null, '2026-09-10'), { input: 1_000_000, requests: 1 })
   const rows = csvByModel(toCsv(priceWorld([opus49]), PRICE_WORLD_RANGE, family, timeConfig(family)))
   const r = rows.get('claude-opus-4-9')
-  // Opus 5.5's $4 input, read on OPUS_5_5_CHECKED — after 10 September, so the day is priced from the nearest rule.
-  assert.deepEqual([r?.priced, r?.costUsd, r?.listCostUsd, r?.priceFrom, r?.priceApproximate], ['family', '4.000000', '4.000000', OPUS_5_5_CHECKED, 'true'])
+  // Opus 5.6's $4 input, read on PRICES_CHECKED_WHOLE — after 10 September, so the day is priced from the nearest rule.
+  assert.deepEqual([r?.priced, r?.costUsd, r?.listCostUsd, r?.priceFrom, r?.priceApproximate], ['family', '4.000000', '4.000000', PRICES_CHECKED_WHOLE, 'true'])
 })
 
 test('1.11 C4: the JSON buckets carry the same three fields — null and false where the CSV is empty — and the totals the list sum', () => {
@@ -674,9 +674,9 @@ test('1.11 C4: the JSON buckets carry the same three fields — null and false w
   assert.equal(j.schema_version, 6)
   const by = new Map<string, Record<string, unknown>>(j.buckets.map((b: Record<string, unknown>) => [b.model as string, b]))
   const facts = (m: string): unknown[] => ['costUsd', 'listCostUsd', 'priceFrom', 'priceApproximate'].map((k) => by.get(m)?.[k])
-  assert.deepEqual(facts('claude-opus-4-6'), [14.7645, 16.405, PRICES_AS_OF, false])
-  assert.deepEqual(facts('claude-sonnet-4-6'), [2.7, 3, PRICES_AS_OF, true])
-  assert.deepEqual(facts('gpt-5'), [1.40625, 1.5625, PRICES_AS_OF, false])
+  assert.deepEqual(facts('claude-opus-4-6'), [14.7645, 16.405, PRICES_FIRST_READ, false])
+  assert.deepEqual(facts('claude-sonnet-4-6'), [2.7, 3, PRICES_FIRST_READ, true])
+  assert.deepEqual(facts('gpt-5'), [1.40625, 1.5625, PRICES_FIRST_READ, false])
   // Unpriced: null, never 0 — the list amount of a price that does not exist is no amount.
   assert.deepEqual(facts('claude-experimental-x'), [null, null, null, false])
   // The new keys follow `priced`, in the CSV's order.
@@ -705,20 +705,10 @@ test('1.11 C4: pricing names every provider\'s later-checked rows and the source
   const j = JSON.parse(toJson(priceWorld(), PRICE_WORLD_RANGE, cfg, tcfg, NOW))
   // Every provider's, whatever the dashboard shows (§7a Q10): the export follows no view.
   assert.deepEqual(j.pricing.checked_later, PRICES_CHECKED_LATER.map((r) => ({ model: r.model, checked: r.checked })))
-  // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, each with Google's check day,
-  // never the day a promotional rate ends; three hosts → four, Google's ai.google.dev — 2.0 §3 B3 rule 5).
-  // 2.1.3 F1 (review R5-8, pinned and changed: the eleven of GEMINI_CHECKED; the Gemini 4 rows are among the rechecked).
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && (PRICES[m][0].checked ?? PRICES[m][0].from) === GEMINI_CHECKED)
-  assert.equal(gemini.length, 11)
-  // 2.1.3 F1 (review round 3, pinned and changed: the rows read again on PRICES_RECHECKED stand among them, in the table's
-  // order, each with that day).
-  const rechecked = Object.keys(PRICES).filter((m) => (PRICES[m][0].checked ?? PRICES[m][0].from) === PRICES_RECHECKED)
-  assert.ok(rechecked.length > 0)
-  assert.deepEqual(j.pricing.checked_later.filter((r: { checked: string }) => r.checked !== PRICES_RECHECKED),
-    [{ model: 'claude-opus-5-5', checked: OPUS_5_5_CHECKED }, ...gemini.map((model) => ({ model, checked: GEMINI_CHECKED }))])
-  assert.deepEqual(j.pricing.checked_later.filter((r: { checked: string }) => r.checked === PRICES_RECHECKED).map((r: { model: string }) => r.model), rechecked)
+  // Pinned and changed: the 31 rows named until 2.1.3 are gone — the whole table was checked on `as_of`.
+  assert.deepEqual([j.pricing.as_of, j.pricing.checked_later], [PRICES_AS_OF, []])
   assert.deepEqual(j.pricing.sources, SOURCES.flatMap((s) => [...PRICE_SOURCE_PAGES[s]]))
-  assert.deepEqual(j.pricing.sources, ['docs.claude.com', 'platform.claude.com', 'developers.openai.com', 'ai.google.dev'])
+  assert.deepEqual(j.pricing.sources, ['docs.claude.com', 'platform.claude.com', 'developers.openai.com', 'ai.google.dev', 'aistudio.google.com'])
   for (const host of j.pricing.sources) assert.match(host, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/, 'a host name, never a URL or a path')
   assert.deepEqual(Object.keys(j.pricing), ['as_of', 'custom', 'multiplier', 'unknown_model', 'checked_later', 'sources'])
   // 1.12 D11 (rewritten: the note gained the custom price's exception — the test below pins it and holds it to the export).

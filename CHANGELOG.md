@@ -3,6 +3,31 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+* **Prices for the models new since 4 December**, read on 22 December 2026: Claude Opus 5.6 ($4 in, $20 out, $0.20 for a
+  cache hit, fast mode $8 / $40) and Claude Sonnet 5.6 ($2 / $10 / $0.10), Claude Code's defaults since 2.1.354; GPT-6.3
+  Astra ($8 / $40, $0.40 cached), Codex's default since 0.178; GPT-6.2 Cyber ($40 / $200 / $2); and Gemini Helium
+  ($1.50 / $7.50 / $0.075). Until now their usage was reported as unpriced. With
+  `tokenPace.unknownModelPricing: family` an Opus or Sonnet model the table does not know borrows the 5.6 rates. Claude
+  Haiku 5.5, priced by prompt length, stays unpriced.
+
+### Changed
+
+* **The whole price table was checked again on 22 December 2026**; every rate still on the providers' pages is unchanged.
+  The footnote, the tooltips and the export's `as_of` carry that one day now instead of a day in September with 31 rows
+  *checked later*, so the export's `checked_later` is empty. No rule's first day moved, so no usage changes and none
+  becomes `priceApproximate`. Google's pricing page has moved: `aistudio.google.com` joins the price sources.
+
+### Fixed
+
+* **Gemini 2.5 Pro was priced too high from 1 December 2026.** Since that day Google answers `gemini-2.5-pro`, Gemini
+  CLI's default model, with Gemini 3.8 Flash and bills it at that model's rates: $0.75 / $3.75 through 31 December and
+  $1.50 / $7.50 from 1 January 2027, not $1.25 / $10 ($2.50 / $15 above 200,000 tokens). Usage already counted is
+  priced anew.
+
 ## 2.1.3 — 2026-12-04
 
 ### Fixed

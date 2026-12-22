@@ -37,7 +37,7 @@ import { toolAgg } from './helpers/toolAgg'
 import { ROOT, rawManifest } from './helpers/nls'
 import { readFileSync } from 'node:fs'
 import { resetTimeMemos } from '../src/time'
-import { GEMINI_CHECKED, OPUS_5_5_CHECKED, PRICES, PRICES_CHECKED_LATER, PRICES_RECHECKED, resetPriceMemos } from '../src/prices'
+import { PRICES_AS_OF, resetPriceMemos } from '../src/prices'
 import type { PromptsRead } from '../src/prompts'
 import type { PromptsVm, PromptTargetInput } from '../src/viewModel'
 
@@ -305,32 +305,13 @@ test('the price date is stated once, in the footnote that needs it', () => {
   const dated = vm.footnotes.filter((f) => f.includes('Prices as of'))
   assert.equal(dated.length, 1)
   assert.ok(dated[0].startsWith('API cost is hypothetical'))
-  // 1.8 P11 (pinned and changed: the sentence ended on the table's day): a row read after the table's
-  // check — Claude Opus 5.5 — is named with its own day beside it, and the view model carries the words.
-  // 2.0 P7 (pinned and changed: the lead's fold — the eleven Gemini rows of one day are one item, see below).
-  // 2.1.3 F1 (review round 3, pinned and changed: the five Codex rows read again on PRICES_RECHECKED, folded).
-  // 2.1.3 F1 (review R5-8, pinned and changed: the four Gemini 4 rows read on PRICES_RECHECKED, folded before the eleven).
-  // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on PRICES_RECHECKED lead, named one by one).
-  assert.equal(vm.pricing.later, `claude-fable-5-2 (${PRICES_RECHECKED}), claude-mythos-5-2 (${PRICES_RECHECKED}), claude-sonnet-5-5 (${PRICES_RECHECKED}), claude-opus-5-5 (${OPUS_5_5_CHECKED}), 12 Codex models (${PRICES_RECHECKED}), 4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  assert.equal(PRICES_CHECKED_LATER.length, 31)
-  // Under the Codex view no Claude row is named (1.7 F1): the sentence names the Codex rows alone (2.1.3, pinned and
-  // changed: it ended on the table's day while no Codex row was read later).
-  const codex = buildViewModel(makeInput({ ui: { providers: ['codex'] } }))
-  assert.equal(codex.pricing.later, `12 Codex models (${PRICES_RECHECKED})`)
-  assert.ok(codex.footnotes.some((f) => f.endsWith(`Prices as of ${codex.pricing.asOf}; checked later: 12 Codex models (${PRICES_RECHECKED}).`)), codex.footnotes.join('\n'))
-  // 1.11 P9 (pinned and changed — P5's spec error 1: the day was a literal): the row's own check day from the constant.
-  // 2.0 P6 (pinned and changed: Claude Opus 5.5 alone → beside it the eleven Gemini rows, read on GEMINI_CHECKED —
-  // 2.0 §3 B3 rule 5; under All every provider's rows, under the Gemini CLI view Gemini's alone).
-  // 2.0 P7 (pinned and changed: the fold — more than three rows of one provider on one day are named by their count).
-  // 2.1.3 F1 (review R5-8, pinned and changed: the eleven of GEMINI_CHECKED; the four Gemini 4 rows of PRICES_RECHECKED
-  // fold beside them, first, as the table lists them).
-  const gemini = Object.keys(PRICES).filter((m) => m.startsWith('gemini-') && (PRICES[m][0].checked ?? PRICES[m][0].from) === GEMINI_CHECKED)
-  assert.equal(gemini.length, 11)
-  assert.ok(dated[0].endsWith(`Prices as of ${vm.pricing.asOf}; checked later: ${vm.pricing.later}.`), dated[0])
-  assert.equal(buildViewModel(makeInput({ ui: { providers: ['gemini'] } })).pricing.later, `4 Gemini models (${PRICES_RECHECKED}), 11 Gemini models (${GEMINI_CHECKED})`)
-  // 2.1.3 F1 (review R5-1, pinned and changed: the three Claude rows read on PRICES_RECHECKED, named one by one).
-  assert.equal(buildViewModel(makeInput({ ui: { providers: ['claude'] } })).pricing.later,
-    `claude-fable-5-2 (${PRICES_RECHECKED}), claude-mythos-5-2 (${PRICES_RECHECKED}), claude-sonnet-5-5 (${PRICES_RECHECKED}), claude-opus-5-5 (${OPUS_5_5_CHECKED})`)
+  // A row read after the table's check is named with its own day beside it (laterChecksText, held on fixture rows in
+  // geminiViews.test.ts). Pinned and changed: none is since the whole table was checked on PRICES_AS_OF, under any view.
+  for (const providers of [undefined, ['claude'], ['codex'], ['gemini']] as Array<Array<'claude' | 'codex' | 'gemini'> | undefined>) {
+    const v = buildViewModel(makeInput(providers ? { ui: { providers } } : {}))
+    assert.deepEqual([v.pricing.asOf, v.pricing.later], [PRICES_AS_OF, null], String(providers))
+    assert.ok(v.footnotes.some((f) => f.endsWith(`Prices as of ${PRICES_AS_OF}.`)), v.footnotes.join('\n'))
+  }
   // Configured rates are a separate statement and stay beside it.
   const custom = buildViewModel(makeInput({
     cfg: makeConfig({ 'tokenPace.customPrices': { 'claude-opus-4-6': { input: 1, output: 2 } } }),
@@ -347,11 +328,11 @@ test('1.11 C2: a footnote names the price sources right after the price sentence
   const all = buildViewModel(makeInput())
   // Under All every page of the registry's providers, in the registry's order, as PRICE_SOURCE_PAGES names them.
   // 2.0 P6 (pinned and changed: three hosts → four — Google's ai.google.dev, 2.0 §3 B3 rule 5; every literal below).
-  assert.equal(all.pricing.sources, 'docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev')
+  assert.equal(all.pricing.sources, 'docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com')
   assert.equal(all.pricing.sources, SOURCES.flatMap((s) => PRICE_SOURCE_PAGES[s]).join(', '))
   const at = all.footnotes.findIndex((f) => f.startsWith('API cost is hypothetical'))
   assert.ok(at >= 0, all.footnotes.join('\n'))
-  assert.equal(all.footnotes[at + 1], 'Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.')
+  assert.equal(all.footnotes[at + 1], 'Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com.')
   assert.equal(all.footnotes.filter((f) => f.startsWith('Price sources: ')).length, 1)
   // A host name, never a URL: nothing a view could turn into a link to a path.
   assert.equal(all.footnotes.some((f) => f.includes('://')), false)
@@ -362,16 +343,16 @@ test('1.11 C2: a footnote names the price sources right after the price sentence
   const claude = buildViewModel(makeInput({ ui: { providers: ['claude'] } }))
   assert.ok(claude.footnotes.includes('Price sources: docs.claude.com, platform.claude.com.'), claude.footnotes.join('\n'))
   const gem = buildViewModel(makeInput({ ui: { providers: ['gemini'] } }))
-  assert.ok(gem.footnotes.includes('Price sources: ai.google.dev.'), gem.footnotes.join('\n'))
+  assert.ok(gem.footnotes.includes('Price sources: ai.google.dev, aistudio.google.com.'), gem.footnotes.join('\n'))
   // Custom rates change nothing of it: the sources stay, the rates sentence follows.
   const custom = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.pricing.multiplier': 0.9 }) }))
-  const ci = custom.footnotes.indexOf('Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.')
+  const ci = custom.footnotes.indexOf('Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com.')
   assert.ok(ci > 0 && custom.footnotes[ci + 1] === 'Costs use your configured rates, not the published list prices.', custom.footnotes.join('\n'))
   // With the costs off no price is shown, so none is sourced.
   const off = buildViewModel(makeInput({ cfg: makeConfig({ 'tokenPace.showCost': false }) }))
   assert.equal(off.footnotes.some((f) => f.includes('Price sources')), false, off.footnotes.join('\n'))
   // Every view that prints the footnotes prints it: the markdown document, the Quick Pick, Copy Usage Summary.
-  const line = 'Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.'
+  const line = 'Price sources: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com.'
   assert.ok(markdownDocument(all).includes(line))
   assert.ok(quickPickItems(all).some((i) => i.label === line || i.description === line || i.detail === line), 'the Quick Pick')
   assert.ok(toMarkdownSummary(all).includes(line), 'Copy Usage Summary')
@@ -381,7 +362,7 @@ test('1.11 C2: a footnote names the price sources right after the price sentence
   try {
     setBundle(bundle)
     const de = buildViewModel(makeInput())
-    assert.ok(de.footnotes.includes('Preisquellen: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev.'), de.footnotes.join('\n'))
+    assert.ok(de.footnotes.includes('Preisquellen: docs.claude.com, platform.claude.com, developers.openai.com, ai.google.dev, aistudio.google.com.'), de.footnotes.join('\n'))
   } finally {
     setBundle(undefined)
   }

@@ -16,7 +16,7 @@ import { SOURCES, adapterFor } from '../src/adapters'
 import { Aggregator, GEMINI_SEEN_CAP } from '../src/agg'
 import { CSV_COLUMNS, EXPORT_SCHEMA_VERSION, toCsv, toJson, toMarkdownSummary } from '../src/exporter'
 import { listOf, setBundle, setLocale } from '../src/i18n'
-import { GEMINI_CHECKED, PRICES_CHECKED_LATER } from '../src/prices'
+import { PRICES_AS_OF, PRICES_CHECKED_LATER } from '../src/prices'
 import { full } from '../src/render'
 import { markdownDocument, quickPickItems } from '../src/textViews'
 import { Source } from '../src/types'
@@ -27,9 +27,6 @@ import { ROOT } from './helpers/nls'
 const NO_QUOTA = 'Gemini CLI keeps no quota on this machine, and its plans count requests, not tokens — Token Pace shows no limit, no reset and no pace for it.'
 const RETENTION = 'Gemini CLI deletes chat recordings after 30 days by default; usage Token Pace had not read before then is not counted.'
 const HOUR = 3_600_000
-/** 2.1.3 F1: the footnote's later rows under All, as the table stands — each later price commit of 2.1.3 moves it. */
-const LATER_ALL = 'claude-fable-5-2 (2026-12-04), claude-mythos-5-2 (2026-12-04), claude-sonnet-5-5 (2026-12-04), claude-opus-5-5 (2026-09-24), 12 Codex models (2026-12-04), 4 Gemini models (2026-12-04), 11 Gemini models (2026-10-01)'
-
 /** The view fixtures' Claude and Codex world, and one Gemini CLI response `ago` before NOW. */
 function geminiWorld(ago: number): Aggregator {
   const agg = buildAgg()
@@ -285,14 +282,11 @@ test('2.0 P7 (the lead\'s fold): more than three rows of one provider checked on
   assert.equal(laterChecksText(['claude', 'codex', 'gemini'], [...claude4, ...four.slice(1)]), '4 Claude models (2026-09-24), 4 Gemini models (2026-10-01)')
   assert.equal(laterChecksText(['claude'], four), 'claude-x (2026-09-24)')
   assert.equal(laterChecksText(['codex'], four), null)
-  // The table as it stands: Claude Opus 5.5 by name, the eleven Gemini rows of GEMINI_CHECKED by their count — in the
-  // footnote, every tooltip of the scope `both` and the markdown document alike (they all print laterChecksText).
-  // 2.1.3 F1 (review R5-8, pinned and changed: the four Gemini 4 rows read on PRICES_RECHECKED fold beside them).
-  assert.equal(PRICES_CHECKED_LATER.filter((r) => r.source === 'gemini' && r.checked === GEMINI_CHECKED).length, 11)
-  // 2.1.3 F1 (review round 3, pinned and changed: the Codex rows read again on 2026-12-04 fold the same way).
+  // The table as it stands: checked whole on PRICES_AS_OF, so the footnote names that day alone (pinned and changed: until
+  // 2.1.3 it named 31 later rows, three of them folded).
   const vm = buildViewModel(makeInput())
-  assert.equal(vm.pricing.later, LATER_ALL)
-  assert.ok(markdownDocument(vm).includes(`checked later: ${LATER_ALL}.`))
+  assert.deepEqual([vm.pricing.later, PRICES_CHECKED_LATER.length], [null, 0])
+  assert.ok(markdownDocument(vm).includes(`Prices as of ${PRICES_AS_OF}.`))
   const de = JSON.parse(readFileSync(join(ROOT, 'l10n', 'bundle.l10n.de.json'), 'utf8')) as Record<string, string>
   try {
     setBundle(de)
@@ -328,7 +322,7 @@ test('2.0 P7 (§3 B10 rule 1, F4): schema 6 — a Gemini bucket is a row like an
   assert.equal(j.schema_version, 6)
   assert.deepEqual(j.buckets.map((b) => [b.source, b.tier]), [['gemini', 'long']])
   assert.ok(j.pricing.sources.includes('ai.google.dev'), j.pricing.sources.join())
-  assert.deepEqual(j.pricing.sources.slice(-1), ['ai.google.dev'])
+  assert.deepEqual(j.pricing.sources.slice(-2), ['ai.google.dev', 'aistudio.google.com'])
   // A world without Gemini CLI: no gemini row, the same header.
   const plain = toCsv(buildAgg(), { from: '2026-09-01', to: TODAY }, cfg, tcfg).split('\n')
   assert.equal(plain[0], CSV_COLUMNS.join(','))

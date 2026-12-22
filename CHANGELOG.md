@@ -3,6 +3,18 @@
 All notable changes to **Token Pace** are recorded here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+* A read of every known file could shrink to one of a single file. The one-minute sweep, and a window that takes the
+  lead over from another one, read every transcript; when a session wrote a line in the 0.4 seconds before that read
+  began, only that session's file was read, and what the file watcher had missed elsewhere waited for the next sweep —
+  under a busy session for several of them. On macOS a takeover met this often by itself, as a new file watcher there is
+  first told of changes made just before it started; after a switch of `tokenPace.attribution`, the new window's figures
+  then lacked most of the history for up to a minute. Nothing stored was lost. Such a read now always covers every file,
+  and one that falls into a running scan is made up for when that scan ends.
+
 ## 2.1.3 — 2026-12-04
 
 ### Fixed

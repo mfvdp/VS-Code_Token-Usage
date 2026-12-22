@@ -20,7 +20,7 @@ import {
 import { disposeAll } from './helpers/fakeVscode'
 import { Snapshot } from '../src/types'
 import {
-  activateHost, addSyntheticProject, coldStartLines, EXPECTED_BILLABLE, holdIntervals, HOUR, lazy, LIVE, makeFixture,
+  activateHost, addSyntheticProject, coldStartLines, EXPECTED_BILLABLE, heldRecursiveWatchers, holdIntervals, HOUR, lazy, LIVE, makeFixture,
   redateGeminiFixture, REPO, seedSnapshot, settle, sleep, spyMethod, state, T, TIMED_SAVE_MS, TOKENS_ITEM, waitColdStartLine,
   waitFor, waitOwnColdStart, wiringEnvironment, writeLines,
 } from './helpers/extHost'
@@ -741,6 +741,51 @@ test('2.1.2 C1 (audit A3-2): a follower under project over its leader\'s none sn
     intervals.restore()
   }
 })
+
+// A watcher event during the debounce made a pending read of every known file one of the named file only. On macOS a new
+// watcher is told of changes made just before it started (nodejs/node#54450), so a takeover's own watchers did it: the
+// CI's macOS job waited in vain for the carry and for the "every known file" line of the tests around this one.
+test('a read of every known file that waits for its debounce stays one when a watcher reports a file meanwhile — a takeover\'s, which carries the stored history, and the one-minute sweep\'s; a report alone reads the reported file only', async () => {
+  const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
+  const fx = makeFixture()
+  const deleted = path.join(fx.claudeRoot, '-tmp-token-pace-synthetic', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0.jsonl')
+  await activateHost(fx, REPO)
+  await waitOwnColdStart(state)
+  assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  fs.rmSync(deleted)
+  const [reported] = (fs.readdirSync(fx.codexRoot, { recursive: true }) as string[]).filter((n) => n.endsWith('.jsonl')).map((n) => path.join(fx.codexRoot, n))
+  fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() + 120_000 }))
+  const intervals = holdIntervals()
+  const watchers = heldRecursiveWatchers()
+  const ingests = (): string[] => state.log.filter((l) => l.message.startsWith('Ingest: ')).map((l) => l.message.split(' → ')[0])
+  try {
+    await activateHost(fx, REPO, { settings: { 'tokenPace.attribution': 'project' } })
+    await waitFor('the follower role', () => state.logText().includes('Role: single → follower'))
+    fs.writeFileSync(fx.leaderFile, JSON.stringify({ pid: process.pid, id: 'another-window-0123456789abcdef', expiresAt: Date.now() - 1000 }))
+    // The takeover: its watchers start and its ingest is armed in the same turn; the report comes before the ingest runs.
+    intervals.fire(LEASE_RENEW_MS)
+    assert.ok(state.logText().includes('Role: follower → leader'))
+    assert.equal(watchers.report(reported), 1)
+    await waitFor('the takeover\'s ingest', () => ingests().length === 1)
+    assert.deepEqual(ingests(), ['Ingest: every known file'])
+    assert.match(state.logText(), /Re-read: the stored history kept/)
+    // The sweep, with a report before and one after its tick.
+    watchers.report(reported)
+    assert.equal(intervals.fire(60_000) > 0, true)
+    watchers.report(reported)
+    await waitFor('the sweep\'s ingest', () => ingests().length === 2)
+    assert.equal(ingests()[1], 'Ingest: every known file')
+    // A report alone: the one file.
+    watchers.report(reported)
+    await waitFor('the reported file\'s ingest', () => ingests().length === 3)
+    assert.equal(ingests()[2], 'Ingest: 1 changed file(s)')
+    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+  } finally {
+    watchers.restore()
+    intervals.restore()
+  }
+})
+
 test('2.1.2 C3 (audit R-3 (a)): the timed save while a takeover\'s re-read waits writes the stored history, not the half-read table; once the re-read is done it writes the carried result', async () => {
   const { LEASE_RENEW_MS } = require('../src/lease') as typeof import('../src/lease')
   const ROLLUP_MS = 6 * 60 * 60_000

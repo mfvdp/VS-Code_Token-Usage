@@ -632,6 +632,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
   let writeConsentAsked = false
   const pendingFiles = new Set<string>()
   /**
+   * An ingest of every known file was asked for (a takeover's, the sweep's) and has not started yet. Kept apart from
+   * `pendingFiles`: a watcher event during the debounce made the pending read of every file one of the named files only.
+   */
+  let pendingAll = false
+  /**
    * The cold scan's worker while it reads (1.6 R3): `dispose` terminates it, so a window closed
    * during its first minute leaves no thread behind that goes on reading every transcript.
    */
@@ -1260,22 +1265,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
 
   let ingestTimer: ReturnType<typeof setTimeout> | undefined
 
-  /** 2.1.3 R7-9: the files parked while a scan, an ingest or a replay ran, read once that work has ended. */
+  /** 2.1.3 R7-9: what was parked while a scan, an ingest or a replay ran, read once that work has ended. */
   function rearmParked(): void {
-    if (!disposed && pendingFiles.size > 0 && replayRun === null) scheduleIngest()
+    if (!disposed && (pendingAll || pendingFiles.size > 0) && replayRun === null) armIngest()
   }
 
+  /** Reads `file` after the debounce; without one, every known file. */
   function scheduleIngest(file?: string): void {
     // A follower leaves the transcripts to the leader, and after `dispose` no timer is armed.
     if (!readsTranscripts()) return
     if (file) pendingFiles.add(file)
-    if (ingestTimer) return
+    else pendingAll = true
+    armIngest()
+  }
+
+  function armIngest(): void {
+    if (!readsTranscripts() || ingestTimer) return
     ingestTimer = setTimeout(() => {
       ingestTimer = undefined
-      // The cold scan reads every file anyway; the sweep picks up whatever arrives meanwhile.
-      // The agent replay hands the files that waited for it back when it ends.
+      // What waits here stays parked: the scan, the ingest or the replay in its way hands it back when it ends.
       if (scanning || ingesting || replayRun !== null || role === 'follower') return
-      const files = pendingFiles.size > 0 ? [...pendingFiles] : undefined
+      // A read of every file covers the named ones; an event that came during the debounce never narrows it to them. On
+      // macOS one always can: a new watcher is told of changes made just before it started, so a takeover's own watchers
+      // turned its read of every file into one of the files last written, and the carry waited for the next sweep.
+      const files = pendingAll || pendingFiles.size === 0 ? undefined : [...pendingFiles]
+      pendingAll = false
       pendingFiles.clear()
       ingesting = true
       const target = agg
@@ -1419,8 +1433,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
       }
     })().finally(() => {
       replayRun = null
-      // What the watcher and the poll reported meanwhile waited for the replay.
-      if (!disposed && pendingFiles.size > 0) scheduleIngest()
+      // What the watcher, the poll and the sweep reported meanwhile waited for the replay.
+      rearmParked()
     })
     return replayRun
   }
@@ -1527,7 +1541,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<TokenP
     }
     // Safety net: on Linux fs.watch loses events for new subdirectories and for atomic
     // replacement. Silent undercounting is the worst failure mode for a counting tool.
-    if (!sweepTimer) sweepTimer = setInterval(() => { pendingFiles.clear(); scheduleIngest() }, SWEEP_MS)
+    if (!sweepTimer) sweepTimer = setInterval(() => scheduleIngest(), SWEEP_MS)
   }
 
   function stopTranscriptWatchers(): void {

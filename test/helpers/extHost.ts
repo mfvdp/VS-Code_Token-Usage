@@ -319,7 +319,8 @@ export async function waitFor(what: string, ok: () => boolean, ms = 20_000): Pro
   const deadline = Date.now() + ms
   for (;;) {
     if (ok()) return
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+    // The end of the host's log says what happened instead — a CI runner's failure leaves nothing else to read.
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}; the log ends:\n${state.logText().split('\n').slice(-12).join('\n')}`)
     await new Promise((r) => REAL_TIMERS.setTimeout(r, 20))
   }
 }
@@ -711,6 +712,31 @@ export function blindRecursiveWatchers(): () => void {
     return real.apply(nodeFs, args)
   }
   return () => { nodeFs.watch = real }
+}
+
+/**
+ * Replaces every recursive `fs.watch` by one that never reports by itself: `report` hands each of them whose directory
+ * holds `file` a change of it, at the moment the test chooses. Undone by `restore`.
+ */
+export function heldRecursiveWatchers(): { report(file: string): number; restore(): void } {
+  const nodeFs = require('fs') as { watch: unknown }
+  const real = nodeFs.watch as (...args: unknown[]) => fs.FSWatcher
+  const open = new Map<object, { root: string; onEvent: (event: string, name: string) => void }>()
+  nodeFs.watch = (...args: unknown[]): fs.FSWatcher => {
+    const options = args[1]
+    if (typeof options !== 'object' || options === null || (options as { recursive?: unknown }).recursive !== true) return real.apply(nodeFs, args)
+    const watcher = { on: () => watcher, close: () => { open.delete(watcher) } }
+    open.set(watcher, { root: String(args[0]), onEvent: args[2] as (event: string, name: string) => void })
+    return watcher as unknown as fs.FSWatcher
+  }
+  return {
+    report: (file) => {
+      const due = [...open.values()].filter((w) => file.startsWith(w.root + path.sep))
+      for (const w of due) w.onEvent('rename', path.relative(w.root, file))
+      return due.length
+    },
+    restore: () => { nodeFs.watch = real },
+  }
 }
 
 export interface HeldInterval { fn: () => void; ms: number }

@@ -42,7 +42,7 @@ import { MainRec, Snapshot, STATE_VERSION } from '../src/types'
 import {
   activateHost, ACTIVE, appendLine, blindRecursiveWatchers, bucketFingerprint, BUDGET_ITEM, cadenceWithSpies,
   CLAUDE_SESSION_ITEM, CLAUDE_WEEK_ITEM, CODEX_ITEM, CONTEXT_ITEM, dashboardPost, drawnIsolated, escapeRe,
-  EXPECTED_BILLABLE, FAKE_TOKEN, fingerprintOf, fixture, Fixture, holdIntervals, HOST, HOUR, IDLE, languageFolder,
+  EXPECTED_BILLABLE, FAKE_TOKEN, fingerprintOf, fixture, Fixture, heldRecursiveWatchers, holdIntervals, HOST, HOUR, IDLE, languageFolder,
   lastMarkdown, lazy, LIVE, makeEmptyFixture, makeFixture, MINUTE, offsetsOf, openDashboard, ProbedTimer, probeTimers,
   readState, recordLanguageWrites, REPO, RUN, RUN2, seedSnapshot, sleep, spyMethod, state, T, TOKENS_ITEM, treeKeys,
   treeState, waitColdStartLine, waitFor, waitOwnColdStart, wiringEnvironment, writeAgentWorld, writeLines,
@@ -413,6 +413,10 @@ test('2.1.3 FP2 (verify V-6): the activation arms no ingest debounce — the col
   assert.equal(INGEST_DEBOUNCE_MS, 400)
   const probe = probeTimers()
   t.after(() => probe.restore())
+  // No watcher reports here: a report arms the debounce rightly, and on macOS a new watcher reports the fixture written
+  // just before it started (nodejs/node#54450).
+  const watchers = heldRecursiveWatchers()
+  t.after(() => watchers.restore())
   const ingestTimers = (): ProbedTimer[] => probe.timers().filter((x) => x.kind === 'timeout' && x.ms === INGEST_DEBOUNCE_MS)
   // A window alone: the leader from its activation on.
   await activateHost(makeFixture(), REPO)

@@ -142,9 +142,10 @@ the path handling actually differ. The smoke test runs under `xvfb` on ubuntu in
 own, so the unit matrix stays fast. CodeQL, a dependency review and a gitleaks scan run alongside.
 Pushing a `v*` tag builds the `.vsix`, creates a GitHub release and publishes to both the Visual
 Studio Marketplace and **Open VSX** — the latter is what makes the extension installable in
-VSCodium at all. Cursor and Windsurf are published to from the same registry, but they run an
-older VS Code base than the `^1.106.0` engine floor the secondary-sidebar contribution point
-needs, so they cannot install it until they rebase. Each publish step is skipped rather than failed when its
+VSCodium at all. An editor on an older VS Code base than the `^1.106.0` engine floor the secondary-sidebar
+contribution point needs cannot install it. Cursor and Windsurf (Devin Desktop since its new name) were such editors until
+they rebased: on 22 December 2026 Cursor 3.35 stood on VS Code 1.150 and Devin Desktop 3.18 on 1.149. The extension has
+not been tested in either. Each publish step is skipped rather than failed when its
 token is not configured, so a fork can produce the `.vsix` without any secrets.
 
 **Commit trailers.** Since 1.5 a commit written with an AI coding assistant names, in its

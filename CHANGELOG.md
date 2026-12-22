@@ -29,6 +29,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   priced anew.
 * A `.jsonl` file that Claude Code saved from a connector (`connector-downloads`, Claude Code 2.1.354) is no longer opened
   as a transcript.
+* The README and the development page said Cursor and Windsurf cannot install Token Pace. Their current versions stand on
+  VS Code 1.150 and 1.149, above the 1.106 it needs; it is not tested in them.
 
 ## 2.1.3 — 2026-12-04
 

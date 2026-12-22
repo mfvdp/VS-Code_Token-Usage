@@ -135,13 +135,14 @@ test('environment overrides and tilde expansion drive the default roots', () => 
 })
 
 test('2.1.3 F1 (review R5-5): .claude.json lives beside the default ~/.claude in the home directory, and inside the Claude Code directory once CLAUDE_CONFIG_DIR or tokenPace.claudeDir moves it', () => {
-  const home = path.join(path.sep, 'h', 'u')
+  // Resolved, as the answers are: on Windows a path from the root alone gets the current drive's letter.
+  const home = path.resolve(path.sep, 'h', 'u')
   // The default directory, however it is spelled: the home directory's file.
   for (const dir of [path.join(home, '.claude'), path.join(home, '.claude') + path.sep, path.join(home, 'x', '..', '.claude')]) {
     assert.equal(discover.claudeJsonPathOf(dir, home), path.join(home, '.claude.json'), dir)
   }
   // A moved directory carries its own.
-  assert.equal(discover.claudeJsonPathOf(path.join(path.sep, 'srv', 'cc-work'), home), path.join(path.sep, 'srv', 'cc-work', '.claude.json'))
+  assert.equal(discover.claudeJsonPathOf(path.join(path.sep, 'srv', 'cc-work'), home), path.resolve(path.sep, 'srv', 'cc-work', '.claude.json'))
   assert.equal(discover.claudeJsonPathOf(path.join(home, '.claude-work'), home), path.join(home, '.claude-work', '.claude.json'))
   // The extension's derivation: the first Claude root's directory, from CLAUDE_CONFIG_DIR when no setting names one.
   const dir = tmpDir('disc')
@@ -161,7 +162,8 @@ test('2.1.3 F1 (review R5-5): .claude.json lives beside the default ~/.claude in
 })
 
 test('2.1.3 F1 (review R5-6): the CLAUDE_CONFIG_DIR of the Claude Code extension\'s claudeCode.environmentVariables names Claude\'s directory when tokenPace.claudeDir and VS Code\'s own environment name none — an absolute path only, every field checked', () => {
-  const abs = path.join(path.sep, 'srv', 'cc-work')
+  // Resolved, as the answer is: on Windows a path from the root alone gets the current drive's letter.
+  const abs = path.resolve(path.sep, 'srv', 'cc-work')
   const entry = (name: unknown, value: unknown): unknown => ({ name, value })
   // The setting's two shapes: a list of { name, value } (its documented default is []), an object of names to values.
   assert.equal(discover.claudeConfigDirOfEnvSetting([entry('FOO', 'x'), entry('CLAUDE_CONFIG_DIR', abs)]), abs)
@@ -171,7 +173,7 @@ test('2.1.3 F1 (review R5-6): the CLAUDE_CONFIG_DIR of the Claude Code extension
   assert.equal(discover.claudeConfigDirValueOfEnvSetting([entry('CLAUDE_CONFIG_DIR', `  ${abs}${path.sep}  `)]), `${abs}${path.sep}`)
   assert.equal(discover.claudeConfigDirValueOfEnvSetting({ CLAUDE_CONFIG_DIR: abs }), abs)
   // Of several, the last.
-  const other = path.join(path.sep, 'srv', 'cc-home')
+  const other = path.resolve(path.sep, 'srv', 'cc-home')
   assert.equal(discover.claudeConfigDirOfEnvSetting([entry('CLAUDE_CONFIG_DIR', abs), entry('CLAUDE_CONFIG_DIR', other)]), other)
   // Nothing else counts: no setting, the default [], a relative path or ~ (the Claude Code extension ignores them),
   // a wrong type anywhere, another name's case, a prototype key.

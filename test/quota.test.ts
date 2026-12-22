@@ -619,10 +619,13 @@ test('2.1.3 F4 (R5-6\'s leftover): the keychain item name hashes the CLAUDE_CONF
   const hashed = (dir: string): string => `Claude Code-credentials-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)}`
   const fromSetting = '/home/example/.claude-setting'
   const entry = [{ name: 'CLAUDE_CONFIG_DIR', value: fromSetting }]
-  /** What the activation does: the setting's directory when claudeDirsOf took Claude's directory from it, else none. */
+  /**
+   * What the activation does: the setting's own string (2.1.3 FP, review R-3) when claudeDirsOf took Claude's directory from
+   * it, else none. Not the resolved `dirs[0]`, which on Windows carries a drive letter the variable does not.
+   */
   const configure = (env: string | undefined): void => {
     const r = claudeDirsOf([], env, entry)
-    configureKeychainConfigDir(r.from === 'claudeCode.environmentVariables' ? r.dirs[0] : null)
+    configureKeychainConfigDir(r.from === 'claudeCode.environmentVariables' ? claudeConfigDirValueOfEnvSetting(entry) : null)
   }
   try {
     // Source 1: only the Claude Code extension's setting names one.

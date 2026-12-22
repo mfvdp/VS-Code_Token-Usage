@@ -616,7 +616,8 @@ test('an older install\'s command is moved to the copy once: only statusLine.com
   assert.equal(fs.readFileSync(paths.script, 'utf8'), BUNDLE_TEXT)
   // The backup holds the original bytes, formatting and all.
   const backup = moved.kind === 'migrated' ? moved.backup : null
-  assert.equal(backup, backupNameFor(paths.settingsFile, NOW))
+  // Beside the real file: the settings are written through a link (macOS's own temp directory lies behind one, /var).
+  assert.equal(backup, backupNameFor(fs.realpathSync(paths.settingsFile), NOW))
   assert.equal(fs.readFileSync(backup as string, 'utf8'), raw)
   // The record names the copy; the undo value and the install time are the install's.
   assert.deepEqual(memento.store.get(BRIDGE_KEY), { previous, installedCommand: next, at: NOW - 86_400_000 })

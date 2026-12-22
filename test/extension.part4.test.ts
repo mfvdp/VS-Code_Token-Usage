@@ -135,18 +135,32 @@ test('1.15 A5: Fetch Quota Now under auto asks every time — Not now writes and
     assert.deepEqual(forced, [[true, 'mode']])
     assert.deepEqual(fetches, [])
     assert.deepEqual(disposeAll(LIVE.pop()!), [])
-    // poll with a granted consent: no question, the fetch as before. 2.1.2 (pinned and changed): Codex's list here leaves out
-    // poll, and 2.1.2 C2 (audit A2-2) says so in one message — the only one.
-    host = await activateHost(makeFixture(), REPO, { settings: { ...settings, 'tokenPace.quotaSource': 'poll' }, globalState: new Map([['networkConsent', 'granted']]) })
-    await waitOwnColdStart(state, 'the cold scan')
-    shown = state.messages.length
-    forced.length = 0
-    await state.execute('tokenPace.refreshQuota')
-    await settle()
-    assert.deepEqual(state.messages.slice(shown).map((m) => m.text),
-      ['Token Pace makes no fetch of its own while tokenPace.codexQuotaSources leaves out “poll”. Add “poll” to it to fetch from the provider.'])
-    assert.deepEqual(forced, [[true, null]])
-    assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    // poll with a granted consent: no question about the source, the fetch as before. 2.1.2 (pinned and changed): Codex's list
+    // here leaves out poll, and 2.1.2 C2 (audit A2-2) says so in one message — the only one. On macOS the Keychain question
+    // comes before it (1.12 B3 rule 2: a grant from before 1.12 holds no answer to it), here closed with Escape. Both
+    // platforms' forms are run everywhere: the host reads the platform once, at activation.
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    for (const os of ['linux', 'darwin']) {
+      Object.defineProperty(process, 'platform', { ...platform, value: os })
+      try {
+        host = await activateHost(makeFixture(), REPO, { settings: { ...settings, 'tokenPace.quotaSource': 'poll' }, globalState: new Map([['networkConsent', 'granted']]) })
+      } finally {
+        Object.defineProperty(process, 'platform', platform)
+      }
+      await waitOwnColdStart(state, 'the cold scan')
+      shown = state.messages.length
+      forced.length = 0
+      state.answers.push(...(os === 'darwin' ? [undefined] : []))
+      await state.execute('tokenPace.refreshQuota')
+      await settle()
+      assert.deepEqual(state.messages.slice(shown).map((m) => m.text), [
+        ...(os === 'darwin' ? ['Also read Claude Code\'s access token from the macOS Keychain?'] : []),
+        'Token Pace makes no fetch of its own while tokenPace.codexQuotaSources leaves out “poll”. Add “poll” to it to fetch from the provider.',
+      ], os)
+      assert.equal(host.ctx.globalState.get('networkConsentKeychain'), undefined, 'Escape recorded an answer')
+      assert.deepEqual(forced, [[true, null]], os)
+      assert.deepEqual(disposeAll(LIVE.pop()!), [])
+    }
   } finally {
     proto.forcePoll = realForce
     g.fetch = savedFetch

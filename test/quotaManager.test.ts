@@ -1975,22 +1975,18 @@ test('2.1.1 audit A6-11: quota.json is written whole to a temp file and renamed 
   const h = harness()
   h.mgr.forcePoll(() => { /* written */ })
   await flush()
-  const first = fs.statSync(h.files.stateFile)
   const before = fs.readFileSync(h.files.stateFile, 'utf8')
-  // The first file is held open through the second poll: a poll persists more than once, and ext4 hands the inode a
-  // rename just freed to the next temp file (the GitHub runner) — with the inode held, a file written over keeps it
-  // and a file renamed into place cannot have it. tmpfs (the lead's gates) never reuses one either way.
-  const hold = fs.openSync(h.files.stateFile, 'r')
-  let second: fs.Stats
-  try {
-    h.setNow(BASE + 31 * MIN)
-    h.mgr.forcePoll(() => { /* written */ })
-    await flush()
-    second = fs.statSync(h.files.stateFile)
-  } finally {
-    fs.closeSync(hold)
-  }
-  assert.notEqual(second.ino, first.ino, 'a new file renamed into place, not the old one written over')
+  // A second name keeps the first file through the second poll: a file renamed into place leaves it as it was, one written
+  // over would change it under both names. It also keeps the inode in use, which ext4 hands to the next temp file once a
+  // rename has freed it. Not an open handle: Windows refuses to rename over a file that is open.
+  const firstFile = path.join(h.dir, 'first-reading.json')
+  fs.linkSync(h.files.stateFile, firstFile)
+  h.setNow(BASE + 31 * MIN)
+  h.mgr.forcePoll(() => { /* written */ })
+  await flush()
+  assert.equal(fs.readFileSync(firstFile, 'utf8'), before, 'the old file was written over')
+  assert.notEqual(fs.statSync(h.files.stateFile, { bigint: true }).ino, fs.statSync(firstFile, { bigint: true }).ino,
+    'a new file renamed into place, not the old one written over')
   assert.deepEqual(fs.readdirSync(h.dir).filter((n) => n.startsWith('quota.json') && n !== 'quota.json'), [])
   // The temp path taken by a directory: the write fails, and the file in place is the last whole one.
   const kept = fs.readFileSync(h.files.stateFile, 'utf8')

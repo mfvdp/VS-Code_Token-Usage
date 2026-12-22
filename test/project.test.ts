@@ -163,11 +163,19 @@ test('§3 A1 rule 4: names — a main line whose cwd is the folder names it once
   hashed.addClaudeLine(claudeLine({ id: 'b', ts: T0, cwd: '/home/u/proj', usage: { input: 1 } }), on({ file: main, hashProjects: true }))
   assert.equal(hashed.projects()[key].name, undefined)
   // Codex under basename names the folder by its cwd; under hash it does not.
-  for (const hashProjects of [false, true]) {
-    const x = new Aggregator()
-    x.addCodexLine(codexMeta({ ts: T0, cwd: '/home/u/Büro-App' }), cursor(), on({ file: '/virtual/codex/r.jsonl', hashProjects }))
-    const k = projectKeyOf(SALT, '-home-u-B-ro-App')
-    assert.equal(x.projects()[k].name, hashProjects ? undefined : 'B_ro-App', String(hashProjects))
+  // The key is of the slug as it is, on Windows of the lower-cased one (2.1 §3 A3) — both rules on every platform; the name
+  // keeps its case.
+  try {
+    for (const [mode, slug] of [['keep', '-home-u-B-ro-App'], ['fold', '-home-u-b-ro-app']] as const) {
+      setKeyCase(mode)
+      for (const hashProjects of [false, true]) {
+        const x = new Aggregator()
+        x.addCodexLine(codexMeta({ ts: T0, cwd: '/home/u/Büro-App' }), cursor(), on({ file: '/virtual/codex/r.jsonl', hashProjects }))
+        assert.equal(x.projects()[projectKeyOf(SALT, slug)].name, hashProjects ? undefined : 'B_ro-App', `${mode} ${hashProjects}`)
+      }
+    }
+  } finally {
+    setKeyCase()
   }
 })
 

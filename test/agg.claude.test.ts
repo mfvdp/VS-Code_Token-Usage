@@ -1185,9 +1185,10 @@ after(() => { setKeyCase(); configureRoots() })
 
 /** Two Claude Code folders whose directories keep upper case, read with cursors under a configured root (no file read). */
 function casedWorld(attribution: 'project' | 'session' = 'project'): Aggregator {
-  configureRoots({ claude: ['/virtual/claude'], codex: ['/virtual/codex'], gemini: ['/virtual/gemini'] })
+  // The cursors below the root as this platform resolves it (a drive letter and backslashes on Windows), as the walk names them.
+  const { claude } = configureRoots({ claude: ['/virtual/claude'], codex: ['/virtual/codex'], gemini: ['/virtual/gemini'] })
   const agg = Aggregator.fromSnapshot(undefined, attribution, true)
-  for (const slug of ['-home-U-a', '-home-U-b']) agg.cursors.set(`/virtual/claude/projects/${slug}/sess.jsonl`, { offset: 0, size: 0, ino: 1, dev: 1 })
+  for (const slug of ['-home-U-a', '-home-U-b']) agg.cursors.set(path.join(claude[0], slug, 'sess.jsonl'), { offset: 0, size: 0, ino: 1, dev: 1 })
   twoProjectLines(agg, (slug) => pctx(slug.replace('-home-u-', '-home-U-'), { attribution, hashProjects: false }))
   return agg
 }
@@ -1256,7 +1257,10 @@ test('2.1 §0a.1: Snapshot.projectKeyCase — written where the fold is the rule
   }
 })
 
-test('2.1 §3 A3 rule 5: rekeyProjects moves buckets, session records, open messages, cursors and labels onto the new key — sums exact per hour, two buckets of one coordinate added up, the newest lastTs, App over app; the unattributed key and other projects never move though the map names them; a key the map does not name is left; an identity map changes nothing', () => {
+test('2.1 §3 A3 rule 5: rekeyProjects moves buckets, session records, open messages, cursors and labels onto the new key — sums exact per hour, two buckets of one coordinate added up, the newest lastTs, App over app; the unattributed key and other projects never move though the map names them; a key the map does not name is left; an identity map changes nothing', (t) => {
+  // The stored keys are the ones from before the fold: made without it on Windows too, where it is the rule now.
+  setKeyCase('keep')
+  t.after(() => setKeyCase())
   const lowerKey = projectKeyOf(P_SALT, '-home-u-app')
   const casedKey = projectKeyOf(P_SALT, '-home-U-App')
   const otherKey = projectKeyOf(P_SALT, '-home-u-other')

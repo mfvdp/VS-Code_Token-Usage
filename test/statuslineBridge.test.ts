@@ -52,6 +52,16 @@ function recorder(result: SpawnResult | Error = { code: 0, stdout: Buffer.alloc(
   }
 }
 
+/** Windows' own ComSpec for the test's time: another shell named there gets another form (2.1.2 C4, V-7), tested below. */
+function withCmdAsComSpec(t: { after(fn: () => void): void }): void {
+  const saved = process.env.ComSpec
+  process.env.ComSpec = 'C:\\Windows\\system32\\cmd.exe'
+  t.after(() => {
+    if (saved === undefined) delete process.env.ComSpec
+    else process.env.ComSpec = saved
+  })
+}
+
 function text(chunks: Buffer[]): string {
   return Buffer.concat(chunks).toString('utf8')
 }
@@ -150,33 +160,48 @@ test('2.1.2 C3 (audit L-3): on Windows the previous command goes to cmd.exe in N
   }
 })
 
-test('the previous command reaches the second shell byte for byte', async () => {
+/**
+ * The last argument the second shell gets, on every platform: the command itself, on Windows in the one pair of quotes that
+ * `cmd.exe /s /c` takes off again — passed verbatim (2.1.2 C3), so what is inside them is the command unchanged.
+ */
+const SECOND_SHELL: ReadonlyArray<readonly [string, (command: string) => string, boolean]> = [
+  ['linux', (c) => c, false], ['darwin', (c) => c, false], ['win32', (c) => `"${c}"`, true],
+]
+
+test('the previous command reaches the second shell byte for byte', async (t) => {
+  withCmdAsComSpec(t)
   const dir = scratchDir('bridgescript')
   // Quoted spaces and a quoted ';' — the two things a re-join would destroy.
   const previous = `python3 ~/.claude/sl.py --style "compact box" --label 'a; touch ${path.join(dir, 'PWNED')}'`
-  const io = recorder()
-
-  await bridgeMain(
-    ['node', 'bridge.js', path.join(dir, 'm.json'), '--', previous],
-    Buffer.from(JSON.stringify(PAYLOAD)),
-    io,
-  )
-
-  assert.equal(io.spawned.length, 1)
-  const args = io.spawned[0].args
-  assert.equal(args[args.length - 1], previous, 'the command string is never re-tokenised')
+  for (const [platform, last, verbatim] of SECOND_SHELL) {
+    const io = recorder()
+    await bridgeMain(
+      ['node', 'bridge.js', path.join(dir, 'm.json'), '--', previous],
+      Buffer.from(JSON.stringify(PAYLOAD)),
+      io,
+      platform,
+    )
+    assert.equal(io.spawned.length, 1)
+    const args = io.spawned[0].args
+    assert.equal(args[args.length - 1], last(previous), `the command string is never re-tokenised (${platform})`)
+    assert.equal(io.spawned[0].verbatim, verbatim, platform)
+  }
 })
 
-test('anything after the single previous-command argument is ignored, not glued on', async () => {
+test('anything after the single previous-command argument is ignored, not glued on', async (t) => {
+  withCmdAsComSpec(t)
   const dir = scratchDir('bridgescript')
-  const io = recorder()
-  await bridgeMain(
-    ['node', 'bridge.js', path.join(dir, 'm.json'), '--', 'ccstatus', 'stray', ''],
-    Buffer.from(JSON.stringify(PAYLOAD)),
-    io,
-  )
-  const args = io.spawned[0].args
-  assert.equal(args[args.length - 1], 'ccstatus')
+  for (const [platform, last] of SECOND_SHELL) {
+    const io = recorder()
+    await bridgeMain(
+      ['node', 'bridge.js', path.join(dir, 'm.json'), '--', 'ccstatus', 'stray', ''],
+      Buffer.from(JSON.stringify(PAYLOAD)),
+      io,
+      platform,
+    )
+    const args = io.spawned[0].args
+    assert.equal(args[args.length - 1], last('ccstatus'), platform)
+  }
 })
 
 test('input that is not JSON still passes through', async () => {

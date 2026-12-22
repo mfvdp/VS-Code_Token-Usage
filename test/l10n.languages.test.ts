@@ -3495,7 +3495,8 @@ const unfollowed = new Map()
 const add = (m, scope, name) => { if (!m.has(scope)) m.set(scope, new Set()); if (m.get(scope).has(name)) return false; m.get(scope).add(name); return true }
 const bound = (m, node, name) => { for (let p = node.parent; p; p = p.parent) if (isScope(p) && m.has(p) && m.get(p).has(name)) return true; return false }
 const declOf = (node, name) => { for (let p = node.parent; p; p = p.parent) if (isScope(p) && decls.has(p) && decls.get(p).has(name)) return decls.get(p).get(name); return null }
-const bySource = new Map(files.map((f) => [f.sf.fileName, f.sf]))
+// TypeScript keeps a file's name with forward slashes, on Windows too; importedOf asks with the platform's own.
+const bySource = new Map(files.map((f) => [path.resolve(f.sf.fileName), f.sf]))
 const importedOf = (sf, name) => {
   for (const s of sf.statements) {
     if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier) || !s.moduleSpecifier.text.startsWith('.')) continue

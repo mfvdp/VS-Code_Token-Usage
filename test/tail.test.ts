@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import * as fs from 'fs'
 import * as path from 'path'
-import { newCursor, readNewLines, sameFile } from '../src/tail'
+import { newCursor, openNoFollowSync, readNewLines, sameFile } from '../src/tail'
 import { tmpDir } from './fixtures/helpers'
 
 async function read(file: string, cur = newCursor(), maxBytes?: number): Promise<{ lines: string[]; restarted: boolean }> {
@@ -264,4 +264,22 @@ test('2.1.1 audit A1-7: a read that fails in the middle of a pass leaves the cur
   // Every line exactly once over the two passes.
   assert.equal(delivered.length + after.length, 2 + 200_000)
   assert.equal(after.includes(a), false)
+})
+
+test('openNoFollowSync refuses a link where the platform has the flag and where it has none (Windows: O_NOFOLLOW is absent, noFollow 0) — a regular file opens either way, a missing one throws', (t) => {
+  const dir = tmpDir('tail')
+  const file = path.join(dir, 'a.jsonl')
+  const link = path.join(dir, 'link.jsonl')
+  fs.writeFileSync(file, 'line1\n')
+  for (const flag of [undefined, 0]) {
+    fs.closeSync(openNoFollowSync(file, flag))
+    assert.throws(() => openNoFollowSync(path.join(dir, 'none.jsonl'), flag), /ENOENT/)
+  }
+  try {
+    fs.symlinkSync(file, link)
+  } catch {
+    t.diagnostic('no symlinks here: the link case was not laid out')
+    return
+  }
+  for (const flag of [undefined, 0]) assert.throws(() => openNoFollowSync(link, flag), String(flag))
 })

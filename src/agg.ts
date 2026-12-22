@@ -15,6 +15,7 @@ import {
   preferCasedName, projectKeyOf, projectLabel, rekeyed, slugOf,
 } from './project'
 import { cleanRunRecord, cleanRunRecordStat } from './runRecord'
+import { openNoFollowSync } from './tail'
 import { SYSTEM_TIME_CONFIG, TimeConfig, Zone, addDays, boundaryHour, dayOf, dayOfHour, hourIndex, monthOf, resolveZone, zoneName } from './time'
 import {
   AgentLaunch, AgentMeta, AgentRec, ApiErrorKind, Attribution, Bucket, CacheMissKind, MainRec, CodexRateLimitsSnapshot, CodexTurn, CompactionRec,
@@ -1887,8 +1888,6 @@ export const GEMINI_TOOL_ID_MAX_CHARS = 256
 export const GEMINI_MARKER_MAX_BYTES = 4096
 /** The markers' keys kept in memory, by project directory — far more than the folders one machine works in. */
 const GEMINI_MARKER_MEMO = 1024
-/** Opening without following a link, where the platform can refuse one (not on Windows) — the sidecar's rule. */
-const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0
 
 /** 2.0 §0a.6: the hash a counted id is remembered by — `m` a message, `t` a tool call; the id itself is never kept. */
 export function geminiIdHash(kind: 'm' | 't', id: string): string {
@@ -1934,7 +1933,7 @@ function geminiProjectDir(file: string): string | null {
 export function readGeminiMarker(dir: string): string | null {
   let fd: number
   try {
-    fd = fs.openSync(path.join(dir, '.project_root'), fs.constants.O_RDONLY | NO_FOLLOW)
+    fd = openNoFollowSync(path.join(dir, '.project_root'))
   } catch {
     return null
   }
@@ -1962,14 +1961,14 @@ export const CODEX_META_LINE_MAX_BYTES = 1024 * 1024
 const CODEX_META_READ_CHUNK = 64 * 1024
 
 /**
- * 2.1 §0a.2: a file's first line — at most CODEX_META_LINE_MAX_BYTES, never through a link (`O_NOFOLLOW` where the
- * platform has it), a regular file only; null when there is none or it does not end within the bound. A file shorter
+ * 2.1 §0a.2: a file's first line — at most CODEX_META_LINE_MAX_BYTES, never through a link (`openNoFollowSync`),
+ * a regular file only; null when there is none or it does not end within the bound. A file shorter
  * than the bound without a newline is its own first line.
  */
 function readFirstLine(file: string): string | null {
   let fd: number
   try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | NO_FOLLOW)
+    fd = openNoFollowSync(file)
   } catch {
     return null
   }

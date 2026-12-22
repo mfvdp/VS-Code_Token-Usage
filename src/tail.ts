@@ -8,6 +8,15 @@ import { Cursor } from './types'
 export const NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0
 
 /**
+ * Opens a file for reading, never through a link: with the flag where the platform has it, else — Windows, `noFollow` 0 —
+ * by asking first. Throws for a link, as for a file that cannot be opened.
+ */
+export function openNoFollowSync(file: string, noFollow: number = NO_FOLLOW): number {
+  if (noFollow === 0 && fs.lstatSync(file).isSymbolicLink()) throw new Error('a symbolic link is not opened')
+  return fs.openSync(file, fs.constants.O_RDONLY | noFollow)
+}
+
+/**
  * Reads every COMPLETE line appended to a file since the last call.
  *
  * The cursor only advances past the last finished line — a half-written trailing

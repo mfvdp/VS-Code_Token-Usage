@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   first told of changes made just before it started; after a switch of `tokenPace.attribution`, the new window's figures
   then lacked most of the history for up to a minute. Nothing stored was lost. Such a read now always covers every file,
   and one that falls into a running scan is made up for when that scan ends.
+* On Windows a symbolic link was followed in two places where docs/privacy.md says none is: a Codex rollout's first line
+  in the one-time re-key of the stored projects, and Gemini CLI's project marker. Both are refused there now, as on macOS
+  and Linux.
 
 ## 2.1.3 — 2026-12-04
 

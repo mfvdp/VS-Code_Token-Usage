@@ -485,6 +485,18 @@ test('one folder, three programs, one project key: a Claude transcript, a Codex 
     assert.ok(gem.length > 0)
     for (const b of gem) assert.equal(b.project, UNATTRIBUTED, String(marker))
   }
+  // Nor through a link (privacy.md) — on Windows too, where the open cannot refuse one itself.
+  const marker = path.join(w.gemini, 'tmp', 'app', '.project_root')
+  const elsewhere = path.join(tmpDir('tp-marker-link'), 'marker')
+  fs.writeFileSync(elsewhere, path.resolve(path.sep, 'work', 'app'))
+  fs.rmSync(marker, { force: true })
+  let linked = false
+  try { fs.symlinkSync(elsewhere, marker); linked = true } catch { /* no links here (Windows without the right) */ }
+  if (linked) {
+    const agg = new Aggregator()
+    await scan(agg, { ctx: { attribution: 'project', projectSalt: SALT, hashProjects: false } })
+    for (const b of agg.all().filter((x) => x.source === 'gemini')) assert.equal(b.project, UNATTRIBUTED, 'a linked marker was read')
+  }
   // Under none the marker is not read at all, and no bucket carries a project.
   const off = new Aggregator()
   await scan(off, { ctx: NONE })
